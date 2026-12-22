@@ -720,7 +720,7 @@ const CUT_GUIDE = (
 );
 
 const TOOL_CONFIG: Record<Exclude<EditTool, "none">, { icon: string; label: string; desc: string; guide?: React.ReactNode }> = {
-  cut:      { icon: "✂\uFE0E",  label: "Cut",          desc: "Drag to select text — release to cut. Spans speeches freely.", guide: CUT_GUIDE },
+  cut:      { icon: "✂\uFE0E",  label: "Cut",          desc: "Drag to select text — release to cut. Spans speeches freely. On a touch screen, select text and then tap ✂ Cut selection. Use ✂ cut beside a name to cut the whole speech.", guide: CUT_GUIDE },
   insert:   { icon: "+",        label: "Insert",        desc: "Click between units to insert custom text, or click anywhere within a line to insert a word." },
   restore:  { icon: "↺",        label: "Restore",       desc: "Click ↩ on any speech to restore it. Use ↩ restore all on any scene header to restore every cut in that scene at once." },
   "edit-sds": { icon: "⊕",     label: "Edit SDs",      desc: "Edit character lists on entrance/exit SDs, sync exits/entrances, and insert new stage directions between units." },
@@ -731,11 +731,10 @@ const TOOL_CONFIG: Record<Exclude<EditTool, "none">, { icon: string; label: stri
 
 function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setActiveTool: (t: EditTool) => void }) {
   const { dispatch, canUndo, canRedo } = useProject();
-  const { editIndex, editIndexIdx, navigateEdit } = useEditNav();
+  const { editCount, currentIndex, navigateEdit } = useEditNav();
   const [showHelp, setShowHelp] = useState(false);
   const tools = Object.entries(TOOL_CONFIG) as [Exclude<EditTool, "none">, typeof TOOL_CONFIG[Exclude<EditTool, "none">]][];
   const activeConfig = activeTool !== "none" ? TOOL_CONFIG[activeTool] : null;
-  const editTotal = editIndex.length;
 
   function handleSetTool(tool: Exclude<EditTool, "none">) {
     setActiveTool(tool);
@@ -787,7 +786,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
           </div>
         )}
 
-        {editTotal > 0 && (
+        {editCount > 0 && (
           <div className="flex items-center gap-1 shrink-0 ml-2 border-l border-red-600 dark:border-red-800 pl-2">
             <button
               onClick={() => navigateEdit(-1)}
@@ -797,7 +796,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
               <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 2L3 6l4 4"/></svg>
             </button>
             <span className="text-xs text-red-200 tabular-nums min-w-[4rem] text-center">
-              {editIndexIdx + 1} / {editTotal} edits
+              {currentIndex === null ? "" : `${currentIndex + 1} / `}{editCount} {editCount === 1 ? "edit" : "edits"}
             </span>
             <button
               onClick={() => navigateEdit(1)}
@@ -823,7 +822,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
             onClick={() => dispatch({ type: "REDO" })}
             disabled={!canRedo}
             className={`text-xs px-2 py-1 rounded transition-colors ${canRedo ? "text-red-200 hover:text-white hover:bg-red-600 dark:hover:bg-red-800" : "text-red-200/30 dark:text-red-300/25 cursor-not-allowed pointer-events-none"}`}
-            title="Redo (⌘⇧Z) — history clears when switching cuts or reloading"
+            title="Redo (⌘⇧Z or Ctrl+Y) — history clears when switching cuts or reloading"
           >
             ⟳ Redo
           </button>

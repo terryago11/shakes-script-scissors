@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import type { Act, Character, Play, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
-import { buildSceneView, ORIGINAL_TEXT, pairViews, type ScriptItem } from "@/lib/cuts/scriptView";
+import { involves, ORIGINAL_TEXT, pairViews, type ScriptItem } from "@/lib/cuts/scriptView";
 import { ViewModeProvider } from "@/lib/ui/ViewModeContext";
 import SpeechBlock from "./SpeechBlock";
 import StageDirectionBlock from "./StageDirectionBlock";
@@ -17,6 +17,9 @@ interface Props {
   leftCut: Cut;
   /** Null to compare with the original text */
   rightCut: Cut | null;
+  /** Each scene as the two cuts have it, by scene id */
+  leftViews: Map<string, ScriptItem[]>;
+  rightViews: Map<string, ScriptItem[]>;
   assignments: ActorAssignment[];
   actors: Actor[];
   filteredCharacterIds?: Set<string>;
@@ -28,10 +31,6 @@ interface Props {
   /** All cuts in the project, for the pickers */
   cuts: Cut[];
   activeCutId: string;
-  /** Currently selected left-column cut ID (null = active cut) */
-  diffLeftId: string | null;
-  /** Currently selected right-column cut ID (null = original text) */
-  diffRightId: string | null;
   onSetDiffLeft: (id: string | null) => void;
   onSetDiffRight: (id: string | null) => void;
 }
@@ -70,6 +69,7 @@ function Column({ items, cut, castList, charColor, onCutUnit, onRestoreUnits, on
           castList={castList}
           characterAliases={cut.characterAliases}
           speechReassignedTo={cut.speechReassignments?.[item.id] ?? null}
+          onCut={onCutUnit ? () => onCutUnit(item.id) : undefined}
           onRestore={onRestoreSpeech ? () => onRestoreSpeech(item.id) : undefined}
         />
       );
@@ -96,22 +96,16 @@ function isCut(item: ScriptItem): boolean {
   return item.type !== "divider" && item.resolved.status === "cut";
 }
 
-function involves(item: ScriptItem, characterIds: Set<string>): boolean {
-  if (item.type === "divider") return false;
-  const present = item.type === "speech" ? item.resolved.speakers : item.resolved.characters;
-  return present.some((id) => characterIds.has(id));
-}
-
 export default function DiffView({
-  play, orderedGroups, leftCut, rightCut, assignments, actors, filteredCharacterIds, focusedSceneId,
+  play, orderedGroups, leftCut, rightCut, leftViews, rightViews, assignments, actors, filteredCharacterIds, focusedSceneId,
   onCutUnit, onRestoreUnits, onRestoreSpeech,
-  cuts, activeCutId, diffLeftId, diffRightId, onSetDiffLeft, onSetDiffRight,
+  cuts, activeCutId, onSetDiffLeft, onSetDiffRight,
 }: Props) {
   const right = rightCut ?? ORIGINAL_TEXT;
-  const rowsByScene = useMemo(() => new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [
-    scene.id,
-    pairViews(buildSceneView(scene, leftCut, play.castList), buildSceneView(scene, right, play.castList)),
-  ]))), [play, leftCut, right]);
+  const rowsByScene = useMemo(
+    () => new Map([...leftViews].map(([sceneId, left]) => [sceneId, pairViews(left, rightViews.get(sceneId) ?? [])])),
+    [leftViews, rightViews]
+  );
 
   const charColor: Record<string, string> = {};
   for (const a of assignments) {
@@ -122,8 +116,7 @@ export default function DiffView({
   const shared = { castList: play.castList, charColor };
 
   const selectCls = "text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-amber-400 max-w-[180px] truncate";
-  const effectiveLeftId = diffLeftId ?? activeCutId;
-  const sameCut = effectiveLeftId === diffRightId;
+  const sameCut = leftCut.id === right.id;
 
   return (
     <div className="px-4 py-6">
@@ -133,7 +126,7 @@ export default function DiffView({
           <span className="shrink-0">Left:</span>
           {cuts && cuts.length > 1 && onSetDiffLeft ? (
             <select
-              value={effectiveLeftId ?? ""}
+              value={leftCut.id}
               onChange={(e) => onSetDiffLeft(e.target.value || null)}
               className={selectCls}
             >
@@ -144,7 +137,7 @@ export default function DiffView({
               ))}
             </select>
           ) : (
-            <span>{cuts?.find((c) => c.id === effectiveLeftId)?.name ?? "Active cut"}</span>
+            <span>{leftCut.name}</span>
           )}
         </div>
         <div className="w-px bg-stone-100 dark:bg-stone-800 shrink-0" />
@@ -152,7 +145,7 @@ export default function DiffView({
           <span className="shrink-0">Right:</span>
           {cuts && onSetDiffRight ? (
             <select
-              value={diffRightId ?? ""}
+              value={right.id}
               onChange={(e) => onSetDiffRight(e.target.value || null)}
               className={selectCls}
             >

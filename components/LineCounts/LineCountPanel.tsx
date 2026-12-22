@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, ProjectSettings } from "@/types/project";
 import type { LineCounts } from "@/types/cut";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
@@ -30,13 +30,6 @@ interface Props {
   characterAliases?: Record<string, string>;
 }
 
-function formatMinutes(minutes: number): string {
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return m > 0 ? `${h}h ${m}m` : `${h}h`;
-}
-
 export default function LineCountPanel({
   play, lineCounts, actors, assignments, filter, onFilterCharacter, onFilterActor,
   stageTime, settings, isFocused, characterAliases,
@@ -44,22 +37,15 @@ export default function LineCountPanel({
   const { metric, setMetric } = useMetric();
   const { viewMode } = useViewMode();
   const isClean = viewMode === "clean";
-  // Local tab state — "time" only available when stageTime is provided
-  const [panelTab, setPanelTab] = useState<"lines" | "words" | "time">("lines");
-
-  function handleTabClick(tab: "lines" | "words" | "time") {
-    setPanelTab(tab);
-    setMetric(tab);
-  }
 
   const { total, byCharacter, byActor } = lineCounts;
   const wordTotal = lineCounts.words.total;
   const wordByCharacter = lineCounts.words.byCharacter;
   const wordByActor = lineCounts.words.byActor;
 
-  const activeCounts = metric === "lines"
-    ? { total, byCharacter, byActor }
-    : { total: wordTotal, byCharacter: wordByCharacter, byActor: wordByActor };
+  const activeCounts = metric === "words"
+    ? { total: wordTotal, byCharacter: wordByCharacter, byActor: wordByActor }
+    : { total, byCharacter, byActor };
 
   const pct = activeCounts.total.original > 0
     ? Math.round((1 - activeCounts.total.afterCut / activeCounts.total.original) * 100)
@@ -77,9 +63,9 @@ export default function LineCountPanel({
   const tabRow = (
     <div className="flex gap-1 mb-5 p-0.5 bg-stone-100 dark:bg-stone-800 rounded-md" title={isFocused ? "Showing counts for focused scene only" : undefined}>
       <button
-        onClick={() => handleTabClick("lines")}
+        onClick={() => setMetric("lines")}
         className={`flex-1 text-xs py-1 px-2 rounded transition-colors font-medium ${
-          panelTab === "lines" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+          metric === "lines" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
         }`}
       >
         <span className="flex items-center justify-center gap-0.5">
@@ -93,18 +79,18 @@ export default function LineCountPanel({
         </span>
       </button>
       <button
-        onClick={() => handleTabClick("words")}
+        onClick={() => setMetric("words")}
         className={`flex-1 text-xs py-1 px-2 rounded transition-colors font-medium ${
-          panelTab === "words" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+          metric === "words" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
         }`}
       >
         Words
       </button>
       {stageTime && (
         <button
-          onClick={() => handleTabClick("time")}
+          onClick={() => setMetric("time")}
           className={`flex-1 text-xs py-1 px-2 rounded transition-colors font-medium ${
-            panelTab === "time" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+            metric === "time" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
           }`}
         >
           Time
@@ -114,7 +100,7 @@ export default function LineCountPanel({
   );
 
   // ── Time tab ────────────────────────────────────────────────────────────────
-  if (panelTab === "time" && stageTime) {
+  if (metric === "time" && stageTime) {
     const byCharList = Object.values(stageTime.byCharacter)
       .sort((a, b) => b.minutes - a.minutes);
     // Use the max of cut or original for bar scaling (cut can exceed original if chars were added)
@@ -391,7 +377,11 @@ export default function LineCountPanel({
         </div>
         <div className="space-y-1">
           {play.castList
-            .filter((c) => (activeCounts.byCharacter[c.id]?.original ?? 0) > 0)
+            .filter((c) => {
+              const counts = activeCounts.byCharacter[c.id];
+              // Someone with no lines in the play can be given some
+              return counts && (counts.original > 0 || counts.afterCut > 0);
+            })
             .sort((a, b) => (activeCounts.byCharacter[b.id]?.original ?? 0) - (activeCounts.byCharacter[a.id]?.original ?? 0))
             .map((char) => (
               <CharacterRow

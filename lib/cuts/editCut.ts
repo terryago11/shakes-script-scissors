@@ -4,7 +4,7 @@ import type { EditOp } from "@/types/edit";
 import type { Insertion } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 import { continuedUnitId, expandSplits, expandStageNotes } from "./expandUtils";
-import { savedStatus } from "./sceneUnits";
+import { effectiveSpeakers, originalSpeakers, savedStatus } from "./sceneUnits";
 
 /**
  * The editor's changes to a cut, as pure functions `(cut, ...) => cut`.
@@ -88,19 +88,32 @@ export function restoreUnits(cut: Cut, sceneUnits: ScriptUnit[], unitIds: string
   };
 }
 
+/**
+ * Give a speech to other speakers, or back to its own with `null`. The parts that follow its
+ * inline directions go with it, unless they have already been given to someone else.
+ */
+export function reassignSpeech(cut: Cut, sceneUnits: ScriptUnit[], unitId: string, speakers: string[] | null): Cut {
+  const speeches = sceneUnits.filter((u): u is Speech => u.type === "speech");
+  const speech = speeches.find((u) => u.id === unitId);
+  if (!speech) return cut;
+  const speakersOf = (u: Speech) => effectiveSpeakers(cut, u).join();
+  const parts = speeches.filter((u) =>
+    u === speech || (/^(?::sn\d+)+$/.test(u.id.slice(unitId.length)) && u.id.startsWith(unitId) && speakersOf(u) === speakersOf(speech))
+  );
+  const changes = parts.map((u) => {
+    const isOriginal = !speakers?.length || speakers.join() === originalSpeakers(u).join();
+    return [u.id, isOriginal ? undefined : speakers] as const;
+  });
+  if (changes.every(([id, to]) => cut.speechReassignments?.[id]?.join() === to?.join())) return cut;
+  return { ...cut, speechReassignments: patch(cut.speechReassignments, Object.fromEntries(changes)) };
+}
+
 /** Return one speech to how the play has it: cuts, added words, speaker and delivery note. */
 export function restoreSpeech(cut: Cut, sceneUnits: ScriptUnit[], unitId: string): Cut {
-  const restored = restoreUnits(cut, sceneUnits, [unitId]);
-  if (!cut.speechEdits?.[unitId] && !cut.speechReassignments?.[unitId] && cut.deliveryNoteEdits?.[unitId] === undefined) {
-    return restored;
-  }
+  const restored = reassignSpeech(restoreUnits(cut, sceneUnits, [unitId]), sceneUnits, unitId, null);
+  if (!cut.speechEdits?.[unitId] && cut.deliveryNoteEdits?.[unitId] === undefined) return restored;
   const without = <T,>(record: Record<string, T> | undefined) => patch(record, { [unitId]: undefined });
-  return {
-    ...restored,
-    speechEdits: without(restored.speechEdits),
-    speechReassignments: without(restored.speechReassignments),
-    deliveryNoteEdits: without(restored.deliveryNoteEdits),
-  };
+  return { ...restored, speechEdits: without(restored.speechEdits), deliveryNoteEdits: without(restored.deliveryNoteEdits) };
 }
 
 // ---------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
+import { caretAt } from "@/lib/ui/caret";
 import { getWordGaps } from "@/lib/ui/textUtils";
 
 interface Props {
@@ -17,6 +18,8 @@ interface Props {
   /** The cut being shown. Not always the active one: side by side can show any two. */
   cut: Cut;
   actorColor?: string;
+  /** Cut the whole speech */
+  onCut?: () => void;
   /** Undo everything changed in this speech. Leave out to make the block read-only. */
   onRestore?: () => void;
   /** Cast list for the reassign dropdown */
@@ -46,6 +49,7 @@ export default function SpeechBlock({
   item,
   cut,
   actorColor,
+  onCut,
   onRestore,
   castList,
   speechReassignedTo,
@@ -175,7 +179,10 @@ export default function SpeechBlock({
     setIsEditingDeliveryNote(true);
   }
   function commitDeliveryNoteEdit() {
-    dispatch({ type: "SET_DELIVERY_NOTE", speechId: speech.id, text: draftDeliveryNote.trim() });
+    const text = draftDeliveryNote.trim();
+    if (text !== (effectiveDeliveryNote ?? "")) {
+      dispatch({ type: "SET_DELIVERY_NOTE", speechId: speech.id, text: text === (speech.deliveryNote ?? "") ? null : text });
+    }
     setIsEditingDeliveryNote(false);
   }
 
@@ -191,19 +198,9 @@ export default function SpeechBlock({
     setWordInsertState(null);
   }
 
-  /** Detect character offset from a mouse click using browser caret APIs, then snap to nearest word boundary. */
+  /** The word boundary nearest to a click on a line that has no edits, as an offset into its text. */
   function getLineClickOffset(e: React.MouseEvent, text: string): number {
-    let charOffset = 0;
-    if (document.caretRangeFromPoint) {
-      const range = document.caretRangeFromPoint(e.clientX, e.clientY);
-      charOffset = range?.startOffset ?? 0;
-    } else if ("caretPositionFromPoint" in document) {
-      const pos = (document as unknown as { caretPositionFromPoint: (x: number, y: number) => { offset: number } | null }).caretPositionFromPoint(e.clientX, e.clientY);
-      charOffset = pos?.offset ?? 0;
-    } else {
-      const rect = (e.target as HTMLElement).getBoundingClientRect();
-      charOffset = Math.round(((e.clientX - rect.left) / rect.width) * text.length);
-    }
+    const charOffset = caretAt(e.clientX, e.clientY)?.offset ?? 0;
     // Snap to nearest word boundary
     const gaps = getWordGaps(text);
     return gaps.reduce((best, g) =>
@@ -211,7 +208,7 @@ export default function SpeechBlock({
   }
 
   return (
-    <div className={`group flex gap-3 py-2 px-2 rounded ${splitRole === "part1" && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
+    <div data-unit-id={speech.id} className={`group flex gap-3 py-2 px-2 rounded ${splitRole === "part1" && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
       {/* Actor color bar */}
       <div
         className={`w-1 rounded-full shrink-0 mt-1 ${isCut ? "opacity-30" : ""}`}
@@ -253,7 +250,7 @@ export default function SpeechBlock({
               />
             ) : (
               /* Hover affordance — click to open chip editor */
-              <span
+              <button
                 className="group/charname relative shrink-0 cursor-pointer rounded px-0.5 -mx-0.5 border border-transparent hover:border-stone-300 hover:bg-stone-50 dark:hover:border-stone-600 dark:hover:bg-stone-800 transition-colors flex items-center gap-1 flex-wrap"
                 onClick={(e) => { e.stopPropagation(); setShowReassign(true); }}
                 title="Click to edit speakers for this speech"
@@ -277,7 +274,7 @@ export default function SpeechBlock({
                   nameColorStyle={nameColorStyle}
                   nameContent={nameContent}
                 />
-              </span>
+              </button>
             )
           ) : (
             /* ── NOT IN REASSIGN TOOL ─────────────────────────────────────────────────── */
@@ -394,6 +391,17 @@ export default function SpeechBlock({
             </span>
           )}
 
+          {/* Selecting text needs a mouse or a finger. This cuts the speech from the keyboard too. */}
+          {!readonly && onCut && activeTool === "cut" && !isCut && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onCut(); }}
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-400 hover:bg-red-50 hover:text-red-600 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-500 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all shrink-0 select-none"
+              title="Cut this speech"
+            >
+              ✂ cut
+            </button>
+          )}
+
           {/* Restore button — only visible in Restore mode; always-shown (not hover-only) */}
           {!readonly && activeTool === "restore" && (isCut || hasWordEdits || hasLineCuts || hasReassignment || hasDeliveryNoteEdit) && (
             <button
@@ -415,7 +423,7 @@ export default function SpeechBlock({
                 e.stopPropagation();
                 onMerge!(speech.id);
               }}
-              className="opacity-0 group-hover:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700 transition-all shrink-0"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700 transition-all shrink-0"
               title="Merge Part 2 back into Part 1"
             >
               ↩ merge
@@ -547,7 +555,7 @@ export default function SpeechBlock({
                 key={line.id}
                 data-line-id={line.id}
                 data-unit-id={speech.id}
-                data-cut={isCut ? "true" : undefined}
+                data-uncuttable={isCut || isLineCut || readonly || undefined}
                 className={`flex items-baseline gap-1 ${isLineCut
                   ? viewMode === "diff"
                     ? "line-through text-red-500 bg-red-50 dark:bg-red-950/50 rounded px-0.5"
@@ -593,6 +601,7 @@ export default function SpeechBlock({
                 )}
 
                 <span
+                  data-line-text
                   className={`flex-1 ${canInteractWithLine
                     ? activeTool === "insert"
                       ? "cursor-text hover:bg-green-50 dark:hover:bg-green-950/20 rounded"
@@ -625,16 +634,16 @@ export default function SpeechBlock({
             if (canSplit && lineIndex < speech.lines.length - 1) {
               return [
                 lineEl,
-                <div
+                <button
                   key={`split-${line.id}`}
-                  className="group/split flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 cursor-pointer transition-opacity"
+                  className="group/split w-full flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 cursor-pointer transition-opacity"
                   onClick={(e) => { e.stopPropagation(); onSplit!(speech.id, lineIndex + 1); }}
                   title="Split here — Part 1 ends at this line, Part 2 starts at the next"
                 >
-                  <div className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
+                  <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
                   <span className="text-[9px] text-stone-400 group-hover/split:text-amber-600 dark:group-hover/split:text-amber-400 select-none leading-none px-1 font-sans not-italic">✂</span>
-                  <div className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
-                </div>,
+                  <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
+                </button>,
               ];
             }
 

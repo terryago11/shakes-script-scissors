@@ -44,7 +44,9 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
   }
 
   function commitTextEdit() {
-    dispatch({ type: "SET_SD_TEXT", stageId: stage.id, text: draftText });
+    if (draftText !== effectiveText) {
+      dispatch({ type: "SET_SD_TEXT", stageId: stage.id, text: draftText === stage.text ? null : draftText });
+    }
     setIsEditingText(false);
   }
 

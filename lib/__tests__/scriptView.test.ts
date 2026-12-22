@@ -89,3 +89,13 @@ test("saving and opening a project keeps everything in it", () => {
   assert.deepEqual(opened.cuts, project.cuts);
   assert.deepEqual({ ...opened, cuts: null, updatedAt: null }, { ...project, cuts: null, updatedAt: null });
 });
+
+test("a deleted delivery note stays deleted on every part of the speech", () => {
+  const speech = { ...makeSpeech("a", "A", "one|two|three"), deliveryNote: "aside" };
+  speech.lines[2].stageNote = "Exit B";
+  const scene = makePlay([[[speech]]]).acts[0].scenes[0];
+  const notes = (cut: Cut) => buildSceneView(scene, cut, []).flatMap((i) => (i.type === "speech" ? [i.deliveryNote ?? ""] : []));
+  const split = { speechSplits: { a: { splitAtLineIndex: 1 } } };
+  assert.deepEqual(notes(makeCut(split)), ["aside", "", ""]);
+  assert.deepEqual(notes(makeCut({ ...split, deliveryNoteEdits: { a: "" } })), ["", "", ""]);
+});

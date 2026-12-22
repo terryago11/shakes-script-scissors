@@ -66,6 +66,11 @@ Both updates should be done together.
 | `lib/folger/FolgerClient.ts` | Fetches TEI XML from DraCor; `PLAYS` array maps `id` → `slug` |
 | `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects |
 | `lib/folger/PlayCache.ts` | LRU in-memory cache for parsed plays (server-side) |
+| `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself |
+| `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names, "cont.", line numbers, songs, dividers. Used by the editor and every script export. `pairViews` lines up two cuts for side by side |
+| `lib/cuts/editCut.ts` | Every edit to a cut as a pure `(cut, …) => cut` function. Returns the same object when nothing changes, so the store adds no undo step |
+| `lib/cuts/scriptIndex.ts` | `buildSearchIndex` (Find) and `buildEditIndex` (edit navigation), both built from the scene view |
+| `lib/cuts/onStage.ts` | `StageTracker` and `stageMovements` — who is on stage, from entrances and exits only; `speakersOffStage` lists people who speak without an entrance |
 | `lib/cuts/CutEngine.ts` | Pure fn: `(Play, Cut, assignments, actors)` → `LineCounts` + filtered units |
 | `lib/cuts/StageTimeEngine.ts` | Per-character on-stage time from entrance/exit SDs; `computePairwiseSharedMinutes` returns symmetric shared-time map for merge-phase doubling; `computeOnStageByScene(play, cut)` returns `Map<sceneId, Set<charId>>` for the On Stage sidebar |
 | `lib/cuts/CueScriptBuilder.ts` | Builds per-actor cue scripts from cut play |
@@ -83,8 +88,10 @@ Both updates should be done together.
 | `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProject`) |
 | `app/api/play/[playId]/route.ts` | GET: fetch + parse + cache a play |
 | `app/api/plays/route.ts` | GET: returns `PLAYS` listing |
+| `components/ScriptEditor/useCutSelection.ts` | The Cut tool's selection: a mouse release cuts, touch waits for a "Cut selection" button. `lib/cuts/resolveSelection.ts` turns the selection into line offsets |
+| `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between nav `NavSearchButton` and `ScriptEditor` |
-| `lib/ui/EditNavContext.tsx` | React context for edit navigation: ordered `editIndex` (unitIds per active tool's edits), `editIndexIdx`, `editNavGeneration` (increments on navigate to trigger scroll), `setEditIndex`, `navigateEdit` |
+| `lib/ui/EditNavContext.tsx` | React context for moving between edits: the units the active tool has changed (from `buildEditIndex`), the current position, and `moves` (goes up on each step so the script scrolls). `updateEdits` keeps the user's place when the list changes |
 | `lib/ui/AuditionModeContext.tsx` | React context for audition mode: `on`, `draft` (in-progress `CastOption`), `dirty`, `pendingExitHref` (inline exit-confirm state) |
 | `components/CastingManager/CompareCastOptions.tsx` | Side-by-side cast-option comparison modal (up to 3 columns, words/lines/time metric, sortable actor rows, data bars) |
 

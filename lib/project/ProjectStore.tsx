@@ -6,7 +6,7 @@ import type { ScriptUnit, Speech } from "@/types/play";
 import type { SpeechEdit, EditOp } from "@/types/edit";
 import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
-import { applyCuts, insertItem, mergeSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
+import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { generateId, defaultColors } from "./projectUtils";
 
 const CURRENT_VERSION = 1;
@@ -58,7 +58,7 @@ type ProjectAction =
   | { type: "SET_PAUSE"; afterSceneId: string; name: string; minutes: number }
   | { type: "REMOVE_PAUSE"; afterSceneId: string }
   | { type: "UPDATE_SETTINGS"; settings: Partial<ProjectSettings> }
-  | { type: "REASSIGN_SPEECH"; unitId: string; characterIds: string[] | null }
+  | { type: "REASSIGN_SPEECH"; sceneUnits: ScriptUnit[]; unitId: string; characterIds: string[] | null }
   | { type: "SET_CHARACTER_ALIAS"; characterId: string; alias: string | null }
   | { type: "TOGGLE_CHARACTER_LINK"; charIdA: string; charIdB: string }
   | { type: "TOGGLE_MARK_FOR_REMOVAL"; characterId: string }
@@ -179,6 +179,8 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     case "SET_WORD_INSERT":
       return withUndo(state, (c) => {
         const ops = [...(c.speechEdits?.[action.unitId]?.ops ?? [])];
+        const edited = action.opIndex === undefined ? undefined : ops[action.opIndex];
+        if (edited?.type === "insert" && edited.text === action.op.text) return c;
         ops.splice(action.opIndex ?? ops.length, 1, action.op);
         return { ...c, speechEdits: { ...c.speechEdits, [action.unitId]: { unitId: action.unitId, ops } } };
       });
@@ -404,18 +406,8 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       };
     }
 
-    case "REASSIGN_SPEECH": {
-      const existing = state.project!.cuts.find((c) => c.id === state.activeCutId)?.speechReassignments ?? {};
-      if (action.characterIds === null) {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { [action.unitId]: _removed, ...rest } = existing;
-        return withUndo(state, (c) => ({ ...c, speechReassignments: rest }));
-      }
-      return withUndo(state, (c) => ({
-        ...c,
-        speechReassignments: { ...existing, [action.unitId]: action.characterIds! },
-      }));
-    }
+    case "REASSIGN_SPEECH":
+      return withUndo(state, (c) => reassignSpeech(c, action.sceneUnits, action.unitId, action.characterIds));
 
     case "SET_CHARACTER_ALIAS": {
       const existing = state.project!.cuts.find((c) => c.id === state.activeCutId)?.characterAliases ?? {};

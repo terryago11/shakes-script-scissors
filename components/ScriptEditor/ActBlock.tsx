@@ -3,9 +3,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import type { Act, Character, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
-import type { ScriptUnitWithStatus, LineCounts } from "@/types/cut";
-import type { SpeechEdit } from "@/types/edit";
-import type { Insertion } from "@/types/insertion";
+import type { LineCounts } from "@/types/cut";
+import { involves, type ScriptItem } from "@/lib/cuts/scriptView";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import SceneBlock from "./SceneBlock";
@@ -13,59 +13,36 @@ import PauseIndicator from "./PauseIndicator";
 
 interface Props {
   act: Act;
-  /** Pre-ordered scenes to render (may be a subset for cross-act reordering) */
+  /** Neighbouring scenes of this act, in playing order */
   scenes: Scene[];
-  unitsByScene: Map<string, ScriptUnitWithStatus[]>;
+  /** The act already has a heading further up: a scene of another act was moved into it */
+  isContinued: boolean;
+  views: Map<string, ScriptItem[]>;
   assignments: ActorAssignment[];
   actors: Actor[];
   castList: Character[];
-  speechEdits?: Record<string, SpeechEdit>;
-  filteredCharacterIds?: Set<string>;
-  lineCounts?: LineCounts;
+  activeCut: Cut;
+  lineCounts: LineCounts;
+  filteredCharacterIds: Set<string>;
   focusedSceneId: string | null;
+  /** Characters with a kept entrance somewhere in the play */
+  charsWithEntrance: Set<string>;
   onCutUnit: (unitId: string) => void;
   onRestoreUnits: (unitIds: string[]) => void;
   onRestoreSpeech: (unitId: string) => void;
-  /** Named pauses keyed by "after:{sceneId}" — shown between SceneBlocks */
-  pauses?: Record<string, { name: string; minutes: number }>;
-  /** unitId → speaker override list for line count attribution */
-  speechReassignments?: Record<string, string[]>;
-  /** Character IDs that appear in at least one kept entrance SD */
-  charsWithEntrance?: Set<string>;
-  onReassign?: (unitId: string, characterIds: string[] | null) => void;
-  /** Cut-level character display-name aliases */
-  characterAliases?: Record<string, string>;
-  /** stageId → effective character list overrides; passed down to SceneBlock for SD Auto-fill */
-  stageDirectionEdits?: Record<string, string[]>;
-  onSplit?: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
-  onMerge?: (unitId: string) => void;
-  /** All insertions for the active cut — forwarded to SceneBlock */
-  insertions?: Record<string, Insertion>;
-  onAddInsertion?: (insertion: Insertion) => void;
-  /** Called when at least one unit is restored in a scene */
-  onRestoreScene?: () => void;
-  activeCut: Cut;
-  /** Whether this act is collapsed (lifted from ScriptEditor) */
+  onReassign: (unitId: string, characterIds: string[] | null) => void;
+  onSplit: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
+  onMerge: (unitId: string) => void;
+  onRestoreScene: () => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
-  /** Scene-level collapse state (lifted from ScriptEditor) */
-  collapsedScenes?: Set<string>;
-  onToggleScene?: (sceneId: string) => void;
+  collapsedScenes: Set<string>;
+  onToggleScene: (sceneId: string) => void;
 }
 
 export default function ActBlock({
-  act, scenes, unitsByScene, assignments, actors, castList, speechEdits,
-  onCutUnit, onRestoreUnits, onRestoreSpeech,
-  filteredCharacterIds, lineCounts,
-  focusedSceneId, pauses,
-  speechReassignments, charsWithEntrance, onReassign,
-  characterAliases, stageDirectionEdits,
-  onSplit, onMerge,
-  insertions, onAddInsertion,
-  onRestoreScene,
-  activeCut,
-  collapsed, onToggleCollapsed,
-  collapsedScenes, onToggleScene,
+  act, scenes, isContinued, views, lineCounts, filteredCharacterIds, focusedSceneId, activeCut,
+  collapsed, onToggleCollapsed, collapsedScenes, onToggleScene, ...sceneProps
 }: Props) {
   // Increment generation each time act transitions to collapsed → SceneBlocks remount fresh (uncollapsed)
   const [generation, setGeneration] = useState(0);
@@ -80,38 +57,27 @@ export default function ActBlock({
   const { viewMode } = useViewMode();
   const isClean = viewMode === "clean";
 
-  function fmtMins(m: number): string {
-    const r = Math.round(m);
-    if (r < 60) return `${r}m`;
-    return `${Math.floor(r / 60)}h ${r % 60}m`;
-  }
-
-  // Filter scenes: focus mode wins; then filter by character if active
-  const displayScenes = focusedSceneId
-    ? scenes.filter((s) => s.id === focusedSceneId)
-    : filteredCharacterIds && filteredCharacterIds.size > 0
-      ? scenes.filter((s) => {
-          const sceneUnits = unitsByScene.get(s.id) ?? [];
-          return sceneUnits.some(
-            (u) => u.unit.type === "speech" && filteredCharacterIds.has(u.unit.characterId)
-          );
-        })
-      : scenes;
+  const isShown = (scene: Scene) => {
+    if (focusedSceneId) return scene.id === focusedSceneId;
+    return filteredCharacterIds.size === 0 ||
+      views.get(scene.id)!.some((item) => item.type === "speech" && involves(item, filteredCharacterIds));
+  };
+  const displayScenes = scenes.filter(isShown);
 
   // Hide act entirely if no scenes to show
   if (displayScenes.length === 0) return null;
 
-  function handleToggle() { onToggleCollapsed(); }
-
-  const actCounts = lineCounts?.byAct[act.id];
-  const counts = actCounts
-    ? metric === "lines" ? actCounts.lines
-    : metric === "words" ? actCounts.words
-    : null
-    : null;
-  const timeMins = metric === "time" && actCounts?.words
-    ? { afterCut: actCounts.words.afterCut / wpm, original: actCounts.words.original / wpm }
-    : null;
+  // Only the scenes under this heading, which need not be the whole act
+  const sum = (metricCounts: "lines" | "words") => scenes.reduce(
+    (total, scene) => {
+      const { original, afterCut } = lineCounts.byScene[scene.id][metricCounts];
+      return { original: total.original + original, afterCut: total.afterCut + afterCut };
+    },
+    { original: 0, afterCut: 0 }
+  );
+  const words = sum("words");
+  const counts = metric === "lines" ? sum("lines") : metric === "words" ? words : null;
+  const timeMins = metric === "time" ? { afterCut: words.afterCut / wpm, original: words.original / wpm } : null;
   const pctCut = counts && counts.original > 0
     ? Math.round((1 - counts.afterCut / counts.original) * 100)
     : 0;
@@ -119,7 +85,7 @@ export default function ActBlock({
   return (
     <div className="mb-8">
       <button
-        onClick={handleToggle}
+        onClick={onToggleCollapsed}
         className="flex items-center gap-2 w-full text-left mb-3 group"
       >
         <span className="text-xs text-stone-400 dark:text-stone-400 group-hover:text-stone-600 dark:group-hover:text-stone-300">
@@ -130,16 +96,17 @@ export default function ActBlock({
             : act.divType === "epilogue" ? "EPILOGUE"
             : act.divType === "induction" ? "INDUCTION"
             : act.title}
+          {isContinued && <span className="font-normal normal-case text-stone-400"> (continued)</span>}
         </h2>
         {(counts || timeMins) && (
           <span className="ml-2 text-xs text-stone-400 dark:text-stone-400 tabular-nums font-normal normal-case tracking-normal flex items-center gap-1">
             {timeMins ? (
               <>
                 <span className={timeMins.afterCut < timeMins.original - 0.01 ? "text-amber-600 font-medium" : ""}>
-                  {fmtMins(timeMins.afterCut)}
+                  {formatMinutes(timeMins.afterCut, "m")}
                 </span>
                 {!isClean && timeMins.afterCut < timeMins.original - 0.01 && (
-                  <span className="text-stone-300 dark:text-stone-600">/ {fmtMins(timeMins.original)}</span>
+                  <span className="text-stone-300 dark:text-stone-600">/ {formatMinutes(timeMins.original, "m")}</span>
                 )}
                 <span className="text-stone-300 dark:text-stone-600">@ {wpm}wpm</span>
               </>
@@ -168,34 +135,18 @@ export default function ActBlock({
       {!collapsed && (
         <div className="space-y-6">
           {displayScenes.map((scene) => {
-            const pauseEntry = pauses?.[`after:${scene.id}`];
+            const pauseEntry = activeCut.pauses?.[`after:${scene.id}`];
             return (
               <React.Fragment key={`${scene.id}-${generation}`}>
                 <SceneBlock
+                  {...sceneProps}
                   scene={scene}
-                  units={unitsByScene.get(scene.id) || []}
-                  assignments={assignments}
-                  actors={actors}
-                  castList={castList}
-                  speechEdits={speechEdits}
-                  onCutUnit={onCutUnit}
-                  onRestoreUnits={onRestoreUnits}
-                  onRestoreSpeech={onRestoreSpeech}
-                  filteredCharacterIds={filteredCharacterIds}
-                  sceneCounts={lineCounts?.byScene[scene.id]}
-                  collapsed={collapsedScenes?.has(scene.id) ?? false}
-                  onToggleCollapsed={() => onToggleScene?.(scene.id)}
-                  speechReassignments={speechReassignments}
-                  charsWithEntrance={charsWithEntrance}
-                  onReassign={onReassign}
-                  characterAliases={characterAliases}
-                  stageDirectionEdits={stageDirectionEdits}
-                  onSplit={onSplit}
-                  onMerge={onMerge}
-                  insertions={insertions}
-                  onAddInsertion={onAddInsertion}
-                  onRestoreScene={onRestoreScene}
+                  view={views.get(scene.id)!}
                   activeCut={activeCut}
+                  filteredCharacterIds={filteredCharacterIds}
+                  sceneCounts={lineCounts.byScene[scene.id]}
+                  collapsed={collapsedScenes.has(scene.id)}
+                  onToggleCollapsed={() => onToggleScene(scene.id)}
                 />
                 {pauseEntry && (
                   <PauseIndicator name={pauseEntry.name} minutes={pauseEntry.minutes} />

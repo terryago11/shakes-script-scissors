@@ -34,14 +34,17 @@ export default function InsertionModal({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const rawLines = text.split("\n").filter((l) => l.trim().length > 0);
+    // Pasted text can hold a word processor's soft line breaks and other control characters
+    const rawLines = text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/)
+      .map((l) => l.replace(/\p{Cc}/gu, " ").trim())
+      .filter(Boolean);
     if (rawLines.length === 0 || !characterId) return;
 
     if (isEditing) {
       // Editing: preserve existing insertion id and afterUnitId
       const lines: InsertedLine[] = rawLines.map((lineText, idx) => ({
         id: `ins_${existingInsertion!.id}_${idx}`,
-        text: lineText.trim(),
+        text: lineText,
       }));
       onSave({
         id: existingInsertion!.id,
@@ -54,7 +57,7 @@ export default function InsertionModal({
       const insertionId = generateId();
       const lines: InsertedLine[] = rawLines.map((lineText, idx) => ({
         id: `ins_${insertionId}_${idx}`,
-        text: lineText.trim(),
+        text: lineText,
       }));
       onSave({
         id: insertionId,

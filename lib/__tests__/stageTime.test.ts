@@ -50,6 +50,36 @@ test("the On Stage panel carries people across scenes within an act, not between
   assert.deepEqual([...onStage.get("2.1")!], ["B"]);
 });
 
+test("an entrance the director adds counts like one in the text", () => {
+  const play = makePlay([[[makeSpeech("s1", "A", 100), makeSpeech("s2", "A", 200)]]]);
+  const cut = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: "s1", text: "Enter A", characters: ["A"], stageType: "entrance" } } });
+  assert.equal(minutes(play).A ?? 0, 0);
+  assert.equal(minutes(play, cut).A, 2);
+  assert.deepEqual([...computeOnStageByScene(play, cut).get("1.1")!], ["A"]);
+});
+
+test("cutting a song takes its minutes off the show and leaves the original time alone", () => {
+  const song = makeSpeech("song", "A", "la la la la la|la la la la la");
+  for (const line of song.lines) line.isSong = true;
+  const play = makePlay([[[makeDirection("in", "entrance", ["A"]), song, makeSpeech("s1", "A", 100)]]]);
+  const time = (cut = {}) => computeStageTime(play, makeCut({ stageDurations: { song: 5 }, ...cut }), settings);
+  const { totalMinutes, originalTotalMinutes } = time();
+  for (const cut of [{ cutMap: { song: "cut" } }, { lineCutMap: { "song-l1": "cut", "song-l2": "cut" } }] as const) {
+    assert.equal(time(cut).originalTotalMinutes, originalTotalMinutes);
+    assert.equal(time(cut).totalMinutes, 1);
+  }
+  assert.ok(totalMinutes > 6);
+});
+
+test("a scene divided at an inline direction shares its stage time between the parts", () => {
+  const speech = makeSpeech("s1", "A", [Array(100).fill("one").join(" "), Array(200).fill("two").join(" ")].join("|"));
+  speech.lines[1].stageNote = "To B";
+  const play = makePlay([[[makeDirection("in", "entrance", ["A", "B"]), speech]]]);
+  const cut = makeCut({ sceneSubdivisions: { "1.1": [{ id: "x", afterUnitId: "s1" }] } });
+  const { byCharacter } = computeStageTime(play, cut, settings);
+  assert.deepEqual(byCharacter.B.scenes.map((s) => s.minutes), [1, 2]);
+});
+
 test("counts use the words that are left, and credit every speaker of a shared speech", () => {
   const play = makePlay([[[makeSpeech("s1", ["A", "B"], "one two three|four five"), makeSpeech("s2", "A", "six")]]]);
   const cut = makeCut({ speechEdits: { s1: { unitId: "s1", ops: [{ type: "cut", lineId: "s1-l1", start: 0, end: 13 }] } } });

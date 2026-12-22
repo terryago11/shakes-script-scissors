@@ -136,8 +136,8 @@ html.renaissance em {
   color: #5c2010;
 }
 
-/* Ornamental section separators */
-html.renaissance .border-t::before {
+/* Ornamental section separators. Only on empty rules: elsewhere it pushes the content aside. */
+html.renaissance .border-t:empty::before {
   content: "❧ ";
   color: #8b1a1a;
   font-size: 0.85em;

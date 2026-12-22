@@ -17,7 +17,8 @@ app/
 
 components/
   ScriptEditor/
-    ScriptEditor.tsx        ← orchestrates play, computes cuts + stage time; view-mode switch; [Info]/[On Stage] sidebar tabs
+    ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; [Info]/[On Stage] sidebar tabs
+    useCutSelection.ts      ← turns a mouse or touch selection into cuts
     ActBlock.tsx            ← collapsible act; filters by character/focus
     SceneBlock.tsx          ← collapsible scene, focus mode, restore-all button
     SpeechBlock.tsx         ← speech unit, line-level cuts, word-level edits, speech reassignment, running line counter
@@ -140,7 +141,7 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 ## Running Line Counter
 
-Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean mode: kept lines only. Diff mode: left = kept, right = all. `SceneBlock` pre-computes `speechStartLines: Map<unitId, offset>`; `SpeechBlock` receives `speechLineOffset`.
+Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean mode: kept lines only. Diff mode: left = kept, right = all. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
 
 ## MetricContext (`lib/ui/MetricContext.tsx`)
 

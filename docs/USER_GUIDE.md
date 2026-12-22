@@ -68,15 +68,19 @@ The toolbar shows the active tool. Switch tools using the buttons:
 - **W Edit** — click individual words to cut or insert them
 - **✕ Done** (or press Esc) — exit edit mode
 
-**Undo/Redo**: the toolbar includes ↩ ↪ buttons (up to 20 steps).
+**Undo/Redo**: use the toolbar buttons, or **Cmd/Ctrl+Z** to undo and **Cmd/Ctrl+Shift+Z** or **Ctrl+Y** to redo (up to 20 steps). While you type in a text field, these keys work on that field instead.
 
-**Edit navigation**: when a tool is active and you have made edits, a **← N / total edits →** counter appears in the toolbar. Click the arrows to jump between edits in document order — the script scrolls to each one and expands any collapsed act or scene automatically. The count and pool update as you make or restore edits. The counter is hidden in **none** / **Done** mode.
+**Edit navigation**: when a tool is active and you have made edits, a **← N / total edits →** counter appears in the toolbar. Each tool counts its own edits; **Restore** counts them all. Click the arrows to jump between edits in document order — the script scrolls to each one and expands any collapsed act or scene automatically. The count and pool update as you make or restore edits. The counter is hidden in **none** / **Done** mode.
 
 **Help**: click **?** in the toolbar for tool-specific instructions. The Cut tool `?` also shows a "How to cut a play" guide.
 
 ### Making cuts
 
-**Drag to cut**: in Cut mode, click and drag across any text — from a single word to whole speeches across a scene. The selection highlights in red; release to cut.
+**Drag to cut**: in Cut mode, click and drag across any text — from a single word to whole speeches across a scene. Release to cut. If you let go outside the script, the cut stops where the pointer left the text.
+
+**On a touch screen**: select text the way you normally would, then tap **✂ Cut selection** at the bottom right.
+
+**Cut one speech**: click **✂ cut** beside the speaker's name. You can also reach this button with Tab and press Enter.
 
 A speech with some words or lines cut shows in amber (partially cut) rather than full strikethrough.
 

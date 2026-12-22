@@ -35,7 +35,7 @@ export default function InsertionBlock({
   // When continuing the same character, hide the name header entirely.
   if (isClean) {
     return (
-      <div className="group flex gap-3 py-2 px-2 rounded">
+      <div data-unit-id={insertion.id} className="group flex gap-3 py-2 px-2 rounded">
         <div className="w-1 rounded-full shrink-0 mt-1 bg-stone-300 dark:bg-stone-600" style={{ minHeight: "1.25rem" }} />
         <div className="flex-1 min-w-0">
           {!isContinuation && (
@@ -56,7 +56,7 @@ export default function InsertionBlock({
   }
 
   return (
-    <div className="group flex gap-3 py-2 px-2 rounded border-l-2 border-green-400 dark:border-green-600 bg-green-50/50 dark:bg-green-950/20">
+    <div data-unit-id={insertion.id} className="group flex gap-3 py-2 px-2 rounded border-l-2 border-green-400 dark:border-green-600 bg-green-50/50 dark:bg-green-950/20">
       {/* Green bar */}
       <div className="w-1 rounded-full shrink-0 mt-1 bg-green-400 dark:bg-green-600" style={{ minHeight: "1.25rem" }} />
 
