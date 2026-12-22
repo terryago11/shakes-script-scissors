@@ -28,3 +28,11 @@ _Persistent error log — append only, never delete._
 - **Code review Dec 2026**: files that code opens by path from `node_modules` need an `outputFileTracingIncludes` entry in `next.config.ts`, or the standalone and desktop builds lack them.
 - **Code review Dec 2026**: when the casting sheet moved from HTML to PDF, its blank mode was lost and the sheet showed the current casting. Check the documented behaviour when porting an export.
 - **Code review Dec 2026**: the editor kept its own lists of edits, search matches and focused counts, worked out from the play instead of the screen, and they drifted. Build such lists from `buildSceneView` items (`lib/cuts/scriptIndex.ts`).
+- **Code review Dec 2026**: parser changes silently moved saved cuts: a line that is divided differently, or whose text changes, takes the cuts stored for it to other words. Raise `PROJECT_VERSION` and extend `upgradeProject.ts` with every such change, and compare all plays word by word with the released version.
+- **Code review Dec 2026**: code that read raw `scene.units` used only `line.text` and missed the words before an inline direction (`stageNotePre`). Go through `expandScene` or `buildSceneView`.
+- **Code review Dec 2026**: a clone listed `Cut` fields one by one and missed `markedForRemoval`. Copy the whole object.
+- **Code review Dec 2026**: a trial copy must never be filled from the live value of the thing it is a copy of. Auditions laid the live cast over the chosen option, and each could then silently replace the other.
+- **Code review Dec 2026**: `fast-xml-parser` without `preserveOrder` loses the order of different sibling tags. That is how text around `<w:br/>` and `<w:tab/>` disappeared from Word imports.
+- **Code review Dec 2026**: killing the `npm` or `npx` parent of `next dev` or `next start` leaves the server running, and later checks then test old code. Start `node` directly so that the saved pid is the server's, and stop that.
+- **Code review Dec 2026**: React's `autoFocus` does nothing inside a native `<dialog>`, because it runs before `showModal()`. Use `data-autofocus` with `components/Dialog.tsx`.
+- **Code review Dec 2026**: a standalone build was served without copying `.next/static` afresh, so every page stayed on "Loading". Copy it after each build.

@@ -11,9 +11,8 @@ app/
     layout.tsx            ← loads the project; nav bar (Settings, view-mode dropdown, scene jumper)
     page.tsx              ← ScriptEditor (main cutting view)
     casting/              ← CastingManager (actor-character assignments + conflict detection)
-    dashboard/            ← SceneDashboard (3-tab view: Scenes & Pauses, Matrix, Rehearsal)
+    dashboard/            ← SceneDashboard (tabs below)
     export/               ← ExportMenu + CueScriptDocument (print cue scripts)
-  view/page.tsx           ← read-only shared view (loads project from URL hash)
 
 components/
   Dialog.tsx                ← base for modal dialogs (native <dialog>: Escape, focus containment, focus return)
@@ -32,7 +31,9 @@ components/
     CharacterRow.tsx        ← single character row with bar chart
     ActorRow.tsx            ← single actor row with bar chart
   CastingManager/
-    CastingManager.tsx      ← builds simultaneous-pairs map, computes conflict warnings; actor rename/delete; suggest cast; ? help
+    CastingManager.tsx      ← the cast or the draft on trial, conflict warnings, actors; ? help
+    AuditionBar.tsx         ← saved options, Update Option, + New Option, Choose
+    SuggestPanel.tsx        ← suggested cast and its preview
     CharacterCard.tsx       ← actor dropdown with ⚠ conflicts; cut counts; alias editing; character link pills
   Dashboard/
     SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
@@ -40,7 +41,8 @@ components/
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals; Table/Chart
     PresenceChart.tsx       ← Tableau-style presence chart; play-level FTLN swimlane + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side-by-side)
-    IntegrityChecks.tsx     ← no-exit/no-entrance/presence-only/few-lines warning cards; Removed/Flagged Characters section; Name Diagnostics table
+    MissingEntrances.tsx    ← notice about characters who speak without an entrance
+    IntegrityChecks.tsx     ← no-exit/missing-entrance/presence-only/few-lines warning cards; Removed/Flagged Characters section; Name Diagnostics table
 ```
 
 ## Saving (`lib/project/projectStorage.ts`)
@@ -84,7 +86,9 @@ On-stage tracking uses **entrance/exit SDs only** — no fallback from speech pr
 - Adding a character to an SD → their cut stage time increases; original unchanged
 - Removing → cut stage time decreases; original unchanged
 
-`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `totalMinutes`/`originalTotalMinutes`, `warnings` (`"no-exit"|"no-entrance"` — filtered to non-empty `characterId`).
+`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"no-exit"|"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`.
+
+Speaking puts nobody on stage, so a character who speaks without an entrance has no stage time in that scene. `findMissingEntrances` lists them for each scene; the dashboard and the Casting page show the list, and the director adds them to a direction.
 
 ## Count Audit Harness (`scripts/audit-counts.ts`)
 
@@ -136,6 +140,10 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 - Update Option on the chosen option leaves the cast alone and marks the option `aheadOfCast` until it is chosen again. If the cast is changed in the meantime, it is no longer that option, and is saved as "Working cast" when Auditions next opens
 - An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to the cut
 
+## Word Import (`lib/import/`)
+
+`alignWords` pairs the words of a document with the words of the play, so the layout of the document does not matter. Phrases of six words that occur once in both texts are paired first; matches grow back to the start of their speech and then outward; the longest common runs fill what is left. Speaker names and stage directions are paired too, so that they are recognised and left alone. `parseWordCuts` then cuts exactly the highlighted words and lists the highlighted text that it did not find.
+
 ## Character Aliases
 
 Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Play` data. Propagated via `resolveCharacterName()`. Alias editing: hover name → pencil → inline input → Enter/blur. Cleared by deleting the key. Cloned when duplicating a cut.
@@ -146,17 +154,17 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 ## Scene Dashboard Tabs
 
-**Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; ⏸ inserts named intermissions with durations.
+**Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; ⏸ inserts named intermissions with durations. A scene can be divided into parts: `ADD_SCENE_SPLIT` and `REMOVE_SCENE_SPLIT` carry the expanded units of the scene (`sceneUnits`), and pauses at divisions get new keys when the divisions change.
 
 **Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. Table/Chart toggle (Chart = horizontal bars by total descending). `buildCharSceneMatrix` in `SceneDashboard.tsx` re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. CutEngine is the sole place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
 
 **Tab 3 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (consecutive scenes sharing ≥1 actor, multi-scene only).
 
-**Tab 4 — Integrity** (`IntegrityChecks.tsx`): Missing Exit/Entrance SD cards with expandable scene lists and `~l.N` locations. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
+**Tab 4 — Integrity** (`IntegrityChecks.tsx`): Cards for a missing entrance or exit with expandable scene lists and `~l.N` locations. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
 
 ## Speech Reassignment
 
-`Cut.speechReassignments?: Record<unitId, characterId>`. Hover name → `⇄` icon → dropdown. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
+`Cut.speechReassignments?: Record<unitId, characterId[]>`. Hover name → `⇄` icon → dropdown. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
 
 ## Running Line Counter
 
