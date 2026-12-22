@@ -103,27 +103,36 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 **When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add a 7th/8th pass if a new cut surface is introduced. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
 
-## Doubling Conflict Detection (`CastingManager.tsx`)
+## Doubling Limits (`lib/cuts/CastingUtils.ts`)
 
-`computeSimultaneousMap` walks entrance/exit SDs → `Map<charId, Set<charId>>` of characters ever simultaneously on stage.
-- `conflictCount` badge (⚠ N) = N simultaneous partners sharing the same actor
-- Actor dropdown shows `⚠ ActorName` as pre-warning before assignment
+`computeDoublingLimits(play, cut, settings)` gives, for each pair of characters who should not share an actor, the reason. The Casting page (conflict list, ⚠ badges, dropdown warnings, "can also play" lists) and Suggest all use it, so they cannot disagree.
+
+| Reason | Meaning |
+|--------|---------|
+| `together` | The entrance/exit SDs put them on stage at the same time |
+| `unplaced` | Both speak in a scene where one of them is off stage by the SDs (`speakersOffStage`), so the text does not say whether they meet |
+| `quickChange` | One enters less than the quick-change threshold after the other exits |
 
 ### Quick-change warnings (`lib/cuts/QuickChangeEngine.ts`)
 
-`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). Each `QuickChangeWarning` carries exit/enter scene IDs, act/scene numbers, `exitApproxLine`/`enterApproxLine` (scene-relative original-text line count), and `gapMinutes`.
-
-`exitApproxLine` counts all speech `lineCount`s in the scene up to exit regardless of cut status — matches uncut script for physical reference.
+`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). Each `QuickChangeWarning` carries the two characters, `exitLocation`/`enterLocation` (`Act 1, scene 2: ~l.47`) and `gapMinutes`. The line number counts every speech of the scene up to that point regardless of cut status, to match the printed text.
 
 ## Minimum Cast Suggestion (`lib/cuts/CastingUtils.ts`)
 
-Welsh–Powell greedy graph colouring:
+`suggestMinimumCast(charIds, limits, options)`, a greedy graph colouring:
 
-1. `buildForbiddenPairs(play, cut, settings)` — walks cut play tracking cumulative minutes; pairs with gap < threshold are forbidden
-2. Sort characters descending by simultaneous-pair count, tie-break by line count
-3. Union-find merges `sameActorPairs` (existing assignments + character links) into groups
-4. Greedy colouring — lowest slot not used by any simultaneous/forbidden neighbour
-5. Prefer least-loaded slot among valid options to balance cast
+1. Characters who must share an actor (`sameActorPairs`: character links, and characters the cast list names twice) become one part, whatever the limits say
+2. A part linked to someone already cast goes to that actor (`joins`)
+3. The other parts, from most lines to fewest: each goes to the actor with the fewest lines among those it has no limit with, or else to a new actor. This gives `naturalMinimum`
+4. Fewer actors wanted: merge the two groups with the least shared time, again and again. More wanted: the actor with most parts gives up their second largest
+5. `conflicts` lists every doubled pair who meet, or may
+
+## Cast and Cast Options (`lib/project/castOptions.ts`)
+
+- The cast is `project.assignments`. The chosen option (`activeCastOptionId`) is its saved copy: `setCast` writes every change on the Casting page to both
+- Audition Mode works on a draft, held in memory by `AuditionModeContext`: a saved option plus the unsaved changes. The draft reaches its option with Update Option, a new option with + New Option, and the cast only with Choose. Leaving drops it
+- Update Option on the chosen option leaves the cast alone and marks the option `aheadOfCast` until it is chosen again. If the cast is changed in the meantime, it is no longer that option, and is saved as "Working cast" when Auditions next opens
+- An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to the cut
 
 ## Character Aliases
 
@@ -131,7 +140,7 @@ Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Pl
 
 ## Character Links
 
-Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). `TOGGLE_CHARACTER_LINK` store action. Links feed into `handleSuggest` as `sameActorPairs` — overrides quick-change forbidden pairs (encodes dramaturgical decision).
+Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). `TOGGLE_CHARACTER_LINK` store action. Links feed into `suggestMinimumCast` as `sameActorPairs` and override every doubling limit (encodes dramaturgical decision).
 
 ## Scene Dashboard Tabs
 

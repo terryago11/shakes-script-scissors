@@ -212,12 +212,12 @@ Open **Casting** from the nav bar (the person icon).
 
 Each character card shows the character name and their cut line/word/time counts. Use the actor dropdown on each card to assign an actor.
 
-- **⚠ prefix** in the dropdown — a warning that this actor is already assigned to a character who is on stage at the same time. Assigning them will create a conflict.
+- **⚠ prefix** in the dropdown — a warning that this actor is already assigned to a character who is on stage at the same time. Assigning them will create a conflict. It also appears when both speak in a scene and the script has no entrance there for one of them (see below).
 - **⚠ N badge** on a character card — N of this character's simultaneous-stage partners share the same assigned actor.
 
 ### Adding and managing actors
 
-Actors appear in the left column. Click **+ Add actor** to add one. Click an actor's name to rename it inline. Click the **×** button (with confirmation) to delete an actor and remove all their assignments.
+Actors appear in the left column. Click **+ Add actor** to add one. Click an actor's name to rename it inline. Click the **×** button to delete an actor and all their assignments, in the current cast and in every cast option. If they have any, a confirmation first lists where.
 
 Click **Unassign all** to clear every character-to-actor assignment at once. An inline confirmation bar appears before the action executes. In Audition Mode, this clears assignments in the current draft only without affecting the saved cast option.
 
@@ -229,29 +229,42 @@ Hover a character name on a card to reveal a pencil icon. Click it to open an in
 
 Below the line-count area on each character card, sky-blue pills show characters linked to this one. Click **+ link** to open a select of unlinked characters. Links tell the Suggest algorithm these two characters must share the same actor — useful for artistic doubling decisions you've already made.
 
+In Audition Mode, links you change belong to the option you are working on. Choosing that option makes them the links of the current cut. An option whose links you never changed uses the links of the cut.
+
 ### Suggesting a minimum cast
 
 Click **Suggest**. The tool uses graph colouring (Welsh–Powell algorithm) to find the minimum number of actors, respecting:
 - Simultaneous on-stage constraints (from entrance/exit SDs)
+- Missing entrances: two characters who both speak in a scene are kept apart when the script has no entrance there for one of them, because the tool cannot tell whether they meet
 - Quick-change timing (gaps below your threshold are forbidden pairs)
 - Character links (hard same-actor overrides)
 
-**Desired actor count**: before running, you can enter a target number of actors. The algorithm shows the natural minimum for reference. If your target is *below* the minimum, groups are merged (least shared stage-time first) and a forced-conflict panel lists the pairs that share an actor despite overlapping on stage. If your target is *above* the minimum, large groups are split into solos.
+**Desired actor count**: before running, you can enter the number of actors the show should have in all. The natural minimum is shown for reference. If your target is *below* the minimum, groups are merged (least shared stage-time first) and a panel lists the pairs that share an actor although they are, or may be, on stage together. If your target is *above* the minimum, the actors with most parts give some up. If there are not enough parts to go round, the preview says so.
+
+If you already have actors, choose between:
+- **Replace** — cast every part again. Your actors are used first, and more are added if needed. The cast you had stays available as a cast option in Audition Mode.
+- **Extend** — keep the cast and fill the parts nobody plays yet. Actors without a part are used first. A character linked to someone already cast goes to that actor.
 
 A preview panel shows the suggested groupings. Click **Apply** to create the actors and assignments, or **Dismiss** to discard.
+
+### Characters without an entrance
+
+The original texts leave some entrances out: the First to Fourth Plebeians in *Julius Caesar* 3.3 speak, but no direction names them. The tool only knows who meets from entrances and exits, so under **Doubling Conflicts** it lists the characters who speak in a scene while off stage, scene by scene. To settle such a case, open the scene in the script, select **Edit SDs** and add the character to the entrance where they come on.
 
 ### Audition Mode — comparing cast options
 
 **Audition Mode** lets you save and compare named casting configurations (e.g. "lean", "expanded", "star vehicle") without committing changes to your project.
 
-1. Click **Auditions** in the nav bar (visible when you are on the Casting page). The nav bar turns blue — you are now in Audition Mode.
+1. Click **Auditions** in the nav bar (visible when you are on the Casting page). The nav bar turns blue — you are now in Audition Mode, on the option that is your current cast. If your cast is not saved as an option yet, it is saved now, as "Default" or "Working cast".
 2. The chip bar shows all saved cast options. Click a chip to load that option's assignments into the editor. The current option is highlighted.
 3. Make assignment changes as normal — they go into the draft only, not into the project.
-4. Click **Update Option** (enabled when the draft has unsaved changes) to persist your edits back to that option.
-5. Click **+ New Option** to save the current draft state as a new named option.
-6. Click **Choose casting option: [name]** to apply the current draft to the project and exit Audition Mode.
-7. Click **Exit Auditions ×** (or navigate away) to exit without changing the project. If the draft has unsaved changes, an inline confirmation bar appears — click "Yes, exit" to discard or "Cancel" to stay.
+4. Click **Update Option** (enabled when the draft has unsaved changes) to persist your edits back to that option. The project keeps its cast, even if this is the option it was chosen from.
+5. Click **+ New Option** to save the current draft state as a new named option. You carry on with the new one; the option you started from stays as it was saved.
+6. Click **Choose casting option: [name]** to save the current draft, apply it to the project and exit Audition Mode.
+7. Click **Exit Auditions ×** (or navigate away, or press the browser's Back button) to exit without changing the project. If the draft has unsaved changes, an inline confirmation bar appears — click "Yes, exit" to discard or "Cancel" to stay.
 8. Click **Compare** to open a side-by-side modal comparing up to 3 options at once; switch between Words / Lines / Time metrics; click column headers to sort.
+
+The option your cast was chosen from (✓) follows the changes you make on the Casting page outside Audition Mode, so you can try another option and come back to it.
 
 > **Tip:** Actors are a global pool — all cast options share the same actor names and colours. Only assignments (and optional per-option must-double links) differ between options.
 
