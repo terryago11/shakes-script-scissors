@@ -6,13 +6,13 @@ import { exportDateSuffix } from "@/lib/project/projectUtils";
 
 // --- Zod schema for validation on import ---
 
-const ActorSchema = z.object({
+export const ActorSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
 });
 
-const AssignmentSchema = z.object({
+export const AssignmentSchema = z.object({
   characterId: z.string(),
   actorId: z.string(),
 });
@@ -29,7 +29,7 @@ const CastOptionSchema = z.object({
   createdAt: z.string(),
 }).transform(({ actors: _actors, ...rest }) => rest);
 
-const CutSchema = z.object({
+export const CutSchema = z.object({
   id: z.string(),
   name: z.string(),
   createdAt: z.string(),

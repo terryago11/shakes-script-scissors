@@ -1,35 +1,28 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
+import Link from "next/link";
 import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
-import { exportLineBuddy, lineBuddyFileName } from "@/lib/cuts/LineBuddyExporter";
+import { exportLineBuddy, LINE_BUDDY_SUFFIX } from "@/lib/cuts/LineBuddyExporter";
+import { sanitizeName } from "@/lib/export/fileNames";
+import { downloadExport, saveFile } from "@/lib/ui/download";
 import CueScriptDocument from "./CueScriptDocument";
 
 interface Props {
+  projectId: string;
   play: Play;
   cut: Cut;
   actors: Actor[];
   assignments: ActorAssignment[];
-  projectName?: string;
 }
 
-function triggerDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-export default function ExportMenu({ play, cut, actors, assignments }: Props) {
+export default function ExportMenu({ projectId, play, cut, actors, assignments }: Props) {
   const [selectedActorId, setSelectedActorId] = useState<string>(actors[0]?.id || "");
-  const [zipLoading, setZipLoading] = useState(false);
-  const [lineBuddyLoading, setLineBuddyLoading] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<"cue-scripts-zip" | "line-buddy-zip" | null>(null);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -70,52 +63,19 @@ export default function ExportMenu({ play, cut, actors, assignments }: Props) {
 
   function handleLineBuddySingle() {
     if (!selectedActor || !cueScript) return;
-    const html = exportLineBuddy(cueScript, selectedActor);
-    const blob = new Blob([html], { type: "text/html" });
-    triggerDownload(blob, lineBuddyFileName(selectedActor.name));
+    const blob = new Blob([exportLineBuddy(cueScript)], { type: "text/html" });
+    saveFile(blob, sanitizeName(selectedActor.name) + LINE_BUDDY_SUFFIX);
   }
 
-  async function handleZipDownload() {
-    setExportError(null);
-    setZipLoading(true);
+  async function handleDownloadAll(route: "cue-scripts-zip" | "line-buddy-zip") {
+    setExportMessage(null);
+    setDownloading(route);
     try {
-      const res = await fetch("/api/export/cue-scripts-zip", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ play, cut, actors, assignments }),
-      });
-      if (!res.ok) throw new Error(`Server error: ${res.status}`);
-      const blob = await res.blob();
-      const disposition = res.headers.get("Content-Disposition") ?? "";
-      const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^;"'\n]+)/i);
-      const filename = match ? decodeURIComponent(match[1]) : "cue_scripts.zip";
-      triggerDownload(blob, filename);
+      setExportMessage(await downloadExport(route, { playId: play.id, cut, actors, assignments }));
     } catch (e) {
-      setExportError(e instanceof Error ? e.message : "Download failed");
+      setExportMessage(`Nothing was downloaded. ${(e as Error).message}`);
     } finally {
-      setZipLoading(false);
-    }
-  }
-
-  async function handleLineBuddyDownload() {
-    setExportError(null);
-    setLineBuddyLoading(true);
-    try {
-      const res = await fetch("/api/export/line-buddy-zip", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ play, cut, actors, assignments }),
-      });
-      if (!res.ok) throw new Error(`Server error: ${res.status}`);
-      const blob = await res.blob();
-      const disposition = res.headers.get("Content-Disposition") ?? "";
-      const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^;"'\n]+)/i);
-      const filename = match ? decodeURIComponent(match[1]) : "line_buddy.zip";
-      triggerDownload(blob, filename);
-    } catch (e) {
-      setExportError(e instanceof Error ? e.message : "Download failed");
-    } finally {
-      setLineBuddyLoading(false);
+      setDownloading(null);
     }
   }
 
@@ -123,9 +83,9 @@ export default function ExportMenu({ play, cut, actors, assignments }: Props) {
     return (
       <div className="max-w-4xl mx-auto px-6 py-12 text-stone-400 text-sm">
         No actors assigned yet.{" "}
-        <a href="" className="text-amber-600 underline">
+        <Link href={`/projects/${projectId}/casting`} className="text-amber-600 underline">
           Go to Casting to add actors.
-        </a>
+        </Link>
       </div>
     );
   }
@@ -185,18 +145,18 @@ export default function ExportMenu({ play, cut, actors, assignments }: Props) {
           {/* Batch downloads — separated visually */}
           <div className="flex items-center gap-2 ml-auto border-l border-stone-200 dark:border-stone-700 pl-3">
             <button
-              onClick={handleZipDownload}
-              disabled={zipLoading}
+              onClick={() => handleDownloadAll("cue-scripts-zip")}
+              disabled={downloading !== null}
               className="px-3 py-1.5 text-xs rounded border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
             >
-              {zipLoading ? "Generating…" : "Download All as ZIP"}
+              {downloading === "cue-scripts-zip" ? "Generating…" : "Download All as ZIP"}
             </button>
             <button
-              onClick={handleLineBuddyDownload}
-              disabled={lineBuddyLoading}
+              onClick={() => handleDownloadAll("line-buddy-zip")}
+              disabled={downloading !== null}
               className="px-3 py-1.5 text-xs rounded border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
             >
-              {lineBuddyLoading ? "Generating…" : "All Line Buddies (ZIP)"}
+              {downloading === "line-buddy-zip" ? "Generating…" : "All Line Buddies (ZIP)"}
             </button>
           </div>
         </div>
@@ -221,9 +181,8 @@ export default function ExportMenu({ play, cut, actors, assignments }: Props) {
           </div>
         )}
 
-        {/* Error display */}
-        {exportError && (
-          <p className="mt-2 text-xs text-red-600 dark:text-red-400">{exportError}</p>
+        {exportMessage && (
+          <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{exportMessage}</p>
         )}
       </div>
 

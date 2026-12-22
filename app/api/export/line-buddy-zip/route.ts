@@ -1,46 +1,19 @@
-import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
-import { exportLineBuddy, lineBuddyFileName, lineBuddyZipFileName } from "@/lib/cuts/LineBuddyExporter";
-import type { Play } from "@/types/play";
-import type { Actor, ActorAssignment, Cut } from "@/types/project";
+import { exportLineBuddy, LINE_BUDDY_SUFFIX } from "@/lib/cuts/LineBuddyExporter";
+import { CastExportRequest, exportRoute } from "@/lib/export/exportRoute";
+import { actorFileNames, sanitizeName } from "@/lib/export/fileNames";
 
-interface RequestBody {
-  play: Play;
-  cut: Cut;
-  actors: Actor[];
-  assignments: ActorAssignment[];
-}
-
-export async function POST(req: NextRequest) {
-  let body: RequestBody;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const { play, cut, actors, assignments } = body;
-  if (!play || !cut || !actors || !assignments) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-  }
-
+export const POST = exportRoute(CastExportRequest, async ({ cut, actors, assignments }, play) => {
   const zip = new JSZip();
-
-  for (const actor of actors) {
-    const cueScript = buildCueScript(play, cut, actor, assignments, cut.characterAliases);
-    const html = exportLineBuddy(cueScript, actor);
-    zip.file(lineBuddyFileName(actor.name), html);
-  }
-
-  const zipBuffer = await zip.generateAsync({ type: "nodebuffer" });
-  const zipName = lineBuddyZipFileName(play.title, cut.name);
-
-  return new NextResponse(new Uint8Array(zipBuffer), {
-    status: 200,
-    headers: {
-      "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`,
-    },
+  const fileNames = actorFileNames(actors, LINE_BUDDY_SUFFIX);
+  actors.forEach((actor, i) => {
+    zip.file(fileNames[i], exportLineBuddy(buildCueScript(play, cut, actor, assignments, cut.characterAliases)));
   });
-}
+
+  return {
+    name: `${sanitizeName(play.title)}_${sanitizeName(cut.name)}_line_buddy.zip`,
+    type: "application/zip",
+    data: await zip.generateAsync({ type: "nodebuffer" }),
+  };
+});

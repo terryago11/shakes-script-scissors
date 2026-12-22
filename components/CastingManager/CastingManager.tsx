@@ -12,6 +12,7 @@ import { computeStageTime, computePairwiseSharedMinutes } from "@/lib/cuts/Stage
 import { characterIdToName } from "@/lib/folger/TeiParser";
 import { suggestMinimumCast, buildForbiddenPairs, computeSimultaneousMap } from "@/lib/cuts/CastingUtils";
 import { defaultColors, generateId } from "@/lib/project/projectUtils";
+import { downloadExport } from "@/lib/ui/download";
 import type { Actor, ActorAssignment, CastOption } from "@/types/project";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
 import CompareCastOptions from "./CompareCastOptions";
@@ -50,6 +51,7 @@ export default function CastingManager({ playId }: Props) {
   const [pendingConfirm, setPendingConfirm] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [showUnassignConfirm, setShowUnassignConfirm] = useState(false);
   const [castingSheetDownloading, setCastingSheetDownloading] = useState(false);
+  const [castingSheetMessage, setCastingSheetMessage] = useState<string | null>(null);
   const [localDesiredCount, setLocalDesiredCount] = useState<number | null>(null);
 
   // Reset audition mode when leaving the casting page
@@ -235,31 +237,19 @@ export default function CastingManager({ playId }: Props) {
   async function handlePrintCastingSheet() {
     if (!play || !activeCut) return;
     setCastingSheetDownloading(true);
+    setCastingSheetMessage(null);
     try {
-      const res = await fetch("/api/export/casting-grid-pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          play,
-          cut: activeCut,
-          actors: effectiveActors,
-          assignments: effectiveAssignments,
-          lineCounts,
-          stageTime,
-          characterLinks: effectiveCharacterLinks,
-          projectName: project?.name,
-          optionName: draft?.name,
-        }),
-      });
-      if (!res.ok) return;
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const safeName = (project?.name ?? play.title).replace(/[^A-Za-z0-9_-]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
-      a.download = `${safeName}_casting_sheet.pdf`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 100);
+      setCastingSheetMessage(await downloadExport("casting-grid-pdf", {
+        playId,
+        cut: activeCut,
+        actors: effectiveActors,
+        characterLinks: effectiveCharacterLinks,
+        wordsPerMinute: project?.settings?.wordsPerMinute,
+        projectName: project?.name,
+        optionName: draft?.name,
+      }));
+    } catch (e) {
+      setCastingSheetMessage(`The casting sheet was not downloaded. ${(e as Error).message}`);
     } finally {
       setCastingSheetDownloading(false);
     }
@@ -898,6 +888,9 @@ export default function CastingManager({ playId }: Props) {
               {castingSheetDownloading ? "Downloading…" : "Download Casting Sheet"}
             </button>
           </div>
+          {castingSheetMessage && (
+            <p role="alert" className="mb-3 text-xs text-red-600 dark:text-red-400">{castingSheetMessage}</p>
+          )}
 
           {/* Choose casting option row — applies selected option to the project */}
           {draft && (

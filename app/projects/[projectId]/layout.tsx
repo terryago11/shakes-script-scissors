@@ -12,6 +12,7 @@ import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import { SceneJumpProvider, useSceneJump } from "@/lib/ui/SceneJumpContext";
 import { EditModeProvider, useEditMode, type EditTool } from "@/lib/ui/EditModeContext";
 import { EditNavProvider, useEditNav } from "@/lib/ui/EditNavContext";
+import { downloadExport, fetchOrExplain } from "@/lib/ui/download";
 import { MetricProvider } from "@/lib/ui/MetricContext";
 import { ViewModeProvider, useViewMode, type ViewMode } from "@/lib/ui/ViewModeContext";
 import { SearchProvider, useSearch } from "@/lib/ui/SearchContext";
@@ -199,6 +200,7 @@ function ProjectNav({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportingHtml, setExportingHtml] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const [showSaveReminder, setShowSaveReminder] = useState(false);
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
@@ -264,10 +266,13 @@ function ProjectNav({
   async function handleExportHtml() {
     if (!activeCut) return;
     setExportingHtml(true);
+    setExportMessage(null);
     try {
-      const r = await fetch(`/api/play/${project.playId}`);
-      const play: Play = await r.json();
+      const res = await fetchOrExplain(`/api/play/${project.playId}`);
+      const play: Play = await res.json();
       exportScriptHtml(play, activeCut, project.name, project.actors, project.assignments);
+    } catch (e) {
+      setExportMessage(`The HTML script was not exported. ${(e as Error).message}`);
     } finally {
       setExportingHtml(false);
     }
@@ -276,25 +281,13 @@ function ProjectNav({
   async function handleExportDocx(viewMode: "clean" | "standard") {
     if (!activeCut) return;
     setExportingDocx(true);
+    setExportMessage(null);
     try {
-      const r = await fetch(`/api/play/${project.playId}`);
-      const play: Play = await r.json();
-      const res = await fetch("/api/export/script-docx", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ play, cut: activeCut, viewMode, projectName: project.name || project.playTitle, showLineNumbers }),
+      await downloadExport("script-docx", {
+        playId: project.playId, cut: activeCut, viewMode, projectName: project.name || project.playTitle, showLineNumbers,
       });
-      if (!res.ok) throw new Error("Export failed");
-      const blob = await res.blob();
-      const cdHeader = res.headers.get("Content-Disposition") ?? "";
-      const match = cdHeader.match(/filename\*=UTF-8''(.+)/);
-      const filename = match ? decodeURIComponent(match[1]) : `script_${viewMode}.docx`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+    } catch (e) {
+      setExportMessage(`The Word script was not exported. ${(e as Error).message}`);
     } finally {
       setExportingDocx(false);
     }
@@ -570,6 +563,17 @@ function ProjectNav({
           <button
             onClick={() => setShowSaveReminder(false)}
             className="ml-1 text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200 transition-colors text-base leading-none"
+            aria-label="Dismiss"
+          >✕</button>
+        </div>
+      )}
+
+      {exportMessage && (
+        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg border border-red-300 bg-red-50 text-red-800 shadow-lg dark:border-red-700 dark:bg-red-950/90 dark:text-red-200 text-sm">
+          <span>{exportMessage}</span>
+          <button
+            onClick={() => setExportMessage(null)}
+            className="ml-1 text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-200 transition-colors text-base leading-none"
             aria-label="Dismiss"
           >✕</button>
         </div>

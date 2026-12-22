@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchPlayXml, PLAYS } from "@/lib/folger/FolgerClient";
-import { parseTei } from "@/lib/folger/TeiParser";
-import { getCachedPlay, setCachedPlay } from "@/lib/folger/PlayCache";
+import { PLAYS } from "@/lib/folger/FolgerClient";
+import { loadPlay } from "@/lib/folger/PlayCache";
 
 export async function GET(
   _req: NextRequest,
@@ -13,16 +12,8 @@ export async function GET(
     return NextResponse.json({ error: `Unknown play ID: "${playId}"` }, { status: 404 });
   }
 
-  const cached = getCachedPlay(playId);
-  if (cached) {
-    return NextResponse.json(cached);
-  }
-
   try {
-    const xml = await fetchPlayXml(playId);
-    const play = parseTei(xml, playId);
-    setCachedPlay(playId, play);
-    return NextResponse.json(play);
+    return NextResponse.json(await loadPlay(playId));
   } catch (e) {
     console.error(`[/api/play/${playId}] Error:`, e);
     return NextResponse.json(

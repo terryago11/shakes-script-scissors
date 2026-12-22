@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import { useProject } from "@/lib/project/ProjectStore";
 import ExportMenu from "@/components/CueScript/ExportMenu";
+import { fetchOrExplain } from "@/lib/ui/download";
 import type { Play } from "@/types/play";
 
 export default function ExportPage({
@@ -13,15 +14,22 @@ export default function ExportPage({
   const { projectId } = use(params);
   const { project, activeCut } = useProject();
   const [play, setPlay] = useState<Play | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const playId = project?.playId;
 
   useEffect(() => {
-    if (!project) return;
-    fetch(`/api/play/${project.playId}`)
+    if (!playId) return;
+    fetchOrExplain(`/api/play/${playId}`)
       .then((r) => r.json())
-      .then(setPlay);
-  }, [project]);
+      .then(setPlay)
+      .catch((e: Error) => setLoadError(e.message));
+  }, [playId]);
 
   if (!project || project.id !== projectId || !activeCut) return null;
+
+  if (loadError) {
+    return <div className="text-red-500 dark:text-red-400 text-sm p-6">{loadError}</div>;
+  }
 
   if (!play) {
     return <div className="text-stone-400 text-sm p-6">Loading play…</div>;
@@ -29,11 +37,11 @@ export default function ExportPage({
 
   return (
     <ExportMenu
+      projectId={projectId}
       play={play}
       cut={activeCut}
       actors={project.actors}
       assignments={project.assignments}
-      projectName={project.name}
     />
   );
 }

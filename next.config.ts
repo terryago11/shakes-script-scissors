@@ -25,6 +25,15 @@ const nextConfig: NextConfig = {
   },
   // Keep pdfkit external so its __dirname-based AFM font resolution works at runtime.
   serverExternalPackages: ["pdfkit"],
+  // lib/export/pdfText.ts opens these by path, which the standalone build does not notice.
+  outputFileTracingIncludes: {
+    "/api/export/*": [
+      "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf",
+      "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf",
+      "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Oblique.ttf",
+      "./node_modules/dejavu-fonts-ttf/LICENSE",
+    ],
+  },
   async headers() {
     return [
       {

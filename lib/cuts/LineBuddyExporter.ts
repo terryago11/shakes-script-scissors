@@ -1,13 +1,9 @@
 import type { CueScript, CueEntry } from "@/types/cut";
-import type { Actor } from "@/types/project";
+import { cueLines, directionMark } from "./cueLines";
+import { escHtml, scriptJson } from "./HtmlExporter";
 
-function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+/** Goes after the actor's name in a file name */
+export const LINE_BUDDY_SUFFIX = "_line_buddy.html";
 
 interface SceneBlock {
   sceneId: string;
@@ -41,9 +37,9 @@ function buildScenes(entries: CueScript["entries"]): SceneBlock[] {
   return scenes.filter((s) => s.items.some((i) => i.type === "lines"));
 }
 
-export function exportLineBuddy(cueScript: CueScript, actor: Actor): string {
+export function exportLineBuddy(cueScript: CueScript): string {
   const scenes = buildScenes(cueScript.entries);
-  const sceneData = JSON.stringify(
+  const sceneData = scriptJson(
     scenes.map((s) => ({
       sceneId: s.sceneId,
       actId: s.actId,
@@ -54,14 +50,15 @@ export function exportLineBuddy(cueScript: CueScript, actor: Actor): string {
         text: e.text,
         characterName: e.characterName,
         cueSpeaker: e.cueSpeakerName,
-        isSong: e.isSong ?? false,
+        lines: e.type === "lines" ? cueLines(e) : undefined,
+        mark: e.type === "stage" ? directionMark(e) : undefined,
         isDance: e.isDance ?? false,
       })),
     }))
   );
 
-  const title = esc(`${actor.name} — Line Buddy`);
-  const subtitle = esc(`${cueScript.playTitle} · ${cueScript.cutName}`);
+  const title = escHtml(`${cueScript.actorName} — Line Buddy`);
+  const subtitle = escHtml(`${cueScript.playTitle} · ${cueScript.cutName}`);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -81,6 +78,8 @@ export function exportLineBuddy(cueScript: CueScript, actor: Actor): string {
     --muted: #78716c;
     --border: #e7e5e4;
     --reveal-bg: #fffbeb;
+    --song: #7c3aed;
+    --dance: #0891b2;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -92,9 +91,11 @@ export function exportLineBuddy(cueScript: CueScript, actor: Actor): string {
       --border: #44403c;
       --stone-light: #292524;
       --reveal-bg: #1c1400;
+      --song: #a78bfa;
+      --dance: #22d3ee;
     }
   }
-  html, body { height: 100%; }
+  html { height: 100%; }
   body {
     font-family: Georgia, serif;
     background: var(--stone-light);
@@ -225,7 +226,7 @@ export function exportLineBuddy(cueScript: CueScript, actor: Actor): string {
     line-height: 1.6;
     white-space: pre-wrap;
   }
-  .speech-text.song-text { color: #7c3aed; font-style: italic; }
+  .song-text { color: var(--song); font-style: italic; }
 
   /* Stage direction */
   .stage-dir {
@@ -381,15 +382,14 @@ function render() {
       var nameHtml = item.characterName
         ? '<div class="speech-name">' + esc(item.characterName) + '</div>'
         : '';
-      var songClass = item.isSong ? ' song-text' : '';
-      var textHtml = '<div class="speech-text' + songClass + '">' + esc(item.text).replace(/\\n/g, '<br>') + '</div>';
+      var textHtml = '<div class="speech-text">' + item.lines.map(function(line) {
+        return '<div' + (line.isSong ? ' class="song-text"' : '') + '>' + esc(line.text) + '</div>';
+      }).join('') + '</div>';
       itemsHtml += '<div class="entry" data-line-idx="' + lineItemCounter + '"><div class="lines-block' + hiddenClass + '">' + nameHtml + textHtml + '</div></div>';
       lineItemCounter++;
     } else if (item.type === 'stage') {
-      var sdPrefix = '';
-      if (item.isSong) sdPrefix = '<span style="color:#7c3aed">&#9834; </span>';
-      if (item.isDance) sdPrefix = '<span style="color:#0891b2">&#8859; </span>';
-      itemsHtml += '<div class="entry"><div class="stage-dir">[' + sdPrefix + esc(item.text) + ']</div></div>';
+      var markHtml = '<span style="color:var(' + (item.isDance ? '--dance' : '--song') + ')">' + item.mark + '</span>';
+      itemsHtml += '<div class="entry"><div class="stage-dir">[' + markHtml + esc(item.text) + ']</div></div>';
     }
   }
 
@@ -415,11 +415,19 @@ function render() {
   document.getElementById('sceneJump').value = sceneIdx;
   updateNavButtons();
 
-  // Scroll newly revealed line into view
-  if (revealIdx >= 0 && !allRevealed) {
-    var el = document.querySelector('[data-line-idx="' + revealIdx + '"]');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+  if (revealIdx < 0) window.scrollTo(0, 0);
+  else showRevealed();
+}
+
+// Scroll until the revealed speech is clear of the two bars, with the cue for the next speech if there is room
+function showRevealed() {
+  var speech = document.querySelector('[data-line-idx="' + revealIdx + '"]');
+  var next = document.querySelector('[data-line-idx="' + (revealIdx + 1) + '"]');
+  var end = next ? next.previousElementSibling : speech;
+  var above = speech.getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom - 8;
+  var below = end.getBoundingClientRect().bottom - document.getElementById('revealBar').getBoundingClientRect().top + 8;
+  var by = above < 0 ? above : Math.min(above, Math.max(below, 0));
+  if (by !== 0) window.scrollBy({ top: by, behavior: 'smooth' });
 }
 
 function advance() {
@@ -506,13 +514,4 @@ render();
 </script>
 </body>
 </html>`;
-}
-
-export function lineBuddyFileName(actorName: string): string {
-  return actorName.replace(/[^a-zA-Z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "") + "_line_buddy.html";
-}
-
-export function lineBuddyZipFileName(playTitle: string, cutName: string): string {
-  const slug = (s: string) => s.replace(/[^a-zA-Z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
-  return `${slug(playTitle)}_${slug(cutName)}_line_buddy.zip`;
 }

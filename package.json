@@ -28,6 +28,8 @@
     "@types/react-dom": "^19.2.5",
     "autoprefixer": "^10.5.4",
     "bcryptjs": "^3.0.3",
+    "bidi-js": "^1.1.0",
+    "dejavu-fonts-ttf": "^2.37.3",
     "docx": "^9.6.1",
     "dotenv": "^16.6.1",
     "electron-log": "^5.4.3",
