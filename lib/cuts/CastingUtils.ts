@@ -240,7 +240,7 @@ export function suggestMinimumCast(
 
 /**
  * Characters with nothing left to do in the cut: no words to say, their own or given to them,
- * and no entrance or exit.
+ * and no entrance or exit. Every page and export that leaves characters out asks here.
  */
 export function fullyCutCharacters(play: Play, cut: Cut, linesLeft: Record<string, { afterCut: number }>): Set<string> {
   const moved = new Set<string>();
@@ -251,5 +251,5 @@ export function fullyCutCharacters(play: Play, cut: Cut, linesLeft: Record<strin
       if (stageType === "entrance" || stageType === "exit") resolved.characters.forEach((id) => moved.add(id));
     }
   }
-  return new Set(play.castList.map((c) => c.id).filter((id) => !moved.has(id) && !linesLeft[id]?.afterCut));
+  return new Set(Object.keys(linesLeft).filter((id) => !moved.has(id) && linesLeft[id].afterCut === 0));
 }

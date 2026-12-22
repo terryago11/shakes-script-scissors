@@ -863,11 +863,13 @@ interface Props {
   stageTime: StageTimeResult;
   /** Scene ID → characters who speak there with no stage time */
   missingEntrances: Map<string, Set<string>>;
+  /** Characters with nothing left to do in the cut */
+  fullyCut: Set<string>;
   characterAliases?: Record<string, string>;
   onToggleMarkedForRemoval?: (characterId: string) => void;
 }
 
-export default function IntegrityChecks({ play, activeCut, stageTime, missingEntrances, characterAliases, onToggleMarkedForRemoval }: Props) {
+export default function IntegrityChecks({ play, activeCut, stageTime, missingEntrances, fullyCut, characterAliases, onToggleMarkedForRemoval }: Props) {
   const activity = characterActivity(play, activeCut);
   const nameOf = (charId: string) => resolveCharacterName(charId, characterAliases, play.castList);
   const movements = (charId: string) => activity.get(charId)?.directions.filter((d) => d.type !== "other") ?? [];
@@ -897,7 +899,7 @@ export default function IntegrityChecks({ play, activeCut, stageTime, missingEnt
     }));
 
   const fullyRemovedChars: FullyRemovedChar[] = [...activity]
-    .filter(([charId, a]) => charId && a.speaksInOriginal && a.speeches === 0 && movements(charId).length === 0)
+    .filter(([charId, a]) => a.speaksInOriginal && fullyCut.has(charId))
     .map(([charId, a]) => ({ charId, charName: nameOf(charId), remnantSds: a.directions }))
     .sort((a, b) => a.charName.localeCompare(b.charName));
 

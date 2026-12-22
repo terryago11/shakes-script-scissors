@@ -8,6 +8,7 @@
 import PDFDocument from "pdfkit";
 import type { Character, Play } from "@/types/play";
 import type { Actor, Cut } from "@/types/project";
+import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
@@ -44,7 +45,7 @@ export interface CastingSheetCharacter {
   mustDouble: string[];
 }
 
-/** The roles this cut needs an actor for: they still speak, or their lines are gone but they still enter. */
+/** The roles this cut needs an actor for, the same ones as on the Casting page. */
 export function castingSheetCharacters(
   play: Play,
   cut: Cut,
@@ -53,6 +54,7 @@ export function castingSheetCharacters(
 ): CastingSheetCharacter[] {
   const { lineCounts } = computeCuts(play, cut, [], []);
   const stageTime = computeStageTime(play, cut, wordsPerMinute ? { wordsPerMinute } : undefined);
+  const fullyCut = fullyCutCharacters(play, cut, lineCounts.byCharacter);
   const nameOf = (id: string) => resolveCharacterName(id, cut.characterAliases, play.castList);
   const toCharacter = ({ id }: Character) => ({
     id,
@@ -63,9 +65,9 @@ export function castingSheetCharacters(
     mustDouble: characterLinks.filter((pair) => pair.includes(id)).map(([a, b]) => nameOf(a === id ? b : a)),
   });
   return play.castList
-    .filter(({ id }) => !cut.markedForRemoval?.includes(id))
+    .filter(({ id }) => !cut.markedForRemoval?.includes(id) && !fullyCut.has(id))
     .map(toCharacter)
-    .filter((c) => c.lines > 0 || (c.minutes > 0 && lineCounts.byCharacter[c.id].original > 0));
+    .filter((c) => c.lines > 0 || lineCounts.byCharacter[c.id].original > 0);
 }
 
 /** Letters that no font has are added to `missing`. */

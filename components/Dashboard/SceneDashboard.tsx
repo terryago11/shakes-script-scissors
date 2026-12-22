@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Play, Act, Scene } from "@/types/play";
 import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
+import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { runCountIntegrityCheck } from "@/lib/cuts/countIntegrityCheck";
 import type { LineCounts } from "@/types/cut";
@@ -516,6 +517,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           activeCut={activeCut}
           stageTime={stageTime}
           missingEntrances={missingEntrances}
+          fullyCut={fullyCutCharacters(play, activeCut, lineCounts.byCharacter)}
           characterAliases={activeCut.characterAliases}
           onToggleMarkedForRemoval={(characterId) =>
             dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId })

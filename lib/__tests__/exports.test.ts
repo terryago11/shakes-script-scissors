@@ -9,6 +9,7 @@ import { exportLineBuddy } from "@/lib/cuts/LineBuddyExporter";
 import { castingSheetCharacters } from "@/lib/export/castingGridPdf";
 import { renderCueScriptPdf } from "@/lib/export/cueScriptPdf";
 import { actorFileNames, sanitizeName } from "@/lib/export/fileNames";
+import type { Cut } from "@/types/project";
 import type { CueScript } from "@/types/cut";
 import { makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
@@ -75,6 +76,13 @@ test("the casting sheet lists the roles this cut needs", () => {
   const characters = castingSheetCharacters(play, cut, [["Given", "Lead"]]);
   assert.deepEqual(characters.map((c) => [c.name, c.lines]), [["Lead", 3], ["Silenced", 0], ["Given", 1], ["Chorus", 1]]);
   assert.deepEqual(characters[0].mustDouble, ["Given"]);
+});
+
+test("the casting sheet keeps a role whose lines are cut but who still comes and goes", () => {
+  const play = makePlay([[[makeSpeech("s1", "Lead", 5), makeDirection("d1", "exit", ["Fleance"]), makeSpeech("s2", "Fleance", 5)]]]);
+  const listed = (cutMap: Cut["cutMap"]) => castingSheetCharacters(play, makeCut({ cutMap }), []).map((c) => c.name);
+  assert.deepEqual(listed({ s2: "cut" }), ["Lead", "Fleance"]);
+  assert.deepEqual(listed({ s2: "cut", d1: "cut" }), ["Lead"]);
 });
 
 test("the casting sheet of a small company fits on a few pages", { skip: skipWithoutTexts }, async () => {
