@@ -31,7 +31,9 @@ export function parseTei(xml: string, playId: string): Play {
     attributeNamePrefix: "@_",
     preserveOrder: true,
     textNodeName: "#text",
-    trimValues: true,
+    // Keep whitespace: it is the only thing separating words across inline elements
+    // ("age <lb/>makes", "Flourish. <stage>Enter"). collapseWhitespace() tidies the result.
+    trimValues: false,
     parseAttributeValue: false,
     // Don't parse tag content as numbers
     parseTagValue: false,
@@ -59,10 +61,11 @@ export function parseTei(xml: string, playId: string): Play {
   const topDivs = collectByAttrValues(bodyChildren, "div", "@_type", TOP_DIV_TYPES);
 
   let speechIndex = 0;
-  let stageIndex = 0;
+  // Stage-direction ids are positional ("Ham-stg-12") and saved projects refer to them.
+  const playStageIds = { prefix: playId, next: 0 };
 
   // Helper: parse <stage> and <sp> children from a node list into ScriptUnit[]
-  function parseSceneUnits(children: unknown[], sceneId: string): ScriptUnit[] {
+  function parseSceneUnits(children: unknown[], sceneId: string, stageIds = playStageIds): ScriptUnit[] {
     const units: ScriptUnit[] = [];
     // Track when a <label> element says "Song" immediately before a <sp>
     let precedingLabelIsSong = false;
@@ -71,6 +74,7 @@ export function parseTei(xml: string, playId: string): Play {
     const partCtx = { accumulatedText: "" };
     for (const child of children) {
       const tagName = getTagName(child);
+      if (tagName === "#text") continue; // whitespace between elements
       if (tagName === "label") {
         // <label>Song.</label> appears in scene context before a song speech
         const labelText = extractAllText(getChildren(child));
@@ -92,7 +96,7 @@ export function parseTei(xml: string, playId: string): Play {
               const isContentSub = !subType || subType === "business" || subType === "delivery";
               const subIsSong = (isContentSub && /\bsong\b|\bsings\b|\bsinging\b/i.test(subText)) || undefined;
               const subIsDance = (isContentSub && /\bdance\b|\bdances\b|\bdancing\b/i.test(subText)) || undefined;
-              units.push({ type: "stage", id: `${playId}-stg-${stageIndex++}`, text: subText, characters: subChars, stageType: subType, isSong: subIsSong, isDance: subIsDance });
+              units.push({ type: "stage", id: `${stageIds.prefix}-stg-${stageIds.next++}`, text: subText, characters: subChars, stageType: subType, isSong: subIsSong, isDance: subIsDance });
             }
             precedingLabelIsSong = false;
             continue;
@@ -114,7 +118,7 @@ export function parseTei(xml: string, playId: string): Play {
         // `|| undefined` converts false → undefined so the field is omitted from the object (cleaner JSON)
         const isSong = (isContentSd && /\bsong\b|\bsings\b|\bsinging\b/i.test(text)) || undefined;
         const isDance = isDumbshow || (isContentSd && /\bdance\b|\bdances\b|\bdancing\b/i.test(text)) || undefined;
-        units.push({ type: "stage", id: `${playId}-stg-${stageIndex++}`, text, characters, stageType: normalizedStageType, isSong, isDance: isDance || undefined });
+        units.push({ type: "stage", id: `${stageIds.prefix}-stg-${stageIds.next++}`, text, characters, stageType: normalizedStageType, isSong, isDance: isDance || undefined });
         precedingLabelIsSong = false;
       } else if (tagName === "sp") {
         const inSongContext = precedingLabelIsSong;
@@ -174,8 +178,7 @@ export function parseTei(xml: string, playId: string): Play {
 
     // Collect scene, chorus, epilogue, and prologue divs within this structural div
     // (e.g. Henry V: choruses + epilogue are nested inside act divs)
-    const SCENE_DIV_TYPES = ["scene", "chorus", "epilogue", "prologue"];
-    const sceneDivs = collectByAttrValues(divChildren, "div", "@_type", SCENE_DIV_TYPES);
+    const sceneDivs = collectSceneDivs(divChildren);
 
     let scenes: Scene[];
 
@@ -191,13 +194,16 @@ export function parseTei(xml: string, playId: string): Play {
       let sceneFallbackN = 0;
       let chorusIdx = 0;
       scenes = sceneDivs.map((sceneDiv) => {
-        const sceneType = getAttr(sceneDiv, "@_type") ?? "scene";
+        // A scene the source mislabels as type="act" (King Lear 4.4) is an ordinary scene.
+        const isMislabelled = isMislabelledScene(sceneDiv);
+        const sceneType = isMislabelled ? "scene" : getAttr(sceneDiv, "@_type") ?? "scene";
         const isChorus = sceneType === "chorus";
         const isEpilogue = sceneType === "epilogue";
         const isPrologue = sceneType === "prologue";
         const isSpecial = isChorus || isEpilogue || isPrologue;
         if (!isSpecial) sceneFallbackN++;
-        const sceneNum = parseInt(getAttr(sceneDiv, "@_n") || String(sceneFallbackN), 10);
+        const headNum = isMislabelled ? sceneHeadNumber(sceneDiv) : undefined;
+        const sceneNum = headNum ?? parseInt(getAttr(sceneDiv, "@_n") || String(sceneFallbackN), 10);
         const sceneChildren = getChildren(sceneDiv);
         const defaultTitle = isChorus ? "Chorus"
           : isEpilogue ? "Epilogue"
@@ -212,7 +218,9 @@ export function parseTei(xml: string, playId: string): Play {
           ? `${actId}-prologue`
           : `${actId}-s${sceneNum}`;
 
-        const units = parseSceneUnits(sceneChildren, sceneId);
+        // Recovered scenes number their stage directions separately. The play-wide counter must
+        // not move, or every later SD id would shift and saved cuts would land on the wrong SD.
+        const units = parseSceneUnits(sceneChildren, sceneId, isMislabelled ? { prefix: sceneId, next: 0 } : playStageIds);
 
         const scene: Scene = {
           id: sceneId,
@@ -238,6 +246,32 @@ export function parseTei(xml: string, playId: string): Play {
   }
 
   return { id: playId, title, acts, castList };
+}
+
+const SCENE_DIV_TYPES = ["scene", "chorus", "epilogue", "prologue"];
+
+/** The number in a "Scene N" heading, or undefined when the div has no such heading. */
+function sceneHeadNumber(div: unknown): number | undefined {
+  const match = extractText(findFirst(getChildren(div), "head")).match(/^\s*scene\s+(\d+)/i);
+  return match ? parseInt(match[1], 10) : undefined;
+}
+
+/**
+ * True for a div nested inside an act that the source tags type="act" but heads "Scene N".
+ * King Lear 4.4 is encoded this way in the DraCor corpus; it used to be skipped entirely.
+ */
+function isMislabelledScene(div: unknown): boolean {
+  return getTagName(div) === "div" && getAttr(div, "@_type") === "act" && sceneHeadNumber(div) !== undefined;
+}
+
+/** Collect the scene-level divs inside a structural div, in document order. */
+function collectSceneDivs(nodes: unknown[]): unknown[] {
+  return nodes.flatMap((node) => {
+    if (getTagName(node) === "div" && (SCENE_DIV_TYPES.includes(getAttr(node, "@_type") ?? "") || isMislabelledScene(node))) {
+      return [node];
+    }
+    return collectSceneDivs(getChildren(node));
+  });
 }
 
 /**
@@ -341,6 +375,17 @@ function parseSpeech(
       const partAttr = getAttr(child, "@_part") ?? "";
       const prevAttr = getAttr(child, "@_prev") ?? "";
       const lChildren = getChildren(child);
+      // A quoted letter can start inside a verse line and run on over <lb> markers (H8 3.1).
+      if (containsTag(lChildren, "lb")) {
+        const run = splitProseByLb(lChildren, id, lineIndex, { lineId, ftln });
+        for (const rl of run) {
+          segments[segments.length - 1].push(rl);
+          lineIndex++;
+          hasAnyLines = true;
+        }
+        partCtx.accumulatedText = "";
+        continue;
+      }
       // Split spoken text around the first inline <stage> so that expandStageNotes can insert
       // the SD block between the before-text and after-text rather than before the whole line.
       // Multiple stages: only the first is split; additional ones are appended to stageNoteText.
@@ -411,11 +456,21 @@ function parseSpeech(
       const lineId = getAttr(child, "@_xml:id") || `${id}-ab-${lineIndex}`;
       const n = getAttr(child, "@_n") || "";
       const ftln = parseFtln(lineId, n);
-      const text = extractAllText(getChildren(child)).trim();
-      if (text) {
-        segments[segments.length - 1].push({ id: lineId, ftln, text });
-        lineIndex++;
-        hasAnyLines = true;
+      const abChildren = getChildren(child);
+      if (containsTag(abChildren, "lb") || containsTag(abChildren, "l")) {
+        // Wrapper around a song or letter that has its own line structure
+        for (const al of splitProseByLb(abChildren, id, lineIndex)) {
+          segments[segments.length - 1].push(al);
+          lineIndex++;
+          hasAnyLines = true;
+        }
+      } else {
+        const text = extractAllText(abChildren).trim();
+        if (text) {
+          segments[segments.length - 1].push({ id: lineId, ftln, text });
+          lineIndex++;
+          hasAnyLines = true;
+        }
       }
       partCtx.accumulatedText = "";
     } else if (tag === "lg") {
@@ -435,8 +490,10 @@ function parseSpeech(
       }
       partCtx.accumulatedText = "";
     } else if (tag === "q") {
-      // <q> quotation block — treat as verse lines, not songs
-      const qLines = extractLgLines(child, id, lineIndex, false);
+      // <q> quotation block — verse lines, or a prose letter split by <lb>. Not a song.
+      const qLines = containsTag(getChildren(child), "lb")
+        ? splitProseByLb([child], id, lineIndex)
+        : extractLgLines(child, id, lineIndex, false);
       for (const ql of qLines) {
         if (ql.text) {
           segments[segments.length - 1].push(ql);
@@ -955,66 +1012,45 @@ function extractText(node: unknown): string {
   return "";
 }
 
+/** True when any descendant has the given tag. */
+function containsTag(nodes: unknown[], tagName: string): boolean {
+  return findDeepFirst(nodes, tagName) !== null;
+}
+
+/**
+ * Collapse runs of whitespace, and close up the gap an inline element leaves before
+ * punctuation ("<name>Ganymede </name>, to Corin").
+ */
+function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, " ").replace(/(\w) ([,;:.!?])(?=\s|$)/g, "$1$2").trim();
+}
+
 /**
  * Same as extractAllText but skips top-level <stage> elements entirely.
  * Used for <l> and <lg><l> verse lines to exclude inline stage directions
  * from spoken text (they are captured separately as Line.stageNote).
  */
 function extractAllTextSkippingStages(nodes: unknown[]): string {
-  let text = "";
-  for (const node of nodes) {
-    if (!node || typeof node !== "object") {
-      if (typeof node === "string") text += node;
-      continue;
-    }
-    const n = node as XmlNode;
-    if ("#text" in n) {
-      text += String(n["#text"] || "");
-      continue;
-    }
-    const tag = getTagName(n);
-    if (!tag) continue;
-    if (tag === "lb" || tag === "speaker") continue;
-    if (tag === "stage") continue; // skip inline stage directions
-    if (tag === "gap") { text += "[…]"; continue; }
-    const children = getChildren(n);
-    const childText = extractAllTextSkippingStages(children);
-    if (childText && text.length > 0 && !text.endsWith(" ") && !childText.startsWith(" ")) {
-      text += " ";
-    }
-    text += childText;
-  }
-  return text;
+  return collapseWhitespace(rawText(nodes, ["lb", "speaker", "stage"]));
 }
 
+/** All text inside the nodes, skipping <lb> line-break markers and <speaker> tags. */
 function extractAllText(nodes: unknown[]): string {
+  // Drop the source's spaces just inside parentheses: "( reads)" → "(reads)"
+  return collapseWhitespace(rawText(nodes, ["lb", "speaker"])).replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+}
+
+function rawText(nodes: unknown[], skip: string[]): string {
   let text = "";
   for (const node of nodes) {
-    if (!node || typeof node !== "object") {
-      if (typeof node === "string") text += node;
-      continue;
-    }
-    const n = node as XmlNode;
-    if ("#text" in n) {
-      text += String(n["#text"] || "");
-      continue;
-    }
-    const tag = getTagName(n);
+    const tag = getTagName(node);
     if (!tag) continue;
-    // Skip lb (line break markers in prose) and speaker tags
-    if (tag === "lb" || tag === "speaker") continue;
-    // <gap> marks editorial placeholders for missing/unclear text in the source
-    if (tag === "gap") { text += "[…]"; continue; }
-    const children = getChildren(n);
-    const childText = extractAllText(children);
-    // Insert a space between adjacent text from different elements to prevent "Word.Next" concatenation
-    if (childText && text.length > 0 && !text.endsWith(" ") && !childText.startsWith(" ")) {
-      text += " ";
-    }
-    text += childText;
+    if (tag === "#text") text += String((node as XmlNode)["#text"] || "");
+    else if (tag === "gap") text += "[…]"; // editorial placeholder for missing/unclear source text
+    else if (tag === "stage" && !skip.includes("stage")) text += ` ${rawText(getChildren(node), skip)} `; // an SD is never part of a word
+    else if (!skip.includes(tag)) text += rawText(getChildren(node), skip);
   }
-  // Normalize TEI whitespace artifacts: remove space after ( and before )
-  return text.replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+  return text;
 }
 
 /**
@@ -1091,14 +1127,25 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
 }
 
 /**
- * Split a prose <p>'s children into individual Line objects, one per <lb> marker.
+ * Split prose into Line objects, one per <lb> marker.
  * Each <lb xml:id="ftln-N"/> marks the start of a new line; the text following it
- * (up to the next <lb> or end of paragraph) is that line's content.
+ * (up to the next <lb> or end of the content) is that line's content.
+ *
+ * <lb> markers can sit inside quotations — a letter read aloud is
+ * <p><q type="letter">text <lb/>text</q></p> — so inline elements are walked, not flattened.
+ * Text is never discarded: if no <lb> has been seen yet, the line gets a synthetic id.
+ *
+ * @param start id/ftln for text that precedes the first <lb> (used when an <l> contains <lb>s)
  */
-function splitProseByLb(pChildren: unknown[], speechId: string, startIndex: number): Line[] {
+function splitProseByLb(
+  nodes: unknown[],
+  speechId: string,
+  startIndex: number,
+  start?: { lineId: string; ftln: number },
+): Line[] {
   const lines: Line[] = [];
-  let currentLbId = "";
-  let currentFtln = 0;
+  let currentLbId = start?.lineId ?? "";
+  let currentFtln = start?.ftln ?? 0;
   let currentText = "";
   let pendingStageNote: string | undefined;
   // Text accumulated before the first inline stage on the current prose line — used for stageNotePre.
@@ -1107,11 +1154,11 @@ function splitProseByLb(pChildren: unknown[], speechId: string, startIndex: numb
 
   function flush() {
     // After-stage text is in currentText; before-stage text (if mid-line stage) is in textBeforeStage.
-    const textAfter = currentText.trim();
-    const textBefore = textBeforeStage?.trim();
-    const text = textAfter || textBefore || "";
-    if (text && currentLbId) {
-      const line: Line = { id: currentLbId, ftln: currentFtln, text };
+    const textAfter = collapseWhitespace(currentText);
+    const textBefore = collapseWhitespace(textBeforeStage ?? "");
+    const text = textAfter || textBefore;
+    if (text) {
+      const line: Line = { id: currentLbId || `${speechId}-t-${lineIndex}`, ftln: currentFtln, text };
       if (pendingStageNote) {
         line.stageNote = pendingStageNote;
         pendingStageNote = undefined;
@@ -1119,75 +1166,57 @@ function splitProseByLb(pChildren: unknown[], speechId: string, startIndex: numb
       if (textBefore && textAfter) line.stageNotePre = textBefore;
       lines.push(line);
       lineIndex++;
+      currentLbId = ""; // this id is spent; any further text before the next <lb> needs its own
     }
     currentText = "";
     textBeforeStage = undefined;
   }
 
-  for (const child of pChildren) {
-    if (!child || typeof child !== "object") continue;
-    const tag = getTagName(child);
+  function walk(children: unknown[]) {
+    for (const child of children) {
+      if (!child || typeof child !== "object") continue;
+      const tag = getTagName(child);
+      if (!tag) continue;
 
-    if (tag === "lb") {
-      // New line boundary — flush previous segment
-      flush();
-      currentLbId = getAttr(child, "@_xml:id") || `${speechId}-lb-${lineIndex}`;
-      const n = getAttr(child, "@_n") || "";
-      currentFtln = parseFtln(currentLbId, n);
-    } else if (tag === "stage") {
-      // Inline stage direction inside a prose paragraph (e.g. <stage type="delivery">To Helen.</stage>).
-      // Snapshot text-so-far as stageNotePre (before-text), then reset so subsequent text becomes after-text.
-      const stageText = extractAllText(getChildren(child)).trim();
-      if (stageText) {
-        if (textBeforeStage === undefined) {
-          // First stage on this prose line — capture before-text, reset currentText for after-text
-          textBeforeStage = currentText;
-          currentText = "";
+      if (tag === "#text") {
+        currentText += String((child as XmlNode)["#text"] || "");
+      } else if (tag === "lb") {
+        // New line boundary — flush previous segment
+        flush();
+        currentLbId = getAttr(child, "@_xml:id") || `${speechId}-lb-${lineIndex}`;
+        currentFtln = parseFtln(currentLbId, getAttr(child, "@_n") || "");
+      } else if (tag === "stage") {
+        // Inline stage direction inside a prose paragraph (e.g. <stage type="delivery">To Helen.</stage>).
+        // Snapshot text-so-far as stageNotePre (before-text), then reset so subsequent text becomes after-text.
+        const stageText = extractAllText(getChildren(child)).trim();
+        if (stageText) {
+          if (textBeforeStage === undefined) {
+            textBeforeStage = currentText;
+            currentText = "";
+          }
+          pendingStageNote = (pendingStageNote ? pendingStageNote + " " : "") + stageText;
         }
-        pendingStageNote = (pendingStageNote ? pendingStageNote + " " : "") + stageText;
+      } else if (tag === "l" || (["q", "lg", "ab"].includes(tag) && containsTag(getChildren(child), "l") && !containsTag(getChildren(child), "lb"))) {
+        // Verse inside prose (<p><q type="song"><l>…</l></q></p>) — keep its own line structure.
+        flush();
+        const isSong = /\bsong\b/i.test(getAttr(child, "@_type") ?? "");
+        const wrapped = tag === "l" ? { lg: [child] } : child;
+        for (const vl of extractLgLines(wrapped, speechId, lineIndex, isSong)) {
+          lines.push(vl);
+          lineIndex++;
+        }
+      } else if (containsTag(getChildren(child), "lb") || containsTag(getChildren(child), "l")) {
+        walk(getChildren(child));
+      } else {
+        // Inline elements (e.g. <hi>, <w>, a short <q>) — extract their text
+        currentText += extractAllText(getChildren(child));
       }
-      // Ensure any following text is separated from preceding text by a space.
-      // Without this, "Have with you.<stage>...</stage>Fare you well." concatenates without a space.
-      if (currentText && !currentText.endsWith(" ")) {
-        currentText += " ";
-      }
-    } else if ("#text" in (child as Record<string, unknown>)) {
-      currentText += String((child as Record<string, unknown>)["#text"] || "");
-    } else if ((tag === "q" || tag === "lg") && getChildren(child).some((gc) => getTagName(gc) === "l")) {
-      // <q>/<lg> with verse <l> children inside a prose paragraph — flush pending prose,
-      // then extract as verse lines. This handles <p><q type="song"><l>...</l></q></p>
-      // where no <lb> precedes the <q>, so the generic text path silently drops the lines.
-      flush();
-      const qType = (getAttr(child, "@_type") ?? "").toLowerCase();
-      const isSong = qType === "song" || /\bsong\b/.test(qType);
-      const verseLines = extractLgLines(child, speechId, lineIndex, isSong);
-      for (const vl of verseLines) {
-        if (vl.text) { lines.push(vl); lineIndex++; }
-      }
-    } else if (tag) {
-      // Inline elements (e.g. <hi>, <w>) — extract their text
-      currentText += extractAllText(getChildren(child));
     }
   }
+
+  walk(nodes);
   flush();
-
   return lines;
-}
-
-/** Extract text from a prose <p>'s children array, skipping the <lb> line-break child */
-function extractProseText(pChildren: unknown[]): string {
-  let text = "";
-  for (const child of pChildren) {
-    if (!child || typeof child !== "object") continue;
-    const tag = getTagName(child);
-    if (tag === "lb") continue; // skip the line break marker
-    if ("#text" in (child as object)) {
-      text += String((child as XmlNode)["#text"] || "");
-      continue;
-    }
-    text += extractAllText(getChildren(child));
-  }
-  return text;
 }
 
 /** Parse ftln number from xml:id like "ftln-0042" or n attribute like "1.1.42" */

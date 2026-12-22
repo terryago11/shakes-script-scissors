@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fetchPlayXml } from "@/lib/folger/FolgerClient";
+import { allSpeeches, allUnits, loadPlay, PLAYS, skipWithoutTexts } from "./helpers";
+
+const opts = { skip: skipWithoutTexts };
+
+/** Remove an element and everything in it, allowing for nesting. */
+function dropElement(xml: string, tag: string): string {
+  let out = "";
+  let depth = 0;
+  for (const [token] of xml.matchAll(/<[^>]*>|[^<]+/g)) {
+    if (token.startsWith(`</${tag}>`)) depth--;
+    else if (new RegExp(`^<${tag}\\b`).test(token)) depth += token.endsWith("/>") ? 0 : 1;
+    else if (depth === 0) out += token;
+  }
+  return out;
+}
+
+const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" };
+
+/** The spoken characters of an <sp>, read straight from the XML without using the parser. */
+function spokenCharacters(spBody: string): string {
+  let body = spBody.replace(/<gap\b[^>]*\/>/g, "[…]");
+  // Headings such as "Song." or "Apemantus' grace." label the text; nobody speaks them
+  for (const tag of ["speaker", "stage", "head"]) body = dropElement(body, tag);
+  return body.replace(/<[^>]*>/g, "").replace(/&\w+;/g, (e) => ENTITIES[e] ?? e).replace(/\s+/g, "");
+}
+
+test("every spoken word in every play reaches the parsed script", opts, async () => {
+  const problems: string[] = [];
+  let checked = 0;
+  for (const { id } of PLAYS) {
+    const xml = (await fetchPlayXml(id)).replace(/<!--[\s\S]*?-->/g, "");
+    const parsed = new Map<string, string>();
+    for (const speech of allSpeeches(await loadPlay(id))) {
+      const spId = speech.id.replace(/-p\d+$/, "");
+      const text = speech.lines.map((l) => (l.stageNotePre ?? "") + l.text).join("");
+      parsed.set(spId, (parsed.get(spId) ?? "") + text.replace(/\s+/g, ""));
+    }
+    for (const [, attrs, body] of xml.matchAll(/<sp\b([^>]*)>([\s\S]*?)<\/sp>/g)) {
+      const spId = /xml:id="([^"]+)"/.exec(attrs)?.[1];
+      if (!spId) continue;
+      checked++;
+      const expected = spokenCharacters(body);
+      // AWW sp-1243 is only an editorial <gap/>: there is nothing to say
+      if (expected === "[…]") continue;
+      if (parsed.get(spId) !== expected) problems.push(`${id} ${spId}: expected "${expected.slice(0, 60)}", got "${parsed.get(spId)?.slice(0, 60)}"`);
+    }
+  }
+  assert.ok(checked > 31_000, `only ${checked} speeches checked`);
+  assert.deepEqual(problems, []);
+});
+
+test("letters read aloud keep one line per printed line", opts, async () => {
+  const mac = allSpeeches(await loadPlay("Mac")).find((s) => s.id === "sp-0332-p0"); // a mid-speech SD splits it
+  assert.equal(mac?.lines[0].text, "They met me in the");
+  assert.equal(mac?.lines[1].text, "day of success, and I have learned by the perfect’st");
+  assert.equal(mac?.lines[14].text, "Glamis thou art, and Cawdor, and shalt be");
+
+  const lear = allSpeeches(await loadPlay("Lr")).find((s) => s.id === "sp-0404");
+  assert.equal(lear?.lines[0].text, "This policy and reverence of age");
+  assert.equal(lear?.lines[1].text, "makes the world bitter to the best of our times, keeps");
+});
+
+test("King Lear 4.4 is present without renumbering the stage directions after it", opts, async () => {
+  const lear = await loadPlay("Lr");
+  const act4 = lear.acts.find((a) => a.number === 4)!;
+  assert.deepEqual(act4.scenes.map((s) => s.number), [1, 2, 3, 4, 5, 6, 7]);
+  assert.match(JSON.stringify(act4.scenes[3].units), /he was met even now/);
+  // Saved cuts refer to SDs by position, so recovered SDs must use their own numbering
+  const recovered = act4.scenes[3].units.filter((u) => u.type === "stage").map((u) => u.id);
+  assert.deepEqual(recovered, ["Lr-a4-s4-stg-0", "sp-2656-emb-stg-0", "Lr-a4-s4-stg-1", "Lr-a4-s4-stg-2"]);
+  const numbered = allUnits(lear).map((u) => /^Lr-stg-(\d+)$/.exec(u.id)?.[1]).filter(Boolean).map(Number);
+  assert.deepEqual(numbered, numbered.map((_, i) => i));
+});
+
+test("ids are unique within each play", opts, async () => {
+  for (const { id } of PLAYS) {
+    const unitIds = allUnits(await loadPlay(id)).map((u) => u.id);
+    assert.equal(new Set(unitIds).size, unitIds.length, `duplicate unit id in ${id}`);
+    const lineIds = allSpeeches(await loadPlay(id)).flatMap((s) => s.lines.map((l) => l.id));
+    assert.equal(new Set(lineIds).size, lineIds.length, `duplicate line id in ${id}`);
+  }
+});
+
+test("words are not glued together or spread over lines", opts, async () => {
+  for (const { id } of PLAYS) {
+    for (const unit of allUnits(await loadPlay(id))) {
+      const texts = unit.type === "speech" ? unit.lines.flatMap((l) => [l.text, l.stageNote ?? ""]) : [unit.text];
+      for (const text of texts) {
+        assert.doesNotMatch(text, /[\n\r]|\s{2}/, `${id} ${unit.id}`);
+        assert.doesNotMatch(text, /[a-z][.!?](Enter|Exit|They|He|She)\b/, `${id} ${unit.id}`);
+      }
+    }
+  }
+});
