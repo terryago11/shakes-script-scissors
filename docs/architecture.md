@@ -54,9 +54,11 @@ Stored projects are not checked against the Zod schema in `projectIO.ts`, which 
 The DraCor TEI format uses:
 - `<l xml:id="ftln-N">` for verse lines
 - `<p xml:id="p-N"><lb xml:id="ftln-N"/>text</p>` for prose (multiple `<lb>` per `<p>` = multiple lines)
-- `<lg xml:id="stz-N">` for stanzas/songs (contains `<l>` children)
+- `<lg xml:id="stz-N">` for stanzas (contains `<l>` children)
+- Songs: a `Song` label or head, a "sings" direction or `type="song"` starts one; a rhyme scheme alone does not. It lasts until the next direction or prose, and goes on in the next speech when that is a stanza too or has the same singers
 - `<l part="I|F" prev="#ftln-N">` — shared verse lines split across speakers; `part="I"` (no prev) starts the chain, `part="I"+prev` marks middle fragments, `part="F"` closes it; `partIndentChars` stores cumulative preceding-text length for proportional indentation
-- `<stage>` inside `<sp>`: pre-first-line stages become `Speech.deliveryNote`; stages between lines split the speech into multiple Speech + SD units; `<stage>` **inside** `<l>` or `<p>/<lb>` become `Line.stageNote` (extracted via `extractAllTextSkippingStages`)
+- `<stage>` inside `<sp>`: pre-first-line stages become `Speech.deliveryNote`, but an entrance there becomes a direction of its own (`{speechId}-entrance`); stages between lines split the speech into multiple Speech + SD units; `<stage>` **inside** `<l>` or `<p>/<lb>` become `Line.stageNote` with its type and characters. `Line.stageNotePre` holds the words before it and `Line.text` those after it, which is empty when the direction ends the line. `expandStageNotes` makes units of them
+- How speeches divide is part of what saved projects store. A parser change that divides one differently needs an entry in `REDIVIDED` (`lib/project/upgradeProject.ts`) and a new `PROJECT_VERSION`
 - Top-level body divs: `act`, `prologue`, `epilogue`, `induction` — `divType` on `Act` distinguishes non-act structural divs
 - Scene-level div types: `scene`, `chorus`, `epilogue`, `prologue` — `sceneType` on `Scene`
 - `<sp who="#CharId_PlayId">` for speeches; `<castItem sameAs="#CharId_PlayId">` for cast list
@@ -66,7 +68,7 @@ The DraCor TEI format uses:
 
 `fast-xml-parser` configured with `preserveOrder: true`.
 
-**Two `<castItem>` formats**: `<role><name>King Claudius</name></role>` (named) vs `<role>A Lord</role>` (minor). TEI-authored names used verbatim; `normalizeCharacterName` only applied as ID-stem fallback.
+**Two `<castItem>` formats**: `<role><name>King Claudius</name></role>` (named) vs `<role>A Lord</role>` (minor). TEI-authored names used verbatim; others get a name made from their id (`characterIdToName`).
 
 **Known DraCor data gaps**: Some exit SDs omit characters (e.g. "All but Hamlet exit"). Fix per-production via SD character editor.
 
