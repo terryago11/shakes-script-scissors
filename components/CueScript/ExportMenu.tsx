@@ -96,10 +96,11 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
       <div className="no-print px-6 py-4 border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900">
         {/* Single control row: actor selector + per-actor actions + search + batch */}
         <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-sm font-medium text-stone-700 dark:text-stone-200 shrink-0">
+          <label htmlFor="cue-script-actor" className="text-sm font-medium text-stone-700 dark:text-stone-200 shrink-0">
             Actor Cue Script
           </label>
           <select
+            id="cue-script-actor"
             value={selectedActorId}
             onChange={(e) => setSelectedActorId(e.target.value)}
             className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1.5 text-sm bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-400"
