@@ -44,8 +44,9 @@ export function isResolvedSpeech(resolved: ResolvedUnit): resolved is ResolvedSp
   return resolved.unit.type === "speech";
 }
 
+/** The texts have a space after some opening quotation marks and brackets. Those are not words. */
 export function countWords(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length;
+  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
 /**

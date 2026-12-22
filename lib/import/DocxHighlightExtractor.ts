@@ -25,9 +25,9 @@ const CHARACTERS: Record<string, string> = {
 
 /** All paragraphs that have text, in document order, those in tables included. */
 export async function extractParagraphs(file: File): Promise<DocxParagraph[]> {
-  const zip = await JSZip.loadAsync(await file.arrayBuffer());
-  const docEntry = zip.file("word/document.xml");
-  if (!docEntry) throw new Error("Not a valid .docx file (missing word/document.xml)");
+  const zip = await JSZip.loadAsync(await file.arrayBuffer()).catch(() => null);
+  const docEntry = zip?.file("word/document.xml");
+  if (!docEntry) throw new Error("This is not a Word .docx file. In Word, use Save As and choose Word Document (.docx).");
 
   const parser = new XMLParser({
     ignoreAttributes: false,

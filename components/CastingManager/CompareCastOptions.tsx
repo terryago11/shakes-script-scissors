@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Dialog from "@/components/Dialog";
 import type { Project, CastOption } from "@/types/project";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
@@ -111,8 +112,8 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-700 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+    <Dialog label="Compare Cast Options" onClose={onClose} className="max-w-4xl">
+      <div className="max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-stone-200 dark:border-stone-700">
           <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 flex-1">Compare Cast Options</h2>
@@ -248,6 +249,6 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

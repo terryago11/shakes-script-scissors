@@ -155,7 +155,6 @@ function startProductionServer() {
   // relative paths inside it resolve correctly.
   process.chdir(standaloneDir);
   // Requiring server.js starts an HTTP server in this same Node.js process.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   require(path.join(standaloneDir, "server.js"));
 }
 

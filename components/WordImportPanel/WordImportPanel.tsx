@@ -52,7 +52,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
     } catch (e) {
       setPanelState({
         phase: "error",
-        error: { code: "PARSE_FAILED", message: String(e) },
+        error: { code: "PARSE_FAILED", message: e instanceof Error ? e.message : String(e) },
       });
     }
     // Reset file input so the same file can be re-uploaded after fixing issues

@@ -10,6 +10,7 @@ import type { SubScene } from "@/lib/cuts/rehearsalBlocks";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { addSceneSplit, findUnitAtLine, getSplitUnitIds, PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView } from "@/lib/cuts/scriptView";
+import Dialog from "@/components/Dialog";
 import PauseRow from "./PauseRow";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 
@@ -298,8 +299,8 @@ export default function SceneList({
         if (!scene) return null;
         const nextLabel = PART_LABELS[splitPreview?.partIndex ?? 0];
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={closeSplitDialog}>
-            <div className="bg-white dark:bg-stone-900 rounded-lg shadow-xl border border-stone-200 dark:border-stone-700 max-w-sm w-full p-5" onClick={(e) => e.stopPropagation()}>
+          <Dialog label={`Split ${scene.title}`} onClose={closeSplitDialog} className="max-w-sm">
+            <div className="p-5">
               <h3 className="text-sm font-semibold text-stone-800 dark:text-stone-100 mb-1">
                 Split &ldquo;{scene.title}&rdquo;
               </h3>
@@ -307,14 +308,15 @@ export default function SceneList({
                 The next part begins after the speech that has this line.
               </p>
               <div className="flex items-center gap-2 mb-3">
-                <label className="text-xs text-stone-600 dark:text-stone-400 shrink-0">Split after line:</label>
+                <label htmlFor="split-line" className="text-xs text-stone-600 dark:text-stone-400 shrink-0">Split after line:</label>
                 <input
+                  id="split-line"
                   type="number"
                   min="1"
                   value={splitLineInput}
                   onChange={(e) => setSplitLineInput(e.target.value)}
                   placeholder={splitPreview ? String(splitPreview.totalLines) : "…"}
-                  autoFocus
+                  data-autofocus
                   className="w-20 text-sm px-2 py-1 rounded border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-1 focus:ring-amber-400"
                 />
                 {splitPreview && (
@@ -364,7 +366,7 @@ export default function SceneList({
                 </button>
               </div>
             </div>
-          </div>
+          </Dialog>
         );
       })()}
 

@@ -185,11 +185,9 @@ function ProjectNav({
   projectId: string;
   isScriptPage: boolean;
   isCastingPage: boolean;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  router: any;
+  router: ReturnType<typeof useRouter>;
   pathname: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  dispatch: React.Dispatch<any>;
+  dispatch: ReturnType<typeof useProject>["dispatch"];
 }) {
   const { activeTool, setActiveTool } = useEditMode();
   const { showLineNumbers } = useViewMode();

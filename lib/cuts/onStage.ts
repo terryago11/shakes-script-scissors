@@ -120,7 +120,8 @@ export function speakersOffStage(play: Play, cut: Cut): Map<string, Set<string>>
     for (const resolved of resolveScene(scene, cut, play.castList)) {
       tracker.step(resolved);
       if (!isResolvedSpeech(resolved) || resolved.status === "cut") continue;
-      resolved.speakers.filter((id) => !tracker.onStage.has(id)).forEach((id) => missing.add(id));
+      // A speech that names no speaker has an empty id
+      resolved.speakers.filter((id) => id && !tracker.onStage.has(id)).forEach((id) => missing.add(id));
     }
     if (missing.size > 0) result.set(scene.id, missing);
   }

@@ -106,7 +106,6 @@ type ProjectAction =
       name: string;
       cutData: {
         cutMap: Record<string, "cut" | "kept">;
-        lineCutMap?: Record<string, "cut" | "kept">;
         speechEdits?: Record<string, SpeechEdit>;
       };
     };
@@ -248,7 +247,6 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
         name: action.name,
         createdAt: now(),
         cutMap: action.cutData.cutMap,
-        lineCutMap: action.cutData.lineCutMap ?? {},
         speechEdits: action.cutData.speechEdits ?? {},
       };
       const newProject = {
@@ -366,7 +364,6 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     case "REMOVE_PAUSE": {
       const pauseKey = `after:${action.afterSceneId}`;
       const existing = state.project!.cuts.find((c) => c.id === state.activeCutId)?.pauses ?? {};
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { [pauseKey]: _removed, ...rest } = existing;
       return withUndo(state, (c) => ({ ...c, pauses: rest }));
     }
@@ -383,7 +380,6 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     case "SET_CHARACTER_ALIAS": {
       const existing = state.project!.cuts.find((c) => c.id === state.activeCutId)?.characterAliases ?? {};
       if (!action.alias) {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { [action.characterId]: _removed, ...rest } = existing;
         return withUndo(state, (c) => ({ ...c, characterAliases: rest }));
       }
