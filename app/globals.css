@@ -1,7 +1,13 @@
 @import "tailwindcss";
 
-/* Enable class-based dark mode — Tailwind v4 syntax */
-@custom-variant dark (&:where(.dark, .dark *));
+/* Class-based dark mode, on screen only: paper always gets the light colours */
+@custom-variant dark {
+  @media screen {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --font-serif: Georgia, Cambria, "Times New Roman", Times, serif;
