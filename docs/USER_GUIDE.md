@@ -256,7 +256,7 @@ A preview panel shows the suggested groupings. Click **Apply** to create the act
 ### Download Casting Sheet
 
 In Audition Mode, click **Download Casting Sheet** to save a blank casting worksheet as a `.pdf` file directly to your Downloads folder — no print dialog, no browser tab. The sheet shows:
-- **Characters section**: one card per character with line/word/time stats and a blank underline for handwriting in the actor's name.
+- **Characters section**: one card for each character who still speaks or enters in this cut, with line/word/time stats and a blank underline for handwriting in the actor's name. Characters marked for removal are left out.
 - **Actors section**: one card per actor with their name and colour swatch, plus blank ruled rows for writing in character assignments.
 
 Because the sheet is always blank, it is safe to download at any point in the casting process without revealing current draft assignments. Open the PDF in any viewer and print from there.
@@ -405,8 +405,10 @@ From the nav bar → **Cue Scripts** page:
 1. Select an actor from the dropdown to preview their cue script.
 2. Click **Print / Save PDF** to print or save that actor's script. (A printer icon in the main nav bar also triggers printing from the script view.)
 3. Click **Export Line Buddy** (next to Print) to download just that actor's interactive HTML drill file directly — no ZIP needed.
-4. Click **Download All as ZIP** to generate server-side PDFs for every actor at once as a single ZIP file.
+4. Click **Download All as ZIP** to generate server-side PDFs for every actor at once as a single ZIP file. Actors who share a name get numbered files.
 5. Click **All Line Buddies (ZIP)** to download one Line Buddy HTML file per actor in a single ZIP.
+
+**Names in other alphabets**: the PDFs print Latin, Greek, Cyrillic, Hebrew and Arabic letters. Any other letter, such as Chinese or Japanese, appears as □ and the app tells you which ones. For those actors, use **Print / Save PDF** instead.
 
 **Searching the preview**: Press **Cmd+F** (Mac) or **Ctrl+F** (Windows/Linux), or click the magnifying-glass button, to open a search bar — matches are highlighted amber in the cue script preview. Press **Esc** or click **×** to close.
 
@@ -415,9 +417,9 @@ Each actor's cue script shows:
 - All their lines, preceded by the last few words of the preceding speech (the "cue")
 - Entrance and exit stage directions mentioning their characters
 - Non-entrance/exit stage directions that fall within their on-stage blocks
-- Song speeches in violet italic; song/dance stage directions with ♪/⊛ prefixes
+- Sung lines in violet italic; song/dance stage directions with ♪/⊛ prefixes
 
-Print settings: `@page` headers (play title and cut name top-left, actor name top-right), footer (page number, timestamp, tool attribution).
+Print settings: `@page` headers (play title and cut name top-left, actor name top-right), footer (page number, timestamp, tool attribution). Dark mode does not affect printed pages.
 
 ### Line Buddy — interactive cue-card drill
 
@@ -433,7 +435,7 @@ Print settings: `@page` headers (play title and cut name top-left, actor name to
 
 The sticky header shows the current act and scene title, prev/next scene buttons, and the scene jump dropdown. Progress shows "N / M lines" within the current scene. Lines without a preceding speech (e.g. the opening of a scene) show "— Beginning —" as the cue.
 
-**Song/dance**: song speeches are rendered in violet italic; song stage directions are prefixed with ♪ (violet), dance stage directions with ⊛ (cyan).
+**Song/dance**: sung lines are rendered in violet italic; song stage directions are prefixed with ♪ (violet), dance stage directions with ⊛ (cyan).
 
 **Download**: "Export Line Buddy" (per-actor, no ZIP) or "All Line Buddies (ZIP)" (all actors at once) on the Cue Scripts page.
 
