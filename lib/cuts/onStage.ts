@@ -1,4 +1,4 @@
-import type { Play } from "@/types/play";
+import type { Line, Play } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
@@ -49,7 +49,9 @@ export function cutMinutes(resolved: ResolvedUnit, cut: Cut, wpm: number): numbe
   return minutes;
 }
 
-export function lineSongMinutes(line: { id: string; isSong?: boolean }, cut: Cut): number {
+/** Minutes added for a sung line. They belong to its first half when a direction divides it. */
+export function lineSongMinutes(line: Line, cut: Cut): number {
+  if (line.isSecondHalf) return 0;
   const isSong = cut.lineSongOverrides?.[line.id] ?? line.isSong;
   return isSong ? Math.max(0, cut.stageDurations?.[line.id] ?? 0) : 0;
 }

@@ -141,6 +141,7 @@ function expandSpeechStageNotes(speech: Speech, dropped = 0): ScriptUnit[] {
   const continued: Line = {
     ...noteLine,
     ...plain,
+    ...(noteLine.stageNotePre && { isSecondHalf: true }),
     ...(!noteLine.partIndent && { partIndent: true, partIndentChars: noteLine.stageNotePre?.length ?? 6 }),
   };
   const after = [continued, ...speech.lines.slice(at + 1)].filter((l) => hasText(l) || l.stageNote);

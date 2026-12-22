@@ -68,6 +68,8 @@ export interface Line {
   stageNote?: string;
   /** What is spoken before the inline direction. Absent when the direction starts the line. */
   stageNotePre?: string;
+  /** Set by expandStageNotes: the words after an inline direction, where the ones before it have the same id */
+  isSecondHalf?: boolean;
   /** What the inline direction does, when the text says so (an exit in the middle of a speech) */
   stageNoteType?: StageDirection["stageType"];
   /** Character IDs the inline direction moves */

@@ -71,6 +71,13 @@ test("cutting a song takes its minutes off the show and leaves the original time
   assert.ok(totalMinutes > 6);
 });
 
+test("minutes added to a sung line count once when a direction divides the line", () => {
+  const speech = makeSpeech("s1", "A", "with a hey ho");
+  Object.assign(speech.lines[0], { isSong: true, stageNote: "He dances.", stageNotePre: "When that I was" });
+  const added = computeStageTime(makePlay([[[speech]]]), makeCut({ stageDurations: { "s1-l1": 5 } }), settings);
+  assert.deepEqual([added.totalMinutes, added.originalTotalMinutes].map((m) => Math.round(m * 100)), [508, 508]);
+});
+
 test("a scene divided at an inline direction shares its stage time between the parts", () => {
   const speech = makeSpeech("s1", "A", [Array(100).fill("one").join(" "), Array(200).fill("two").join(" ")].join("|"));
   speech.lines[1].stageNote = "To B";
