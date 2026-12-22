@@ -64,12 +64,9 @@ export interface Line {
    *  Used for proportional ch-based indent so the fragment visually "completes" the line. */
   partIndentChars?: number;
   /** Inline stage direction extracted from a <stage> element inside this verse/prose line.
-   *  When stageNotePre is also set, the SD is mid-line: stageNotePre is the spoken text
-   *  before the SD, and `text` is the spoken text after it.
-   *  When stageNotePre is absent, the SD leads the line (text = after) or trails it (text = before). */
+   *  `text` is what is spoken after it: empty when the direction ends the line. */
   stageNote?: string;
-  /** Spoken text before the inline <stage> within this line.
-   *  Only set when the SD is mid-line (before-text AND after-text are both non-empty). */
+  /** What is spoken before the inline direction. Absent when the direction starts the line. */
   stageNotePre?: string;
   /** What the inline direction does, when the text says so (an exit in the middle of a speech) */
   stageNoteType?: StageDirection["stageType"];

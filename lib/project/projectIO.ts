@@ -3,6 +3,7 @@ import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
 import type { Play } from "@/types/play";
 import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
 import { exportDateSuffix } from "@/lib/project/projectUtils";
+import { upgradeProject } from "@/lib/project/upgradeProject";
 
 // --- Zod schema for validation on import ---
 
@@ -150,7 +151,7 @@ export function importProjectFromJson(json: string): Project {
     const issues = result.error.issues.map((i) => i.message).join(", ");
     throw new Error(`Invalid project file: ${issues}`);
   }
-  return result.data as Project;
+  return upgradeProject(result.data as Project);
 }
 
 /** Download the cut script as a self-contained HTML file */

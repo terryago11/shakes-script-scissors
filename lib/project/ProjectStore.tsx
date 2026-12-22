@@ -9,8 +9,8 @@ import type { InsertedSD } from "@/types/insertedsd";
 import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { generateId, defaultColors } from "./projectUtils";
+import { PROJECT_VERSION, upgradeProject } from "./upgradeProject";
 
-const CURRENT_VERSION = 1;
 const STORAGE_PREFIX = "sss_project_";
 const MAX_HISTORY = 20;
 
@@ -805,7 +805,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     const id = generateId();
     const firstCutId = generateId();
     const project: Project = {
-      version: CURRENT_VERSION,
+      version: PROJECT_VERSION,
       id,
       playId,
       playTitle,
@@ -889,7 +889,7 @@ export function loadProjectFromStorage(projectId: string): Project | null {
         cut.speechReassignments = migrated;
       }
     }
-    return project;
+    return upgradeProject(project);
   } catch {
     return null;
   }

@@ -111,7 +111,11 @@ export function expandStageNotes(units: ScriptUnit[]): ScriptUnit[] {
   return units.flatMap((unit) => (unit.type === "speech" ? expandSpeechStageNotes(unit) : [unit]));
 }
 
-function expandSpeechStageNotes(speech: Speech): ScriptUnit[] {
+/**
+ * @param dropped 1 when the speech continues one whose last line ended with its direction. Ids
+ * count that line, because in saved projects it was the first line of this part.
+ */
+function expandSpeechStageNotes(speech: Speech, dropped = 0): ScriptUnit[] {
   const at = speech.lines.findIndex((l) => l.stageNote);
   if (at === -1) return [speech];
 
@@ -141,10 +145,10 @@ function expandSpeechStageNotes(speech: Speech): ScriptUnit[] {
   };
   const after = [continued, ...speech.lines.slice(at + 1)].filter((l) => hasText(l) || l.stageNote);
   if (after.length > 0) {
-    const id = `${speech.id}:sn${at}`;
+    const id = `${speech.id}:sn${at + dropped}`;
     // Nothing was spoken before the direction, so the delivery note belongs here
     const rest = before.length > 0 ? laterPart(speech, id, after) : withLines(speech, id, after);
-    result.push(...expandSpeechStageNotes(rest));
+    result.push(...expandSpeechStageNotes(rest, hasText(continued) ? 0 : 1));
   }
   return result;
 }

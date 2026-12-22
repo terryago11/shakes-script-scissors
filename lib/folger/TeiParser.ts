@@ -299,6 +299,7 @@ function parseSpeech(
   // segments[i] = lines for speech part i; embSds[i] = stage node emitted after segment i.
   const segments: Line[][] = [[]];
   const embSds: unknown[] = [];
+  const result: ScriptUnit[] = [];
   let lineIndex = 0;
   let hasAnyLines = false; // true once the first <l>/<p>/<lg>/... is encountered
   // Delivery note from a pre-speech <stage> (e.g. "[within]") — rendered inline after char name
@@ -309,7 +310,11 @@ function parseSpeech(
     if (tag === "speaker") continue;
 
     if (tag === "stage") {
-      if (!hasAnyLines) {
+      if (!hasAnyLines && getAttr(child, "@_type") === "entrance") {
+        // ", returning" beside the name: it brings the speaker on stage, which a delivery note cannot do
+        const [entrance] = readDirections(child);
+        result.push({ type: "stage", id: `${id}-entrance`, ...entrance, text: entrance.text.replace(/^,\s*/, "") });
+      } else if (!hasAnyLines) {
         // ── Pre-speech stage: absorb into speaker tag and capture delivery note ─
         // e.g. <stage type="location">, within</stage> → deliveryNote="[within]"
         const sdText = extractAllText(getChildren(child)).trim();
@@ -354,46 +359,17 @@ function parseSpeech(
         partCtx.accumulatedText = "";
         continue;
       }
-      // Split spoken text around the first inline <stage> so that expandStageNotes can insert
-      // the SD block between the before-text and after-text rather than before the whole line.
-      // Multiple stages: only the first is split; additional ones are appended to stageNoteText.
-      let rawBefore = "";
-      let rawAfter = "";
-      let stageNoteText = "";
-      let foundStage = false;
-      for (const lc of lChildren) {
-        if (typeof lc !== "object" || lc === null) continue;
-        const lcTag = getTagName(lc as Record<string, unknown>);
-        if (lcTag === "stage") {
-          const st = extractAllText(getChildren(lc)).trim();
-          if (st) stageNoteText = stageNoteText ? stageNoteText + " " + st : st;
-          foundStage = true;
-        } else if (!foundStage) {
-          rawBefore += extractAllText([lc]);
-        } else {
-          rawAfter += extractAllText([lc]);
-        }
-      }
-      const textBefore = rawBefore.trim();
-      const textAfter = rawAfter.trim();
-      // If stage is mid-line (text exists on both sides), text = after-part; stageNotePre = before-part.
-      // If stage trails (no after), text = before-part; stageNotePre not set.
-      // If stage leads (no before), text = after-part; stageNotePre not set.
-      // If no stage at all, text = full line (textBefore only).
-      const text = stageNoteText ? (textAfter || textBefore) : extractAllTextSkippingStages(lChildren).trim();
-      const stageNotePre = (stageNoteText && textBefore && textAfter) ? textBefore : undefined;
-      if (text) {
-        const line: Line = { id: lineId, ftln, text };
-        if (stageNoteText) line.stageNote = stageNoteText;
-        if (stageNotePre) line.stageNotePre = stageNotePre;
+      const line = readVerseLine(child, lineId, ftln);
+      if (line) {
+        const spoken = allWords(line);
         if (partAttr === "I" && !prevAttr) {
           // First fragment — start chain, no indent on this line
-          partCtx.accumulatedText = text;
+          partCtx.accumulatedText = spoken;
         } else if (partAttr === "I" && prevAttr) {
           // Middle fragment — indent by accumulated so far, then extend chain
           line.partIndent = true;
           if (partCtx.accumulatedText) line.partIndentChars = partCtx.accumulatedText.length;
-          partCtx.accumulatedText = partCtx.accumulatedText + " " + text;
+          partCtx.accumulatedText = partCtx.accumulatedText + " " + spoken;
         } else if (partAttr === "F") {
           // Final fragment — indent by full accumulated chain
           line.partIndent = true;
@@ -412,11 +388,9 @@ function parseSpeech(
       const pChildren = getChildren(child);
       const proseLines = splitProseByLb(pChildren, id, lineIndex);
       for (const pl of proseLines) {
-        if (pl.text) {
-          segments[segments.length - 1].push(pl);
-          lineIndex++;
-          hasAnyLines = true;
-        }
+        segments[segments.length - 1].push(pl);
+        lineIndex++;
+        hasAnyLines = true;
       }
       partCtx.accumulatedText = "";
     } else if (tag === "ab") {
@@ -450,11 +424,9 @@ function parseSpeech(
       const isPoemTypeLg = POEM_LG_TYPES.has(lgType);
       const lgLines = extractLgLines(child, id, lineIndex, isSongStanza, undefined, isPoemTypeLg);
       for (const ll of lgLines) {
-        if (ll.text) {
-          segments[segments.length - 1].push(ll);
-          lineIndex++;
-          hasAnyLines = true;
-        }
+        segments[segments.length - 1].push(ll);
+        lineIndex++;
+        hasAnyLines = true;
       }
       partCtx.accumulatedText = "";
     } else if (tag === "q") {
@@ -463,17 +435,14 @@ function parseSpeech(
         ? splitProseByLb([child], id, lineIndex)
         : extractLgLines(child, id, lineIndex, false);
       for (const ql of qLines) {
-        if (ql.text) {
-          segments[segments.length - 1].push(ql);
-          lineIndex++;
-          hasAnyLines = true;
-        }
+        segments[segments.length - 1].push(ql);
+        lineIndex++;
+        hasAnyLines = true;
       }
       partCtx.accumulatedText = "";
     }
   }
 
-  const result: ScriptUnit[] = [];
   const hasSplit = embSds.length > 0;
 
   segments.forEach((segLines, si) => {
@@ -970,6 +939,47 @@ function rawText(nodes: unknown[], skip: string[]): string {
   return text;
 }
 
+type StageNote = Pick<Line, "stageNote" | "stageNoteType" | "stageNoteCharacters">;
+
+/** Add a direction printed inside a line to what is noted for that line. */
+function addToNote(note: StageNote, stage: unknown): StageNote {
+  const text = extractAllText(getChildren(stage));
+  if (text) note.stageNote = note.stageNote ? `${note.stageNote} ${text}` : text;
+  const type = getAttr(stage, "@_type");
+  if (type === "entrance" || type === "exit") {
+    note.stageNoteType = type;
+    note.stageNoteCharacters = charactersIn(stage);
+  }
+  return note;
+}
+
+/** Put a direction in a line, between the words spoken before it and those after. */
+function placeStageNote(line: Line, note: StageNote, before: string, after: string) {
+  if (!note.stageNote) return;
+  Object.assign(line, note, { text: after });
+  if (before) line.stageNotePre = before;
+}
+
+/** Everything spoken in a line, on both sides of a direction inside it. */
+function allWords(line: Line): string {
+  return [line.stageNotePre, line.text].filter(Boolean).join(" ");
+}
+
+/** The words of an <l>, and any direction printed inside it. Null when it has no words. */
+function readVerseLine(node: unknown, id: string, ftln: number): Line | null {
+  const children = getChildren(node);
+  const text = extractAllTextSkippingStages(children);
+  if (!text) return null;
+  const line: Line = { id, ftln, text };
+  const at = children.findIndex((c) => getTagName(c) === "stage");
+  if (at !== -1) {
+    const note: StageNote = {};
+    children.filter((c) => getTagName(c) === "stage").forEach((c) => addToNote(note, c));
+    placeStageNote(line, note, extractAllText(children.slice(0, at)), extractAllText(children.slice(at).filter((c) => getTagName(c) !== "stage")));
+  }
+  return line;
+}
+
 /**
  * Recursively extract lines from an <lg> (line-group/stanza) element.
  * <lg> can contain <l>, <lg> (nested stanzas), and <p>/<ab> elements.
@@ -985,16 +995,8 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
       const lineId = getAttr(child, "@_xml:id") || `${speechId}-lg-l-${lineIndex}`;
       const n = getAttr(child, "@_n") || "";
       const ftln = parseFtln(lineId, n);
-      const lgLChildren = getChildren(child);
-      const text = extractAllTextSkippingStages(lgLChildren).trim();
-      const lgStageNoteText = lgLChildren
-        .filter((c) => typeof c === "object" && c !== null && getTagName(c) === "stage")
-        .map((c) => extractAllText(getChildren(c)).trim())
-        .filter(Boolean)
-        .join(" ");
-      if (text) {
-        const line: Line = { id: lineId, ftln, text };
-        if (lgStageNoteText) line.stageNote = lgStageNoteText;
+      const line = readVerseLine(child, lineId, ftln);
+      if (line) {
         if (isSong) line.isSong = true;
         // B-rhyme indent: odd positions in poem stanzas, and in song stanzas that are
         // also a named poem type (e.g. quatrain) — gives the Folger alternating-indent layout
@@ -1005,23 +1007,25 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
         lines.push(line);
         lineIndex++;
       }
+    } else if (tag === "stage" && lines.length > 0) {
+      // A direction between two lines of a stanza follows the line before it
+      const line = lines[lines.length - 1];
+      placeStageNote(line, addToNote(line, child), allWords(line), "");
     } else if (tag === "lg") {
       // Nested <lg> inherits the isSong flag and continues the stanza position counter
       const nested = extractLgLines(child, speechId, lineIndex, isSong, stanzaPos, isPoemType);
-      for (const l of nested) { if (l.text) { lines.push(l); lineIndex++; } }
+      for (const l of nested) { lines.push(l); lineIndex++; }
     } else if (tag === "p") {
       const pChildren = getChildren(child);
       const proseLines = splitProseByLb(pChildren, speechId, lineIndex);
       for (const pl of proseLines) {
-        if (pl.text) {
-          if (isSong) pl.isSong = true;
-          if (stanzaPos.n % 2 === 1 && (!isSong || isPoemType)) {
-            pl.poemIndent = true;
-          }
-          stanzaPos.n++;
-          lines.push(pl);
-          lineIndex++;
+        if (isSong) pl.isSong = true;
+        if (stanzaPos.n % 2 === 1 && (!isSong || isPoemType)) {
+          pl.poemIndent = true;
         }
+        stanzaPos.n++;
+        lines.push(pl);
+        lineIndex++;
       }
     } else if (tag === "ab") {
       const lineId = getAttr(child, "@_xml:id") || `${speechId}-lg-ab-${lineIndex}`;
@@ -1064,23 +1068,18 @@ function splitProseByLb(
   let currentLbId = start?.lineId ?? "";
   let currentFtln = start?.ftln ?? 0;
   let currentText = "";
-  let pendingStageNote: string | undefined;
+  let note: StageNote = {};
   // Text accumulated before the first inline stage on the current prose line — used for stageNotePre.
   let textBeforeStage: string | undefined;
   let lineIndex = startIndex;
 
   function flush() {
-    // After-stage text is in currentText; before-stage text (if mid-line stage) is in textBeforeStage.
     const textAfter = collapseWhitespace(currentText);
     const textBefore = collapseWhitespace(textBeforeStage ?? "");
-    const text = textAfter || textBefore;
-    if (text) {
-      const line: Line = { id: currentLbId || `${speechId}-t-${lineIndex}`, ftln: currentFtln, text };
-      if (pendingStageNote) {
-        line.stageNote = pendingStageNote;
-        pendingStageNote = undefined;
-      }
-      if (textBefore && textAfter) line.stageNotePre = textBefore;
+    if (textBefore || textAfter) {
+      const line: Line = { id: currentLbId || `${speechId}-t-${lineIndex}`, ftln: currentFtln, text: textBefore || textAfter };
+      placeStageNote(line, note, textBefore, textAfter);
+      note = {};
       lines.push(line);
       lineIndex++;
       currentLbId = ""; // this id is spent; any further text before the next <lb> needs its own
@@ -1104,15 +1103,11 @@ function splitProseByLb(
         currentFtln = parseFtln(currentLbId, getAttr(child, "@_n") || "");
       } else if (tag === "stage") {
         // Inline stage direction inside a prose paragraph (e.g. <stage type="delivery">To Helen.</stage>).
-        // Snapshot text-so-far as stageNotePre (before-text), then reset so subsequent text becomes after-text.
-        const stageText = extractAllText(getChildren(child)).trim();
-        if (stageText) {
-          if (textBeforeStage === undefined) {
-            textBeforeStage = currentText;
-            currentText = "";
-          }
-          pendingStageNote = (pendingStageNote ? pendingStageNote + " " : "") + stageText;
+        if (textBeforeStage === undefined) {
+          textBeforeStage = currentText;
+          currentText = "";
         }
+        addToNote(note, child);
       } else if (tag === "l" || (["q", "lg", "ab"].includes(tag) && containsTag(getChildren(child), "l") && !containsTag(getChildren(child), "lb"))) {
         // Verse inside prose (<p><q type="song"><l>…</l></q></p>) — keep its own line structure.
         flush();

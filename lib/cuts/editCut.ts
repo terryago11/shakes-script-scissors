@@ -16,7 +16,7 @@ import { effectiveSpeakers, originalSpeakers, savedStatus } from "./sceneUnits";
 type Status = "cut" | "kept";
 
 /** Copy of a record with some keys set, or removed when the value is undefined. */
-function patch<T>(record: Record<string, T> | undefined, changes: Record<string, T | undefined>): Record<string, T> | undefined {
+export function patch<T>(record: Record<string, T> | undefined, changes: Record<string, T | undefined>): Record<string, T> | undefined {
   const next: Record<string, T> = { ...record };
   for (const [key, value] of Object.entries(changes)) {
     if (value === undefined) delete next[key];
@@ -121,7 +121,7 @@ export function restoreSpeech(cut: Cut, sceneUnits: ScriptUnit[], unitId: string
 // ---------------------------------------------------------------------------
 
 /** Move everything that follows one unit so that it follows another. */
-function moveFollowers(cut: Cut, rename: (anchorId: string, item: Insertion | InsertedSD | null) => string): Cut {
+export function moveFollowers(cut: Cut, rename: (anchorId: string, item: Insertion | InsertedSD | null) => string): Cut {
   const move = <T extends Insertion | InsertedSD>(items: Record<string, T> | undefined) =>
     items && Object.fromEntries(Object.entries(items).map(([id, item]) => {
       const afterUnitId = rename(item.afterUnitId, item);

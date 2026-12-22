@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { expandStageNotes } from "@/lib/cuts/expandUtils";
 import { fetchPlayXml } from "@/lib/folger/FolgerClient";
 import { allSpeeches, allUnits, loadPlay, PLAYS, skipWithoutTexts } from "./helpers";
 
@@ -50,6 +51,35 @@ test("every spoken word in every play reaches the parsed script", opts, async ()
   }
   assert.ok(checked > 31_000, `only ${checked} speeches checked`);
   assert.deepEqual(problems, []);
+});
+
+test("every entrance and exit in the texts moves the same characters in the script", opts, async () => {
+  for (const { id } of PLAYS) {
+    const expected: string[] = [];
+    for (const [tag] of (await fetchPlayXml(id)).replace(/<!--[\s\S]*?-->/g, "").matchAll(/<stage\b[^>]*>/g)) {
+      // "( Knocking. Bardolph exits.)" in 2 Henry IV is read as one direction. He is back a line later.
+      if (id === "2H4" && tag.includes('"stg-1477')) continue;
+      const type = /\btype="(entrance|exit)"/.exec(tag)?.[1];
+      const who = /\bwho="([^"]*)"/.exec(tag)?.[1].split(/\s+/) ?? [];
+      if (type) expected.push(`${type} ${[...new Set(who)].filter(Boolean).join(" ")}`);
+    }
+    const moves = expandStageNotes(allUnits(await loadPlay(id)))
+      .flatMap((u) => (u.type === "stage" && /^(entrance|exit)$/.test(u.stageType ?? "") ? [`${u.stageType} ${u.characters.join(" ")}`] : []));
+    assert.deepEqual(moves, expected, id);
+  }
+});
+
+test("a direction inside a speech is printed after the words it follows", opts, async () => {
+  const script = async (id: string) => expandStageNotes(allUnits(await loadPlay(id)))
+    .map((u) => (u.type === "stage" ? `[${u.text}]` : u.lines.map((l) => l.text).join(" "))).join(" ");
+  const dream = await script("MND");
+  assert.match(dream, /Where heart doth hop\. \[Pyramus stabs himself\.\] Thus die I/);
+  assert.match(dream, /Moon, take thy flight! \[Moonshine exits\.\] Now die/);
+  assert.match(dream, /Gentle lover, remedy\. \[Robin applies the nectar to Lysander’s eyes\.\] When thou wak’st/);
+  assert.match(await script("Ado"), /Have patience and endure\. \[All but Beatrice and Benedick exit\.\] Lady Beatrice/);
+  const labors = await script("LLL");
+  assert.match(labors, /You gave me this\. \[She shows a token\.\] But take it/);
+  assert.match(labors, /did she wear\. \[She points to Rosaline\.\] And Lord Berowne/);
 });
 
 test("letters read aloud keep one line per printed line", opts, async () => {
