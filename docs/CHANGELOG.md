@@ -4,6 +4,33 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
+- **Code review (December 2026)**: a full review of the app, with fixes in every part. The parts that each worked out "what is cut and who speaks" for themselves now share one answer (`lib/cuts/sceneUnits.ts`, `lib/cuts/scriptView.ts`), so the script, counts, cue scripts, exports and dashboard agree.
+  - **Changes you will notice in your numbers**
+    - Running times count the words that are really spoken, so they are shorter: uncut Hamlet goes from about 4h 1m to 3h 41m.
+    - Speaking no longer puts anyone on stage; only entrances and exits do. Where the text leaves an entrance out, the dashboard and the Casting page say so, and you can add the character to a direction.
+    - The suggested minimum cast is higher in some plays, because actors are no longer doubled in scenes where one of the two has no written entrance.
+  - **Saved projects**: projects from earlier versions are converted when you open them, and cuts stay on the same words.
+  - **Cue scripts**: the cue is now always the words spoken right before, also after a cut, a stage direction or a speech given to someone else.
+  - **Editing**: undo and redo cover every edit; a drag cuts exactly what you selected, also inside a line; selecting works on touch screens; Find covers added speeches; moving between edits follows what is on screen.
+  - **Play texts**
+    - Characters sent off or brought on in the middle of a speech leave or enter at that point.
+    - Stage directions inside a speech are printed after the words they follow. Directions in several parts keep the words between them, and three missing directions appear.
+    - Songs are marked as sung throughout; spoken rhymes, such as Thisbe's death speech, are not.
+    - Unnamed characters have readable names: "Lady Mortimer" instead of "Lady Mortimer_1h4".
+  - **Casting and Auditions**
+    - Trying out a cast in Auditions does not change your real cast; only Choose does. Work done on the Casting page is saved to the chosen option.
+    - Suggest gives the number of actors you ask for. Replace keeps your actors, and your old cast stays available as an option.
+    - Scenes you cut no longer cause conflicts or quick-change warnings, and warnings name the right act and scene.
+    - Removing an actor first says which casts have parts for them.
+    - The casting sheet is a blank worksheet again, as intended, and lists the same roles as the Casting page.
+  - **Dashboard**: scene times and pauses add up to the running time; scenes can be divided in any order and dragged to the very end; rehearsal calls include people who stay on stage silently; the props list follows your cut.
+  - **Word import**: cuts exactly what you highlighted, in any layout, with or without act and scene headings, prologues and choruses included. Text that is not in the play is listed. This replaces the limits described under Group 23. The app's own Word export can be highlighted and imported too.
+  - **Exports**: one file for every actor, also when names are the same or in Hebrew, Chinese or other alphabets. PDFs print Polish, Czech, Greek, Cyrillic, Hebrew and Arabic letters, and the app says which letters it cannot print. Failed exports say why.
+  - **Keeping your work**: two browser tabs no longer overwrite each other; a notice with a backup download appears when changes cannot be saved; opening a file that is already in the app asks whether to keep both; Save all makes one ZIP; damaged files are refused with a message; drafts can be renamed and deleted in Settings.
+  - **Login**: works over plain http in a local network; ten wrong passwords mean a wait of 15 minutes; `AUTH_PASSWORD_HASH` must now be base64, see Step 8 of [SETUP.md](./SETUP.md).
+  - **Desktop app**: opens one window only, says why when it cannot start, and cannot be reached from other computers.
+  - **For developers**: `npm test` runs the new unit tests, and CI runs them with the count audit, the text check and the type checks. Next.js is 16.5.3.
+
 - **Optional line numbers**: added a **Line numbers** toggle to the Script nav dropdown (the same dropdown that holds Standard / Clean / Diff). Clicking it turns every-5th-line scene-relative counters on or off in the script view; the preference is saved to `localStorage` and survives navigation and refresh. The Word (.docx) export panel gains a matching **Line numbers** checkbox (synced to the same context state) so each DOCX download can independently include or omit counters. Implementation: `showLineNumbers` added to `ViewModeContext` (memoized context value; `useCallback`-wrapped setter writes to `localStorage`); `SpeechBlock.tsx` gates the `lineNum` span on the toggle; `renderScriptDocx.ts` accepts `showLineNumbers` param (default `true`); `SettingsModal` reads from context (no independent local state); API route passes `showLineNumbers` through. Nav dropdown indicator matches the existing `●` bullet style.
 
 - **Group 30 — Mixed improvements**
