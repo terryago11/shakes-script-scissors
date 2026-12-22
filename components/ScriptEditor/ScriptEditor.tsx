@@ -167,6 +167,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   useEffect(() => {
     if (activeTool === "none") return;
     function handleKeyDown(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return; // these keys are for the dialog
       if (isTyping(e.target)) return;
       const key = e.key.toLowerCase();
       if (e.key === "Escape") {
