@@ -80,45 +80,9 @@ export function parseTei(xml: string, playId: string): Play {
         const labelText = extractAllText(getChildren(child));
         precedingLabelIsSong = /\bsong\b|\bsings\b/i.test(labelText);
       } else if (tagName === "stage") {
-        const stageType = getAttr(child, "@_type") as StageDirection["stageType"] | "dumbshow" | undefined;
-
-        // "mixed" stage: a parent <stage type="mixed"> containing multiple child <stage> elements.
-        // Process each sub-stage individually so Dance + exit appear as separate SDs in the script.
-        // e.g. <stage type="mixed"><stage type="business">Dance.</stage><stage type="exit" who="...">All but Rosalind exit.</stage></stage>
-        if (stageType === "mixed") {
-          const subStages = getChildren(child).filter((c) => getTagName(c) === "stage");
-          if (subStages.length > 0) {
-            for (const sub of subStages) {
-              const subType = getAttr(sub, "@_type") as StageDirection["stageType"] | undefined;
-              const subText = extractAllText(getChildren(sub)).trim();
-              const subWho = getAttr(sub, "@_who") || "";
-              const subChars = [...new Set(subWho.split(/\s+/).filter((w) => w.startsWith("#")))];
-              const isContentSub = !subType || subType === "business" || subType === "delivery";
-              const subIsSong = (isContentSub && /\bsong\b|\bsings\b|\bsinging\b/i.test(subText)) || undefined;
-              const subIsDance = (isContentSub && /\bdance\b|\bdances\b|\bdancing\b/i.test(subText)) || undefined;
-              units.push({ type: "stage", id: `${stageIds.prefix}-stg-${stageIds.next++}`, text: subText, characters: subChars, stageType: subType, isSong: subIsSong, isDance: subIsDance });
-            }
-            precedingLabelIsSong = false;
-            continue;
-          }
-          // No child stages found — fall through to normal processing as a single SD
+        for (const direction of readDirections(child)) {
+          units.push({ type: "stage", id: `${stageIds.prefix}-stg-${stageIds.next++}`, ...direction });
         }
-
-        const text = extractAllText(getChildren(child));
-        const who = getAttr(child, "@_who") || "";
-        // Deduplicate: some TEI SDs list the same character ID twice (e.g. H5 #ATTENDANTS.ENGLISH)
-        const characters = [...new Set(who.split(/\s+/).filter((w) => w.startsWith("#")))];
-        // Dumbshow: a silent mime/action sequence — treat as a dance-type SD so it gets
-        // the ⊛ cyan indicator and duration editor. Map stageType to "business" (no on-stage tracking).
-        const isDumbshow = stageType === "dumbshow";
-        const normalizedStageType = isDumbshow ? "business" : stageType;
-        // Only flag songs/dances on content SDs (business, delivery, dumbshow, or untyped).
-        // Movement SDs (entrance, exit) should be treated as plain movement.
-        const isContentSd = !normalizedStageType || normalizedStageType === "business" || normalizedStageType === "delivery";
-        // `|| undefined` converts false → undefined so the field is omitted from the object (cleaner JSON)
-        const isSong = (isContentSd && /\bsong\b|\bsings\b|\bsinging\b/i.test(text)) || undefined;
-        const isDance = isDumbshow || (isContentSd && /\bdance\b|\bdances\b|\bdancing\b/i.test(text)) || undefined;
-        units.push({ type: "stage", id: `${stageIds.prefix}-stg-${stageIds.next++}`, text, characters, stageType: normalizedStageType, isSong, isDance: isDance || undefined });
         precedingLabelIsSong = false;
       } else if (tagName === "sp") {
         const inSongContext = precedingLabelIsSong;
@@ -505,114 +469,35 @@ function parseSpeech(
     }
   }
 
-  // ── Build result array ───────────────────────────────────────────────────────
   const result: ScriptUnit[] = [];
   const hasSplit = embSds.length > 0;
 
-  for (let si = 0; si < segments.length; si++) {
-    const segLines = segments[si];
-    if (segLines.length === 0) {
-      // No speech lines in this segment, but still emit the SD that follows it (if any).
-      // This handles consecutive <stage> elements with no <l> between them.
-      if (si < embSds.length) {
-        const stageNode = embSds[si];
-        const rawType = getAttr(stageNode, "@_type") as StageDirection["stageType"] | "dumbshow" | undefined;
-        if (rawType === "mixed") {
-          const subStages = getChildren(stageNode).filter((c) => getTagName(c) === "stage");
-          if (subStages.length > 0) {
-            for (let subIdx = 0; subIdx < subStages.length; subIdx++) {
-              const sub = subStages[subIdx];
-              const subType = getAttr(sub, "@_type") as StageDirection["stageType"] | undefined;
-              const subText = extractAllText(getChildren(sub)).trim();
-              const subWho = getAttr(sub, "@_who") || "";
-              const subChars = [...new Set(subWho.split(/\s+/).filter((w) => w.startsWith("#")))];
-              const isContentSub = !subType || subType === "business" || subType === "delivery";
-              const subIsSong = (isContentSub && /\bsong\b|\bsings\b|\bsinging\b/i.test(subText)) || undefined;
-              const subIsDance = (isContentSub && /\bdance\b|\bdances\b|\bdancing\b/i.test(subText)) || undefined;
-              result.push({ type: "stage", id: `${id}-emb-stg-${si}-${subIdx}`, text: subText, characters: subChars, stageType: subType, isSong: subIsSong, isDance: subIsDance || undefined });
-            }
-          } else {
-            result.push({ type: "stage", id: `${id}-emb-stg-${si}`, text: extractAllText(getChildren(stageNode)).trim(), characters: [], stageType: undefined });
-          }
-        } else {
-          const isDumbshow = rawType === "dumbshow";
-          const stageType = isDumbshow ? ("business" as const) : rawType;
-          const stageText = extractAllText(getChildren(stageNode)).trim();
-          const stageWho = getAttr(stageNode, "@_who") || "";
-          const stageChars = [...new Set(stageWho.split(/\s+/).filter((w) => w.startsWith("#")))];
-          const isContentSd = !stageType || stageType === "business" || stageType === "delivery";
-          const isSong = (isContentSd && /\bsong\b|\bsings\b|\bsinging\b/i.test(stageText)) || undefined;
-          const isDance = isDumbshow || (isContentSd && /\bdance\b|\bdances\b|\bdancing\b/i.test(stageText)) || undefined;
-          result.push({ type: "stage", id: `${id}-emb-stg-${si}`, text: stageText, characters: stageChars, stageType, isSong, isDance: isDance || undefined });
-        }
-      }
-      continue;
+  segments.forEach((segLines, si) => {
+    if (segLines.length > 0) {
+      const speech: Speech = {
+        type: "speech",
+        // A speech with no direction between its lines keeps the id from the text
+        id: hasSplit ? `${id}-p${si}` : id,
+        characterId,
+        ...(characterIds ? { characterIds } : {}),
+        characterName,
+        speakerTag: speakerTagName,
+        lines: segLines,
+        lineCount: segLines.length,
+      };
+      if (segLines.some((l) => l.isSong)) speech.isSong = true;
+      // Only the first segment inherits the delivery note (pre-speech qualifier belongs to the opener)
+      if (si === 0 && deliveryNote) speech.deliveryNote = deliveryNote;
+      result.push(speech);
     }
-
-    // Use original ID when there's no split (backward compatible);
-    // use ${id}-p${si} suffix when the speech is split by embedded SDs.
-    const segId = hasSplit ? `${id}-p${si}` : id;
-    const speech: Speech = {
-      type: "speech",
-      id: segId,
-      characterId,
-      ...(characterIds ? { characterIds } : {}),
-      characterName,
-      speakerTag: speakerTagName,
-      lines: segLines,
-      lineCount: segLines.length,
-    };
-    if (segLines.some((l) => l.isSong)) speech.isSong = true;
-    // Only the first segment inherits the delivery note (pre-speech qualifier belongs to the opener)
-    if (si === 0 && deliveryNote) speech.deliveryNote = deliveryNote;
-    result.push(speech);
-
-    // Emit the embedded SD that follows this segment (if any)
     if (si < embSds.length) {
-      const stageNode = embSds[si];
-      const rawType = getAttr(stageNode, "@_type") as StageDirection["stageType"] | "dumbshow" | undefined;
-
-      // "mixed" stage: expand to sub-stages (same logic as parseSceneUnits)
-      if (rawType === "mixed") {
-        const subStages = getChildren(stageNode).filter((c) => getTagName(c) === "stage");
-        if (subStages.length > 0) {
-          for (let subIdx = 0; subIdx < subStages.length; subIdx++) {
-            const sub = subStages[subIdx];
-            const subType = getAttr(sub, "@_type") as StageDirection["stageType"] | undefined;
-            const subText = extractAllText(getChildren(sub)).trim();
-            const subWho = getAttr(sub, "@_who") || "";
-            const subChars = [...new Set(subWho.split(/\s+/).filter((w) => w.startsWith("#")))];
-            const isContentSub = !subType || subType === "business" || subType === "delivery";
-            const subIsSong = (isContentSub && /\bsong\b|\bsings\b|\bsinging\b/i.test(subText)) || undefined;
-            const subIsDance = (isContentSub && /\bdance\b|\bdances\b|\bdancing\b/i.test(subText)) || undefined;
-            result.push({ type: "stage", id: `${id}-emb-stg-${si}-${subIdx}`, text: subText, characters: subChars, stageType: subType, isSong: subIsSong, isDance: subIsDance || undefined });
-          }
-        } else {
-          // No sub-stages found — fall back to combined text with no characters
-          result.push({ type: "stage", id: `${id}-emb-stg-${si}`, text: extractAllText(getChildren(stageNode)).trim(), characters: [], stageType: undefined });
-        }
-      } else {
-        // Normal single SD — also handle dumbshow (same logic as parseSceneUnits)
-        const isDumbshow = rawType === "dumbshow";
-        const stageType = isDumbshow ? ("business" as const) : rawType;
-        const stageText = extractAllText(getChildren(stageNode)).trim();
-        const stageWho = getAttr(stageNode, "@_who") || "";
-        const stageChars = [...new Set(stageWho.split(/\s+/).filter((w) => w.startsWith("#")))];
-        const isContentSd = !stageType || stageType === "business" || stageType === "delivery";
-        const isSong = (isContentSd && /\bsong\b|\bsings\b|\bsinging\b/i.test(stageText)) || undefined;
-        const isDance = isDumbshow || (isContentSd && /\bdance\b|\bdances\b|\bdancing\b/i.test(stageText)) || undefined;
-        result.push({
-          type: "stage",
-          id: `${id}-emb-stg-${si}`,
-          text: stageText,
-          characters: stageChars,
-          stageType,
-          isSong,
-          isDance: isDance || undefined,
-        });
-      }
+      const sdId = `${id}-emb-stg-${si}`;
+      const isMixed = getAttr(embSds[si], "@_type") === "mixed";
+      readDirections(embSds[si]).forEach((direction, i) => {
+        result.push({ type: "stage", id: isMixed ? `${sdId}-${i}` : sdId, ...direction });
+      });
     }
-  }
+  });
 
   // Edge case: no lines at all (speech has only speaker tag + pre-speech SDs)
   // Still emit a zero-line speech so the delivery note is visible.
@@ -631,6 +516,34 @@ function parseSpeech(
   }
 
   return result;
+}
+
+/** The characters in a node's `who`. Some directions list the same one twice. */
+function charactersIn(node: unknown): string[] {
+  return [...new Set((getAttr(node, "@_who") ?? "").split(/\s+/).filter((w) => w.startsWith("#")))];
+}
+
+/**
+ * The directions in a <stage>. One of type "mixed" holds several, such as a dance and then an
+ * exit, each in a <stage> of its own.
+ */
+function readDirections(stage: unknown): Omit<StageDirection, "type" | "id">[] {
+  const parts = getAttr(stage, "@_type") === "mixed" ? getChildren(stage).filter((c) => getTagName(c) === "stage") : [];
+  return (parts.length > 0 ? parts : [stage]).map((node) => {
+    const type = getAttr(node, "@_type") as StageDirection["stageType"] | "dumbshow";
+    const text = extractAllText(getChildren(node));
+    // A dumbshow is mimed: show and time it like a dance
+    const stageType = type === "dumbshow" ? "business" : type;
+    // An entrance or exit that mentions a song is still only an entrance or exit
+    const isContent = !stageType || stageType === "business" || stageType === "delivery";
+    return {
+      text,
+      characters: charactersIn(node),
+      stageType,
+      isSong: (isContent && /\bsong\b|\bsings\b|\bsinging\b/i.test(text)) || undefined,
+      isDance: type === "dumbshow" || (isContent && /\bdance\b|\bdances\b|\bdancing\b/i.test(text)) || undefined,
+    };
+  });
 }
 
 function extractTitle(teiChildren: unknown[]): string {
