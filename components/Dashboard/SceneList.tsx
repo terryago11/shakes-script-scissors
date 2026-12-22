@@ -11,6 +11,7 @@ import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { addSceneSplit, findUnitAtLine, getSplitUnitIds, PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import PauseRow from "./PauseRow";
+import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 
 interface SplitPreview {
   afterUnitId: string;
@@ -55,13 +56,6 @@ interface Props {
   columnEntries?: EffectiveSceneEntry[];
   /** Naturally detected subdivisions for scenes not yet manually split */
   detectedSubdivisions?: Map<string, SubScene[]>;
-}
-
-function formatMinutes(m: number): string {
-  if (m < 1) return `${Math.round(m * 60)}s`;
-  const mins = Math.floor(m);
-  const secs = Math.round((m - mins) * 60);
-  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
 }
 
 export default function SceneList({
@@ -496,11 +490,11 @@ export default function SceneList({
                 )}
                 <span className="ml-auto text-xs tabular-nums text-stone-500 dark:text-stone-400 shrink-0">
                   {metric === "time"
-                    ? formatMinutes(afterCut)
+                    ? formatMinutesSeconds(afterCut)
                     : afterCut.toLocaleString()}
                   {hasCuts && (
                     <span className="text-stone-300 dark:text-stone-600 ml-1">
-                      / {metric === "time" ? formatMinutes(original) : original.toLocaleString()}
+                      / {metric === "time" ? formatMinutesSeconds(original) : original.toLocaleString()}
                     </span>
                   )}
                 </span>
@@ -654,7 +648,7 @@ export default function SceneList({
                           backgroundColor: actor.color + "18",
                           color: actor.color,
                         }}
-                        title={`${actor.name}: ${cell ? formatMinutes(cell.minutes) : "0"} on stage${cell?.isMissingEntrance ? ". Speaks here with no entrance, so this time is too short" : ""}`}
+                        title={`${actor.name}: ${cell ? formatMinutesSeconds(cell.minutes) : "0"} on stage${cell?.isMissingEntrance ? ". Speaks here with no entrance, so this time is too short" : ""}`}
                       >
                         <span
                           className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -697,10 +691,10 @@ export default function SceneList({
                         </button>
                       )}
                       <span className="ml-auto text-xs tabular-nums text-stone-500 dark:text-stone-400 shrink-0">
-                        {metric === "time" ? formatMinutes(subAfterCut) : subAfterCut.toLocaleString()}
+                        {metric === "time" ? formatMinutesSeconds(subAfterCut) : subAfterCut.toLocaleString()}
                         {subHasCuts && (
                           <span className="text-stone-300 dark:text-stone-600 ml-1">
-                            / {metric === "time" ? formatMinutes(subOrig) : subOrig.toLocaleString()}
+                            / {metric === "time" ? formatMinutesSeconds(subOrig) : subOrig.toLocaleString()}
                           </span>
                         )}
                       </span>

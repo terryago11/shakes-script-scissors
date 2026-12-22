@@ -23,6 +23,7 @@ import SceneList from "./SceneList";
 import RehearsalGroupings from "./RehearsalGroupings";
 import IntegrityChecks, { PropsTab } from "./IntegrityChecks";
 import MissingEntrances from "./MissingEntrances";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 
 export interface SongDanceItem {
   id: string;
@@ -140,13 +141,6 @@ function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanceItem[]
       ...marked.map((l) => ({ id: l.line.id, text: l.text })),
     ].map(({ id, text }) => ({ id, label: `${item.speaker}: ${quote(text)}`, isSong: true, isDance: false }));
   });
-}
-
-function formatMinutes(m: number): string {
-  if (m < 60) return `${Math.round(m)} min`;
-  const h = Math.floor(m / 60);
-  const rem = Math.round(m % 60);
-  return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
 }
 
 export default function SceneDashboard({ play, project, activeCut }: Props) {

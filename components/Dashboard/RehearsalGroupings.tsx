@@ -9,6 +9,7 @@ import type { ActorSceneTime } from "./SceneDashboard";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildRehearsalBlocks, buildSubScenes, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 
 interface Props {
   play: Play;
@@ -30,13 +31,6 @@ interface Props {
   sceneDescriptions?: Record<string, string>;
   /** When provided and has subdivisions, enables the Scenes/Sub-scenes rehearsal toggle */
   columnEntries?: EffectiveSceneEntry[];
-}
-
-function fmtMins(m: number): string {
-  if (m < 60) return `${Math.round(m)} min`;
-  const h = Math.floor(m / 60);
-  const rem = Math.round(m % 60);
-  return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
 }
 
 export default function RehearsalGroupings({
@@ -204,7 +198,7 @@ export default function RehearsalGroupings({
                     <span className="text-xs text-stone-400 dark:text-stone-400 ml-auto tabular-nums">
                       {entries.length} scenes ·{" "}
                       {metric === "time"
-                        ? fmtMins(total)
+                        ? formatMinutes(total)
                         : total.toLocaleString() + (metric === "words" ? " words" : " lines")}
                     </span>
                   </button>
@@ -227,7 +221,7 @@ export default function RehearsalGroupings({
                                   className="tabular-nums font-medium px-1.5 py-0.5 rounded text-xs shrink-0"
                                   style={{ backgroundColor: actor.color + "20", color: actor.color }}
                                 >
-                                  {metric !== "time" ? value.toLocaleString() : value > 0 ? fmtMins(value) : "no entrance"}
+                                  {metric !== "time" ? value.toLocaleString() : value > 0 ? formatMinutes(value) : "no entrance"}
                                   {isMissingEntrance && " ⚠"}
                                 </span>
                               </div>
@@ -398,7 +392,7 @@ export default function RehearsalGroupings({
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-sm font-semibold text-stone-700 dark:text-stone-200 tabular-nums">
-                        {fmtMins(block.totalMinutes)}
+                        {formatMinutes(block.totalMinutes)}
                       </div>
                       <div className="text-xs text-stone-400 dark:text-stone-400">
                         {distinctScenes.size} scene{distinctScenes.size !== 1 ? "s" : ""}
@@ -461,7 +455,7 @@ export default function RehearsalGroupings({
                               <span className="text-stone-400 dark:text-stone-400 shrink-0">{act.title}</span>
                               <span className="flex-1 truncate">{label}</span>
                               <span className="tabular-nums text-stone-400 dark:text-stone-400 shrink-0">
-                                {fmtMins(ss.minutes)}
+                                {formatMinutes(ss.minutes)}
                               </span>
                             </div>
                             {(() => {

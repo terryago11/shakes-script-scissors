@@ -5,7 +5,7 @@ import { reassignSpeech } from "@/lib/cuts/editCut";
 import { expandScene } from "@/lib/cuts/expandUtils";
 import { buildEditIndex, buildSearchIndex } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves } from "@/lib/cuts/scriptView";
-import { formatMinutes } from "@/lib/ui/formatMinutes";
+import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { moveEdit, updateEdits } from "@/lib/ui/EditNavContext";
 import { makeCut, makeDirection, makePlay, makeSpeech } from "./helpers";
 
@@ -118,4 +118,8 @@ test("running times never say 60 minutes past the hour", () => {
   assert.equal(formatMinutes(59.6), "1h");
   assert.equal(formatMinutes(44.6), "45 min");
   assert.equal(formatMinutes(125.2, "m"), "2h 5m");
+  assert.equal(formatMinutesSeconds(2.999), "3m");
+  assert.equal(formatMinutesSeconds(2.75), "2m 45s");
+  assert.equal(formatMinutesSeconds(0.5), "30s");
+  assert.equal(formatMinutesSeconds(0), "0s");
 });

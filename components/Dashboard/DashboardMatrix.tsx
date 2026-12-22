@@ -6,6 +6,7 @@ import type { Actor, ActorAssignment } from "@/types/project";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
+import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 
 export interface CharSceneData {
   linesOrig: number;
@@ -46,14 +47,6 @@ interface Props {
   sceneDescriptions?: Record<string, string>;
   /** When provided, replaces effectiveSceneOrder for columns — expands subdivided scenes to A/B/C sub-columns */
   columnEntries?: EffectiveSceneEntry[];
-}
-
-function fmtMins(m: number): string {
-  if (m <= 0) return "";
-  if (m < 1) return `${Math.round(m * 60)}s`;
-  const mins = Math.floor(m);
-  const secs = Math.round((m - mins) * 60);
-  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
 }
 
 export default function DashboardMatrix({
@@ -161,7 +154,7 @@ export default function DashboardMatrix({
 
   function formatValue(val: number): string {
     if (val <= 0) return "";
-    if (metric === "time") return fmtMins(val);
+    if (metric === "time") return formatMinutesSeconds(val);
     return val.toLocaleString();
   }
 
