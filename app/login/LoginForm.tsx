@@ -21,13 +21,18 @@ export default function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
-      if (res.ok) {
-        router.push("/");
-        router.refresh();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Invalid password");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "The server could not sign you in. Try again.");
+        return;
       }
+      const me = await fetch("/api/auth/me").then((r) => r.json());
+      if (!me.isLoggedIn) {
+        setError("Your browser did not keep the login. Allow cookies for this site, then try again.");
+        return;
+      }
+      router.push("/");
+      router.refresh();
     } catch {
       setError("Network error — please try again");
     } finally {

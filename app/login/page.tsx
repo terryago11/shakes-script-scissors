@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
 import LoginForm from "./LoginForm";
 
+// Read AUTH_DISABLED on every visit. Built as a static page, /login would keep
+// the value from the build and could redirect to "/" for ever.
+export const dynamic = "force-dynamic";
+
 export default function LoginPage() {
   if (process.env.AUTH_DISABLED === "true") {
     redirect("/");

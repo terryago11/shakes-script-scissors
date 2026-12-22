@@ -38,8 +38,8 @@ ShakesScriptScissors is a **client-side-first** application with a minimal Next.
 
 | Route | Auth required | Notes |
 |-------|--------------|-------|
-| `GET /api/plays` | No | Returns static list of play IDs and titles |
-| `GET /api/play/[playId]` | No | Returns parsed TEI play data; `playId` validated against allowlist — unknown IDs return 404 |
+| `GET /api/plays` | Yes, when a password is set | Returns static list of play IDs and titles |
+| `GET /api/play/[playId]` | Yes, when a password is set | Returns parsed TEI play data; `playId` validated against allowlist — unknown IDs return 404 |
 
 **Allowlist protection**: The `playId` parameter in `/api/play/[playId]` is validated against the `PLAYS` array in `FolgerClient.ts` before any external request is made. Arbitrary URLs cannot be injected.
 
@@ -53,11 +53,11 @@ ShakesScriptScissors is a **client-side-first** application with a minimal Next.
 
 ### Authentication
 
-An optional local password mechanism (`iron-session` + `bcryptjs`) can be enabled for deployments that want to restrict access. This is not enabled in the default configuration.
+The web version asks for a team password (`iron-session` + `bcryptjs`), and every page and API route needs a login, unless `AUTH_DISABLED=true` is set. After 10 failed logins from one address, or 100 attempts in total, it refuses more for 15 minutes. The desktop app has no password, and its server answers only to the computer it runs on.
 
 ### Dependencies
 
-Dependencies are audited with `npm audit`. Run `npm audit fix` to apply available fixes. As of the most recent review, **0 known vulnerabilities** are present in production dependencies.
+Dependencies are audited with `npm audit`. Run `npm audit fix` to apply available fixes. As of the most recent review (December 2026), one moderate issue remains in production dependencies: `semver`, used by `electron-updater` to read version numbers from this project's own releases.
 
 ### Known Limitations
 

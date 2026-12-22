@@ -11,8 +11,8 @@ No terminal required. Download the installer for your operating system from:
 | Platform | File to download |
 |----------|-----------------|
 | macOS Apple Silicon (M1/M2/M3/M4) | `ShakesScriptScissors-<version>-arm64.dmg` |
-| macOS Intel | `ShakesScriptScissors-<version>-x64.dmg` |
-| Windows | `ShakesScriptScissors Setup <version>.exe` |
+| macOS Intel | `ShakesScriptScissors-<version>.dmg` |
+| Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux | `ShakesScriptScissors-<version>.AppImage` |
 
 **macOS:** Open the `.dmg`, drag the app to your Applications folder, then right-click → **Open** on first launch (one-time Gatekeeper bypass — the app is not code-signed).
@@ -197,7 +197,7 @@ Jump straight to Step 9 — no password or secret key needed.
 
 This protects the app so that anyone else on your network can't open it in their browser.
 
-**First, choose a password** for your team to log in with (e.g. `macbeth2026`). Write it down somewhere safe.
+**First, choose a password** for your team to log in with (e.g. `macbeth2026`). Use letters and numbers only: other characters can confuse the command below. Write it down somewhere safe.
 
 **Generate your secret key** — paste this and press Enter:
 
@@ -210,10 +210,10 @@ It prints a long string of random characters. Copy the entire output (click and 
 **Generate your password hash** — replace `yourpassword` below with the password you chose, then paste and press Enter:
 
 ```
-node -e "const b=require('bcryptjs'); console.log(b.hashSync('yourpassword',10))"
+node -e "const b=require('bcryptjs'); console.log(Buffer.from(b.hashSync('yourpassword',10)).toString('base64'))"
 ```
 
-It prints a long string starting with `$2a$10$`. Copy the entire output.
+It prints a long string starting with `JDJ`. Copy the entire output.
 
 **Create the `.env` file:**
 
@@ -227,14 +227,14 @@ cp .env.example .env
 nano .env
 ```
 
-A text editor opens inside Terminal. Type these two lines exactly, replacing the placeholder values with the strings you copied above:
+A text editor opens inside Terminal. Find these two lines and paste the strings you copied above after the `=` signs:
 
 ```
 SESSION_SECRET=paste_your_secret_key_here
 AUTH_PASSWORD_HASH=paste_your_hash_here
 ```
 
-> **Important:** No spaces around the `=` sign. No quotation marks. The hash line should start with `$2a$10$`.
+> **Important:** No spaces around the `=` sign. No quotation marks. The hash should start with `JDJ`. A hash that starts with `$2` does not work in this file, because Next.js replaces everything after a `$` sign.
 
 When you're done typing, press **Ctrl + X** (not ⌘ Cmd), then **Y**, then **Enter** to save and exit.
 
@@ -396,7 +396,7 @@ git submodule update --init
 
 This step is required — the app will not start without it.
 
-**Choose a password** for your team (e.g. `macbeth2026`). Write it down.
+**Choose a password** for your team (e.g. `macbeth2026`). Use letters and numbers only: other characters can confuse the command below. Write it down.
 
 **Generate your secret key** — paste this and press Enter:
 
@@ -409,10 +409,10 @@ Copy the output.
 **Generate your password hash** — replace `yourpassword` with your chosen password:
 
 ```
-node -e "const b=require('bcryptjs'); console.log(b.hashSync('yourpassword',10))"
+node -e "const b=require('bcryptjs'); console.log(Buffer.from(b.hashSync('yourpassword',10)).toString('base64'))"
 ```
 
-Copy the output (starts with `$2a$10$`).
+Copy the output (starts with `JDJ`).
 
 **Create the `.env` file:**
 
@@ -428,14 +428,14 @@ notepad .env
 
 If Notepad asks whether to create a new file, click **Yes**.
 
-Type these two lines, replacing the placeholders with the values you copied:
+Find these two lines and paste the values you copied after the `=` signs:
 
 ```
 SESSION_SECRET=paste_your_secret_key_here
 AUTH_PASSWORD_HASH=paste_your_hash_here
 ```
 
-> **Important:** No spaces around the `=` sign. No quotation marks.
+> **Important:** No spaces around the `=` sign. No quotation marks. The hash should start with `JDJ`.
 
 Save the file (**Ctrl + S**) and close Notepad.
 
@@ -479,7 +479,8 @@ To stop the app: click in PowerShell and press **Ctrl + C**.
 | `Port 3000 already in use` | Something else is using that port. Try: `npm run dev -- --port 3001` and go to `http://localhost:3001` instead. |
 | `Cannot find module` | Dependencies aren't installed. Run `npm install` again from inside the app folder. |
 | `Module not found: git submodule` | Run `git submodule update --init` from inside the app folder. |
-| Login page appears but my password is rejected | Open `.env` and check: no extra spaces, no quotation marks around the values, the hash starts with `$2a$10$`. |
+| Login page appears but my password is rejected | Open `.env` and check: no extra spaces, no quotation marks around the values, the hash starts with `JDJ`. If it starts with `$2`, make a new one with the command in Step 8. Restart the app after any change to `.env`. |
+| "Too many attempts" on the login page | After 10 wrong passwords the app waits 15 minutes. Restarting the app also clears this. |
 | The page is blank or shows a 404 error | Make sure `npm run dev` is still running in your terminal. If it stopped, start it again. |
 | The app was working yesterday but not today | Open Terminal/PowerShell, `cd` to the app folder, and run `npm run dev` again — the app doesn't run in the background when you close the terminal. |
 

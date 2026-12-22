@@ -26,10 +26,7 @@ export async function middleware(request: NextRequest) {
 
   // iron-session v8 in middleware: pass request + a mutable response
   const res = NextResponse.next();
-  const session = await getIronSession<SessionData>(request, res, {
-    password: process.env.SESSION_SECRET!,
-    cookieName: "sss_session",
-  });
+  const session = await getIronSession<SessionData>(request, res, sessionOptions());
 
   if (!session.isLoggedIn) {
     if (pathname.startsWith("/api/")) {

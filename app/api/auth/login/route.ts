@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getIronSession } from "iron-session";
 import { sessionOptions, type SessionData } from "@/lib/session";
+import { allowLoginAttempt, clearLoginAttempts } from "@/lib/loginAttempts";
 import { cookies } from "next/headers";
 
 export async function POST(req: NextRequest) {
@@ -14,25 +15,36 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing password" }, { status: 400 });
   }
 
-  const rawHash = process.env.AUTH_PASSWORD_HASH;
-  if (!rawHash) {
-    console.error("[login] AUTH_PASSWORD_HASH env var is not set");
-    return NextResponse.json({ error: "Auth not configured" }, { status: 500 });
-  }
-  // Support base64-encoded hashes (avoids $ sign escaping issues in hosting env vars)
+  // A hash is stored in base64, because Next.js replaces "$..." inside .env values.
+  // A plain hash still works where the host sets the variable itself.
+  const rawHash = process.env.AUTH_PASSWORD_HASH ?? "";
   const hash = rawHash.startsWith("$")
     ? rawHash
     : Buffer.from(rawHash, "base64").toString("utf-8");
+  if (!hash.startsWith("$2") || !process.env.SESSION_SECRET) {
+    console.error("[login] AUTH_PASSWORD_HASH or SESSION_SECRET is missing or damaged — see Step 8 in docs/SETUP.md");
+    return NextResponse.json(
+      { error: "The password is not set up correctly on the server. See Step 8 of the setup guide." },
+      { status: 500 }
+    );
+  }
+
+  // The last address is the one our own proxy (or Next.js) saw; earlier ones are the caller's word.
+  const address = req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
+  if (!allowLoginAttempt(address)) {
+    return NextResponse.json(
+      { error: "Too many attempts. Try again in 15 minutes." },
+      { status: 429 }
+    );
+  }
 
   const valid = await bcrypt.compare(body.password, hash);
   if (!valid) {
     return NextResponse.json({ error: "Invalid password" }, { status: 401 });
   }
+  clearLoginAttempts(address);
 
-  const session = await getIronSession<SessionData>(
-    await cookies(),
-    sessionOptions()
-  );
+  const session = await getIronSession<SessionData>(await cookies(), sessionOptions(req));
   session.isLoggedIn = true;
   await session.save();
 
