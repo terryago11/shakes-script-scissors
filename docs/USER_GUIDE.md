@@ -372,7 +372,7 @@ Both modes include:
 - **Page numbers** — centred in the footer.
 - **Timestamp filename** — `PlayTitle_CutName_mode_dd-mm-yyyy--hh-mm.docx`.
 
-Note: the `.docx` is a one-way export — it cannot be re-imported into Shakespeare Script Scissors.
+Note: the `.docx` is a one-way export. Changes you make in it do not come back into Shakespeare Script Scissors, with one exception: text you highlight can be imported as cuts in a new draft (see below).
 
 ### Importing cuts from Word *(experimental)*
 
@@ -382,21 +382,22 @@ Directors who work by highlighting text in a Word document can import that `.doc
 2. Read the explanation and check "I understand" to unlock the file picker.
 3. Select your `.docx` file — the app parses it immediately.
 4. Review the **preview panel**:
-   - A green or amber badge shows the match rate (% of speeches matched to this play's text).
-   - Counts of fully cut speeches and word-level cuts are shown.
-   - Any highlighted passages that could not be matched are listed in a collapsible section — review these to spot edition mismatches.
+   - A green or amber badge shows the match rate (% of the document's words that are in this play).
+   - Counts of speeches cut in full, lines cut in other speeches, and lines cut in part are shown.
+   - Highlighted text that was not found in the play is listed. Nothing is cut for it, so check it against the script.
 5. Enter a name for the cut and click **Create cut**.
 6. Click **View in script →** to close the modal and go straight to the new cut.
 
-**What is read**: highlighted text only — converted to word-level cuts.
+**What is read**: highlighted text only, in any colour. Exactly what is highlighted is cut, and a cut word takes its punctuation with it. Coloured text shading counts as highlighting, because LibreOffice can save it that way.
 
-**What is ignored**: stage directions (even if highlighted), speaker names and headings, new or inserted text, Word's tracked changes (strikethrough/balloon), and any text that cannot be matched to this play's Folger edition.
+**What is ignored**: stage directions (even if highlighted), speaker names and headings, Word's tracked changes (strikethrough/balloon), and any text that is not in this play's Folger edition.
 
 **Requirements**:
-- The document must have clear "Act I / Scene 1" style headings — the tool hard-rejects documents with no Act or Scene structure.
-- Match rate < 40% → hard reject (wrong play or wrong edition).
-- Match rate 40–69% → amber warning (some text may use a different edition — review carefully).
+- The document can be laid out in any way: a paragraph for each speech or each line, names on their own line or followed by spaces or a tab, tables, scenes in another order, or only some of the scenes. The app finds the place by the words themselves and needs no headings.
+- Match rate < 40% → the document is refused (wrong play, or very different text).
+- Match rate 40–69% → amber warning (some text may come from another edition — check the new draft carefully).
 - Match rate ≥ 70% → green (proceed normally).
+- Where another edition has a different word in the same place, highlighting it cuts the play's word.
 
 ### Cue scripts
 
@@ -453,7 +454,7 @@ Click the **⚙ gear** icon in the nav bar.
 | Theme | **Light** / **Dark** / **Auto** (follows OS) / **1602** — a Renaissance printing-press theme with parchment background and period typography; toggle also available on the home and login pages via the ☼ ☽ □ ✒ buttons |
 | Save Project (.sss.json) | Download the project file to disk — your durable backup |
 | Export as HTML | Download a self-contained HTML file of the full cut script (one-way, cannot be re-imported) |
-| Export as Word | Download the full cut as `.docx` (Clean or Standard mode); one-way export — see [Exporting](#9-exporting) |
+| Export as Word | Download the full cut as `.docx` (Clean or Standard mode); one-way export: only highlighting can be imported back — see [Exporting](#9-exporting) |
 
 ---
 

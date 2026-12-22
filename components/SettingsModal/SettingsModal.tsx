@@ -271,7 +271,7 @@ export default function SettingsModal({
               <div className="mt-2 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg text-xs space-y-2">
                 <p className="text-amber-800 dark:text-amber-300 font-medium">⚠ One-way export</p>
                 <p className="text-amber-700 dark:text-amber-400">
-                  This .docx cannot be re-imported into Shakespeare Script Scissors. Formatting may differ from the script view.
+                  Changes you make in this .docx do not come back into the app. Only text you highlight in it can be imported, as cuts in a new draft. Formatting may differ from the script view.
                 </p>
                 <div className="flex items-center gap-3">
                   <span className="text-stone-500 dark:text-stone-400 font-medium">View mode:</span>
