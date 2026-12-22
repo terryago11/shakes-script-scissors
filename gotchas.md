@@ -21,3 +21,10 @@ _Persistent error log — append only, never delete._
 - **Code review Dec 2026**: a commit was made while a test was failing, because the test command's exit code was lost in a pipe. Use `set -o pipefail` or `&&` before committing.
 - **Code review Dec 2026**: five places each worked out "what is cut and who speaks" for themselves (counts, cue scripts, Word, HTML, editor), and disagreed. Use `resolveScene` in `lib/cuts/sceneUnits.ts` for engines and `buildSceneView` in `lib/cuts/scriptView.ts` for anything a person reads. Do not read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` directly.
 - **Code review Dec 2026**: `next dev` (16.3) appends its own instruction block to `CLAUDE.md`. Revert it before committing.
+- **Code review Dec 2026**: since `agentRules` and `experimental.agentUpgrade` are off in `next.config.ts`, `next dev` no longer writes to `CLAUDE.md` or `AGENTS.md`. It still edits `next-env.d.ts`; revert that before committing.
+- **Code review Dec 2026**: the desktop window must keep opening `http://localhost:47321`, because saved projects belong to that address and seem lost under any other. Only the server's own address changed, to `127.0.0.1`.
+- **Code review Dec 2026**: pdfkit still wraps text when a width is passed together with `lineBreak: false`. Leave out the width and work out the alignment yourself, or use `PdfText`.
+- **Code review Dec 2026**: the fonts built into PDF only have Western European letters. For any other, pdfkit prints wrong symbols without an error.
+- **Code review Dec 2026**: files that code opens by path from `node_modules` need an `outputFileTracingIncludes` entry in `next.config.ts`, or the standalone and desktop builds lack them.
+- **Code review Dec 2026**: when the casting sheet moved from HTML to PDF, its blank mode was lost and the sheet showed the current casting. Check the documented behaviour when porting an export.
+- **Code review Dec 2026**: the editor kept its own lists of edits, search matches and focused counts, worked out from the play instead of the screen, and they drifted. Build such lists from `buildSceneView` items (`lib/cuts/scriptIndex.ts`).

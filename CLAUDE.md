@@ -9,7 +9,13 @@ npm run dev      # Start dev server at http://localhost:3000
 npm run build    # Production build
 npm run lint     # ESLint check
 npx tsc --noEmit # TypeScript check (no build output)
+npm test                    # Unit tests
+npm run audit-counts        # Cross-checks every line and word count
+npm run validate            # Checks the text of all 38 plays
+npm run electron:typecheck  # TypeScript check of the desktop app
 ```
+
+CI runs all of these on every push.
 
 Node must be loaded via nvm: `export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"`
 
@@ -27,7 +33,9 @@ The app uses iron-session for password auth (`middleware.ts` at the project root
 
 If you ever see all routes returning 404 with a redirect loop to `/login`, check that `middleware.ts` exists at the project root with `export async function middleware(...)`. Do **not** rename it to `proxy.ts` — this was tried twice and broke the app both times.
 
-**Disabling auth** (`AUTH_DISABLED=true` in `.env`): the middleware returns `NextResponse.next()` immediately; the `/api/auth/me` and `/api/auth/login` routes return `{ isLoggedIn: true }` / `{ ok: true }` without touching iron-session. `app/login/page.tsx` is a **server component** that calls `redirect("/")` when the flag is set — the client form lives in `app/login/LoginForm.tsx`. Do not add `"use client"` to `page.tsx`; it must stay a server component to read the env var at render time.
+**Disabling auth** (`AUTH_DISABLED=true` in `.env`): the middleware returns `NextResponse.next()` immediately; the `/api/auth/me` and `/api/auth/login` routes return `{ isLoggedIn: true }` / `{ ok: true }` without touching iron-session. `app/login/page.tsx` is a **server component** that calls `redirect("/")` when the flag is set — the client form lives in `app/login/LoginForm.tsx`. Do not add `"use client"` to `page.tsx`; it must stay a server component to read the env var at render time. Keep its `export const dynamic = "force-dynamic"` too: without it the build saves the page with the value from build time, and `/login` can redirect to `/` for ever.
+
+**Password hash**: `AUTH_PASSWORD_HASH` in `.env` must be base64 (it starts with `JDJ`), because Next.js replaces `$...` inside `.env` values. The command is in `docs/SETUP.md`, Step 8.
 
 ## Gotchas
 
@@ -65,7 +73,7 @@ Both updates should be done together.
 |------|---------|
 | `lib/folger/FolgerClient.ts` | Fetches TEI XML from DraCor; `PLAYS` array maps `id` → `slug` |
 | `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects |
-| `lib/folger/PlayCache.ts` | LRU in-memory cache for parsed plays (server-side) |
+| `lib/folger/PlayCache.ts` | `loadPlay(playId)` — fetches, parses and caches a play (server-side LRU) |
 | `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself |
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names, "cont.", line numbers, songs, dividers. Used by the editor and every script export. `pairViews` lines up two cuts for side by side |
 | `lib/cuts/editCut.ts` | Every edit to a cut as a pure `(cut, …) => cut` function. Returns the same object when nothing changes, so the store adds no undo step |
@@ -77,8 +85,12 @@ Both updates should be done together.
 | `lib/cuts/CastingUtils.ts` | `suggestMinimumCast` → `SuggestResult` (Welsh–Powell graph colouring; optional merge/split phases for `desiredActorCount`) + `buildForbiddenPairs` |
 | `lib/cuts/SceneSubdivisionUtils.ts` | Exported `SubScene` interface (with `splitAfterUnitId`); `buildSubScenes(scene, cut, wpm)` splits a scene at major entrances; `buildSceneEntries`, `PART_LABELS`, and related utilities shared by Rehearsal, Scene Dashboard, and StageTimeEngine |
 | `components/ScriptEditor/OnStageSidebar.tsx` | Right-sidebar panel showing characters currently on stage for the visible scene; colored actor dots; memoized map lookups; driven by `computeOnStageByScene` |
-| `lib/cuts/CastingGridExporter.ts` | `exportCastingGrid` — printable casting-sheet HTML (character cards + actor cards); **unused since Group 25D fix** — superseded by `castingGridPdf.ts`; safe to delete |
-| `lib/export/castingGridPdf.ts` | `exportCastingGridPdf` — server-side PDFKit casting grid PDF (3-column card grid, character + actor cards); called by `app/api/export/casting-grid-pdf/route.ts`; reuses `pdfToBuffer` + `sanitizeName` from `cueScriptPdf.ts` |
+| `lib/export/castingGridPdf.ts` | `exportCastingGridPdf` — blank casting worksheet as PDF (character cards + actor cards). It never shows assignments; it works out counts and stage time itself |
+| `lib/export/pdfText.ts` | All text in PDFs goes through `PdfText`: wrapping, a wider font for letters the built-in fonts lack, right-to-left order |
+| `lib/export/exportRoute.ts` | `exportRoute(schema, render)` — the request check and response that every `/api/export/*` route shares. Routes take `playId`, not the play's text |
+| `lib/export/fileNames.ts` | `sanitizeName`, and `actorFileNames` (one file name per actor, also when names are the same) |
+| `lib/cuts/cueLines.ts` | Which lines of a cue-script entry are sung, and the ♪ / ⊛ marks |
+| `lib/ui/download.ts` | `downloadExport`, `fetchOrExplain`, `saveFile` — fetch with messages people can read |
 | `lib/cuts/LineBuddyExporter.ts` | `exportLineBuddy` — per-actor interactive cue-card drill HTML (cue → reveal → advance; shuffle; keyboard nav); ZIP delivery via `app/api/export/line-buddy-zip/route.ts` |
 | `lib/cuts/QuickChangeEngine.ts` | `computeQuickChanges` — actor quick-change warnings with act/scene/line locations |
 | `lib/cuts/PropsEngine.ts` | Scans stage directions and speech text for prop keywords; returns `PropReference[]` with `source`, `confidence`, and context fields |
@@ -90,6 +102,8 @@ Both updates should be done together.
 | `app/api/plays/route.ts` | GET: returns `PLAYS` listing |
 | `components/ScriptEditor/useCutSelection.ts` | The Cut tool's selection: a mouse release cuts, touch waits for a "Cut selection" button. `lib/cuts/resolveSelection.ts` turns the selection into line offsets |
 | `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown |
+| `lib/session.ts` | Login cookie settings; the cookie is `Secure` only when the browser came by https |
+| `lib/loginAttempts.ts` | In-memory limit on login attempts (10 for each address, 100 overall, 15 minutes) |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between nav `NavSearchButton` and `ScriptEditor` |
 | `lib/ui/EditNavContext.tsx` | React context for moving between edits: the units the active tool has changed (from `buildEditIndex`), the current position, and `moves` (goes up on each step so the script scrolls). `updateEdits` keeps the user's place when the list changes |
 | `lib/ui/AuditionModeContext.tsx` | React context for audition mode: `on`, `draft` (in-progress `CastOption`), `dirty`, `pendingExitHref` (inline exit-confirm state) |
