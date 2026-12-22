@@ -1,10 +1,9 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use } from "react";
 import { useProject } from "@/lib/project/ProjectStore";
 import ExportMenu from "@/components/CueScript/ExportMenu";
-import { fetchOrExplain } from "@/lib/ui/download";
-import type { Play } from "@/types/play";
+import { usePlay } from "@/lib/ui/usePlay";
 
 export default function ExportPage({
   params,
@@ -13,22 +12,12 @@ export default function ExportPage({
 }) {
   const { projectId } = use(params);
   const { project, activeCut } = useProject();
-  const [play, setPlay] = useState<Play | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const playId = project?.playId;
-
-  useEffect(() => {
-    if (!playId) return;
-    fetchOrExplain(`/api/play/${playId}`)
-      .then((r) => r.json())
-      .then(setPlay)
-      .catch((e: Error) => setLoadError(e.message));
-  }, [playId]);
+  const { play, error } = usePlay(project?.playId);
 
   if (!project || project.id !== projectId || !activeCut) return null;
 
-  if (loadError) {
-    return <div className="text-red-500 dark:text-red-400 text-sm p-6">{loadError}</div>;
+  if (error) {
+    return <div className="text-red-500 dark:text-red-400 text-sm p-6">{error}</div>;
   }
 
   if (!play) {

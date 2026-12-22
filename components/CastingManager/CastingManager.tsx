@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import type { Play, StageDirection } from "@/types/play";
+import type { StageDirection } from "@/types/play";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
+import { usePlay } from "@/lib/ui/usePlay";
 import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computePairwiseSharedMinutes } from "@/lib/cuts/StageTimeEngine";
@@ -34,8 +35,7 @@ export default function CastingManager({ playId }: Props) {
   const audition = useAuditionMode();
   const params = useParams<{ projectId: string }>();
   const projectId = params?.projectId ?? "";
-  const [play, setPlay] = useState<Play | null>(null);
-  const [playLoadError, setPlayLoadError] = useState<string | null>(null);
+  const { play, error: playLoadError } = usePlay(playId);
   const [newActorName, setNewActorName] = useState("");
   const [editingActorId, setEditingActorId] = useState<string | null>(null);
   const [editingActorName, setEditingActorName] = useState("");
@@ -70,12 +70,11 @@ export default function CastingManager({ playId }: Props) {
     if (!project) return;
     if ((project.castOptions ?? []).length > 0) return;
     if (project.actors.length === 0) return;
-    const activeCutForLinks = project.cuts.find((c) => c.id === project.activeCutId);
     dispatch({
       type: "SAVE_CAST_OPTION",
       name: "Default",
       assignments: project.assignments,
-      characterLinks: activeCutForLinks?.characterLinks,
+      characterLinks: activeCut?.characterLinks,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
@@ -110,19 +109,6 @@ export default function CastingManager({ playId }: Props) {
 
   const threshold = project?.settings?.quickChangeThresholdMinutes ?? 2.0;
   const minActorStageTime = project?.settings?.minActorStageTimeMinutes ?? 10;
-
-  useEffect(() => {
-    fetch(`/api/play/${playId}`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then(setPlay)
-      .catch((e) => {
-        console.error("Failed to load play:", e);
-        setPlayLoadError("Failed to load play data. Refresh the page to try again.");
-      });
-  }, [playId]);
 
   // Pairwise shared stage time — must be declared before any early returns (Rules of Hooks)
   const pairwiseSharedMinutes = useMemo(

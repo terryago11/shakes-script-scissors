@@ -9,7 +9,7 @@ import {
   type WordImportResult,
   type WordImportError,
 } from "@/lib/import/WordCutParser";
-import type { Play } from "@/types/play";
+import { fetchPlay } from "@/lib/ui/usePlay";
 
 interface Props {
   onCloseModal: () => void;
@@ -40,10 +40,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
     setPanelState({ phase: "parsing" });
     try {
       const [playRes, paragraphs] = await Promise.all([
-        fetch(`/api/play/${project.playId}`).then((r) => {
-          if (!r.ok) throw new Error("Could not load play data");
-          return r.json() as Promise<Play>;
-        }),
+        fetchPlay(project.playId),
         extractParagraphs(file),
       ]);
       const result = parseWordCuts(paragraphs, playRes);

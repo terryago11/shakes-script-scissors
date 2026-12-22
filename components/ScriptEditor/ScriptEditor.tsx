@@ -22,8 +22,11 @@ import { useEditNav } from "@/lib/ui/EditNavContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useSearch } from "@/lib/ui/SearchContext";
+import { usePlay } from "@/lib/ui/usePlay";
 
 const DEFAULT_WPM = 135;
+
+const SHORT_LABELS: Partial<Record<string, string>> = { prologue: "pr", epilogue: "ep", induction: "in", chorus: "ch" };
 
 /** The play with one scene in it, to count that scene alone. */
 function onlyScene(play: Play, sceneId: string): Play {
@@ -50,55 +53,31 @@ interface Props {
 
 export default function ScriptEditor({ playId }: Props) {
   const { project, activeCut } = useProject();
-  const [play, setPlay] = useState<Play | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { play, error } = usePlay(playId);
   const { setScenes, setActiveSceneId } = useSceneJump();
 
   useEffect(() => {
-    setLoading(true);
-    setError(null);
-    fetch(`/api/play/${playId}`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data: Play) => {
-        setPlay(data);
-        setLoading(false);
-        // Short labels: "1:1", "1:2", "2:1" — special acts/scenes use type abbreviations:
-        //   prologue act → "pr", epilogue → "ep", induction → "in"
-        //   chorus scene → "ch" (e.g. "3:ch"), scene epilogue/prologue → "ep"/"pr"
-        const scenesList: { id: string; label: string }[] = [];
-        data.acts.forEach((act) => {
-          const actPrefix = act.divType === "prologue" ? "pr"
-            : act.divType === "epilogue" ? "ep"
-            : act.divType === "induction" ? "in"
-            : String(act.number);
-          act.scenes.forEach((scene, si) => {
-            const sceneLabel = scene.sceneType === "chorus" ? "ch"
-              : scene.sceneType === "epilogue" ? "ep"
-              : scene.sceneType === "prologue" ? "pr"
-              : String(si + 1);
-            scenesList.push({ id: scene.id, label: `${actPrefix}:${sceneLabel}` });
-          });
-        });
-        setScenes(scenesList);
-        if (scenesList.length > 0) {
-          setActiveSceneId(scenesList[0].id);
-        }
-      })
-      .catch((e) => {
-        setError(String(e.message));
-        setLoading(false);
-      });
-  }, [playId, setScenes, setActiveSceneId]);
+    if (!play) return;
+    // Short labels: "1:1", "1:2", "2:1" — special acts/scenes use type abbreviations:
+    //   prologue act → "pr", epilogue → "ep", induction → "in"
+    //   chorus scene → "ch" (e.g. "3:ch"), scene epilogue/prologue → "ep"/"pr"
+    const scenes = play.acts.flatMap((act) => {
+      const actLabel = SHORT_LABELS[act.divType ?? "act"] ?? act.number;
+      return act.scenes.map((scene) => ({
+        id: scene.id,
+        // By number: counting would name the scene after a chorus one too high
+        label: `${actLabel}:${SHORT_LABELS[scene.sceneType ?? "scene"] ?? (scene.number || 1)}`,
+      }));
+    });
+    setScenes(scenes);
+    if (scenes.length > 0) setActiveSceneId(scenes[0].id);
+  }, [play, setScenes, setActiveSceneId]);
 
-  if (loading) {
-    return <div className="flex items-center justify-center py-24 text-stone-400">Loading {playId}…</div>;
+  if (error) {
+    return <div className="flex items-center justify-center py-24 text-red-500">{error}</div>;
   }
-  if (error || !play) {
-    return <div className="flex items-center justify-center py-24 text-red-500">Failed to load play: {error}</div>;
+  if (!play) {
+    return <div className="flex items-center justify-center py-24 text-stone-400">Loading {playId}…</div>;
   }
   if (!project || !activeCut) return null;
   return <LoadedEditor play={play} project={project} activeCut={activeCut} />;

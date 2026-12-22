@@ -1,9 +1,9 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use } from "react";
 import { useProject } from "@/lib/project/ProjectStore";
 import SceneDashboard from "@/components/Dashboard/SceneDashboard";
-import type { Play } from "@/types/play";
+import { usePlay } from "@/lib/ui/usePlay";
 
 export default function DashboardPage({
   params,
@@ -12,17 +12,14 @@ export default function DashboardPage({
 }) {
   const { projectId } = use(params);
   const { project, activeCut } = useProject();
-  const [play, setPlay] = useState<Play | null>(null);
-
-  useEffect(() => {
-    if (!project) return;
-    fetch(`/api/play/${project.playId}`)
-      .then((r) => r.json())
-      .then(setPlay);
-  }, [project?.playId]);
+  const { play, error } = usePlay(project?.playId);
 
   if (!project || project.id !== projectId || !activeCut) {
     return <div className="text-stone-400 text-sm p-6">Loading project…</div>;
+  }
+
+  if (error) {
+    return <div className="text-red-500 dark:text-red-400 text-sm p-6">{error}</div>;
   }
 
   if (!play) {
