@@ -41,7 +41,8 @@ test("an actor is cued to enter", () => {
 });
 
 test("every cue in real plays matches the speech before it", { skip: skipWithoutTexts }, async () => {
-  const words = (s: Speech) => s.lines.map((l) => l.text).join(" ").trim().split(/\s+/).slice(-3).join(" ");
+  // A line that ends with a direction has its words before that
+  const words = (s: Speech) => s.lines.flatMap((l) => [l.stageNotePre, l.text]).filter(Boolean).join(" ").split(/\s+/).slice(-3).join(" ");
   let checked = 0;
   for (const id of ["Ham", "MND", "Rom", "Mac", "TN"]) {
     const play = await loadPlay(id);

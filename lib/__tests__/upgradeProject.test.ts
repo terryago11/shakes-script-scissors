@@ -3,6 +3,7 @@ import test from "node:test";
 import { isResolvedSpeech, resolveScene, savedStatus } from "@/lib/cuts/sceneUnits";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { REDIVIDED } from "@/lib/project/upgradeProject";
+import type { EditOp } from "@/types/edit";
 import type { Cut } from "@/types/project";
 import type { Play } from "@/types/play";
 import { loadPlay, makeCut, skipWithoutTexts } from "./helpers";
@@ -51,26 +52,28 @@ test("speeches cut in a project saved by version 1 lose the same lines", opts, a
   }
 });
 
-test("words cut and added in a project saved by version 1 stay in place", opts, async () => {
-  for (const { playId, before, spaceAt } of redivided) {
-    const play = await loadPlay(playId);
-    const speechId = before[0][0].split(":")[0];
-    const whole = whatIsLeft(play, makeCut(), speechId).lines;
-    for (const [unitId, first, last] of before) {
-      for (let line = first; line <= last; line++) {
-        if (!whole[line]) continue;
-        const lineId = `ftln-${String(line).padStart(4, "0")}`;
-        // The last word, as version 1 counted characters
-        const end = whole[line].length - (spaceAt && line === first ? 1 : 0);
-        const start = end - whole[line].match(/\S+$/)![0].length;
-        const cut = makeCut({ speechEdits: { [unitId]: { unitId, ops: [
-          { type: "cut", lineId, start, end }, { type: "insert", lineId, offset: 0, text: "Now " },
-        ] } } });
-        const expected = `Now ${whole[line].replace(/\s*\S+$/, "")}`;
-        assert.equal(whatIsLeft(play, open(playId, cut), speechId).lines[line], expected, `${playId} ${lineId}`);
-      }
-    }
+test("words cut in a project saved by version 1 stay cut where the text is read differently now", opts, async () => {
+  // Offsets are those of version 1, which had Malvolio's letter as a single line of 837 characters
+  const cases: Array<[playId: string, unitId: string, op: EditOp & { type: "cut" }, line: number, left: string]> = [
+    ["TN", "sp-1170:sn4", { type: "cut", lineId: "ftln-1174", start: 0, end: 36 }, 1174, "In my"],
+    ["TN", "sp-1170:sn4", { type: "cut", lineId: "ftln-1174", start: 0, end: 47 }, 1175, "I am above thee, but be not afraid of greatness."],
+    ["TN", "sp-1166", { type: "cut", lineId: "ftln-1166", start: 8, end: 17 }, 1166, "And then behind."],
+    ["AYL", "sp-1160:sn8", { type: "cut", lineId: "ftln-1168", start: 23, end: 27 }, 1168, "Support him by the arm. me your hand,"],
+    ["LLL", "sp-2391:sn1", { type: "cut", lineId: "ftln-2392", start: 17, end: 20 }, 2392, "You gave me this. take it, sir, again."],
+    ["MND", "sp-2119:sn20:sn3", { type: "cut", lineId: "ftln-2142", start: 0, end: 7 }, 2142, "adieu, adieu."],
+  ];
+  for (const [playId, unitId, op, line, left] of cases) {
+    const cut = open(playId, makeCut({ speechEdits: { [unitId]: { unitId, ops: [op] } } }));
+    const { lines } = whatIsLeft(await loadPlay(playId), cut, unitId.split(":")[0]);
+    assert.equal(lines[line].replace(/\s+/g, " "), left, `${playId} ${op.lineId}`);
   }
+});
+
+test("a line cut in a project saved by version 1 is cut in full when it is several lines now", opts, async () => {
+  const cut = open("TN", makeCut({ lineCutMap: { "ftln-1174": "cut" } }));
+  const { lines } = whatIsLeft(await loadPlay("TN"), cut, "sp-1170");
+  assert.deepEqual([lines[1173], lines[1174], lines[1190]], ["Soft, here follows prose.", undefined, undefined]);
+  assert.match(lines[1191], /^Daylight/);
 });
 
 test("a speech given to someone else in version 1 stays theirs, and what was added after it stays after it", opts, async () => {
