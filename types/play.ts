@@ -71,6 +71,10 @@ export interface Line {
   /** Spoken text before the inline <stage> within this line.
    *  Only set when the SD is mid-line (before-text AND after-text are both non-empty). */
   stageNotePre?: string;
+  /** What the inline direction does, when the text says so (an exit in the middle of a speech) */
+  stageNoteType?: StageDirection["stageType"];
+  /** Character IDs the inline direction moves */
+  stageNoteCharacters?: string[];
 }
 
 export interface StageDirection {
@@ -82,6 +86,8 @@ export interface StageDirection {
   stageType?: "entrance" | "exit" | "business" | "delivery" | "mixed";
   isSong?: boolean;
   isDance?: boolean;
+  /** Set on a direction taken from inside a speech: the id of the speech part it interrupts */
+  inlineSpeechId?: string;
 }
 
 export interface Character {

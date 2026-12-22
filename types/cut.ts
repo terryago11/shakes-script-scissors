@@ -61,7 +61,10 @@ export interface CueEntry {
   actId?: string;
   sceneTitle?: string;
   actTitle?: string;
+  /** Sung: the whole entry, unless `songLines` is set */
   isSong?: boolean;
+  /** For a speech that is only partly sung: whether each line of `text` is */
+  songLines?: boolean[];
   isDance?: boolean;
 }
 

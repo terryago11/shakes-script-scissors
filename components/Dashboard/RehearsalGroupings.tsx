@@ -201,7 +201,7 @@ export default function RehearsalGroupings({
       if (bigSceneIds.has(sceneId)) continue;
       const scene = sceneById.get(sceneId);
       if (!scene) continue;
-      const subs = buildSubScenes(scene, activeCut, wpm);
+      const subs = buildSubScenes(scene, activeCut, wpm, play.castList);
       allSubScenes.push(...subs);
     }
   }

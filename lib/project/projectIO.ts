@@ -52,14 +52,19 @@ const CutSchema = z.object({
   // Group 15 additions:
   speechSplits: z.record(z.string(), z.object({
     splitAtLineIndex: z.number().int().nonnegative(),
+    splitAtWordOffset: z.number().int().nonnegative().optional(),
+    splitInStageNotePre: z.boolean().optional(),
     newCharacterId: z.string().optional(),
   })).optional(),
   insertions: z.record(z.string(), z.object({
     id: z.string(),
     afterUnitId: z.string(),
+    directlyAfter: z.boolean().optional(),
     characterId: z.string(),
     lines: z.array(z.object({ id: z.string(), text: z.string() })),
   })).optional(),
+  partIndentOverrides: z.record(z.string(), z.boolean()).optional(),
+  lineSongOverrides: z.record(z.string(), z.boolean()).optional(),
   stageDurations: z.record(z.string(), z.number()).optional(),
   sdTextEdits: z.record(z.string(), z.string()).optional(),
   deliveryNoteEdits: z.record(z.string(), z.string()).optional(),
@@ -94,6 +99,9 @@ const ProjectSchema = z.object({
   settings: z.object({
     wordsPerMinute: z.number(),
     quickChangeThresholdMinutes: z.number().optional(),
+    rehearsalMinBlockMinutes: z.number().optional(),
+    rehearsalMaxBlockMinutes: z.number().optional(),
+    minActorStageTimeMinutes: z.number().optional(),
   }).optional(),
   actors: z.array(ActorSchema),
   assignments: z.array(AssignmentSchema),

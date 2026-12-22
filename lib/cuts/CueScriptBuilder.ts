@@ -1,23 +1,17 @@
-import type { Play, Act, Scene, Speech, StageDirection } from "@/types/play";
+import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CueScript, CueEntry } from "@/types/cut";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
-import { getEffectiveCharacters } from "./StageTimeEngine";
-import { resolveCharacterName } from "@/lib/project/projectUtils";
-import { applyEditsToLine, segmentsToText } from "./applyEdits";
-import { expandSplits, expandInsertions, expandInsertedSDs, expandStageNotes } from "./expandUtils";
+import { buildSceneView, type ScriptSpeech } from "./scriptView";
 
 /**
  * Build a cue script for a single actor from a cut play.
  *
  * Format:
- *   - Cue: last 2–3 words from the preceding speech (right-aligned, italicized in UI)
+ *   - Cue: last 2–3 words of the speech right before the actor speaks, enters or exits
  *   - Lines: the actor's own lines (full text)
  *   - Stage: stage directions that mention the actor's characters
  *
- * Speeches marked as "cut" in the cutMap are excluded.
- * Stage directions use effective characters (respects stageDirectionEdits).
- * Entrance and exit SDs include a cue entry showing what was being said when the actor enters/exits.
  * Each entry carries scene/act metadata for the line buddy scene-based layout.
  */
 export function buildCueScript(
@@ -27,144 +21,76 @@ export function buildCueScript(
   assignments: ActorAssignment[],
   characterAliases?: Record<string, string>
 ): CueScript {
-  // Get all character IDs this actor plays
   const actorCharIds = new Set(
     assignments.filter((a) => a.actorId === actor.id).map((a) => a.characterId)
   );
-  const lineCutMap = cut.lineCutMap ?? {};
-  const speechEdits = cut.speechEdits ?? {};
-  const stageDirectionEdits = cut.stageDirectionEdits ?? {};
+  const isActors = (charIds: string[]) => charIds.some((id) => actorCharIds.has(id));
 
-  // Build scene ID → { act, scene } map for ordered traversal
-  const sceneMap = new Map<string, { act: Act; scene: Scene }>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      sceneMap.set(scene.id, { act, scene });
-    }
-  }
-
-  const effectiveSceneIds = getEffectiveSceneOrder(play, cut);
+  // Aliases can be passed separately from the cut
+  const namedCut = characterAliases ? { ...cut, characterAliases } : cut;
+  const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, { act, scene }])));
   const entries: CueEntry[] = [];
 
-  let lastOtherSpeechText: string | null = null;
-  let lastOtherSpeakerName: string | null = null;
-  let pendingCue: string | null = null;
-  let pendingCueSpeakerName: string | null = null;
-  let inActorBlock = false;
+  for (const sceneId of getEffectiveSceneOrder(play, cut)) {
+    const found = sceneById.get(sceneId);
+    if (!found) continue;
+    const { act, scene } = found;
+    const context = { sceneId: scene.id, actId: act.id, sceneTitle: scene.title, actTitle: act.title };
 
-  for (const sceneId of effectiveSceneIds) {
-    const sceneEntry = sceneMap.get(sceneId);
-    if (!sceneEntry) continue;
-    const { act, scene } = sceneEntry;
+    // The latest speech by someone else that the actor has not been cued by yet. A scene
+    // starts without one: the end of the scene before is not a cue.
+    let lastOther: ScriptSpeech | null = null;
+    // True from the actor's own line or entrance until someone else speaks
+    let inActorBlock = false;
 
-    const allUnits = expandStageNotes(expandInsertedSDs(
-      expandInsertions(
-        expandSplits(scene.units, cut.speechSplits),
-        cut.insertions,
-        play.castList
-      ),
-      cut.insertedSDs
-    ));
+    const pushCue = () => {
+      if (!lastOther) return;
+      const text = extractCue(lastOther.resolved.keptLines.map((l) => l.text).join(" "));
+      entries.push({ type: "cue", text, cueSpeakerName: lastOther.speaker, ...context });
+      lastOther = null;
+    };
 
-    const sceneCtx = { sceneId: scene.id, actId: act.id, sceneTitle: scene.title, actTitle: act.title };
+    for (const item of buildSceneView(scene, namedCut, play.castList)) {
+      if (item.type === "divider" || item.resolved.status === "cut") continue;
 
-    for (const unit of allUnits) {
-      // Skip cut units
-      if (cut.cutMap[unit.id] === "cut") continue;
-
-      if (unit.type === "speech") {
-        const speech = unit as Speech;
-        // Respect speechReassignments (string[]); fall back to speech.characterIds or single characterId
-        const effectiveCharIds: string[] = cut.speechReassignments?.[speech.id]
-          ?? speech.characterIds
-          ?? [speech.characterId];
-        const isActorSpeech = effectiveCharIds.some((id) => actorCharIds.has(id));
-        // Primary effective char used for display name when listing "who is speaking"
-        const primaryEffectiveCharId = effectiveCharIds[0] ?? speech.characterId;
-
-        // Filter lines by lineCutMap and apply word-level edits
-        const edit = speechEdits[speech.id];
-        const ops = edit?.ops ?? [];
-        const keptLines = speech.lines
-          .filter((l) => lineCutMap[l.id] !== "cut")
-          .map((l) => {
-            const lineOps = ops.filter((op) => op.lineId === l.id);
-            if (lineOps.length === 0) return { ...l };
-            const segments = applyEditsToLine(l.id, l.text, lineOps);
-            return { ...l, text: segmentsToText(segments) };
-          })
-          .filter((l) => l.text.trim().length > 0);
-        if (keptLines.length === 0 && !isActorSpeech) {
+      if (item.type === "speech") {
+        if (!isActors(item.resolved.speakers)) {
+          lastOther = item;
+          inActorBlock = false;
           continue;
         }
-
-        // Build the speaker label for this speech
-        const isAllSpeech = /\bALL\b/i.test(speech.speakerTag) && !cut.speechReassignments?.[speech.id];
-        const speakerLabel = isAllSpeech
-          ? speech.speakerTag.trim()
-          : effectiveCharIds
-              .map((id) => resolveCharacterName(id, characterAliases, play.castList))
-              .join(" & ");
-
-        if (isActorSpeech) {
-          // Emit pending cue before actor's lines
-          if (pendingCue !== null) {
-            entries.push({ type: "cue", text: pendingCue, cueSpeakerName: pendingCueSpeakerName ?? undefined, ...sceneCtx });
-            pendingCue = null;
-            pendingCueSpeakerName = null;
-          } else if (!inActorBlock && lastOtherSpeechText !== null) {
-            entries.push({ type: "cue", text: extractCue(lastOtherSpeechText), cueSpeakerName: lastOtherSpeakerName ?? undefined, ...sceneCtx });
-          }
-
-          const linesText = keptLines.map((l) => l.text).join("\n");
-          const effectiveDeliveryNote =
-            cut.deliveryNoteEdits?.[speech.id] !== undefined
-              ? cut.deliveryNoteEdits[speech.id] || undefined
-              : speech.deliveryNote;
-          const label = effectiveDeliveryNote ? `${speakerLabel} ${effectiveDeliveryNote}` : speakerLabel;
-          const isSongSpeech = speech.isSong || cut.sdFlagOverrides?.[speech.id]?.isSong;
-          if (linesText) {
-            entries.push({ type: "lines", text: linesText, characterName: label, isSong: isSongSpeech || undefined, ...sceneCtx });
-          }
-          inActorBlock = true;
-          lastOtherSpeechText = null;
-          lastOtherSpeakerName = null;
-        } else {
-          const fullText = keptLines.map((l) => l.text).join(" ");
-          if (inActorBlock) {
-            pendingCue = extractCue(fullText);
-            pendingCueSpeakerName = resolveCharacterName(primaryEffectiveCharId, characterAliases, play.castList);
-            inActorBlock = false;
-          }
-          lastOtherSpeechText = fullText;
-          lastOtherSpeakerName = resolveCharacterName(primaryEffectiveCharId, characterAliases, play.castList);
-        }
-      } else if (unit.type === "stage") {
-        const stage = unit as StageDirection;
-        const effectiveChars = getEffectiveCharacters(stage, stageDirectionEdits);
-        const relevant = effectiveChars.some((c) => actorCharIds.has(c));
-        const isSongSD = (cut.sdFlagOverrides?.[stage.id]?.isSong ?? stage.isSong) === true;
-        const isDanceSD = (cut.sdFlagOverrides?.[stage.id]?.isDance ?? stage.isDance) === true;
-        if (relevant) {
-          if (stage.stageType === "entrance" || stage.stageType === "exit") {
-            if (pendingCue !== null) {
-              entries.push({ type: "cue", text: pendingCue, cueSpeakerName: pendingCueSpeakerName ?? undefined, ...sceneCtx });
-              pendingCue = null;
-              pendingCueSpeakerName = null;
-            } else if (lastOtherSpeechText !== null) {
-              entries.push({ type: "cue", text: extractCue(lastOtherSpeechText), cueSpeakerName: lastOtherSpeakerName ?? undefined, ...sceneCtx });
-            }
-            if (stage.stageType === "entrance") {
-              inActorBlock = true;
-            } else {
-              inActorBlock = false;
-            }
-          }
-          entries.push({ type: "stage", text: cut.sdTextEdits?.[stage.id] ?? stage.text, isSong: isSongSD || undefined, isDance: isDanceSD || undefined, ...sceneCtx });
-        } else if (inActorBlock && stage.stageType !== "entrance" && stage.stageType !== "exit") {
-          entries.push({ type: "stage", text: cut.sdTextEdits?.[stage.id] ?? stage.text, isSong: isSongSD || undefined, isDance: isDanceSD || undefined, ...sceneCtx });
-        }
+        pushCue();
+        const spoken = item.lines.filter((l) => l.text);
+        const isSong = spoken.every((l) => l.isSong);
+        entries.push({
+          type: "lines",
+          text: spoken.map((l) => l.text).join("\n"),
+          characterName: item.deliveryNote ? `${item.speaker} ${item.deliveryNote}` : item.speaker,
+          isSong: isSong || undefined,
+          songLines: !isSong && item.hasSong ? spoken.map((l) => l.isSong) : undefined,
+          ...context,
+        });
+        inActorBlock = true;
+        continue;
       }
+
+      const { unit, characters } = item.resolved;
+      const isMove = unit.stageType === "entrance" || unit.stageType === "exit";
+      if (isActors(characters)) {
+        if (isMove) {
+          pushCue();
+          inActorBlock = unit.stageType === "entrance";
+        }
+      } else if (isMove || !inActorBlock) {
+        continue;
+      }
+      entries.push({
+        type: "stage",
+        text: item.text,
+        isSong: item.isSong || undefined,
+        isDance: item.isDance || undefined,
+        ...context,
+      });
     }
   }
 
@@ -182,11 +108,6 @@ export function buildCueScript(
  * Strips stage directions in brackets and punctuation-only endings.
  */
 function extractCue(text: string): string {
-  const cleaned = text.replace(/\[[^\]]*\]/g, "").trim();
-  const words = cleaned
-    .split(/\s+/)
-    .map((w) => w.trim())
-    .filter((w) => w.length > 0);
-  if (words.length === 0) return "...";
-  return words.slice(-3).join(" ");
+  const words = text.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/).filter(Boolean);
+  return words.length > 0 ? words.slice(-3).join(" ") : "...";
 }

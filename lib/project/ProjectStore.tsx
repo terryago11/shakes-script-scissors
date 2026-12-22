@@ -2,9 +2,11 @@
 
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from "react";
 import type { Project, Actor, ActorAssignment, CastOption, Cut, ProjectSettings } from "@/types/project";
+import type { ScriptUnit, Speech } from "@/types/play";
 import type { SpeechEdit, EditOp } from "@/types/edit";
 import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
+import { applyCuts, insertItem, mergeSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { generateId, defaultColors } from "./projectUtils";
 
 const CURRENT_VERSION = 1;
@@ -33,11 +35,15 @@ type ProjectAction =
   | { type: "LOAD"; project: Project }
   | { type: "UNLOAD" }
   | { type: "SET_ACTIVE_CUT"; cutId: string }
-  | { type: "TOGGLE_UNIT"; unitId: string }
-  | { type: "SET_UNIT_STATUS"; unitId: string; status: "cut" | "kept" }
-  | { type: "BULK_ADD_EDIT_OPS"; ops: Array<{ unitId: string; op: EditOp }> }
+  /** Cut whole units and parts of lines. `sceneUnits`: the expanded units of the scenes involved. */
+  | { type: "APPLY_CUTS"; sceneUnits: ScriptUnit[]; unitIds: string[]; ops: Array<{ unitId: string; op: EditOp }> }
+  /** Undo every cut in these units */
+  | { type: "RESTORE_UNITS"; sceneUnits: ScriptUnit[]; unitIds: string[] }
+  /** Undo everything the director changed in one speech: cuts, added words, speaker and delivery note */
+  | { type: "RESTORE_SPEECH"; sceneUnits: ScriptUnit[]; unitId: string }
+  /** Add words to a line, or change words added before (`opIndex`) */
+  | { type: "SET_WORD_INSERT"; unitId: string; op: Extract<EditOp, { type: "insert" }>; opIndex?: number }
   | { type: "REMOVE_EDIT_OP"; unitId: string; opIndex: number }
-  | { type: "CLEAR_SPEECH_EDITS"; unitId: string }
   | { type: "ADD_CUT"; name: string; cloneFromId?: string }
   | { type: "RENAME_CUT"; cutId: string; name: string }
   | { type: "DELETE_CUT"; cutId: string }
@@ -63,10 +69,11 @@ type ProjectAction =
   | { type: "RENAME_CAST_OPTION"; optionId: string; name: string }
   | { type: "DELETE_CAST_OPTION"; optionId: string }
   | { type: "UPDATE_CAST_OPTION"; optionId: string; assignments?: ActorAssignment[]; desiredActorCount?: number | null; characterLinks?: Array<[string, string]> | null }
-  | { type: "SPLIT_SPEECH"; unitId: string; splitAtLineIndex: number; splitAtWordOffset?: number; newCharacterId?: string }
-  | { type: "MERGE_SPEECH"; unitId: string; part2LineIds: string[] }
+  /** `speech` is the whole speech as the play has it; `unitId` and the position are as shown */
+  | { type: "SPLIT_SPEECH"; speech: Speech; unitId: string; lineIndex: number; wordOffset?: number }
+  | { type: "MERGE_SPEECH"; speech: Speech; unitId: string }
   | { type: "ADD_INSERTION"; insertion: Insertion }
-  | { type: "REMOVE_INSERTION"; insertionId: string; lineIds: string[] }
+  | { type: "REMOVE_INSERTED"; itemId: string }
   | { type: "UPDATE_INSERTION"; insertionId: string; characterId: string; lines: InsertedLine[] }
   | { type: "SET_STAGE_DURATION"; stageId: string; minutes: number }
   | { type: "CLEAR_STAGE_DURATION"; stageId: string }
@@ -74,7 +81,7 @@ type ProjectAction =
   | { type: "REDO" }
   | { type: "SET_PART_INDENT_OVERRIDE"; lineId: string; value: boolean | null }
   | { type: "INSERT_SD"; sd: InsertedSD }
-  | { type: "REMOVE_INSERTED_SD"; insertedSdId: string }
+  | { type: "UPDATE_INSERTED_SD"; sd: InsertedSD }
   | { type: "SET_SD_FLAGS"; sdId: string; isSong?: boolean; isDance?: boolean }
   | { type: "SET_SD_TEXT"; stageId: string; text: string | null }
   | { type: "SET_DELIVERY_NOTE"; speechId: string; text: string | null }
@@ -93,7 +100,7 @@ type ProjectAction =
       };
     };
 
-function reducer(state: ProjectState, action: ProjectAction): ProjectState {
+export function reducer(state: ProjectState, action: ProjectAction): ProjectState {
   if (!state.project && action.type !== "LOAD" && action.type !== "REPLACE_PROJECT") {
     return state;
   }
@@ -160,38 +167,21 @@ function reducer(state: ProjectState, action: ProjectAction): ProjectState {
       };
     }
 
-    case "TOGGLE_UNIT": {
-      const p = state.project!;
-      const cut = p.cuts.find((c) => c.id === state.activeCutId);
-      if (!cut) return state;
-      const current = cut.cutMap[action.unitId];
-      const newStatus = current === "cut" ? "kept" : "cut";
-      return withUndo(state, (c) => ({
-        ...c,
-        cutMap: { ...c.cutMap, [action.unitId]: newStatus },
-      }));
-    }
+    case "APPLY_CUTS":
+      return withUndo(state, (c) => applyCuts(c, action.sceneUnits, action.unitIds, action.ops));
 
-    case "SET_UNIT_STATUS":
-      return withUndo(state, (c) => ({
-        ...c,
-        cutMap: { ...c.cutMap, [action.unitId]: action.status },
-      }));
+    case "RESTORE_UNITS":
+      return withUndo(state, (c) => restoreUnits(c, action.sceneUnits, action.unitIds));
 
-    case "BULK_ADD_EDIT_OPS": {
-      // Apply all ops in one state update (avoids N re-renders in cut mode)
+    case "RESTORE_SPEECH":
+      return withUndo(state, (c) => restoreSpeech(c, action.sceneUnits, action.unitId));
+
+    case "SET_WORD_INSERT":
       return withUndo(state, (c) => {
-        const edits = { ...(c.speechEdits ?? {}) };
-        for (const { unitId, op } of action.ops) {
-          const existing = edits[unitId];
-          edits[unitId] = {
-            unitId,
-            ops: [...(existing?.ops ?? []), op],
-          };
-        }
-        return { ...c, speechEdits: edits };
+        const ops = [...(c.speechEdits?.[action.unitId]?.ops ?? [])];
+        ops.splice(action.opIndex ?? ops.length, 1, action.op);
+        return { ...c, speechEdits: { ...c.speechEdits, [action.unitId]: { unitId: action.unitId, ops } } };
       });
-    }
 
     case "SET_SCENE_ORDER":
       return withUndo(state, (c) => ({ ...c, sceneOrder: action.sceneOrder }));
@@ -219,16 +209,6 @@ function reducer(state: ProjectState, action: ProjectAction): ProjectState {
         edits[action.unitId] = { ...existing, ops: newOps };
         return { ...c, speechEdits: edits };
       });
-    }
-
-    case "CLEAR_SPEECH_EDITS": {
-      const current = state.project!.cuts.find((c) => c.id === state.activeCutId)?.speechEdits ?? {};
-      const { [action.unitId]: _removed, ...rest } = current;
-      void _removed;
-      return withUndo(state, (c) => ({
-        ...c,
-        speechEdits: Object.keys(rest).length > 0 ? rest : undefined,
-      }));
     }
 
     case "ADD_CUT": {
@@ -590,85 +570,17 @@ function reducer(state: ProjectState, action: ProjectAction): ProjectState {
       return { ...state, project: { ...p, castOptions: opts, updatedAt: now() } };
     }
 
-    case "SPLIT_SPEECH": {
-      const part2Id = `${action.unitId}:s2`;
-      return withUndo(state, (c) => ({
-        ...c,
-        speechSplits: {
-          ...(c.speechSplits ?? {}),
-          [action.unitId]: {
-            splitAtLineIndex: action.splitAtLineIndex,
-            ...(action.splitAtWordOffset !== undefined ? { splitAtWordOffset: action.splitAtWordOffset } : {}),
-            ...(action.newCharacterId ? { newCharacterId: action.newCharacterId } : {}),
-          },
-        },
-        cutMap: { ...c.cutMap, [part2Id]: "kept" },
-      }));
-    }
+    case "SPLIT_SPEECH":
+      return withUndo(state, (c) => splitSpeech(c, action.speech, action.unitId, action.lineIndex, action.wordOffset));
 
-    case "MERGE_SPEECH": {
-      const part2Id = `${action.unitId}:s2`;
-      return withUndo(state, (c) => {
-        const newSplits = { ...(c.speechSplits ?? {}) };
-        delete newSplits[action.unitId];
+    case "MERGE_SPEECH":
+      return withUndo(state, (c) => mergeSpeech(c, action.speech, action.unitId));
 
-        const newCutMap = { ...c.cutMap };
-        delete newCutMap[part2Id];
+    case "ADD_INSERTION":
+      return withUndo(state, (c) => insertItem(c, { speech: action.insertion }));
 
-        const newLineCutMap = { ...(c.lineCutMap ?? {}) };
-        for (const lineId of action.part2LineIds) {
-          delete newLineCutMap[lineId];
-        }
-
-        const newEdits = { ...(c.speechEdits ?? {}) };
-        delete newEdits[part2Id];
-
-        const newReassignments = { ...(c.speechReassignments ?? {}) };
-        delete newReassignments[part2Id];
-
-        return {
-          ...c,
-          speechSplits: Object.keys(newSplits).length > 0 ? newSplits : undefined,
-          cutMap: newCutMap,
-          lineCutMap: Object.keys(newLineCutMap).length > 0 ? newLineCutMap : undefined,
-          speechEdits: Object.keys(newEdits).length > 0 ? newEdits : undefined,
-          speechReassignments: Object.keys(newReassignments).length > 0 ? newReassignments : undefined,
-        };
-      });
-    }
-
-    case "ADD_INSERTION": {
-      return withUndo(state, (c) => ({
-        ...c,
-        insertions: {
-          ...(c.insertions ?? {}),
-          [action.insertion.id]: action.insertion,
-        },
-        cutMap: { ...c.cutMap, [action.insertion.id]: "kept" },
-      }));
-    }
-
-    case "REMOVE_INSERTION": {
-      return withUndo(state, (c) => {
-        const newInsertions = { ...(c.insertions ?? {}) };
-        delete newInsertions[action.insertionId];
-
-        const newCutMap = { ...c.cutMap };
-        delete newCutMap[action.insertionId];
-
-        const newLineCutMap = { ...(c.lineCutMap ?? {}) };
-        for (const lineId of action.lineIds) {
-          delete newLineCutMap[lineId];
-        }
-
-        return {
-          ...c,
-          insertions: Object.keys(newInsertions).length > 0 ? newInsertions : undefined,
-          cutMap: newCutMap,
-          lineCutMap: Object.keys(newLineCutMap).length > 0 ? newLineCutMap : undefined,
-        };
-      });
-    }
+    case "REMOVE_INSERTED":
+      return withUndo(state, (c) => removeInserted(c, action.itemId));
 
     case "UPDATE_INSERTION": {
       return withUndo(state, (c) => {
@@ -716,27 +628,11 @@ function reducer(state: ProjectState, action: ProjectAction): ProjectState {
       });
     }
 
-    case "INSERT_SD": {
-      return withUndo(state, (c) => ({
-        ...c,
-        insertedSDs: { ...(c.insertedSDs ?? {}), [action.sd.id]: action.sd },
-        cutMap: { ...c.cutMap, [action.sd.id]: "kept" },
-      }));
-    }
+    case "INSERT_SD":
+      return withUndo(state, (c) => insertItem(c, { direction: action.sd }));
 
-    case "REMOVE_INSERTED_SD": {
-      return withUndo(state, (c) => {
-        const newInsertedSDs = { ...(c.insertedSDs ?? {}) };
-        delete newInsertedSDs[action.insertedSdId];
-        const newCutMap = { ...c.cutMap };
-        delete newCutMap[action.insertedSdId];
-        return {
-          ...c,
-          insertedSDs: Object.keys(newInsertedSDs).length > 0 ? newInsertedSDs : undefined,
-          cutMap: newCutMap,
-        };
-      });
-    }
+    case "UPDATE_INSERTED_SD":
+      return withUndo(state, (c) => ({ ...c, insertedSDs: { ...c.insertedSDs, [action.sd.id]: action.sd } }));
 
     case "SET_SD_FLAGS": {
       return withUndo(state, (c) => {
@@ -895,41 +791,24 @@ function reducer(state: ProjectState, action: ProjectAction): ProjectState {
 }
 
 /**
- * Like `updateActiveCut`, but also snapshots the current active cut to
- * `undoStack` before applying the mutation, and clears `redoStack`.
- * Use this for all script-editing mutations so they can be undone.
+ * Change the active cut and keep the old one on the undo stack. Use this for every edit to
+ * the script. An `updater` that returns the cut it was given changed nothing, so it adds no
+ * undo step and leaves Redo alone.
  */
-function withUndo(
-  state: ProjectState,
-  updater: (cut: Cut) => Cut
-): ProjectState {
-  const activeCut = state.project && state.activeCutId
-    ? state.project.cuts.find((c) => c.id === state.activeCutId) ?? null
-    : null;
-  const stateWithSnapshot = activeCut
-    ? {
-        ...state,
-        undoStack: [...state.undoStack, activeCut].slice(-MAX_HISTORY),
-        redoStack: [],
-      }
-    : state;
-  return updateActiveCut(stateWithSnapshot, updater);
-}
-
-function updateActiveCut(
-  state: ProjectState,
-  updater: (cut: Cut) => Cut
-): ProjectState {
-  const p = state.project!;
+function withUndo(state: ProjectState, updater: (cut: Cut) => Cut): ProjectState {
+  const before = state.project?.cuts.find((c) => c.id === state.activeCutId);
+  if (!state.project || !before) return state;
+  const after = updater(before);
+  if (after === before) return state;
   return {
     ...state,
     project: {
-      ...p,
-      cuts: p.cuts.map((c) =>
-        c.id === state.activeCutId ? updater(c) : c
-      ),
+      ...state.project,
+      cuts: state.project.cuts.map((c) => (c === before ? after : c)),
       updatedAt: now(),
     },
+    undoStack: [...state.undoStack, before].slice(-MAX_HISTORY),
+    redoStack: [],
   };
 }
 

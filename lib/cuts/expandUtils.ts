@@ -4,261 +4,233 @@ import type { Insertion } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 
 /**
- * Expand speech splits in a flat list of ScriptUnits for a single scene.
+ * Turns a scene's parsed units into the units a cut actually works with.
  *
- * For each Speech with a speechSplits entry, emits two synthetic Speech objects:
- *   Part 1: original id
- *   Part 2: id "${unitId}:s2", characterId = split.newCharacterId ?? original
+ * Saved projects refer to the ids made here, so their format must not change:
+ *   "X:s2"        the second part of split speech X ("X:s2:s2" for a third part, and so on)
+ *   "X:sn3"       what follows the inline stage direction on line 3 of X
+ *   "{lineId}:sd" that inline stage direction itself
  *
- * When `splitAtWordOffset` is set the split occurs within line[splitAtLineIndex]:
- *   Part 1 gets text[0..wordOffset] (trimmed), Part 2 starts with the remainder
- *   indented proportionally (partIndent=true, partIndentChars=wordOffset).
- *
- * When `splitAtWordOffset` is absent the split is a clean line-boundary split.
- *
- * Non-speech units and unsplit speeches are passed through unchanged.
- * Returns the input array unchanged if speechSplits is absent or empty.
+ * Everything outside this file should call `expandScene`, or `resolveScene` in
+ * sceneUnits.ts. Applying the steps separately is how the editor, the exports and the
+ * timing came to disagree about what is in a scene.
  */
-export function expandSplits(
-  units: ScriptUnit[],
-  speechSplits: Cut["speechSplits"]
-): ScriptUnit[] {
+
+type SpeechSplit = NonNullable<Cut["speechSplits"]>[string];
+
+/** The id of the speech a ":snN" part continues, or null when the unit is not such a part. */
+export function continuedUnitId(unitId: string): string | null {
+  return /^(.+):sn\d+$/.exec(unitId)?.[1] ?? null;
+}
+
+/** Unit ids to try, in order, when an anchor names a unit that no longer exists. */
+function anchorFallbacks(unitId: string): string[] {
+  const ids: string[] = [];
+  let id = unitId;
+  while (/:(?:s2|sn\d+)$/.test(id)) {
+    id = id.replace(/:(?:s2|sn\d+)$/, "");
+    ids.push(id);
+  }
+  return ids;
+}
+
+function withLines(speech: Speech, id: string, lines: Line[]): Speech {
+  return { ...speech, id, lines, lineCount: lines.length };
+}
+
+/** A later part of a speech. The delivery note belongs to the first part only. */
+function laterPart(speech: Speech, id: string, lines: Line[]): Speech {
+  return { ...withLines(speech, id, lines), deliveryNote: undefined };
+}
+
+/** Divide a line in two at a character offset, keeping any inline SD in the half it belongs to. */
+function divideLine(line: Line, offset: number, inPre: boolean): [Line, Line] {
+  const plain = { stageNote: undefined, stageNotePre: undefined, stageNoteType: undefined, stageNoteCharacters: undefined };
+  const indent = { partIndent: true, partIndentChars: offset };
+  if (inPre && line.stageNotePre !== undefined) {
+    return [
+      { ...line, ...plain, id: `${line.id}:a`, text: line.stageNotePre.slice(0, offset).trimEnd() },
+      { ...line, ...indent, id: `${line.id}:b`, stageNotePre: line.stageNotePre.slice(offset).trimStart() },
+    ];
+  }
+  return [
+    { ...line, id: `${line.id}:a`, text: line.text.slice(0, offset).trimEnd() },
+    { ...line, ...plain, ...indent, id: `${line.id}:b`, text: line.text.slice(offset).trimStart() },
+  ];
+}
+
+function hasText(line: Line): boolean {
+  return Boolean(line.text.trim() || line.stageNotePre?.trim());
+}
+
+function divideSpeech(speech: Speech, split: SpeechSplit): Speech[] {
+  const at = split.splitAtLineIndex;
+  let before = speech.lines.slice(0, at);
+  let after = speech.lines.slice(at);
+  if (split.splitAtWordOffset !== undefined && after.length > 0) {
+    const [first, second] = divideLine(after[0], split.splitAtWordOffset, split.splitInStageNotePre === true);
+    if (hasText(first)) before = [...before, first];
+    after = hasText(second) ? [second, ...after.slice(1)] : after.slice(1);
+  }
+  // A split that would leave a part empty does not divide anything
+  if (before.length === 0 || after.length === 0) return [speech];
+
+  const second = laterPart(speech, `${speech.id}:s2`, after);
+  if (split.newCharacterId) {
+    second.characterId = split.newCharacterId;
+    second.characterIds = undefined;
+  }
+  return [withLines(speech, speech.id, before), second];
+}
+
+/**
+ * Apply speech splits. Part 1 keeps the original id, so what was saved against it still
+ * applies. Part 2 can itself be split, which gives a third part, and so on.
+ */
+export function expandSplits(units: ScriptUnit[], speechSplits: Cut["speechSplits"]): ScriptUnit[] {
   if (!speechSplits || Object.keys(speechSplits).length === 0) return units;
-
-  const result: ScriptUnit[] = [];
-  for (const unit of units) {
-    if (unit.type !== "speech") {
-      result.push(unit);
-      continue;
+  return units.flatMap((unit): ScriptUnit[] => {
+    if (unit.type !== "speech") return [unit];
+    const parts: Speech[] = [];
+    let rest: Speech | undefined = unit;
+    while (rest) {
+      const split: SpeechSplit | undefined = speechSplits[rest.id];
+      const divided: Speech[] = split ? divideSpeech(rest, split) : [rest];
+      parts.push(divided[0]);
+      rest = divided[1];
     }
-    const split = speechSplits[unit.id];
-    if (!split) {
-      result.push(unit);
-      continue;
-    }
-
-    const { splitAtLineIndex, splitAtWordOffset, newCharacterId } = split;
-
-    if (splitAtWordOffset !== undefined) {
-      // --- Intra-line (word-offset) split ---
-      const wordOffset = splitAtWordOffset;
-      const splitLine = unit.lines[splitAtLineIndex];
-
-      const p1Text = splitLine.text.slice(0, wordOffset).trimEnd();
-      const p2Text = splitLine.text.slice(wordOffset).trimStart();
-
-      // Part 1: full lines before split line + left half of split line (if non-empty)
-      const halfP1: Line = { ...splitLine, id: `${splitLine.id}:a`, text: p1Text };
-      const part1Lines: Line[] = [
-        ...unit.lines.slice(0, splitAtLineIndex),
-        ...(p1Text ? [halfP1] : []),
-      ];
-
-      // Part 2: right half of split line (indented proportionally) + remaining lines
-      const halfP2: Line = {
-        ...splitLine,
-        id: `${splitLine.id}:b`,
-        text: p2Text,
-        partIndent: true,
-        partIndentChars: wordOffset,
-      };
-      const part2Lines: Line[] = [
-        ...(p2Text ? [halfP2] : []),
-        ...unit.lines.slice(splitAtLineIndex + 1),
-      ];
-
-      const part1: Speech = { ...unit, lines: part1Lines, lineCount: part1Lines.length };
-      result.push(part1);
-
-      if (part2Lines.length > 0) {
-        const part2: Speech = {
-          ...unit,
-          id: `${unit.id}:s2`,
-          characterId: newCharacterId ?? unit.characterId,
-          lines: part2Lines,
-          lineCount: part2Lines.length,
-        };
-        result.push(part2);
-      }
-    } else {
-      // --- Line-boundary split (original behaviour) ---
-      const lines1 = unit.lines.slice(0, splitAtLineIndex);
-      const lines2 = unit.lines.slice(splitAtLineIndex);
-
-      // Part 1 keeps the original id — existing cutMap/lineCutMap entries remain valid
-      const part1: Speech = { ...unit, lines: lines1, lineCount: lines1.length };
-      result.push(part1);
-
-      // Part 2 gets virtual id ":s2" — attributed to newCharacterId if set
-      if (lines2.length > 0) {
-        const part2: Speech = {
-          ...unit,
-          id: `${unit.id}:s2`,
-          characterId: newCharacterId ?? unit.characterId,
-          lines: lines2,
-          lineCount: lines2.length,
-        };
-        result.push(part2);
-      }
-    }
-  }
-  return result;
+    return parts;
+  });
 }
 
 /**
- * Expand insertions in a flat list of ScriptUnits for a single scene.
- *
- * For each unit, emits the unit itself, then any Insertion objects whose
- * afterUnitId matches that unit's id — as synthetic Speech objects.
- *
- * Returns the input array unchanged if insertions is absent or empty.
- */
-export function expandInsertions(
-  units: ScriptUnit[],
-  insertions: Cut["insertions"],
-  castList: Character[]
-): ScriptUnit[] {
-  if (!insertions || Object.keys(insertions).length === 0) return units;
-
-  // Build afterUnitId → Insertion[] map
-  const afterMap = new Map<string, Insertion[]>();
-  for (const ins of Object.values(insertions)) {
-    const arr = afterMap.get(ins.afterUnitId) ?? [];
-    arr.push(ins);
-    afterMap.set(ins.afterUnitId, arr);
-  }
-
-  const result: ScriptUnit[] = [];
-  for (const unit of units) {
-    result.push(unit);
-    const following = afterMap.get(unit.id);
-    if (!following) continue;
-    for (const ins of following) {
-      const charName = castList.find((c) => c.id === ins.characterId)?.name ?? ins.characterId;
-      const synthetic: Speech = {
-        type: "speech",
-        id: ins.id,
-        characterId: ins.characterId,
-        characterName: charName,
-        speakerTag: charName,
-        lines: ins.lines.map((l) => ({ id: l.id, ftln: 0, text: l.text })),
-        lineCount: ins.lines.length,
-      };
-      result.push(synthetic);
-    }
-  }
-  return result;
-}
-
-export function expandInsertedSDs(
-  units: ScriptUnit[],
-  insertedSDs: Record<string, InsertedSD> | undefined
-): ScriptUnit[] {
-  if (!insertedSDs || Object.keys(insertedSDs).length === 0) return units;
-
-  const afterMap = new Map<string, InsertedSD[]>();
-  for (const isd of Object.values(insertedSDs)) {
-    const arr = afterMap.get(isd.afterUnitId) ?? [];
-    arr.push(isd);
-    afterMap.set(isd.afterUnitId, arr);
-  }
-
-  const result: ScriptUnit[] = [];
-  for (const unit of units) {
-    result.push(unit);
-    const following = afterMap.get(unit.id);
-    if (!following) continue;
-    for (const isd of following) {
-      result.push({
-        type: "stage",
-        id: isd.id,
-        text: isd.text,
-        characters: isd.characters,
-        stageType: isd.stageType,
-        isSong: isd.isSong,
-        isDance: isd.isDance,
-      } as StageDirection);
-    }
-  }
-  return result;
-}
-
-/**
- * Expand speeches whose lines contain `stageNote` values into:
- *   Speech (lines before the stageNote line)
- *   StageDirection (synthetic, text = stageNote, id = "{lineId}:sd")
- *   Speech (stageNote line stripped + remaining lines, id = "{speechId}:sn{lineIdx}")
- *
- * Recursively expands additional stageNotes in the continuation speech.
- * Non-speech units and speeches with no stageNotes pass through unchanged.
+ * Break a speech around each inline stage direction:
+ *   the speech up to it, the direction as its own unit, then the rest as "X:snN"
  */
 export function expandStageNotes(units: ScriptUnit[]): ScriptUnit[] {
-  // Fast path: nothing to expand
-  if (!units.some((u) => u.type === "speech" && (u as Speech).lines.some((l) => l.stageNote))) {
-    return units;
+  return units.flatMap((unit) => (unit.type === "speech" ? expandSpeechStageNotes(unit) : [unit]));
+}
+
+function expandSpeechStageNotes(speech: Speech): ScriptUnit[] {
+  const at = speech.lines.findIndex((l) => l.stageNote);
+  if (at === -1) return [speech];
+
+  const noteLine = speech.lines[at];
+  const plain = { stageNote: undefined, stageNotePre: undefined, stageNoteType: undefined, stageNoteCharacters: undefined };
+  const result: ScriptUnit[] = [];
+
+  const before = speech.lines.slice(0, at);
+  if (noteLine.stageNotePre) before.push({ ...noteLine, ...plain, text: noteLine.stageNotePre });
+  if (before.length > 0) result.push(withLines(speech, speech.id, before));
+
+  const direction: StageDirection = {
+    type: "stage",
+    id: `${noteLine.id}:sd`,
+    text: noteLine.stageNote!,
+    characters: noteLine.stageNoteCharacters ?? [],
+    stageType: noteLine.stageNoteType ?? "delivery",
+    inlineSpeechId: speech.id,
+  };
+  result.push(direction);
+
+  // The words after the direction continue the same verse line, so indent them to match
+  const continued: Line = {
+    ...noteLine,
+    ...plain,
+    ...(!noteLine.partIndent && { partIndent: true, partIndentChars: noteLine.stageNotePre?.length ?? 6 }),
+  };
+  const after = [continued, ...speech.lines.slice(at + 1)].filter((l) => hasText(l) || l.stageNote);
+  if (after.length > 0) {
+    const id = `${speech.id}:sn${at}`;
+    // Nothing was spoken before the direction, so the delivery note belongs here
+    const rest = before.length > 0 ? laterPart(speech, id, after) : withLines(speech, id, after);
+    result.push(...expandSpeechStageNotes(rest));
+  }
+  return result;
+}
+
+function insertionToSpeech(ins: Insertion, castList: Character[]): Speech {
+  const name = castList.find((c) => c.id === ins.characterId)?.name ?? ins.characterId;
+  return {
+    type: "speech",
+    id: ins.id,
+    characterId: ins.characterId,
+    characterName: name,
+    speakerTag: name,
+    lines: ins.lines.map((l) => ({ id: l.id, ftln: 0, text: l.text })),
+    lineCount: ins.lines.length,
+  };
+}
+
+function insertedSDToStage(sd: InsertedSD): StageDirection {
+  return {
+    type: "stage",
+    id: sd.id,
+    text: sd.text,
+    characters: sd.characters,
+    stageType: sd.stageType,
+    isSong: sd.isSong,
+    isDance: sd.isDance,
+  };
+}
+
+/**
+ * Place the director's inserted speeches and stage directions after the units they follow.
+ * An inserted item can follow another inserted item, to any depth.
+ */
+function placeInserted(units: ScriptUnit[], cut: Cut, castList: Character[]): ScriptUnit[] {
+  const insertions = Object.values(cut.insertions ?? {});
+  const insertedSDs = Object.values(cut.insertedSDs ?? {});
+  if (insertions.length === 0 && insertedSDs.length === 0) return units;
+
+  const inserted = new Set([...insertions, ...insertedSDs].map((item) => item.id));
+  const present = new Set(units.map((u) => u.id));
+  // The last part of each speech that has inline directions, keyed by every id in it
+  const lastPart = new Map<string, string>();
+  for (const unit of units) {
+    for (let id: string | null = unit.type === "speech" ? unit.id : null; id; id = continuedUnitId(id)) {
+      lastPart.set(id, unit.id);
+    }
+  }
+
+  const followers = new Map<string, ScriptUnit[]>();
+  const follow = (anchor: string, item: ScriptUnit) => {
+    followers.set(anchor, [...(followers.get(anchor) ?? []), item]);
+  };
+  const resolveAnchor = (anchor: string): string | null => {
+    if (present.has(anchor) || inserted.has(anchor)) return anchor;
+    // Its part was merged away: keep the item visible, at the end of what is left
+    const fallback = anchorFallbacks(anchor).find((id) => lastPart.has(id));
+    return fallback ? lastPart.get(fallback)! : null;
+  };
+
+  for (const sd of insertedSDs) {
+    const anchor = resolveAnchor(sd.afterUnitId);
+    if (anchor) follow(anchor, insertedSDToStage(sd));
+  }
+  // Insertions saved before `directlyAfter` existed were shown after the whole speech, even
+  // when it had inline directions. Keep them there.
+  for (const legacy of [false, true]) {
+    for (const ins of insertions) {
+      if (!ins.directlyAfter !== legacy) continue;
+      const anchor = resolveAnchor(ins.afterUnitId);
+      if (anchor) follow(legacy ? lastPart.get(anchor) ?? anchor : anchor, insertionToSpeech(ins, castList));
+    }
   }
 
   const result: ScriptUnit[] = [];
-  for (const unit of units) {
-    if (unit.type !== "speech") {
-      result.push(unit);
-      continue;
-    }
-    const speech = unit as Speech;
-    const snIdx = speech.lines.findIndex((l) => l.stageNote);
-    if (snIdx === -1) {
-      result.push(unit);
-      continue;
-    }
-
-    const linesBefore = speech.lines.slice(0, snIdx);
-    const stageLine = speech.lines[snIdx];
-    const linesAfter = speech.lines.slice(snIdx + 1);
-
-    // If the inline stage was mid-line, stageNotePre holds the spoken text that came before it.
-    // Append a synthetic "pre" line to linesBefore so it renders before the SD block.
-    const allLinesBefore: Line[] = stageLine.stageNotePre
-      ? [...linesBefore, { ...stageLine, text: stageLine.stageNotePre, stageNote: undefined, stageNotePre: undefined }]
-      : linesBefore;
-
-    // Part 1: lines before the stageNote line (emit only if non-empty)
-    if (allLinesBefore.length > 0) {
-      result.push({ ...speech, lines: allLinesBefore, lineCount: allLinesBefore.length });
-    }
-
-    // Synthetic StageDirection
-    const syntheticSD: StageDirection = {
-      type: "stage",
-      id: `${stageLine.id}:sd`,
-      text: stageLine.stageNote!,
-      characters: [],
-      stageType: "delivery",
-    };
-    result.push(syntheticSD);
-
-    // Part 2: the stageLine (after-text) with stageNote/stageNotePre stripped + remaining lines.
-    // Add indentation to show the text continues on the same verse line as the before-text.
-    // Only add if the line doesn't already have a partIndent from TEI shared-verse encoding.
-    const sdIndentChars = stageLine.stageNotePre
-      ? stageLine.stageNotePre.length  // mid-line SD: indent by length of before-text
-      : 6;                             // leading SD (burden/refrain): small fixed indent
-    const continuedLine: Line = {
-      ...stageLine,
-      stageNote: undefined,
-      stageNotePre: undefined,
-      ...(!stageLine.partIndent && { partIndent: true, partIndentChars: sdIndentChars }),
-    };
-    const part2Lines = [continuedLine, ...linesAfter].filter((l) => l.text.trim().length > 0);
-    if (part2Lines.length > 0) {
-      const part2: Speech = {
-        ...speech,
-        id: `${speech.id}:sn${snIdx}`,
-        lines: part2Lines,
-        lineCount: part2Lines.length,
-      };
-      // Recurse to handle additional stageNotes in part2
-      result.push(...expandStageNotes([part2]));
-    }
-  }
+  const placed = new Set<string>();
+  const place = (unit: ScriptUnit) => {
+    if (placed.has(unit.id)) return; // two items that follow each other must not loop forever
+    placed.add(unit.id);
+    result.push(unit);
+    followers.get(unit.id)?.forEach(place);
+  };
+  units.forEach(place);
   return result;
+}
+
+/** All units of a scene for a cut, in order: split, broken around inline SDs, insertions placed. */
+export function expandScene(units: ScriptUnit[], cut: Cut, castList: Character[]): ScriptUnit[] {
+  return placeInserted(expandStageNotes(expandSplits(units, cut.speechSplits)), cut, castList);
 }

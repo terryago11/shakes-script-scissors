@@ -1,11 +1,8 @@
 import type { Play } from "@/types/play";
 import type { Cut, ActorAssignment, ProjectSettings } from "@/types/project";
-import { getEffectiveCharacters } from "./StageTimeEngine";
-import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { stageMovements, type StageMovement } from "./onStage";
 
-const AVG_WORDS_PER_LINE = 8;
-const DEFAULT_WPM = 135;
-const DEFAULT_THRESHOLD_MINUTES = 2.0;
+export const DEFAULT_THRESHOLD_MINUTES = 2.0;
 
 export interface QuickChangeWarning {
   actorId: string;
@@ -35,19 +32,6 @@ export interface QuickChangeResult {
   warnings: QuickChangeWarning[];
 }
 
-interface ExitRecord {
-  sceneId: string;
-  /** Cumulative minutes at the point of exit */
-  atCumulativeMinutes: number;
-  charId: string;
-  /** Act number (1-based) */
-  actNum: number;
-  /** Scene number within act (1-based) */
-  sceneNum: number;
-  /** Scene-relative line count (original/uncut) at point of exit */
-  approxLine: number;
-}
-
 export function computeQuickChanges(
   play: Play,
   cut: Cut,
@@ -55,137 +39,46 @@ export function computeQuickChanges(
   settings?: ProjectSettings,
 ): QuickChangeResult {
   const threshold = settings?.quickChangeThresholdMinutes ?? DEFAULT_THRESHOLD_MINUTES;
-  const wpm = settings?.wordsPerMinute ?? DEFAULT_WPM;
+  const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
 
-  // Build character → actor lookup
-  const charToActor = new Map<string, string>();
-  for (const a of assignments) {
-    charToActor.set(a.characterId, a.actorId);
-  }
-
-  // Effective scene order: custom order with any missing scenes appended
-  const effectiveSceneOrder = getEffectiveSceneOrder(play, cut);
-
-  // Build scene lookup
-  const sceneById = new Map<string, (typeof play.acts)[0]["scenes"][0]>();
-  // Build scene → act/scene-number lookup (1-based, always from original TEI order)
-  const sceneLocation = new Map<string, { actNum: number; sceneNum: number }>();
-  for (let ai = 0; ai < play.acts.length; ai++) {
-    for (let si = 0; si < play.acts[ai].scenes.length; si++) {
-      const scene = play.acts[ai].scenes[si];
-      sceneById.set(scene.id, scene);
-      sceneLocation.set(scene.id, { actNum: ai + 1, sceneNum: si + 1 });
-    }
-  }
+  // The numbers printed in the text: a prologue or induction does not make Act 1 "Act 2"
+  const location = new Map(
+    play.acts.flatMap((act) => act.scenes.map((s) => [s.id, { actNum: act.number ?? 0, sceneNum: s.number ?? 0 }]))
+  );
 
   const warnings: QuickChangeWarning[] = [];
-  // Key: `${actorId}:${charId}` → last exit record
-  const lastExitByActorChar = new Map<string, ExitRecord>();
+  // actorId → charId → that character's latest exit
+  const lastExits = new Map<string, Map<string, StageMovement>>();
 
-  let cumulativeMinutes = 0;
+  for (const move of stageMovements(play, cut, settings)) {
+    const actorId = charToActor.get(move.charId);
+    if (!actorId) continue;
+    let exits = lastExits.get(actorId);
+    if (!exits) lastExits.set(actorId, (exits = new Map()));
 
-  for (const sceneId of effectiveSceneOrder) {
-    const scene = sceneById.get(sceneId);
-    if (!scene) continue;
-
-    const { actNum, sceneNum } = sceneLocation.get(sceneId) ?? { actNum: 0, sceneNum: 0 };
-
-    // Track on-stage set within scene to compute virtual exit at scene end
-    const onStage = new Set<string>();
-    // Track scene duration as we walk speeches
-    let sceneMinutes = 0;
-    // Track original (uncut) scene-relative line count for location display
-    let sceneLineCount = 0;
-
-    for (const unit of scene.units) {
-      if (unit.type === "stage") {
-        if (unit.stageType === "entrance") {
-          const effectiveChars = getEffectiveCharacters(unit, cut.stageDirectionEdits);
-          for (const charId of effectiveChars) {
-            const actorId = charToActor.get(charId);
-            if (!actorId) { onStage.add(charId); continue; }
-
-            // Check all previous exits for this actor
-            for (const [key, record] of lastExitByActorChar) {
-              const colonIdx = key.indexOf(":");
-              const recActorId = key.slice(0, colonIdx);
-              if (recActorId !== actorId) continue;
-              if (record.charId === charId) continue; // same character re-entering
-
-              const gap = cumulativeMinutes + sceneMinutes - record.atCumulativeMinutes;
-              if (gap < threshold) {
-                warnings.push({
-                  actorId,
-                  exitCharacterId: record.charId,
-                  enterCharacterId: charId,
-                  exitSceneId: record.sceneId,
-                  exitActNum: record.actNum,
-                  exitSceneNum: record.sceneNum,
-                  exitApproxLine: record.approxLine,
-                  enterSceneId: sceneId,
-                  enterActNum: actNum,
-                  enterSceneNum: sceneNum,
-                  enterApproxLine: sceneLineCount,
-                  gapMinutes: gap,
-                });
-              }
-            }
-            onStage.add(charId);
-          }
-        } else if (unit.stageType === "exit") {
-          const effectiveChars = getEffectiveCharacters(unit, cut.stageDirectionEdits);
-          for (const charId of effectiveChars) {
-            const actorId = charToActor.get(charId);
-            if (actorId) {
-              lastExitByActorChar.set(`${actorId}:${charId}`, {
-                sceneId,
-                atCumulativeMinutes: cumulativeMinutes + sceneMinutes,
-                charId,
-                actNum,
-                sceneNum,
-                approxLine: sceneLineCount,
-              });
-            }
-            onStage.delete(charId);
-          }
-        }
-      } else if (unit.type === "speech") {
-        // Always count original lines for location tracking (regardless of cut status)
-        sceneLineCount += unit.lineCount;
-
-        const isKept = (cut.cutMap[unit.id] ?? "kept") === "kept";
-        if (isKept) {
-          let keptLines = unit.lineCount;
-          if (cut.lineCutMap) {
-            const cutCount = unit.lines.filter((l) => cut.lineCutMap![l.id] === "cut").length;
-            keptLines = Math.max(0, unit.lineCount - cutCount);
-          }
-          sceneMinutes += (keptLines * AVG_WORDS_PER_LINE) / wpm;
-        }
-      }
+    if (move.type === "exit") {
+      exits.set(move.charId, move);
+      continue;
     }
-
-    // Characters still on stage at scene end — record virtual exit at scene end
-    for (const charId of onStage) {
-      const actorId = charToActor.get(charId);
-      if (actorId) {
-        lastExitByActorChar.set(`${actorId}:${charId}`, {
-          sceneId,
-          atCumulativeMinutes: cumulativeMinutes + sceneMinutes,
-          charId,
-          actNum,
-          sceneNum,
-          approxLine: sceneLineCount,
-        });
-      }
-    }
-
-    cumulativeMinutes += sceneMinutes;
-
-    // Add pause duration after this scene (if any)
-    const pauseKey = `after:${sceneId}`;
-    if (cut.pauses?.[pauseKey]) {
-      cumulativeMinutes += cut.pauses[pauseKey].minutes;
+    for (const exit of exits.values()) {
+      const gapMinutes = move.at - exit.at;
+      if (exit.charId === move.charId || gapMinutes >= threshold) continue;
+      const from = location.get(exit.sceneId)!;
+      const to = location.get(move.sceneId)!;
+      warnings.push({
+        actorId,
+        exitCharacterId: exit.charId,
+        enterCharacterId: move.charId,
+        exitSceneId: exit.sceneId,
+        exitActNum: from.actNum,
+        exitSceneNum: from.sceneNum,
+        exitApproxLine: exit.approxLine,
+        enterSceneId: move.sceneId,
+        enterActNum: to.actNum,
+        enterSceneNum: to.sceneNum,
+        enterApproxLine: move.approxLine,
+        gapMinutes,
+      });
     }
   }
 

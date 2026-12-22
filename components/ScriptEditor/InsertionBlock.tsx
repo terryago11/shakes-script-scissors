@@ -12,8 +12,8 @@ interface Props {
   characterAliases?: Record<string, string>;
   /** When true, this insertion continues from the same character as the preceding speech */
   isContinuation?: boolean;
-  /** Called when the user clicks the ✕ Remove button */
-  onRemove: (insertionId: string) => void;
+  /** Called when the user clicks the ✕ Remove button. Leave out to make the block read-only. */
+  onRemove?: (insertionId: string) => void;
   /** Called when the user clicks the ✎ Edit button */
   onEdit?: (insertion: Insertion) => void;
 }
@@ -74,7 +74,7 @@ export default function InsertionBlock({
           <span className="text-xs text-green-600 dark:text-green-500 font-normal normal-case tracking-normal shrink-0">
             ({insertion.lines.length}L)
           </span>
-          {activeTool === "insert" && (
+          {onRemove && activeTool === "insert" && (
             <div className="ml-auto flex items-center gap-1 shrink-0">
               {onEdit && (
                 <button

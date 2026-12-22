@@ -10,7 +10,6 @@ import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import SceneBlock from "./SceneBlock";
 import PauseIndicator from "./PauseIndicator";
-import { getSplitUnitIds } from "@/lib/cuts/SceneSubdivisionUtils";
 
 interface Props {
   act: Act;
@@ -20,14 +19,13 @@ interface Props {
   assignments: ActorAssignment[];
   actors: Actor[];
   castList: Character[];
-  onToggle: ((unitId: string) => void) | null;
   speechEdits?: Record<string, SpeechEdit>;
-  onClearEdits?: (unitId: string) => void;
   filteredCharacterIds?: Set<string>;
   lineCounts?: LineCounts;
   focusedSceneId: string | null;
-  /** When true, render all content as original (no cuts/edits applied) — for diff side-by-side */
-  showOriginal?: boolean;
+  onCutUnit: (unitId: string) => void;
+  onRestoreUnits: (unitIds: string[]) => void;
+  onRestoreSpeech: (unitId: string) => void;
   /** Named pauses keyed by "after:{sceneId}" — shown between SceneBlocks */
   pauses?: Record<string, { name: string; minutes: number }>;
   /** unitId → speaker override list for line count attribution */
@@ -39,20 +37,14 @@ interface Props {
   characterAliases?: Record<string, string>;
   /** stageId → effective character list overrides; passed down to SceneBlock for SD Auto-fill */
   stageDirectionEdits?: Record<string, string[]>;
-  /** unitId → split params — passed down to SceneBlock to derive splitRole on each SpeechBlock */
-  speechSplits?: Record<string, { splitAtLineIndex: number; newCharacterId?: string }>;
   onSplit?: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
-  onMerge?: (unitId: string, part2LineIds: string[]) => void;
+  onMerge?: (unitId: string) => void;
   /** All insertions for the active cut — forwarded to SceneBlock */
   insertions?: Record<string, Insertion>;
   onAddInsertion?: (insertion: Insertion) => void;
-  onRemoveInsertion?: (insertionId: string, lineIds: string[]) => void;
-  /** All inserted SDs for the active cut — forwarded to SceneBlock */
-  insertedSDs?: Record<string, import("@/types/insertedsd").InsertedSD>;
   /** Called when at least one unit is restored in a scene */
   onRestoreScene?: () => void;
-  /** Active cut — used to compute splitUnitIds for sub-scene dividers in SceneBlock */
-  activeCut?: Cut;
+  activeCut: Cut;
   /** Whether this act is collapsed (lifted from ScriptEditor) */
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -62,14 +54,14 @@ interface Props {
 }
 
 export default function ActBlock({
-  act, scenes, unitsByScene, assignments, actors, castList, onToggle, speechEdits, onClearEdits,
+  act, scenes, unitsByScene, assignments, actors, castList, speechEdits,
+  onCutUnit, onRestoreUnits, onRestoreSpeech,
   filteredCharacterIds, lineCounts,
-  focusedSceneId, showOriginal, pauses,
+  focusedSceneId, pauses,
   speechReassignments, charsWithEntrance, onReassign,
   characterAliases, stageDirectionEdits,
-  speechSplits, onSplit, onMerge,
-  insertions, onAddInsertion, onRemoveInsertion,
-  insertedSDs,
+  onSplit, onMerge,
+  insertions, onAddInsertion,
   onRestoreScene,
   activeCut,
   collapsed, onToggleCollapsed,
@@ -139,7 +131,7 @@ export default function ActBlock({
             : act.divType === "induction" ? "INDUCTION"
             : act.title}
         </h2>
-        {(counts || timeMins) && !showOriginal && (
+        {(counts || timeMins) && (
           <span className="ml-2 text-xs text-stone-400 dark:text-stone-400 tabular-nums font-normal normal-case tracking-normal flex items-center gap-1">
             {timeMins ? (
               <>
@@ -176,10 +168,7 @@ export default function ActBlock({
       {!collapsed && (
         <div className="space-y-6">
           {displayScenes.map((scene) => {
-            const pauseEntry = !showOriginal ? pauses?.[`after:${scene.id}`] : undefined;
-            const splitUnitIds = !showOriginal && activeCut
-              ? getSplitUnitIds(scene, activeCut)
-              : [];
+            const pauseEntry = pauses?.[`after:${scene.id}`];
             return (
               <React.Fragment key={`${scene.id}-${generation}`}>
                 <SceneBlock
@@ -188,29 +177,25 @@ export default function ActBlock({
                   assignments={assignments}
                   actors={actors}
                   castList={castList}
-                  onToggle={showOriginal ? null : onToggle}
-                  speechEdits={showOriginal ? undefined : speechEdits}
-                  onClearEdits={showOriginal ? undefined : onClearEdits}
+                  speechEdits={speechEdits}
+                  onCutUnit={onCutUnit}
+                  onRestoreUnits={onRestoreUnits}
+                  onRestoreSpeech={onRestoreSpeech}
                   filteredCharacterIds={filteredCharacterIds}
-                  sceneCounts={showOriginal ? undefined : lineCounts?.byScene[scene.id]}
-                  focusedSceneId={focusedSceneId}
+                  sceneCounts={lineCounts?.byScene[scene.id]}
                   collapsed={collapsedScenes?.has(scene.id) ?? false}
                   onToggleCollapsed={() => onToggleScene?.(scene.id)}
-                  showOriginal={showOriginal}
-                  speechReassignments={showOriginal ? undefined : speechReassignments}
+                  speechReassignments={speechReassignments}
                   charsWithEntrance={charsWithEntrance}
-                  onReassign={showOriginal ? undefined : onReassign}
-                  characterAliases={showOriginal ? undefined : characterAliases}
-                  stageDirectionEdits={showOriginal ? undefined : stageDirectionEdits}
-                  speechSplits={showOriginal ? undefined : speechSplits}
-                  onSplit={showOriginal ? undefined : onSplit}
-                  onMerge={showOriginal ? undefined : onMerge}
-                  insertions={showOriginal ? undefined : insertions}
-                  onAddInsertion={showOriginal ? undefined : onAddInsertion}
-                  onRemoveInsertion={showOriginal ? undefined : onRemoveInsertion}
-                  insertedSDs={showOriginal ? undefined : insertedSDs}
-                  onRestoreScene={showOriginal ? undefined : onRestoreScene}
-                  splitUnitIds={splitUnitIds.length > 0 ? splitUnitIds : undefined}
+                  onReassign={onReassign}
+                  characterAliases={characterAliases}
+                  stageDirectionEdits={stageDirectionEdits}
+                  onSplit={onSplit}
+                  onMerge={onMerge}
+                  insertions={insertions}
+                  onAddInsertion={onAddInsertion}
+                  onRestoreScene={onRestoreScene}
+                  activeCut={activeCut}
                 />
                 {pauseEntry && (
                   <PauseIndicator name={pauseEntry.name} minutes={pauseEntry.minutes} />

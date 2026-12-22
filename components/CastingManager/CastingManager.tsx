@@ -10,7 +10,7 @@ import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computePairwiseSharedMinutes } from "@/lib/cuts/StageTimeEngine";
 import { characterIdToName } from "@/lib/folger/TeiParser";
-import { suggestMinimumCast, buildForbiddenPairs } from "@/lib/cuts/CastingUtils";
+import { suggestMinimumCast, buildForbiddenPairs, computeSimultaneousMap } from "@/lib/cuts/CastingUtils";
 import { defaultColors, generateId } from "@/lib/project/projectUtils";
 import type { Actor, ActorAssignment, CastOption } from "@/types/project";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
@@ -25,58 +25,6 @@ function getEffectiveChars(sd: StageDirection, edits?: Record<string, string[]>)
   return edits?.[sd.id] ?? sd.characters;
 }
 
-
-/**
- * Per-scene on-stage walk using entrance/exit SDs (mirrors StageTimeEngine logic).
- * Returns Map<characterId, Set<characterId>> of characters that were EVER simultaneously
- * on stage at the same moment (not just the same scene).
- */
-function computeSimultaneousMap(
-  play: Play,
-  cutMap: Record<string, "cut" | "kept">,
-  edits?: Record<string, string[]>
-): Map<string, Set<string>> {
-  const simMap = new Map<string, Set<string>>();
-
-  function recordPairs(onStage: Set<string>) {
-    const list = Array.from(onStage);
-    for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i];
-        const b = list[j];
-        if (!simMap.has(a)) simMap.set(a, new Set());
-        if (!simMap.has(b)) simMap.set(b, new Set());
-        simMap.get(a)!.add(b);
-        simMap.get(b)!.add(a);
-      }
-    }
-  }
-
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      // On-stage set — populated ONLY by entrance/exit SDs (no speech fallback)
-      const onStage = new Set<string>();
-
-      // Walk units — after each entrance, snapshot simultaneous pairs
-      for (const unit of scene.units) {
-        if (unit.type === "stage") {
-          if (unit.stageType === "entrance") {
-            for (const charId of getEffectiveChars(unit, edits)) {
-              onStage.add(charId);
-            }
-            recordPairs(onStage);
-          } else if (unit.stageType === "exit") {
-            for (const charId of getEffectiveChars(unit, edits)) {
-              onStage.delete(charId);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return simMap;
-}
 
 type ActorSort = "az" | "lines" | "words" | "time" | "first";
 
@@ -514,11 +462,7 @@ export default function CastingManager({ playId }: Props) {
   const stageTime = activeCut ? computeStageTime(play, activeCut, project.settings) : null;
 
   // Build simultaneous map (chars that are ever on stage at the same moment in the cut)
-  const simultaneousMap = computeSimultaneousMap(
-    play,
-    activeCut?.cutMap ?? {},
-    activeCut?.stageDirectionEdits
-  );
+  const simultaneousMap: Map<string, Set<string>> = activeCut ? computeSimultaneousMap(play, activeCut) : new Map();
 
   // Quick-change warnings (use effective assignments for audition accuracy)
   const quickChangeResult = activeCut

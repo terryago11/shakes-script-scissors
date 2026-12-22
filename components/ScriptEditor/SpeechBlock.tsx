@@ -2,9 +2,8 @@
 
 import { useState, useRef, useEffect, Fragment } from "react";
 import type { Character, Speech } from "@/types/play";
-import type { LineWithStatus } from "@/types/cut";
-import type { SpeechEdit } from "@/types/edit";
-import { applyEditsToLine } from "@/lib/cuts/applyEdits";
+import type { Cut } from "@/types/project";
+import type { ScriptLine, ScriptSpeech } from "@/lib/cuts/scriptView";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
@@ -13,14 +12,13 @@ import { useProject } from "@/lib/project/ProjectStore";
 import { getWordGaps } from "@/lib/ui/textUtils";
 
 interface Props {
-  speech: Speech;
-  status: "kept" | "cut";
+  /** The speech as this cut has it: speaker, lines, numbering */
+  item: ScriptSpeech;
+  /** The cut being shown. Not always the active one: side by side can show any two. */
+  cut: Cut;
   actorColor?: string;
-  onToggle: (() => void) | null;
-  lineStatuses?: LineWithStatus[];
-  speechEdit?: SpeechEdit;
-  onClearEdits?: (unitId: string) => void;
-  isContinuation?: boolean;
+  /** Undo everything changed in this speech. Leave out to make the block read-only. */
+  onRestore?: () => void;
   /** Cast list for the reassign dropdown */
   castList?: Character[];
   /**
@@ -34,8 +32,6 @@ interface Props {
   /** Characters currently on stage at this speech (for → ALL in chip editor) */
   onStageAtSpeech?: Set<string>;
   onReassign?: (unitId: string, characterIds: string[] | null) => void;
-  /** Scene-relative line offset for this speech (for running line counter every 5 lines) */
-  speechLineOffset?: number;
   /** Cut-level character display-name aliases */
   characterAliases?: Record<string, string>;
   /** "part1" = dashed bottom border; "part2" = merge button + "cont." label */
@@ -43,24 +39,19 @@ interface Props {
   /** Called when user clicks a split zone between lines or within a line */
   onSplit?: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
   /** Called when user merges Part 2 back; receives the Part 2 line IDs for cleanup */
-  onMerge?: (unitId: string, part2LineIds: string[]) => void;
+  onMerge?: (unitId: string) => void;
 }
 
 export default function SpeechBlock({
-  speech,
-  status,
+  item,
+  cut,
   actorColor,
-  onToggle,
-  lineStatuses,
-  speechEdit,
-  onClearEdits,
-  isContinuation,
+  onRestore,
   castList,
   speechReassignedTo,
   charsWithEntrance,
   onStageAtSpeech,
   onReassign,
-  speechLineOffset,
   characterAliases,
   splitRole,
   onSplit,
@@ -68,10 +59,13 @@ export default function SpeechBlock({
 }: Props) {
   const { viewMode, showLineNumbers } = useViewMode();
   const { activeTool } = useEditMode();
-  const { activeCut, dispatch } = useProject();
+  const { dispatch } = useProject();
   const { metric } = useMetric();
-  const isCut = status === "cut";
-  const readonly = onToggle === null;
+  const { isContinuation } = item;
+  const speech = item.resolved.unit;
+  const speechEdit = cut.speechEdits?.[speech.id];
+  const isCut = item.resolved.status === "cut";
+  const readonly = !onRestore;
   const [showReassign, setShowReassign] = useState(false);
   const [isEditingDeliveryNote, setIsEditingDeliveryNote] = useState(false);
   const [draftDeliveryNote, setDraftDeliveryNote] = useState("");
@@ -86,62 +80,14 @@ export default function SpeechBlock({
   // In clean mode, hide cut speeches entirely
   if (isCut && viewMode === "clean") return null;
 
-  const lineStatusMap = new Map<string, "kept" | "cut">();
-  if (lineStatuses) {
-    for (const ls of lineStatuses) lineStatusMap.set(ls.lineId, ls.status);
-  }
-  const hasLineCuts = lineStatuses ? lineStatuses.some((ls) => ls.status === "cut") : false;
-  const hasWordEdits = speechEdit ? speechEdit.ops.length > 0 : false;
-  const effectiveDeliveryNote: string | undefined =
-    activeCut?.deliveryNoteEdits != null && speech.id in activeCut.deliveryNoteEdits
-      ? activeCut.deliveryNoteEdits[speech.id] || undefined
-      : speech.deliveryNote;
-  const hasDeliveryNoteEdit =
-    activeCut?.deliveryNoteEdits != null && speech.id in activeCut.deliveryNoteEdits;
-
-  const keptLineCount = lineStatuses
-    ? lineStatuses.filter((ls) => ls.status === "kept").length
-    : speech.lineCount;
-  void keptLineCount;
-
-  // Word counts (for words metric display)
-  const totalWords = speech.lines.reduce((sum, line) => {
-    return sum + line.text.trim().split(/\s+/).filter(Boolean).length;
-  }, 0);
-
-  const keptWords = isCut
-    ? 0
-    : speech.lines.reduce((sum, line) => {
-        const lineStatus = lineStatusMap.get(line.id) ?? "kept";
-        if (lineStatus === "cut") return sum;
-        const ops = speechEdit?.ops ?? [];
-        if (ops.length > 0) {
-          const segs = applyEditsToLine(line.id, line.text, ops);
-          return sum + segs
-            .filter((s) => s.type === "kept" || s.type === "insert")
-            .reduce((ws, s) => ws + s.text.trim().split(/\s+/).filter(Boolean).length, 0);
-        }
-        return sum + line.text.trim().split(/\s+/).filter(Boolean).length;
-      }, 0);
-
-  // Effective line count: a line is only kept if it still has content after word-level ops
-  const keptLines = isCut
-    ? 0
-    : speech.lines.reduce((sum, line) => {
-        const lineStatus = lineStatusMap.get(line.id) ?? "kept";
-        if (lineStatus === "cut") return sum;
-        const ops = speechEdit?.ops ?? [];
-        if (ops.length > 0) {
-          const segs = applyEditsToLine(line.id, line.text, ops);
-          const keptText = segs.filter((s) => s.type !== "cut").map((s) => s.text).join("").trim();
-          return keptText.length > 0 ? sum + 1 : sum;
-        }
-        return sum + 1;
-      }, 0);
+  const hasLineCuts = speech.lines.some((l) => cut.lineCutMap?.[l.id] === "cut");
+  const hasWordEdits = (speechEdit?.ops.length ?? 0) > 0;
+  const effectiveDeliveryNote = item.deliveryNote;
+  const hasDeliveryNoteEdit = cut.deliveryNoteEdits?.[speech.id] !== undefined;
 
   const hasCuts = isCut || hasLineCuts || hasWordEdits;
-  const displayOriginal = metric === "lines" ? speech.lineCount : totalWords;
-  const displayKept = metric === "lines" ? keptLines : keptWords;
+  const displayOriginal = metric === "lines" ? speech.lineCount : item.resolved.originalWords;
+  const displayKept = metric === "lines" ? item.resolved.keptLines.length : item.resolved.keptWords;
   const metricLabel = metric === "lines" ? "L" : "W";
 
   const canReassign = !readonly && activeTool === "reassign" && !!onReassign && !!castList && castList.length > 0;
@@ -190,18 +136,16 @@ export default function SpeechBlock({
   const isDisplayAll = isAllSpeech || isAutoAll;
 
   // Song speech: at least one line is a sung line (from a non-poem <lg> stanza)
-  const isSongSpeech = speech.isSong === true;
+  const isSongSpeech = item.hasSong;
   // Duration added in the Scenes & Pauses dashboard for this song
-  const stageDuration = isSongSpeech && !isCut ? (activeCut?.stageDurations?.[speech.id] ?? null) : null;
-  // Line-level song overrides (Song/Dance tool)
-  const lineSongOverrides = activeCut?.lineSongOverrides;
+  const stageDuration = isSongSpeech && !isCut ? (cut.stageDurations?.[speech.id] ?? null) : null;
 
   // Per-cut partIndent overrides
-  const partIndentOverrides = activeCut?.partIndentOverrides;
+  const partIndentOverrides = cut.partIndentOverrides;
 
   // In clean mode with reassignment, show the new speaker name(s) directly
   const effectiveSpeakerName = isClean && hasReassignment
-    ? (isDisplayAll ? "ALL" : resolvedEffectiveNames.join(" & "))
+    ? resolvedEffectiveNames.join(" & ")
     : resolvedSpeakerName;
 
   // Shared name-rendering pieces — used for single-speaker non-reassigned display
@@ -213,25 +157,11 @@ export default function SpeechBlock({
     ? <span className="font-normal italic normal-case tracking-normal text-stone-300 dark:text-stone-600">{effectiveSpeakerName.toLowerCase()} cont.</span>
     : <>{effectiveSpeakerName}</>;
 
-  // Running line counter: every 5 lines, show scene-relative line number.
-  // Standard mode counts ALL lines (cut or kept) so numbers match the full original text.
-  // Clean/diff modes count only KEPT lines in the current cut.
-  const countAllLines = viewMode === "standard";
-  const lineNumMap = new Map<string, number | null>();
-  if (speechLineOffset != null) {
-    let keptCount = 0;
-    for (const line of speech.lines) {
-      const ls = lineStatusMap.get(line.id) ?? "kept";
-      const shouldCount = countAllLines ? true : (!isCut && ls === "kept");
-      if (shouldCount) {
-        keptCount++;
-        const lineNum = speechLineOffset + keptCount;
-        lineNumMap.set(line.id, lineNum % 5 === 0 ? lineNum : null);
-      } else {
-        lineNumMap.set(line.id, null);
-      }
-    }
-  }
+  // Standard view numbers every line, to match the uncut text. Other views number what is left.
+  const lineNumberOf = (line: ScriptLine) => {
+    const number = viewMode === "standard" ? line.originalNumber : line.keptNumber;
+    return number !== null && number % 5 === 0 ? number : null;
+  };
 
   // Split zones shown when Split tool is active (word-level gaps within lines + ✂ between lines)
   const canSplit = !readonly && activeTool === "split" && !isCut && !!onSplit && viewMode !== "diff";
@@ -256,11 +186,7 @@ export default function SpeechBlock({
     const lineText = speech.lines.find((l) => l.id === lineId)?.text ?? "";
     const needsLeadingSpace = offset > 0 && lineText[offset - 1] !== " ";
     const text = (needsLeadingSpace ? " " : "") + wordInsertText.trim() + " ";
-    // If editing an existing insert, remove the old op first then add the replacement
-    if (wordInsertState?.editOpIndex !== undefined) {
-      dispatch({ type: "REMOVE_EDIT_OP", unitId: speech.id, opIndex: wordInsertState.editOpIndex });
-    }
-    dispatch({ type: "BULK_ADD_EDIT_OPS", ops: [{ unitId: speech.id, op: { type: "insert", lineId, offset, text } }] });
+    dispatch({ type: "SET_WORD_INSERT", unitId: speech.id, op: { type: "insert", lineId, offset, text }, opIndex: wordInsertState?.editOpIndex });
     setWordInsertText("");
     setWordInsertState(null);
   }
@@ -379,7 +305,7 @@ export default function SpeechBlock({
           {!isCut && !isContinuation && (() => {
             const canEdit = !readonly && activeTool === "edit-sds";
             const dotColor = hasDeliveryNoteEdit && !isClean
-              ? (!speech.deliveryNote && !!activeCut?.deliveryNoteEdits?.[speech.id]
+              ? (!speech.deliveryNote && !!cut.deliveryNoteEdits?.[speech.id]
                   ? "bg-green-500"   // added where none existed
                   : "bg-red-500")    // edited or removed an existing TEI note
               : null;
@@ -473,10 +399,7 @@ export default function SpeechBlock({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (isCut) { onToggle?.(); }
-                if (hasWordEdits || hasLineCuts) { onClearEdits?.(speech.id); }
-                if (hasReassignment) { onReassign?.(speech.id, null); }
-                if (hasDeliveryNoteEdit) { dispatch({ type: "SET_DELIVERY_NOTE", speechId: speech.id, text: null }); }
+                onRestore?.();
               }}
               className="text-xs px-1.5 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all shrink-0"
               title="Restore this speech"
@@ -490,7 +413,7 @@ export default function SpeechBlock({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onMerge!(speech.id, speech.lines.map((l) => l.id));
+                onMerge!(speech.id);
               }}
               className="opacity-0 group-hover:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700 transition-all shrink-0"
               title="Merge Part 2 back into Part 1"
@@ -508,14 +431,13 @@ export default function SpeechBlock({
               : "text-red-400 opacity-60 line-through"
             : "text-stone-800 dark:text-stone-100"
         }`}>
-          {speech.lines.flatMap((line, lineIndex) => {
-            const lineStatus = lineStatusMap.get(line.id) ?? "kept";
-            const isLineCut = !isCut && lineStatus === "cut";
-            // Per-line song: TEI value overridden by lineSongOverrides
-            const effectiveLineSong = lineSongOverrides?.[line.id] ?? line.isSong ?? false;
+          {item.lines.flatMap((scriptLine, lineIndex) => {
+            const { line } = scriptLine;
+            const isLineCut = !isCut && !scriptLine.text;
+            const effectiveLineSong = scriptLine.isSong;
             const isLineSong = !isCut && !isLineCut && effectiveLineSong;
             // Duration badge for song lines with a set duration
-            const lineSongDuration = isLineSong ? (activeCut?.stageDurations?.[line.id] ?? null) : null;
+            const lineSongDuration = isLineSong ? (cut.stageDurations?.[line.id] ?? null) : null;
             // Poem B-rhyme indent
             const isLinePoem = !isCut && !isLineCut && line.poemIndent === true;
             // Shared-verse indent — respects per-cut override
@@ -528,11 +450,9 @@ export default function SpeechBlock({
 
             const ops = speechEdit?.ops ?? [];
             const hasOpsOnLine = ops.some((op) => op.lineId === line.id);
-            const segments = (!isCut && !isLineCut && hasOpsOnLine)
-              ? applyEditsToLine(line.id, line.text, ops)
-              : null;
+            const segments = !isCut && !isLineCut && hasOpsOnLine ? scriptLine.segments : null;
 
-            const lineNum = lineNumMap.get(line.id) ?? null;
+            const lineNum = lineNumberOf(scriptLine);
 
             // Pre-compute insert ops for this line (in offset order) for edit/remove feature
             const insertOpsForLine = ops
@@ -1092,10 +1012,11 @@ function SpeakerLabel({
     );
   }
 
-  if (originalSpeakers.length > 1) {
+  // Clean view names whoever speaks it now
+  if (effectiveSpeakers.length > 1) {
     return (
       <span className="flex items-center flex-wrap gap-y-0.5">
-        {originalSpeakers.map((id, i) => (
+        {effectiveSpeakers.map((id, i) => (
           <Fragment key={id}>
             <span
               className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-300"
@@ -1103,9 +1024,9 @@ function SpeakerLabel({
             >
               {resolveCharacterName(id, characterAliases, castList)}
             </span>
-            {speakerSep(i, originalSpeakers.length) && (
+            {speakerSep(i, effectiveSpeakers.length) && (
               <span className="text-xs font-normal normal-case tracking-normal text-stone-400 whitespace-pre">
-                {speakerSep(i, originalSpeakers.length)}
+                {speakerSep(i, effectiveSpeakers.length)}
               </span>
             )}
           </Fragment>

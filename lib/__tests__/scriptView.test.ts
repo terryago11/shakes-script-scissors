@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
+import { buildSceneView, ORIGINAL_TEXT, pairViews, type ScriptSpeech } from "@/lib/cuts/scriptView";
+import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
+import { importProjectFromJson } from "@/lib/project/projectIO";
+import type { Cut, Project } from "@/types/project";
+import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
+
+const play = makePlay([[[
+  makeDirection("in", "entrance", ["A", "B"]),
+  makeSpeech("s1", "A", "one|two|three"),
+  makeSpeech("s2", ["A", "B"], "four|five"),
+  makeSpeech("s3", "B", "six"),
+]]]);
+const view = (cut: Cut) => buildSceneView(play.acts[0].scenes[0], cut, play.castList);
+const speech = (cut: Cut, id: string) => view(cut).find((item): item is ScriptSpeech => item.type === "speech" && item.id === id)!;
+
+test("standard line numbers match the uncut text; clean ones count what is left", () => {
+  const cut = makeCut({
+    lineCutMap: { "s1-l2": "cut" },
+    insertions: { new: { id: "new", afterUnitId: "s1", characterId: "B", lines: [{ id: "n1", text: "added" }] } },
+  });
+  assert.deepEqual(speech(cut, "s1").lines.map((l) => [l.originalNumber, l.keptNumber]), [[1, 1], [2, null], [3, 2]]);
+  assert.deepEqual(speech(cut, "new").lines.map((l) => [l.originalNumber, l.keptNumber]), [[null, 3]]);
+  assert.deepEqual(speech(cut, "s3").lines.map((l) => [l.originalNumber, l.keptNumber]), [[6, 6]]);
+});
+
+test("a heading names whoever speaks now", () => {
+  const cut = makeCut({ speechReassignments: { s2: ["B"] }, characterAliases: { B: "Banquo" } });
+  assert.equal(speech(cut, "s2").speaker, "Banquo");
+  assert.equal(speech(cut, "s2").originalSpeaker, "A & B");
+  assert.equal(speech(cut, "s3").isContinuation, true);
+});
+
+test("side by side marks every kind of change, and only changes", () => {
+  const changed = (cut: Cut) => pairViews(view(cut), view(ORIGINAL_TEXT)).filter((r) => r.isChanged).map((r) => r.key);
+  assert.deepEqual(changed(makeCut()), []);
+  assert.deepEqual(changed(makeCut({ cutMap: { s1: "cut" } })), ["s1"]);
+  assert.deepEqual(changed(makeCut({ speechReassignments: { s1: ["B"] } })), ["s1"]);
+  assert.deepEqual(changed(makeCut({ sdTextEdits: { in: "They enter." } })), ["in"]);
+  assert.deepEqual(changed(makeCut({ speechSplits: { s1: { splitAtLineIndex: 1 } } })), [], "a split alone reads the same");
+  assert.deepEqual(changed(makeCut({ insertedSDs: { bell: { id: "bell", afterUnitId: "s1", text: "Bell.", characters: [], stageType: "business" } } })), ["bell"]);
+});
+
+test("an untouched play lines up with itself, row by row", { skip: skipWithoutTexts }, async () => {
+  for (const { id } of PLAYS) {
+    const real = await loadPlay(id);
+    for (const scene of real.acts.flatMap((a) => a.scenes)) {
+      const items = buildSceneView(scene, ORIGINAL_TEXT, real.castList);
+      const rows = pairViews(items, items);
+      assert.ok(rows.every((r) => !r.isChanged && r.left.length === r.right.length), `${id} ${scene.id}`);
+      assert.equal(rows.flatMap((r) => r.left).length, items.length, `${id} ${scene.id}`);
+    }
+  }
+});
+
+test("exports survive awkward names and pasted control characters", async () => {
+  const cut = makeCut({
+    name: `</script><script>alert(1)</script>`,
+    characterAliases: { A: `Al" onclick="alert(1)` },
+    speechEdits: { s1: { unitId: "s1", ops: [{ type: "insert", lineId: "s1-l1", offset: 3, text: "pasted\u000b\u0001" }] } },
+  });
+  assert.ok(!generateScriptHtml(play, cut).includes("<script>alert(1)"));
+  assert.ok((await renderScriptDocx(play, cut, "standard")).length > 0);
+});
+
+test("saving and opening a project keeps everything in it", () => {
+  const cut: Required<Omit<Cut, "id" | "name" | "createdAt">> & Cut = {
+    id: "c", name: "n", createdAt: "x", cutMap: { s1: "cut" }, lineCutMap: { l1: "cut" },
+    speechEdits: { s2: { unitId: "s2", ops: [{ type: "cut", lineId: "l2", start: 0, end: 1 }] } },
+    sceneOrder: ["1.1"], stageDirectionEdits: { in: ["A"] }, pauses: { "after:1.1": { name: "Interval", minutes: 15 } },
+    speechReassignments: { s2: ["A"] }, characterAliases: { A: "Al" }, characterLinks: [["A", "B"]], markedForRemoval: ["A"],
+    speechSplits: { s1: { splitAtLineIndex: 0, splitAtWordOffset: 2, splitInStageNotePre: true, newCharacterId: "B" } },
+    insertions: { i: { id: "i", afterUnitId: "s1", characterId: "A", lines: [{ id: "l", text: "t" }], directlyAfter: true } as never },
+    partIndentOverrides: { l1: false }, stageDurations: { in: 2 },
+    insertedSDs: { d: { id: "d", afterUnitId: "s1", text: "t", characters: [], stageType: "entrance" } },
+    sdFlagOverrides: { in: { isSong: false } }, lineSongOverrides: { l1: true }, sdTextEdits: { in: "t" },
+    deliveryNoteEdits: { s1: "" }, sceneSubdivisions: { "1.1": [{ id: "p", afterUnitId: "s1" }] } as never,
+  };
+  const project: Project = {
+    version: 2, id: "p", playId: "Ham", playTitle: "Hamlet", name: "N",
+    settings: { wordsPerMinute: 130, quickChangeThresholdMinutes: 1, rehearsalMinBlockMinutes: 7, rehearsalMaxBlockMinutes: 45, minActorStageTimeMinutes: 3 },
+    actors: [{ id: "1", name: "Ann", color: "#fff" }], assignments: [{ characterId: "A", actorId: "1" }],
+    castOptions: [{ id: "o", name: "o", order: 1, assignments: [], desiredActorCount: 4, characterLinks: [["A", "B"]], createdAt: "x" }],
+    activeCastOptionId: "o", cuts: [cut], activeCutId: "c", actDescriptions: { 1: "a" }, sceneDescriptions: { "1.1": "s" }, createdAt: "x", updatedAt: "y",
+  };
+  const opened = importProjectFromJson(JSON.stringify(project));
+  assert.deepEqual(opened.cuts, project.cuts);
+  assert.deepEqual({ ...opened, cuts: null, updatedAt: null }, { ...project, cuts: null, updatedAt: null });
+});

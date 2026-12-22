@@ -144,7 +144,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const detectedSubdivisions = new Map<string, SubScene[]>();
   for (const act of play.acts) {
     for (const scene of act.scenes) {
-      const subs = buildSubScenes(scene, activeCut, wpm);
+      const subs = buildSubScenes(scene, activeCut, wpm, play.castList);
       if (subs.length > 1) detectedSubdivisions.set(scene.id, subs);
     }
   }

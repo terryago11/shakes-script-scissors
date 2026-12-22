@@ -1,9 +1,8 @@
 import type { Play } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
-import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
-
-const AVG_WORDS_PER_LINE = 8;
-const DEFAULT_WPM = 135;
+import { stageMovements, StageTracker } from "./onStage";
+import { DEFAULT_THRESHOLD_MINUTES } from "./QuickChangeEngine";
+import { resolveScene } from "./sceneUnits";
 
 export interface SuggestResult {
   assignments: Array<{ charId: string; actorIndex: number }>;
@@ -48,8 +47,7 @@ export interface SuggestOptions {
 }
 
 /**
- * Walk the cut play scene-by-scene (respecting scene order and pauses)
- * and return all (charA, charB) pairs whose minimum gap – the time between
+ * Walk the cut play in playing order and return all (charA, charB) pairs whose minimum gap – the time between
  * one character's last exit and the other's next entrance – is below the
  * quick-change threshold in the current cut. These pairs cannot be doubled.
  *
@@ -61,95 +59,42 @@ export function buildForbiddenPairs(
   cut: Cut,
   settings?: ProjectSettings,
 ): Array<[string, string]> {
-  const threshold = settings?.quickChangeThresholdMinutes ?? 2.0;
-  const wpm = settings?.wordsPerMinute ?? DEFAULT_WPM;
+  const threshold = settings?.quickChangeThresholdMinutes ?? DEFAULT_THRESHOLD_MINUTES;
+  const lastExit = new Map<string, number>();
+  const forbidden = new Map<string, [string, string]>();
 
-  // Build scene lookup
-  const sceneById = new Map<string, (typeof play.acts)[0]["scenes"][0]>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) sceneById.set(scene.id, scene);
+  for (const move of stageMovements(play, cut, settings)) {
+    if (move.type === "exit") {
+      lastExit.set(move.charId, move.at);
+      continue;
+    }
+    for (const [exited, at] of lastExit) {
+      if (exited === move.charId || move.at - at >= threshold) continue;
+      const pair: [string, string] = exited < move.charId ? [exited, move.charId] : [move.charId, exited];
+      forbidden.set(pair.join("::"), pair);
+    }
   }
+  return Array.from(forbidden.values());
+}
 
-  const sceneOrder = getEffectiveSceneOrder(play, cut);
-
-  let cumulativeMinutes = 0;
-  // charId → cumulative minutes at its most recent exit
-  const lastExitMinutes = new Map<string, number>();
-  // sorted key → true (to avoid duplicates)
-  const forbiddenSet = new Set<string>();
-
-  function effectiveChars(sd: { characters: string[]; id: string }): string[] {
-    return cut.stageDirectionEdits?.[sd.id] ?? sd.characters;
-  }
-
-  for (const sceneId of sceneOrder) {
-    const scene = sceneById.get(sceneId);
-    if (!scene) continue;
-
-    let sceneMinutes = 0;
-    const onStage = new Set<string>();
-
-    for (const unit of scene.units) {
-      if (unit.type === "stage") {
-        if (unit.stageType === "entrance") {
-          const chars = effectiveChars(unit);
-          const enterTime = cumulativeMinutes + sceneMinutes;
-          for (const entering of chars) {
-            // Check gap against ALL characters that have previously exited
-            for (const [exitedChar, exitTime] of lastExitMinutes) {
-              if (exitedChar === entering) continue;
-              const gap = enterTime - exitTime;
-              if (gap >= 0 && gap < threshold) {
-                // Sort IDs so the pair is direction-independent
-                const key =
-                  exitedChar < entering
-                    ? `${exitedChar}::${entering}`
-                    : `${entering}::${exitedChar}`;
-                forbiddenSet.add(key);
-              }
-            }
-            onStage.add(entering);
-          }
-        } else if (unit.stageType === "exit") {
-          const chars = effectiveChars(unit);
-          const exitTime = cumulativeMinutes + sceneMinutes;
-          for (const exiting of chars) {
-            lastExitMinutes.set(exiting, exitTime);
-            onStage.delete(exiting);
-          }
-        }
-      } else if (unit.type === "speech") {
-        const isKept = (cut.cutMap[unit.id] ?? "kept") === "kept";
-        if (isKept) {
-          let keptLines = unit.lineCount;
-          if (cut.lineCutMap) {
-            const cutCount = unit.lines.filter(
-              (l) => cut.lineCutMap![l.id] === "cut",
-            ).length;
-            keptLines = Math.max(0, unit.lineCount - cutCount);
-          }
-          sceneMinutes += (keptLines * AVG_WORDS_PER_LINE) / wpm;
+/** For each character, everyone who is ever on stage with them in the cut. */
+export function computeSimultaneousMap(play: Play, cut: Cut): Map<string, Set<string>> {
+  const together = new Map<string, Set<string>>();
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const stage = new StageTracker();
+    for (const resolved of resolveScene(scene, cut, play.castList)) {
+      for (const charId of stage.step(resolved).entered) {
+        if (!together.has(charId)) together.set(charId, new Set());
+        for (const other of stage.onStage) {
+          if (other === charId) continue;
+          if (!together.has(other)) together.set(other, new Set());
+          together.get(charId)!.add(other);
+          together.get(other)!.add(charId);
         }
       }
     }
-
-    // Virtual exit for characters still on stage at scene end
-    const sceneEndTime = cumulativeMinutes + sceneMinutes;
-    for (const charId of onStage) {
-      lastExitMinutes.set(charId, sceneEndTime);
-    }
-
-    cumulativeMinutes += sceneMinutes;
-    const pauseKey = `after:${sceneId}`;
-    if (cut.pauses?.[pauseKey]) {
-      cumulativeMinutes += cut.pauses[pauseKey].minutes;
-    }
   }
-
-  return Array.from(forbiddenSet).map((key) => {
-    const [a, b] = key.split("::");
-    return [a, b] as [string, string];
-  });
+  return together;
 }
 
 /**

@@ -1,52 +1,62 @@
-import type { Play, Speech, StageDirection } from "@/types/play";
+import type { Play } from "@/types/play";
 import type { Cut, Actor, ActorAssignment } from "@/types/project";
-import { applyEditsToLine, segmentsToText } from "./applyEdits";
-import { resolveCharacterName } from "@/lib/project/projectUtils";
-import { expandSplits, expandInsertions, expandStageNotes, expandInsertedSDs } from "./expandUtils";
-import { PART_LABELS } from "./SceneSubdivisionUtils";
+import type { Segment } from "./applyEdits";
+import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/projectUtils";
+import { buildSceneView, type ScriptItem } from "./scriptView";
 
 // ---------------------------------------------------------------------------
 // Pre-rendered data types (serialised into window.__SCRIPT__ in the HTML file)
 // ---------------------------------------------------------------------------
 
-interface UnitData {
-  id: string;
-  type: "speech" | "stage" | "subdivider";
-  characterId: string;
-  characterName: string;
-  /** "kept" = no changes; "cut" = removed entirely; "modified" = line/word edits */
-  status: "kept" | "cut" | "modified";
-  /** Lines after all cuts + word-level edits are applied (empty when fully cut) */
-  keptLines: string[];
-  /** Verbatim original lines from the play, no edits applied */
-  originalLines: string[];
-  /** True when this SD's text has been overridden via sdTextEdits */
-  isEdited?: boolean;
-  /** True when this is a director-created SD from cut.insertedSDs */
-  isInserted?: boolean;
-  /** Part label for subdivider units (e.g. "B", "C") */
-  subdividerLabel?: string;
-  /** True when same speaker continues from the immediately preceding kept speech */
-  isContinuation?: boolean;
-  /** Part-indent char widths, parallel to keptLines (0 = no indent) */
-  lineIndents?: number[];
-  /** Effective delivery note for this speech (respects deliveryNoteEdits) */
-  deliveryNote?: string;
-  /** True when this speech has been reassigned to a different character */
-  hasReassignment?: boolean;
-  /** Pre-reassignment speaker name (only set when hasReassignment is true) */
-  originalSpeaker?: string;
-  /** True when this is a song speech or song SD */
-  isSong?: boolean;
-  /** True when this is a dance SD */
-  isDance?: boolean;
-  /** Pre-rendered HTML per kept line: <del> for cut words, green span for inserts (standard only). null when no word-level edits. */
-  editedLineHtml?: (string | null)[];
-  /** Scene-relative line numbers parallel to keptLines; non-null only on every 5th kept line (clean count) */
-  keptLineNums?: (number | null)[];
-  /** Scene-relative line numbers parallel to originalLines; non-null only on every 5th std line */
-  origLineNums?: (number | null)[];
+interface Pause {
+  name: string;
+  minutes: number;
 }
+
+interface LineData {
+  /** The line as cut: "" when nothing is left to say */
+  kept: string;
+  /** The line in the uncut play, or null when the director added it */
+  original: string | null;
+  /** HTML of the line with its cuts struck through and additions in green */
+  marked: string;
+  /** Scene-relative line numbers, set only on every fifth line */
+  keptNumber: number | null;
+  originalNumber: number | null;
+  /** Shared-verse indent in characters */
+  indent: number;
+  isSong: boolean;
+}
+
+type UnitData =
+  | {
+      type: "speech";
+      /** Everyone who speaks it in this cut, for the character filter */
+      characterIds: string[];
+      speaker: string;
+      originalSpeaker: string;
+      isCut: boolean;
+      isInserted: boolean;
+      isReassigned: boolean;
+      /** Same speaker as the speech before: no name needed */
+      isContinuation: boolean;
+      note: string;
+      originalNote: string;
+      hasSong: boolean;
+      lines: LineData[];
+    }
+  | {
+      type: "stage";
+      characterIds: string[];
+      text: string;
+      originalText: string;
+      isCut: boolean;
+      isInserted: boolean;
+      isEdited: boolean;
+      isSong: boolean;
+      isDance: boolean;
+    }
+  | { type: "divider"; label: string; followsKept: boolean; pause: Pause | null };
 
 interface SceneData {
   id: string;
@@ -72,37 +82,74 @@ interface ScriptData {
   projectName: string | null;
   scenes: SceneData[];
   characters: CharacterData[];
-  pauses: Record<string, { name: string; minutes: number }>;
+  pauses: Record<string, Pause>;
 }
 
 // ---------------------------------------------------------------------------
 // Pre-render helpers
 // ---------------------------------------------------------------------------
 
-function getUnitStatus(
-  unit: Speech | StageDirection,
-  cut: Cut
-): "kept" | "cut" | "modified" {
-  if (cut.cutMap[unit.id] === "cut") return "cut";
-  if (unit.type === "stage") return "kept";
-  const speech = unit as Speech;
-  const lineCutMap = cut.lineCutMap ?? {};
-  const speechEdits = cut.speechEdits ?? {};
-  const hasLineCuts = speech.lines.some((l) => lineCutMap[l.id] === "cut");
-  const hasWordEdits = ((speechEdits[speech.id] as { ops?: unknown[] } | undefined)?.ops?.length ?? 0) > 0;
-  return hasLineCuts || hasWordEdits ? "modified" : "kept";
-}
-
 function escHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function segmentsToHtml(segs: { type: "kept" | "cut" | "insert"; text: string }[]): string {
-  return segs.map((s) => {
-    if (s.type === "cut") return `<del style="color:#b91c1c;text-decoration:line-through">${escHtml(s.text)}</del>`;
-    if (s.type === "insert") return `<span style="color:#16a34a">${escHtml(s.text)}</span>`;
+/** JSON that is safe inside a <script> tag: text such as "</script>" must not end the tag. */
+function scriptJson(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+
+function segmentsToHtml(segments: Segment[]): string {
+  return segments.map((s) => {
+    if (s.type === "cut") return `<del>${escHtml(s.text)}</del>`;
+    if (s.type === "insert") return `<ins>${escHtml(s.text)}</ins>`;
     return escHtml(s.text);
   }).join("");
+}
+
+const everyFifth = (n: number | null) => (n !== null && n % 5 === 0 ? n : null);
+
+function toUnitData(item: ScriptItem): UnitData {
+  if (item.type === "divider") {
+    return { type: "divider", label: item.label, followsKept: item.followsKept, pause: item.pause ?? null };
+  }
+  const { resolved } = item;
+  const isCut = resolved.status === "cut";
+  const isInserted = resolved.isInsertion;
+  if (item.type === "stage") {
+    return {
+      type: "stage",
+      characterIds: item.resolved.characters,
+      text: item.text,
+      originalText: item.resolved.unit.text,
+      isCut,
+      isInserted,
+      isEdited: item.isEdited,
+      isSong: item.isSong,
+      isDance: item.isDance,
+    };
+  }
+  return {
+    type: "speech",
+    characterIds: item.resolved.speakers,
+    speaker: item.speaker,
+    originalSpeaker: item.originalSpeaker,
+    isCut,
+    isInserted,
+    isReassigned: item.isReassigned,
+    isContinuation: item.isContinuation,
+    note: item.deliveryNote ?? "",
+    originalNote: item.resolved.unit.deliveryNote ?? "",
+    hasSong: item.hasSong,
+    lines: item.lines.map((l) => ({
+      kept: l.text,
+      original: isInserted ? null : l.line.text,
+      marked: segmentsToHtml(l.segments),
+      keptNumber: everyFifth(l.keptNumber),
+      originalNumber: everyFifth(l.originalNumber),
+      indent: l.indentChars,
+      isSong: l.isSong,
+    })),
+  };
 }
 
 function buildScriptData(
@@ -112,280 +159,42 @@ function buildScriptData(
   actors?: Actor[],
   assignments?: ActorAssignment[]
 ): ScriptData {
-  const aliases = cut.characterAliases ?? {};
-  const reassignments = cut.speechReassignments ?? {};
-  const lineCutMap = cut.lineCutMap ?? {};
-  const speechEdits = cut.speechEdits ?? {};
-
-  // Build scene order
-  const allSceneIds = play.acts.flatMap((a) => a.scenes.map((s) => s.id));
-  const effectiveOrder: string[] = cut.sceneOrder ?? allSceneIds;
-
-  // Scene lookup
-  const sceneMap = new Map<
-    string,
-    { actId: string; actTitle: string; sceneTitle: string; units: Play["acts"][0]["scenes"][0]["units"] }
-  >();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      sceneMap.set(scene.id, {
-        actId: act.id,
-        actTitle: act.title || `Act ${act.number}`,
-        sceneTitle: scene.title || `Scene ${scene.number}`,
-        units: scene.units,
-      });
-    }
-  }
-
-  // Accumulate kept line counts per character
-  const charLineCount = new Map<string, number>();
-
+  const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, { act, scene }])));
+  // Everyone who speaks in the play or in this cut, with the lines they have left
+  const lineCounts = new Map<string, number>();
   const scenes: SceneData[] = [];
 
-  for (const sceneId of effectiveOrder) {
-    const info = sceneMap.get(sceneId);
-    if (!info) continue;
-
-    const units: UnitData[] = [];
-
-    // Expand splits, insertions, inline stage notes, and inserted SDs for HTML export
-    const expandedUnits = expandInsertedSDs(
-      expandStageNotes(
-        expandInsertions(
-          expandSplits(info.units, cut.speechSplits),
-          cut.insertions,
-          play.castList
-        )
-      ),
-      cut.insertedSDs
-    );
-
-    // Continuation detection — port of SceneBlock.tsx lines 145–207 (no showOriginal mode)
-    const continuationIds = new Set<string>();
-    {
-      let lastSpeakerId: string | null = null;
-      const insertionMap = cut.insertions ?? {};
-      const splits = cut.speechSplits ?? {};
-
-      const insAfterMap = new Map<string, Array<{ id: string; characterId: string }>>();
-      for (const ins of Object.values(insertionMap)) {
-        const arr = insAfterMap.get(ins.afterUnitId) ?? [];
-        arr.push(ins as { id: string; characterId: string });
-        insAfterMap.set(ins.afterUnitId, arr);
-      }
-
-      for (const rawUnit of expandedUnits) {
-        if (rawUnit.type === "speech") {
-          const unit = rawUnit as Speech;
-          const isS2 = unit.id.endsWith(":s2");
-          const isInsertionUnit = !!insertionMap[unit.id];
-
-          if (!isS2 && !isInsertionUnit) {
-            const reassigned = reassignments[unit.id];
-            const charId = reassigned ? reassigned[0] : unit.characterId;
-            const isAllSpeechUnit =
-              /\bALL\b/i.test(unit.speakerTag) ||
-              (unit.characterIds != null && unit.characterIds.length > 1) ||
-              (reassigned != null && reassigned.length > 1);
-            const isKept = cut.cutMap[unit.id] !== "cut";
-
-            if (isKept) {
-              if (!isAllSpeechUnit && lastSpeakerId === charId) continuationIds.add(unit.id);
-              lastSpeakerId = isAllSpeechUnit ? null : charId;
-            }
-
-            const split = splits[unit.id];
-            if (split && isKept) {
-              const s2Id = `${unit.id}:s2`;
-              const s2Reassigned = reassignments[s2Id];
-              const s2CharId = s2Reassigned ? s2Reassigned[0] : (split.newCharacterId ?? unit.characterId);
-              if (lastSpeakerId === s2CharId) continuationIds.add(s2Id);
-              lastSpeakerId = s2CharId;
-            }
-          }
-        }
-
-        for (const ins of insAfterMap.get(rawUnit.id) ?? []) {
-          if (lastSpeakerId === ins.characterId) continuationIds.add(ins.id);
-          lastSpeakerId = ins.characterId;
-        }
+  for (const sceneId of getEffectiveSceneOrder(play, cut)) {
+    const found = sceneById.get(sceneId);
+    if (!found) continue;
+    const { act, scene } = found;
+    const items = buildSceneView(scene, cut, play.castList);
+    for (const item of items) {
+      if (item.type !== "speech") continue;
+      for (const id of item.resolved.originalSpeakers) lineCounts.set(id, lineCounts.get(id) ?? 0);
+      for (const id of item.resolved.speakers) {
+        lineCounts.set(id, (lineCounts.get(id) ?? 0) + item.resolved.keptLines.length);
       }
     }
-
-    // Build the set of split boundary unit IDs for this scene (empty if not subdivided)
-    const sceneSplits = cut.sceneSubdivisions?.[sceneId] ?? [];
-    const splitBoundaryIds = new Set(sceneSplits.map((s) => s.afterUnitId));
-    let splitIdx = 0;
-
-    // Scene-relative line counters for line numbering (every 5th line)
-    let sceneCleanLine = 0;
-    let sceneStdLine = 0;
-
-    for (const rawUnit of expandedUnits) {
-      const status = getUnitStatus(rawUnit as Speech | StageDirection, cut);
-
-      if (rawUnit.type === "speech") {
-        const speech = rawUnit as Speech;
-        // Resolve effective speakers (array) — may be multi-speaker
-        const effectiveCharIds: string[] = reassignments[speech.id]
-          ?? speech.characterIds
-          ?? [speech.characterId];
-        const primaryCharId = effectiveCharIds[0] ?? speech.characterId;
-        // Build display name: "ALL" verbatim if speakerTag says ALL and no override, else join
-        const isAllSpeech = /\bALL\b/i.test(speech.speakerTag) && !reassignments[speech.id];
-        const charName = isAllSpeech
-          ? speech.speakerTag.trim()
-          : effectiveCharIds.map((id) => resolveCharacterName(id, aliases, play.castList)).join(" & ");
-
-        const edit = speechEdits[speech.id] as { ops?: { lineId: string; type: string; start?: number; end?: number; offset?: number; text?: string }[] } | undefined;
-        const ops = edit?.ops ?? [];
-
-        // Insertions have no original — they didn't exist in the uncut play
-        const isInsertion = !!(cut.insertions?.[speech.id]);
-        const originalLines = isInsertion ? [] : speech.lines.map((l) => l.text);
-
-        // Scene-relative line numbers (every 5th), parallel to originalLines / keptLines
-        const origLineNums: (number | null)[] = [];
-        const keptLineNums: (number | null)[] = [];
-        for (const l of speech.lines) {
-          sceneStdLine++;
-          origLineNums.push(sceneStdLine % 5 === 0 ? sceneStdLine : null);
-          if (lineCutMap[l.id] !== "cut") {
-            sceneCleanLine++;
-            keptLineNums.push(sceneCleanLine % 5 === 0 ? sceneCleanLine : null);
-          }
-        }
-
-        const keptLinePairs =
-          status === "cut"
-            ? []
-            : speech.lines
-                .filter((l) => lineCutMap[l.id] !== "cut")
-                .map((l) => {
-                  const lineOps = ops.filter((op) => op.lineId === l.id);
-                  if (lineOps.length === 0) return { text: l.text, indent: l.partIndentChars ?? 0, html: null as string | null };
-                  const segments = applyEditsToLine(l.id, l.text, lineOps as Parameters<typeof applyEditsToLine>[2]);
-                  return { text: segmentsToText(segments), indent: l.partIndentChars ?? 0, html: segmentsToHtml(segments) };
-                })
-                .filter(({ text }) => text.trim().length > 0);
-        const keptLines = keptLinePairs.map((p) => p.text);
-        const lineIndents = keptLinePairs.map((p) => p.indent);
-        const editedLineHtml = keptLinePairs.map((p) => p.html);
-
-        // Tally kept lines per effective speaker (each gets full count)
-        for (const spkId of effectiveCharIds) {
-          const prev = charLineCount.get(spkId) ?? 0;
-          charLineCount.set(spkId, prev + keptLines.length);
-        }
-
-        const effectiveDeliveryNote: string | undefined =
-          cut.deliveryNoteEdits?.[speech.id] !== undefined
-            ? (cut.deliveryNoteEdits[speech.id] || undefined)
-            : speech.deliveryNote;
-
-        const hasReassignment = !!(reassignments[speech.id]);
-        const originalSpeaker: string | undefined = hasReassignment
-          ? (isAllSpeech
-              ? speech.speakerTag.trim()
-              : (speech.characterIds ?? [speech.characterId])
-                  .map((id) => resolveCharacterName(id, aliases, play.castList))
-                  .join(" & "))
-          : undefined;
-        const isSongSpeech = (speech as Speech & { isSong?: boolean }).isSong === true
-          || (cut.sdFlagOverrides?.[speech.id]?.isSong === true);
-
-        units.push({
-          id: rawUnit.id,
-          type: "speech",
-          characterId: primaryCharId,
-          characterName: charName,
-          status,
-          keptLines,
-          originalLines,
-          isContinuation: continuationIds.has(rawUnit.id),
-          lineIndents,
-          deliveryNote: effectiveDeliveryNote,
-          hasReassignment,
-          originalSpeaker,
-          isSong: isSongSpeech,
-          isDance: false,
-          isInserted: isInsertion,
-          editedLineHtml,
-          keptLineNums,
-          origLineNums,
-        });
-      } else {
-        const stage = rawUnit as StageDirection;
-        const text = cut.sdTextEdits?.[stage.id] ?? stage.text;
-        const isEdited = !!(cut.sdTextEdits?.[stage.id]);
-        const isInserted = !!(cut.insertedSDs?.[stage.id]);
-        const isSongSD = (cut.sdFlagOverrides?.[stage.id]?.isSong ?? stage.isSong) === true;
-        const isDanceSD = (cut.sdFlagOverrides?.[stage.id]?.isDance ?? stage.isDance) === true;
-        units.push({
-          id: rawUnit.id,
-          type: "stage",
-          characterId: "",
-          characterName: "",
-          status,
-          keptLines: status === "cut" ? [] : [text],
-          originalLines: [stage.text],
-          isEdited,
-          isInserted,
-          isSong: isSongSD,
-          isDance: isDanceSD,
-        });
-      }
-
-      // Inject subdivider unit after a split boundary
-      if (splitBoundaryIds.has(rawUnit.id)) {
-        const nextLabel = PART_LABELS[splitIdx + 1] ?? String(splitIdx + 2);
-        units.push({
-          id: `${rawUnit.id}:subdiv`,
-          type: "subdivider",
-          characterId: "",
-          characterName: "",
-          status: "kept",
-          keptLines: [],
-          originalLines: [],
-          subdividerLabel: nextLabel,
-        });
-        splitIdx++;
-      }
-    }
-
     scenes.push({
       id: sceneId,
-      actId: info.actId,
-      actTitle: info.actTitle,
-      sceneTitle: info.sceneTitle,
-      units,
+      actId: act.id,
+      actTitle: act.title || `Act ${act.number}`,
+      sceneTitle: scene.title || `Scene ${scene.number}`,
+      units: items.map(toUnitData),
     });
   }
 
-  // Build characters list — all effective speakers in the play, sorted by kept lines desc
-  const charSet = new Set<string>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      for (const unit of scene.units) {
-        if (unit.type === "speech") {
-          const sp = unit as Speech;
-          const ids: string[] = reassignments[sp.id] ?? sp.characterIds ?? [sp.characterId];
-          for (const id of ids) charSet.add(id);
-        }
-      }
-    }
-  }
-
-  const characters: CharacterData[] = [...charSet]
-    .map((charId) => {
+  const characters: CharacterData[] = [...lineCounts]
+    .map(([charId, keptLineCount]) => {
       const assignment = assignments?.find((a) => a.characterId === charId);
       const actor = actors?.find((a) => a.id === assignment?.actorId);
       return {
         id: charId,
-        name: resolveCharacterName(charId, aliases, play.castList),
+        name: resolveCharacterName(charId, cut.characterAliases, play.castList),
         actorName: actor?.name ?? null,
         actorColor: actor?.color ?? null,
-        keptLineCount: charLineCount.get(charId) ?? 0,
+        keptLineCount,
       };
     })
     .sort((a, b) => b.keptLineCount - a.keptLineCount);
@@ -415,7 +224,8 @@ function buildScriptData(
  */
 /** Escape a string value for embedding in a CSS content: "..." property */
 function escapeCss(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  // "<" is written as a CSS escape so that a name cannot close the <style> tag
+  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/</g, "\\3c ").replace(/[\r\n]+/g, " ");
 }
 
 export function generateScriptHtml(
@@ -426,7 +236,7 @@ export function generateScriptHtml(
   assignments?: ActorAssignment[]
 ): string {
   const data = buildScriptData(play, cut, projectName, actors, assignments);
-  const dataJson = JSON.stringify(data);
+  const dataJson = scriptJson(data);
 
   const pageTitle = data.projectName
     ? `${data.projectName} — ${data.title} — ${data.cutName}`
@@ -470,10 +280,16 @@ body{font-family:Georgia,'Times New Roman',serif;font-size:14px;line-height:1.65
 .scene-header{font-size:12px;font-style:italic;color:#57534e;margin:18px 0 10px}
 .speech{margin-bottom:14px}
 .char-name{font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:.1em;color:#57534e;margin-bottom:2px}
-.line-cut{text-decoration:line-through;color:#b91c1c;opacity:.65}
+del,.cut{text-decoration:line-through;color:#b91c1c;opacity:.65}
+ins,.added{text-decoration:none;color:#16a34a}
+.song{color:#7c3aed;font-style:italic}
+.dance{color:#0891b2}
+.name-note{font-weight:normal;font-style:italic;text-transform:none;letter-spacing:0}
+.line-num{display:inline-block;width:2.5em;margin-right:6px;text-align:right;color:#a8a29e;font-size:11px;user-select:none}
+.diff-none{color:#a8a29e;font-size:12px;font-style:italic}
 .stage-dir{text-align:center;font-style:italic;color:#78716c;font-size:13px;margin:8px 0}
 .stage-dir-edited{text-align:left;border-left:3px solid #4ade80;background:rgba(240,253,244,.5);padding-left:8px}
-.stage-dir-edited::before{content:"edited";display:inline-block;font-size:9px;color:#16a34a;background:#dcfce7;border-radius:2px;padding:0 3px;margin-right:6px;font-style:normal;vertical-align:middle}
+.stage-dir-edited::before{content:attr(data-change);display:inline-block;font-size:9px;color:#16a34a;background:#dcfce7;border-radius:2px;padding:0 3px;margin-right:6px;font-style:normal;vertical-align:middle}
 .pause{text-align:center;border-top:1px dashed #d6d3d1;border-bottom:1px dashed #d6d3d1;padding:12px 0;margin:24px 0;font-size:13px;color:#78716c;font-style:italic}
 .sub-divider{display:flex;align-items:center;gap:8px;margin:20px 0;user-select:none}
 .sub-divider-line{flex:1;height:1px;background:#fcd34d}
@@ -499,7 +315,6 @@ body{font-family:Georgia,'Times New Roman',serif;font-size:14px;line-height:1.65
   .speech{break-inside:avoid}
   .act-header{break-after:avoid}
   .scene-header{break-after:avoid}
-  .line-cut{text-decoration:line-through;opacity:.5}
   .diff-row{break-inside:avoid}
 }
 `.trim();
@@ -514,13 +329,16 @@ var mode='clean';
 var filterChar=null;
 
 function esc(s){
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function lineNumSpan(n){
-  return n!=null
-    ?'<span style="display:inline-block;width:2.5em;text-align:right;color:#a8a29e;font-size:11px;margin-right:6px;user-select:none">'+n+'</span>'
-    :'<span style="display:inline-block;width:2.5em;margin-right:6px"></span>';
+// Whether a unit involves the character being filtered for
+function isShown(u){
+  return !filterChar||u.characterIds.indexOf(filterChar)!==-1;
+}
+
+function pauseHtml(p){
+  return '<div class="pause">— '+esc(p.name)+' ('+p.minutes+' min) —</div>';
 }
 
 function render(){
@@ -539,7 +357,7 @@ function render(){
       var vis=false;
       for(var j=0;j<sc.units.length;j++){
         var u=sc.units[j];
-        if(u.type==='speech'&&u.characterId===filterChar&&u.status!=='cut'){vis=true;break;}
+        if(u.type==='speech'&&isShown(u)&&(!u.isCut||mode!=='clean')){vis=true;break;}
       }
       if(!vis)continue;
     }
@@ -553,108 +371,74 @@ function render(){
       if(r)h.push(r);
     }
     var pause=D.pauses['after:'+sc.id];
-    if(pause)h.push('<div class="pause">— '+esc(pause.name)+' ('+pause.minutes+' min) —</div>');
+    if(pause)h.push(pauseHtml(pause));
   }
   col.innerHTML=h.join('');
 }
 
 function renderUnit(u){
-  if(u.type==='subdivider'){
-    return '<div class="sub-divider"><div class="sub-divider-line"></div><span class="sub-divider-label">Part '+esc(u.subdividerLabel||'')+'</span><div class="sub-divider-line"></div></div>';
-  }
-  if(u.type==='stage'){
-    if(u.status==='cut'){
-      if(mode==='clean')return null;
-      return '<div class="stage-dir" style="text-decoration:line-through;opacity:.5">['+esc(u.originalLines[0]||'')+']</div>';
-    }
-    var sdPrefix='';
-    if(u.isSong)sdPrefix+='<span style="color:#7c3aed">♪ </span>';
-    if(u.isDance)sdPrefix+='<span style="color:#0891b2">⊛ </span>';
-    if(mode==='clean')return '<div class="stage-dir">'+sdPrefix+'['+esc(u.keptLines[0]||'')+']</div>';
-    if(u.isInserted&&mode==='standard'){
-      return '<div class="stage-dir stage-dir-edited"><span style="font-size:9px;color:#16a34a;background:#dcfce7;border-radius:2px;padding:0 3px;margin-right:6px;font-style:normal;vertical-align:middle">inserted</span>'+sdPrefix+'['+esc(u.keptLines[0]||'')+']</div>';
-    }
-    if(mode==='diff'){
-      if(u.status==='cut'){
-        var sdRightCut='<div class="diff-label">Original</div>'
-          +'<div class="stage-dir" style="text-decoration:line-through;opacity:.5">'
-          +'['+esc(u.originalLines[0]||'')+']</div>';
-        return'<div class="diff-row">'
-          +'<div class="diff-col diff-left"><div class="diff-label">Modified</div>'
-          +'<span style="color:#a8a29e;font-size:12px;font-style:italic">(cut)</span></div>'
-          +'<div class="diff-col diff-right">'+sdRightCut+'</div></div>';
-      }
-      var sdLeft=u.isEdited
-        ?'<div class="stage-dir stage-dir-edited">'+sdPrefix+'['+esc(u.keptLines[0]||'')+']</div>'
-        :'<div class="stage-dir">'+sdPrefix+'['+esc(u.keptLines[0]||'')+']</div>';
-      var sdRight='<div class="stage-dir">'+sdPrefix+'['+esc(u.originalLines[0]||'')+']</div>';
-      var sdLeftLabel=u.isEdited?'<div class="diff-label">Modified</div>':'';
-      var sdRightLabel=u.isEdited?'<div class="diff-label">Original</div>':'';
-      return'<div class="diff-row">'
-        +'<div class="diff-col diff-left">'+sdLeftLabel+sdLeft+'</div>'
-        +'<div class="diff-col diff-right">'+sdRightLabel+sdRight+'</div>'
-        +'</div>';
-    }
-    var sdCls=u.isEdited&&mode==='standard'?'stage-dir stage-dir-edited':'stage-dir';
-    return '<div class="'+sdCls+'">'+sdPrefix+'['+esc(u.keptLines[0]||'')+']</div>';
-  }
-  if(filterChar&&u.characterId!==filterChar)return null;
-  if(mode==='clean'&&u.status==='cut')return null;
-  var name;
-  var dnote=u.deliveryNote?'<div class="char-name" style="font-weight:normal;font-style:italic;text-transform:none;letter-spacing:0">'+esc(u.deliveryNote)+'</div>':'';
-  if(u.isInserted&&mode==='standard'){
-    name='<div class="char-name" style="color:#16a34a">'+esc(u.characterName)+'</div>'+dnote;
-  }else if(u.isContinuation){
-    if(mode==='clean'){name='';}
-    else{name='<div class="char-name" style="font-style:italic;font-weight:normal">(cont.)</div>'+dnote;}
-  }else if(u.hasReassignment&&mode==='standard'){
-    var origSpan='<span style="text-decoration:line-through;color:#b91c1c">'+esc(u.originalSpeaker||'')+'</span>';
-    var newSpan='<span style="color:#16a34a">'+esc(u.characterName)+'</span>';
-    name='<div class="char-name">'+origSpan+' '+newSpan+'</div>'+dnote;
-  }else{
-    var songPfx=u.isSong?'<span style="color:#7c3aed;font-size:11px">♪ </span>':'';
-    name='<div class="char-name">'+songPfx+esc(u.characterName)+'</div>'+dnote;
-  }
+  if(u.type==='divider')return renderDivider(u);
+  if(!isShown(u))return null;
+  if(mode==='clean'&&u.isCut)return null;
   if(mode==='diff'){
-    var leftLines=u.keptLines.map(function(l,i){
-      var num=lineNumSpan(u.keptLineNums&&u.keptLineNums[i]!=null?u.keptLineNums[i]:null);
-      return'<div>'+num+esc(l)+'</div>';
-    }).join('');
-    var rightLines=u.originalLines.map(function(l,i){
-      var cls=u.status==='cut'?' class="line-cut"':'';
-      var num=lineNumSpan(u.origLineNums&&u.origLineNums[i]!=null?u.origLineNums[i]:null);
-      return'<div'+cls+'>'+num+esc(l)+'</div>';
-    }).join('');
-    var left=leftLines?'<div class="diff-label">Modified</div>'+name+leftLines:'<div class="diff-label">Modified</div><span style="color:#a8a29e;font-size:12px;font-style:italic">(cut)</span>';
-    var right='<div class="diff-label">Original</div>'+name+rightLines;
-    return'<div class="diff-row"><div class="diff-col diff-left">'+left+'</div><div class="diff-col diff-right">'+right+'</div></div>';
+    var now=u.isCut?'<span class="diff-none">(cut)</span>':renderNow(u);
+    var before=u.isInserted?'<span class="diff-none">(added)</span>':renderBefore(u);
+    return '<div class="diff-row"><div class="diff-col diff-left"><div class="diff-label">Modified</div>'+now
+      +'</div><div class="diff-col diff-right"><div class="diff-label">Original</div>'+before+'</div></div>';
   }
-  var lines;
-  if(mode==='standard'&&u.status==='cut'){
-    lines=u.originalLines.map(function(l,i){
-      var num=lineNumSpan(u.origLineNums&&u.origLineNums[i]!=null?u.origLineNums[i]:null);
-      return'<div class="line-cut">'+num+esc(l)+'</div>';
-    }).join('');
-  }else if(mode==='standard'&&u.isInserted){
-    lines=u.keptLines.map(function(l,i){
-      var num=lineNumSpan(u.keptLineNums&&u.keptLineNums[i]!=null?u.keptLineNums[i]:null);
-      var ind=u.lineIndents&&u.lineIndents[i]?'padding-left:'+u.lineIndents[i]+'ch':'';
-      var sty=(ind?ind+';':'')+'color:#16a34a';
-      return'<div style="'+sty+'">'+num+esc(l)+'</div>';
-    }).join('');
+  return renderNow(u);
+}
+
+function renderDivider(u){
+  var h=u.pause?pauseHtml(u.pause):'';
+  if(mode==='clean'&&!u.followsKept)return h;
+  return h+'<div class="sub-divider"><div class="sub-divider-line"></div><span class="sub-divider-label">Part '+esc(u.label)+'</span><div class="sub-divider-line"></div></div>';
+}
+
+function renderNow(u){
+  return u.type==='stage'?renderDirection(u):renderSpeech(u);
+}
+
+function renderBefore(u){
+  if(u.type==='stage')return '<div class="stage-dir">['+esc(u.originalText)+']</div>';
+  return '<div class="speech">'+heading(esc(u.originalSpeaker),u.originalNote)+u.lines.map(function(l){
+    return lineHtml(esc(l.original),l.originalNumber,l,'');
+  }).join('')+'</div>';
+}
+
+function renderDirection(u){
+  var marks=(u.isSong?'<span class="song">♪ </span>':'')+(u.isDance?'<span class="dance">⊛ </span>':'');
+  var change=mode==='clean'?'':u.isInserted?'inserted':u.isEdited?'edited':'';
+  return '<div class="stage-dir'+(change?' stage-dir-edited':'')+(u.isCut?' cut':'')+'"'+(change?' data-change="'+change+'"':'')+'>'
+    +marks+'['+esc(u.text)+']</div>';
+}
+
+function heading(name,note){
+  return '<div class="char-name">'+name+(note?' <span class="name-note">'+esc(note)+'</span>':'')+'</div>';
+}
+
+function lineHtml(html,num,l,cls){
+  return '<div'+(cls?' class="'+cls+'"':'')+(l.indent?' style="padding-left:'+l.indent+'ch"':'')+'>'
+    +'<span class="line-num">'+(num===null?'':num)+'</span>'+html+'</div>';
+}
+
+function renderSpeech(u){
+  var name='';
+  // When only one character is shown, the speech before is out of sight, so name every speech
+  if(u.isContinuation&&!filterChar){
+    if(mode!=='clean')name='<div class="char-name name-note">(cont.)</div>';
   }else{
-    var numArr=(mode==='clean')?u.keptLineNums:u.origLineNums;
-    lines=u.keptLines.map(function(l,i){
-      var lineContent=(mode==='standard'&&u.editedLineHtml&&u.editedLineHtml[i]!=null)?u.editedLineHtml[i]:esc(l);
-      var num=lineNumSpan(numArr&&numArr[i]!=null?numArr[i]:null);
-      var ind=u.lineIndents&&u.lineIndents[i]?'padding-left:'+u.lineIndents[i]+'ch':'';
-      var sty=ind?ind+';':'';
-      if(u.isSong)sty+='color:#7c3aed;font-style:italic;';
-      if(sty)sty=sty.replace(/;$/,'');
-      return sty?'<div style="'+sty+'">'+num+lineContent+'</div>':'<div>'+num+lineContent+'</div>';
-    }).join('');
+    var speaker=esc(u.speaker);
+    if(mode==='standard'&&u.isInserted)speaker='<span class="added">'+speaker+'</span>';
+    if(mode==='standard'&&u.isReassigned)speaker='<span class="cut">'+esc(u.originalSpeaker)+'</span> <span class="added">'+speaker+'</span>';
+    name=heading((u.hasSong&&!u.isCut?'<span class="song">♪ </span>':'')+speaker,u.note);
   }
-  return'<div class="speech">'+name+lines+'</div>';
+  var lines=u.lines.map(function(l){
+    var cls=l.isSong?'song':'';
+    if(mode!=='standard')return l.kept?lineHtml(esc(l.kept),l.keptNumber,l,cls):'';
+    return lineHtml(l.marked,l.originalNumber,l,u.isInserted?'added':cls);
+  }).join('');
+  return '<div class="speech">'+name+lines+'</div>';
 }
 
 function renderPanel(){
@@ -676,16 +460,15 @@ function renderPanel(){
     var chs=groups[akey];
     if(akey!=='\x00'){
       var col=chs[0].actorColor||'#a8a29e';
-      h.push('<div class="panel-section" style="color:'+col+'">'+esc(akey)+'</div>');
+      h.push('<div class="panel-section" style="color:'+esc(col)+'">'+esc(akey)+'</div>');
     } else if(order.length>1){
       h.push('<div class="panel-section">Unassigned</div>');
     }
     for(var m=0;m<chs.length;m++){
       var c2=chs[m];
-      var act=c2.actorColor?' <span style="color:'+c2.actorColor+';font-size:10px">●</span> ':' ';
+      var act=c2.actorColor?' <span style="color:'+esc(c2.actorColor)+';font-size:10px">●</span> ':' ';
       var isAct=filterChar===c2.id;
-      var eid=c2.id.replace(/\\\\/g,'\\\\\\\\').replace(/'/g,"\\\\'");
-      h.push('<button class="panel-char'+(isAct?' active':'')+'" onclick="SSS.filterChar(\\''+eid+'\\')">'
+      h.push('<button class="panel-char'+(isAct?' active':'')+'" data-char="'+esc(c2.id)+'">'
         +act+esc(c2.name)+'<span class="panel-count">'+c2.keptLineCount+'</span></button>');
     }
   }
@@ -732,6 +515,10 @@ window.SSS={
 
 document.addEventListener('DOMContentLoaded',function(){
   render();renderPanel();populateJump();
+  document.getElementById('char-panel').addEventListener('click',function(e){
+    var b=e.target.closest('[data-char]');
+    if(b)SSS.filterChar(b.dataset.char);
+  });
 });
 })();
 `.trim();
@@ -740,15 +527,15 @@ document.addEventListener('DOMContentLoaded',function(){
   // HTML structure
   // ------------------------------------------------------------------
   const topbarTitle = data.projectName
-    ? `<div id="play-title">${data.title}</div><div id="project-sub">${data.projectName}</div>`
-    : `<div id="play-title">${data.title} — ${data.cutName}</div>`;
+    ? `<div id="play-title">${escHtml(data.title)}</div><div id="project-sub">${escHtml(data.projectName)}</div>`
+    : `<div id="play-title">${escHtml(data.title)} — ${escHtml(data.cutName)}</div>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${pageTitle}</title>
+<title>${escHtml(pageTitle)}</title>
 <style>${css}${pageCss}</style>
 </head>
 <body>

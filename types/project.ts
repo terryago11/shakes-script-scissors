@@ -108,6 +108,7 @@ export interface Cut {
    * Speech splits: divides a Speech into two independently cuttable parts.
    * Part 1 keeps the original unitId. Part 2 uses "${unitId}:s2".
    * lines[0..splitAtLineIndex-1] = part 1; lines[splitAtLineIndex..] = part 2.
+   * Part 2 can have its own entry under "${unitId}:s2", which makes a third part.
    */
   speechSplits?: Record<string, {
     /** Part 2 starts at this index into speech.lines[] */
@@ -118,6 +119,8 @@ export interface Cut {
      * When absent the split is a clean line-boundary split (existing behaviour).
      */
     splitAtWordOffset?: number;
+    /** True when that offset is in the words before the line's inline stage direction */
+    splitInStageNotePre?: boolean;
     /** If set, Part 2 is attributed to this character instead of the original */
     newCharacterId?: string;
   }>;

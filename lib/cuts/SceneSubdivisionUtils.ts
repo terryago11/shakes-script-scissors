@@ -1,6 +1,7 @@
-import type { Play, Scene, ScriptUnit } from "@/types/play";
+import type { Character, Play, Scene, ScriptUnit } from "@/types/play";
 import type { Cut, SubdivisionSplit } from "@/types/project";
-import { expandSplits, expandInsertions, expandStageNotes } from "./expandUtils";
+import { expandScene } from "./expandUtils";
+import { isResolvedSpeech, resolveScene } from "./sceneUnits";
 
 /** All 26 part labels — first three (A/B/C) are the UI-enforced max; rest are safety backstop */
 export const PART_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -54,36 +55,20 @@ export function parseSubSceneId(id: string): { realSceneId: string; partIndex: n
 }
 
 /**
- * Partition an expanded unit array into slices based on split boundaries.
- *
- * @param expandedUnits The full expanded unit list for the scene
- * @param splits Ordered array of split points (afterUnitId = last unit ID of each non-final part)
- * @returns Array of unit slices — length = splits.length + 1
+ * A scene's split points in script order, whatever order they were added in. Splits whose
+ * boundary no longer exists, or that repeat another one, are left out.
  */
-function partitionUnits(expandedUnits: ScriptUnit[], splits: SubdivisionSplit[]): ScriptUnit[][] {
-  if (splits.length === 0) return [expandedUnits];
+export function getSortedSplits(expandedUnits: ScriptUnit[], splits: SubdivisionSplit[]): SubdivisionSplit[] {
+  const position = new Map(expandedUnits.map((u, i) => [u.id, i]));
+  const seen = new Set<string>();
+  return splits
+    .filter((s) => position.has(s.afterUnitId) && !seen.has(s.afterUnitId) && seen.add(s.afterUnitId))
+    .sort((a, b) => position.get(a.afterUnitId)! - position.get(b.afterUnitId)!);
+}
 
-  const parts: ScriptUnit[][] = [];
-  let startIdx = 0;
-
-  for (let s = 0; s < splits.length; s++) {
-    const boundaryId = splits[s].afterUnitId;
-    // Find the index of the boundary unit
-    const boundaryIdx = expandedUnits.findIndex((u) => u.id === boundaryId);
-
-    if (boundaryIdx === -1) {
-      // Boundary unit was deleted (e.g. unit merged or removed) — treat as end of slice
-      parts.push(expandedUnits.slice(startIdx));
-      startIdx = expandedUnits.length; // next parts will be empty
-    } else {
-      parts.push(expandedUnits.slice(startIdx, boundaryIdx + 1));
-      startIdx = boundaryIdx + 1;
-    }
-  }
-  // Last part gets the remainder
-  parts.push(expandedUnits.slice(startIdx));
-
-  return parts;
+function partitionUnits(expandedUnits: ScriptUnit[], sortedSplits: SubdivisionSplit[]): ScriptUnit[][] {
+  const ends = sortedSplits.map((s) => expandedUnits.findIndex((u) => u.id === s.afterUnitId) + 1);
+  return [0, ...ends].map((start, i) => expandedUnits.slice(start, ends[i]));
 }
 
 /**
@@ -91,15 +76,8 @@ function partitionUnits(expandedUnits: ScriptUnit[], splits: SubdivisionSplit[])
  * Returns one entry if the scene is not subdivided, or N+1 entries for N splits.
  */
 export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): EffectiveSceneEntry[] {
-  const splits = cut.sceneSubdivisions?.[scene.id] ?? [];
-
-  // Fully expand all units for the scene
-  const expandedUnits = expandStageNotes(expandInsertions(
-    expandSplits(scene.units, cut.speechSplits),
-    cut.insertions,
-    play.castList
-  ));
-
+  const expandedUnits = expandScene(scene.units, cut, play.castList);
+  const splits = getSortedSplits(expandedUnits, cut.sceneSubdivisions?.[scene.id] ?? []);
   const partCount = splits.length + 1;
 
   if (partCount === 1) {
@@ -170,8 +148,10 @@ export function findUnitAtLine(
  *
  * Returns an empty array if the scene has no subdivisions.
  */
-export function getSplitUnitIds(scene: Scene, cut: Cut): string[] {
-  return (cut.sceneSubdivisions?.[scene.id] ?? []).map((s) => s.afterUnitId);
+export function getSplitUnitIds(scene: Scene, cut: Cut, castList: Character[]): string[] {
+  const splits = cut.sceneSubdivisions?.[scene.id] ?? [];
+  if (splits.length === 0) return [];
+  return getSortedSplits(expandScene(scene.units, cut, castList), splits).map((s) => s.afterUnitId);
 }
 
 /**
@@ -179,12 +159,7 @@ export function getSplitUnitIds(scene: Scene, cut: Cut): string[] {
  * Used by the split dialog to validate the line number input.
  */
 export function getSceneLineCount(scene: Scene, cut: Cut, play: Play): number {
-  const expandedUnits = expandStageNotes(expandInsertions(
-    expandSplits(scene.units, cut.speechSplits),
-    cut.insertions,
-    play.castList
-  ));
-  return expandedUnits.reduce((sum, u) => sum + (u.type === "speech" ? u.lineCount : 0), 0);
+  return expandScene(scene.units, cut, play.castList).reduce((sum, u) => sum + (u.type === "speech" ? u.lineCount : 0), 0);
 }
 
 /** A sub-scene: a contiguous segment of a scene split at major entrances */
@@ -200,60 +175,39 @@ export interface SubScene {
   splitAfterUnitId?: string;
 }
 
-function countSubSceneWords(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length;
-}
-
 /**
  * Walk a scene's units and split into sub-scenes at major entrances (≥2 chars
  * entering at once after at least one speech in the current segment).
  *
  * Character sets include everyone onstage, not just speakers — needed for blocking.
  */
-export function buildSubScenes(scene: Scene, cut: Cut, wpm: number): SubScene[] {
+export function buildSubScenes(scene: Scene, cut: Cut, wpm: number, castList: Character[]): SubScene[] {
   const segments: Array<{ chars: Set<string>; words: number; lastUnitId?: string }> = [
     { chars: new Set(), words: 0 },
   ];
 
   const onstage = new Set<string>();
 
-  for (const unit of scene.units) {
-    if (unit.type === "stage") {
-      const chars = cut.stageDirectionEdits?.[unit.id] ?? unit.characters;
-      if (unit.stageType === "entrance") {
-        for (const cid of chars) onstage.add(cid);
+  for (const resolved of resolveScene(scene, cut, castList)) {
+    if (resolved.status === "cut") continue;
+    let current = segments[segments.length - 1];
 
-        const current = segments[segments.length - 1];
-        if (chars.length >= 2 && current.words > 0) {
-          segments.push({ chars: new Set<string>(onstage), words: 0 });
-        } else {
-          for (const cid of chars) current.chars.add(cid);
-        }
-      } else if (unit.stageType === "exit") {
-        for (const cid of chars) onstage.delete(cid);
-      }
-    } else if (unit.type === "speech") {
-      const isKept = (cut.cutMap[unit.id] ?? "kept") === "kept";
-      if (!isKept) continue;
-
-      const current = segments[segments.length - 1];
+    if (isResolvedSpeech(resolved)) {
+      for (const cid of resolved.speakers) onstage.add(cid);
       for (const cid of onstage) current.chars.add(cid);
-
-      const speakers = cut.speechReassignments?.[unit.id]
-        ?? (unit as { characterIds?: string[] }).characterIds
-        ?? [unit.characterId];
-      for (const cid of speakers) {
-        current.chars.add(cid);
-        onstage.add(cid);
+      current.words += resolved.keptWords;
+    } else if (resolved.unit.stageType === "entrance") {
+      for (const cid of resolved.characters) onstage.add(cid);
+      if (resolved.characters.length >= 2 && current.words > 0) {
+        current = { chars: new Set(onstage), words: 0 };
+        segments.push(current);
+        continue; // the entrance opens the next part
       }
-
-      for (const line of unit.lines) {
-        if (cut.lineCutMap?.[line.id] === "cut") continue;
-        current.words += countSubSceneWords(line.text);
-      }
-
-      current.lastUnitId = unit.id;
+      for (const cid of resolved.characters) current.chars.add(cid);
+    } else if (resolved.unit.stageType === "exit") {
+      for (const cid of resolved.characters) onstage.delete(cid);
     }
+    current.lastUnitId = resolved.unit.id;
   }
 
   const valid = segments.filter((s) => s.words > 0);

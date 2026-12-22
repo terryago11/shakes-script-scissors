@@ -15,36 +15,111 @@ import {
   Footer,
   PageNumber,
 } from "docx";
-import type { Play, Speech, StageDirection } from "@/types/play";
+import type { IRunOptions } from "docx";
+import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
-import { expandSplits, expandInsertions, expandStageNotes, expandInsertedSDs } from "@/lib/cuts/expandUtils";
-import { applyEditsToLine } from "@/lib/cuts/applyEdits";
-import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
-import { getEffectiveSceneOrder, exportDateSuffix } from "@/lib/project/projectUtils";
+import type { Segment } from "@/lib/cuts/applyEdits";
+import { buildSceneView, type ScriptDirection, type ScriptItem, type ScriptLine, type ScriptSpeech } from "@/lib/cuts/scriptView";
+import { getEffectiveSceneOrder, exportDateSuffix, resolveCharacterName } from "@/lib/project/projectUtils";
 
 export type ScriptDocxViewMode = "clean" | "standard";
 
-/** Resolve the effective display name for a speech, respecting reassignments and aliases. */
-function resolveSpeakerLabel(speech: Speech, cut: Cut): string {
-  const aliases = cut.characterAliases ?? {};
-  const reassigned = cut.speechReassignments?.[speech.id];
-  const effectiveCharIds: string[] = reassigned ?? speech.characterIds ?? [speech.characterId];
+const CUT = { strike: true, color: "b91c1c" };
+const ADDED = { color: "1d6b38" };
+const SONG = { italics: true, color: "7c3aed" };
+const MUTED = "888888";
+/** Width of one character of verse indent, in twentieths of a point */
+const INDENT_TWIPS_PER_CHAR = 100;
 
-  if (!reassigned && /\bALL\b/i.test(speech.speakerTag)) {
-    return speech.speakerTag.trim();
-  }
-
-  // Try to resolve name from aliases or fall back to characterName
-  return effectiveCharIds
-    .map((id) => aliases[id] ?? speech.characterName ?? id)
-    .join(" & ");
+/** A run of text. Word cannot open a file holding control characters, which pasted text can contain. */
+function run(text: string, style: Omit<IRunOptions, "text" | "children"> = {}): TextRun {
+  return new TextRun({ ...style, text: text.replace(/[\u0000-\u0008\u000B-\u001F\uFFFE\uFFFF]/g, " ") });
 }
 
-/** Is this unit effectively cut (including stageNote continuation inheritance)? */
-function isUnitCut(unitId: string, cut: Cut): boolean {
-  if (cut.cutMap[unitId] === "cut") return true;
-  const snBase = unitId.match(/^(.+):sn\d+$/)?.[1];
-  return snBase ? cut.cutMap[snBase] === "cut" : false;
+function speakerParagraph(speech: ScriptSpeech, viewMode: ScriptDocxViewMode): Paragraph | null {
+  const spacing = { before: 160, after: 0 };
+  const isCut = speech.resolved.status === "cut";
+  if (speech.isContinuation) {
+    if (viewMode === "clean") return null;
+    return new Paragraph({ children: [run("(cont.)", { italics: true, size: 18, color: MUTED })], spacing });
+  }
+
+  const marked = viewMode === "standard";
+  const style = isCut ? CUT : marked && speech.resolved.isInsertion ? ADDED : {};
+  const children: TextRun[] = [];
+  if (speech.hasSong && !isCut) children.push(run("♪ ", { color: SONG.color, size: 18 }));
+  if (speech.isReassigned && marked && !isCut) {
+    children.push(run(`${speech.originalSpeaker.toUpperCase()} `, { bold: true, size: 18, ...CUT }));
+    children.push(run(speech.speaker.toUpperCase(), { bold: true, size: 18, ...ADDED }));
+  } else {
+    children.push(run(speech.speaker.toUpperCase(), { bold: true, size: 18, ...style }));
+  }
+  if (speech.deliveryNote) children.push(run(` ${speech.deliveryNote}`, { italics: true, size: 18, ...style }));
+  return new Paragraph({ children, spacing });
+}
+
+function lineParagraph(line: ScriptLine, speech: ScriptSpeech, viewMode: ScriptDocxViewMode, showLineNumbers: boolean): Paragraph | null {
+  const isClean = viewMode === "clean";
+  if (isClean ? !line.text : line.segments.every((s) => !s.text.trim())) return null;
+
+  const styleOf = (type: Segment["type"]) => {
+    if (type === "cut") return CUT;
+    if (type === "insert" && !isClean) return { ...ADDED, underline: {} };
+    if (speech.resolved.isInsertion && !isClean) return ADDED;
+    return line.isSong ? SONG : {};
+  };
+  const segments: Array<{ type: Segment["type"]; text: string }> = isClean ? [{ type: "kept", text: line.text }] : line.segments;
+  const number = isClean ? line.keptNumber : line.originalNumber;
+  return new Paragraph({
+    children: [
+      ...(showLineNumbers && number !== null && number % 5 === 0 ? [run(`${number}  `, { color: "aaaaaa", size: 16 })] : []),
+      ...segments.map((s) => run(s.text, { size: 24, ...styleOf(s.type) })),
+    ],
+    spacing: { before: 0, after: 0 },
+    ...(line.indentChars ? { indent: { left: Math.round(line.indentChars * INDENT_TWIPS_PER_CHAR) } } : {}),
+  });
+}
+
+function directionParagraph(direction: ScriptDirection, viewMode: ScriptDocxViewMode): Paragraph {
+  const isChanged = viewMode === "standard" && (direction.resolved.isInsertion || direction.isEdited);
+  return new Paragraph({
+    children: [
+      ...(direction.isSong ? [run("♪ ", { ...SONG, size: 18 })] : []),
+      ...(direction.isDance ? [run("⊛ ", { italics: true, color: "0891b2", size: 18 })] : []),
+      run(`[${direction.text}]`, {
+        italics: true,
+        size: 18,
+        ...(direction.resolved.status === "cut" ? CUT : isChanged ? ADDED : { color: "666666" }),
+      }),
+    ],
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 60, after: 60 },
+  });
+}
+
+function pauseParagraph(pause: { name: string; minutes: number }): Paragraph {
+  const rule = { style: BorderStyle.DASHED, size: 4, color: "CCCCCC", space: 6 };
+  return new Paragraph({
+    children: [run(`— ${pause.name} (${pause.minutes} min) —`, { italics: true, color: MUTED, size: 22 })],
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 200, after: 200 },
+    border: { top: rule, bottom: rule },
+  });
+}
+
+function itemParagraphs(item: ScriptItem, viewMode: ScriptDocxViewMode, showLineNumbers: boolean): Array<Paragraph | null> {
+  if (item.type === "divider") {
+    const pause = item.pause ? pauseParagraph(item.pause) : null;
+    if (viewMode === "clean" && !item.followsKept) return [pause];
+    return [pause, new Paragraph({
+      children: [run(`— Part ${item.label} —`, { bold: true, size: 20 })],
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 200, after: 200 },
+    })];
+  }
+  if (viewMode === "clean" && item.resolved.status === "cut") return [];
+  if (item.type === "stage") return [directionParagraph(item, viewMode)];
+  return [speakerParagraph(item, viewMode), ...item.lines.map((l) => lineParagraph(l, item, viewMode, showLineNumbers))];
 }
 
 export async function renderScriptDocx(
@@ -54,10 +129,10 @@ export async function renderScriptDocx(
   projectName?: string,
   showLineNumbers = true
 ): Promise<Buffer> {
-  const lineCutMap = cut.lineCutMap ?? {};
-  const speechEdits = cut.speechEdits ?? {};
-
   const paragraphs: Paragraph[] = [];
+  const sceneById = new Map(play.acts.flatMap((act) =>
+    act.scenes.map((scene) => [scene.id, { act, scene, items: buildSceneView(scene, cut, play.castList) }])
+  ));
 
   // ── Title block ─────────────────────────────────────────────────────────────
   paragraphs.push(
@@ -67,7 +142,7 @@ export async function renderScriptDocx(
       alignment: AlignmentType.CENTER,
     }),
     new Paragraph({
-      children: [new TextRun({ text: `Cut: ${cut.name}`, color: "888888", size: 20 })],
+      children: [run(`Cut: ${cut.name}`, { color: MUTED, size: 20 })],
       alignment: AlignmentType.CENTER,
     }),
     new Paragraph({
@@ -81,21 +156,15 @@ export async function renderScriptDocx(
 
   // ── Character list ───────────────────────────────────────────────────────────
   {
-    const allSpeeches = play.acts
-      .flatMap((a) => a.scenes.flatMap((s) => s.units))
-      .filter((u): u is Speech => u.type === "speech");
-
-    const speechesByChar = new Map<string, string[]>();
-    for (const speech of allSpeeches) {
-      const charIds: string[] = speech.characterIds ?? [speech.characterId];
-      for (const charId of charIds) {
-        const arr = speechesByChar.get(charId) ?? [];
-        arr.push(speech.id);
-        speechesByChar.set(charId, arr);
+    const speaksInPlay = new Set<string>();
+    const speaksInCut = new Set<string>();
+    for (const { items } of sceneById.values()) {
+      for (const item of items) {
+        if (item.type !== "speech") continue;
+        if (!item.resolved.isInsertion) item.resolved.originalSpeakers.forEach((c) => speaksInPlay.add(c));
+        if (item.resolved.status === "kept") item.resolved.speakers.forEach((c) => speaksInCut.add(c));
       }
     }
-
-    const aliases = cut.characterAliases ?? {};
 
     paragraphs.push(
       new Paragraph({
@@ -105,19 +174,12 @@ export async function renderScriptDocx(
     );
 
     for (const char of play.castList) {
-      const speechIds = speechesByChar.get(char.id) ?? [];
-      const fullyCut = speechIds.length > 0 && speechIds.every((id) => cut.cutMap[id] === "cut");
-      const alias = aliases[char.id];
-      const runs: TextRun[] = [];
-
-      if (fullyCut) {
-        runs.push(new TextRun({ text: char.name, size: 24, color: "aaaaaa", strike: true }));
-      } else if (alias) {
-        runs.push(new TextRun({ text: alias, size: 24, color: "1d6b38" }));
-        runs.push(new TextRun({ text: ` (${char.name})`, size: 24, color: "888888" }));
-      } else {
-        runs.push(new TextRun({ text: char.name, size: 24 }));
-      }
+      const name = resolveCharacterName(char.id, cut.characterAliases, play.castList);
+      const runs = speaksInPlay.has(char.id) && !speaksInCut.has(char.id)
+        ? [run(char.name, { size: 24, color: "aaaaaa", strike: true })]
+        : name !== char.name
+        ? [run(name, { size: 24, ...ADDED }), run(` (${char.name})`, { size: 24, color: MUTED })]
+        : [run(char.name, { size: 24 })];
 
       paragraphs.push(
         new Paragraph({ children: runs, spacing: { before: 0, after: 40 } })
@@ -134,22 +196,13 @@ export async function renderScriptDocx(
   }
 
   // ── Walk scenes in effective order (respects cut.sceneOrder) ───────────────
-  // Build scene lookup: sceneId → {act, scene}
-  const sceneMap = new Map<string, { act: Play["acts"][0]; scene: Play["acts"][0]["scenes"][0] }>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      sceneMap.set(scene.id, { act, scene });
-    }
-  }
-  const effectiveOrder = getEffectiveSceneOrder(play, cut);
-
   let lastActId: string | null = null;
   let isFirstAct = true;
 
-  for (const sceneId of effectiveOrder) {
-    const info = sceneMap.get(sceneId);
+  for (const sceneId of getEffectiveSceneOrder(play, cut)) {
+    const info = sceneById.get(sceneId);
     if (!info) continue;
-    const { act, scene } = info;
+    const { act, scene, items } = info;
 
     // Act heading — emit when act changes; page break before every act except the first
     if (act.id !== lastActId) {
@@ -173,295 +226,12 @@ export async function renderScriptDocx(
         })
       );
 
-      // Expand stageNotes, splits, insertions, and inserted SDs for this scene
-      const sceneUnits = expandInsertedSDs(
-        expandStageNotes(
-          expandInsertions(
-            expandSplits(scene.units, cut.speechSplits),
-            cut.insertions,
-            play.castList
-          )
-        ),
-        cut.insertedSDs
-      );
-
-      // Continuation detection — port of SceneBlock.tsx lines 145–207 (no showOriginal mode)
-      const continuationIds = new Set<string>();
-      {
-        let lastSpeakerId: string | null = null;
-        const insertionMap = cut.insertions ?? {};
-        const splits = cut.speechSplits ?? {};
-        const reassignments = cut.speechReassignments ?? {};
-
-        const insAfterMap = new Map<string, Array<{ id: string; characterId: string }>>();
-        for (const ins of Object.values(insertionMap)) {
-          const arr = insAfterMap.get(ins.afterUnitId) ?? [];
-          arr.push(ins as { id: string; characterId: string });
-          insAfterMap.set(ins.afterUnitId, arr);
-        }
-
-        for (const unit of sceneUnits) {
-          if (unit.type === "speech") {
-            const speech = unit as Speech;
-            const isS2 = unit.id.endsWith(":s2");
-            const isInsertionUnit = !!insertionMap[unit.id];
-
-            if (!isS2 && !isInsertionUnit) {
-              const reassigned = reassignments[speech.id];
-              const charId = reassigned ? reassigned[0] : speech.characterId;
-              const isAllSpeechUnit =
-                /\bALL\b/i.test(speech.speakerTag) ||
-                (speech.characterIds != null && speech.characterIds.length > 1) ||
-                (reassigned != null && reassigned.length > 1);
-              const isKept = !isUnitCut(unit.id, cut);
-
-              if (isKept) {
-                if (!isAllSpeechUnit && lastSpeakerId === charId) continuationIds.add(unit.id);
-                lastSpeakerId = isAllSpeechUnit ? null : charId;
-              }
-
-              const split = splits[unit.id];
-              if (split && isKept) {
-                const s2Id = `${unit.id}:s2`;
-                const s2Reassigned = reassignments[s2Id];
-                const s2CharId = s2Reassigned ? s2Reassigned[0] : (split.newCharacterId ?? speech.characterId);
-                if (lastSpeakerId === s2CharId) continuationIds.add(s2Id);
-                lastSpeakerId = s2CharId;
-              }
-            }
-          }
-
-          for (const ins of insAfterMap.get(unit.id) ?? []) {
-            if (lastSpeakerId === ins.characterId) continuationIds.add(ins.id);
-            lastSpeakerId = ins.characterId;
-          }
-        }
+      for (const item of items) {
+        paragraphs.push(...itemParagraphs(item, viewMode, showLineNumbers).filter((p) => p !== null));
       }
 
-      // Sub-scene division tracking
-      const sceneSplits = cut.sceneSubdivisions?.[scene.id] ?? [];
-      const splitBoundaryIds = new Set(sceneSplits.map((s) => s.afterUnitId));
-      let splitIdx = 0;
-
-      let sceneCleanLine = 0;
-      let sceneStdLine = 0;
-
-      for (const unit of sceneUnits) {
-        const effectivelyCut = isUnitCut(unit.id, cut);
-
-        // In clean mode, skip cut units entirely
-        if (effectivelyCut && viewMode === "clean") continue;
-
-        if (unit.type === "speech") {
-          const speech = unit as Speech;
-          const reassignment = cut.speechReassignments?.[speech.id];
-          const isInsertion = !!(cut.insertions?.[speech.id]);
-          const isContinuation = continuationIds.has(speech.id);
-          const effectiveDeliveryNote =
-            cut.deliveryNoteEdits?.[speech.id] !== undefined
-              ? cut.deliveryNoteEdits[speech.id] || undefined
-              : speech.deliveryNote;
-
-          const isSongSpeech = (speech as Speech & { isSong?: boolean }).isSong === true
-            || (cut.sdFlagOverrides?.[speech.id]?.isSong === true);
-
-          // Speaker label: in standard mode show original struck-out + new name for reassignments
-          const labelRuns: TextRun[] = [];
-          if (reassignment && viewMode === "standard") {
-            // Original name struck through
-            labelRuns.push(new TextRun({
-              text: (speech.characterName ?? speech.characterId).toUpperCase() + " ",
-              bold: true, size: 18, strike: true, color: "b91c1c",
-            }));
-            // New name in green
-            const newName = resolveSpeakerLabel(speech, cut);
-            labelRuns.push(new TextRun({
-              text: newName.toUpperCase(),
-              bold: true, size: 18, color: "1d6b38",
-            }));
-            if (effectiveDeliveryNote) {
-              labelRuns.push(new TextRun({
-                text: ` ${effectiveDeliveryNote}`,
-                italics: true, bold: false, size: 18, color: "1d6b38",
-              }));
-            }
-          } else {
-            const label = resolveSpeakerLabel(speech, cut);
-            labelRuns.push(new TextRun({
-              text: label.toUpperCase(),
-              bold: true, size: 18,
-              ...(effectivelyCut ? { strike: true, color: "b91c1c" } : {}),
-              ...(isInsertion ? { color: "1d6b38" } : {}),
-            }));
-            if (effectiveDeliveryNote) {
-              labelRuns.push(new TextRun({
-                text: ` ${effectiveDeliveryNote}`,
-                italics: true, bold: false, size: 18,
-                ...(effectivelyCut ? { strike: true, color: "b91c1c" } : {}),
-                ...(isInsertion ? { color: "1d6b38" } : {}),
-              }));
-            }
-          }
-
-          if (isSongSpeech && !effectivelyCut) {
-            labelRuns.unshift(new TextRun({ text: "♪ ", color: "7c3aed", size: 18 }));
-          }
-
-          if (isContinuation) {
-            if (viewMode === "standard") {
-              paragraphs.push(new Paragraph({
-                children: [new TextRun({ text: "(cont.)", italics: true, size: 18, color: "888888" })],
-                spacing: { before: 160, after: 0 },
-              }));
-            }
-            // clean mode: omit label entirely
-          } else {
-            paragraphs.push(
-              new Paragraph({
-                children: labelRuns,
-                spacing: { before: 160, after: 0 },
-              })
-            );
-          }
-
-          // Lines — apply word-level edits and filter line cuts
-          const edit = speechEdits[speech.id];
-          const ops = edit?.ops ?? [];
-
-          for (const line of speech.lines) {
-            const lineCut = lineCutMap[line.id] === "cut";
-            if (lineCut && viewMode === "clean") continue;
-
-            // Scene-relative line number (every 5th)
-            sceneStdLine++;
-            const isLineKept = !lineCut && !effectivelyCut;
-            if (isLineKept) sceneCleanLine++;
-            const lineNum = viewMode === "clean" ? sceneCleanLine : sceneStdLine;
-            const showNum = showLineNumbers && lineNum % 5 === 0;
-            const lineNumRun = showNum
-              ? new TextRun({ text: `${lineNum}  `, color: "aaaaaa", size: 16 })
-              : null;
-
-            const lineOps = ops.filter((op) => op.lineId === line.id);
-            const baseStrike = effectivelyCut || lineCut;
-
-            let runs: TextRun[];
-
-            if (lineOps.length > 0 && viewMode === "standard") {
-              // Render each edit segment with its own formatting
-              const segments = applyEditsToLine(line.id, line.text, lineOps);
-              runs = segments
-                .filter((s) => s.type !== "cut" || viewMode === "standard")
-                .map((s) => {
-                  if (s.type === "cut") {
-                    return new TextRun({ text: s.text, size: 24, strike: true, color: "b91c1c" });
-                  } else if (s.type === "insert") {
-                    // Inserted words: underlined to distinguish from original text
-                    return new TextRun({ text: s.text, size: 24, underline: {}, color: "1d6b38" });
-                  } else {
-                    return new TextRun({
-                      text: s.text, size: 24,
-                      ...(baseStrike ? { strike: true, color: "b91c1c" } : {}),
-                    });
-                  }
-                });
-            } else if (lineOps.length > 0 && viewMode === "clean") {
-              // Clean mode: collapse segments, skipping cuts
-              const segments = applyEditsToLine(line.id, line.text, lineOps);
-              const text = segments
-                .filter((s) => s.type !== "cut")
-                .map((s) => s.text)
-                .join("");
-              if (!text.trim()) continue;
-              runs = [new TextRun({ text, size: 24 })];
-            } else {
-              if (!line.text.trim()) continue;
-              runs = [new TextRun({
-                text: line.text,
-                size: 24,
-                ...(baseStrike ? { strike: true, color: "b91c1c" } : {}),
-                // Highlight inserted speeches (from cut.insertions) in green
-                ...(isInsertion ? { color: "1d6b38" } : {}),
-                // Song speeches: violet italic (only when not struck)
-                ...(isSongSpeech && !baseStrike ? { italics: true, color: "7c3aed" } : {}),
-              })];
-            }
-
-            if (runs.length === 0) continue;
-
-            const lineChildren: TextRun[] = lineNumRun ? [lineNumRun, ...runs] : runs;
-            const partIndentTwips = line.partIndent && line.partIndentChars
-              ? Math.round(line.partIndentChars * 100)
-              : 0;
-            paragraphs.push(
-              new Paragraph({
-                children: lineChildren,
-                spacing: { before: 0, after: 0 },
-                ...(partIndentTwips ? { indent: { left: partIndentTwips } } : {}),
-              })
-            );
-          }
-        } else if (unit.type === "stage") {
-          const stage = unit as StageDirection;
-          const isInsertedSD = !!(cut.insertedSDs?.[stage.id]);
-          const isTextEditedSD = !!(cut.sdTextEdits?.[stage.id]);
-          const isSyntheticSD = stage.id.endsWith(":sd"); // from expandStageNotes
-          const sdText = cut.sdTextEdits?.[stage.id] ?? stage.text;
-          const isSongSD = (cut.sdFlagOverrides?.[stage.id]?.isSong ?? stage.isSong) === true;
-          const isDanceSD = (cut.sdFlagOverrides?.[stage.id]?.isDance ?? stage.isDance) === true;
-
-          const sdRuns: TextRun[] = [];
-          if (isSongSD) sdRuns.push(new TextRun({ text: "♪ ", color: "7c3aed", italics: true, size: 18 }));
-          if (isDanceSD) sdRuns.push(new TextRun({ text: "⊛ ", color: "0891b2", italics: true, size: 18 }));
-          sdRuns.push(new TextRun({
-            text: `[${sdText}]`,
-            italics: true,
-            size: 18,
-            ...(effectivelyCut
-              ? { strike: true, color: "b91c1c" }
-              : ((isInsertedSD || isTextEditedSD) && viewMode === "standard")
-              ? { color: "1d6b38" }
-              : { color: "666666" }),
-          }));
-
-          paragraphs.push(
-            new Paragraph({
-              children: sdRuns,
-              alignment: AlignmentType.CENTER,
-              spacing: { before: 60, after: 60 },
-            })
-          );
-        }
-
-        // Inject sub-scene divider after a split boundary
-        if (splitBoundaryIds.has(unit.id)) {
-          const nextLabel = PART_LABELS[splitIdx + 1] ?? String(splitIdx + 2);
-          paragraphs.push(
-            new Paragraph({
-              children: [new TextRun({ text: `— Part ${nextLabel} —`, bold: true, size: 20 })],
-              alignment: AlignmentType.CENTER,
-              spacing: { before: 200, after: 200 },
-            })
-          );
-          splitIdx++;
-        }
-      }
-
-      // Intermission pause after scene (if any)
       const pause = cut.pauses?.[`after:${sceneId}`];
-      if (pause) {
-        paragraphs.push(
-          new Paragraph({
-            children: [new TextRun({ text: `— ${pause.name} (${pause.minutes} min) —`, italics: true, color: "888888", size: 22 })],
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 200, after: 200 },
-            border: {
-              top: { style: BorderStyle.DASHED, size: 4, color: "CCCCCC", space: 6 },
-              bottom: { style: BorderStyle.DASHED, size: 4, color: "CCCCCC", space: 6 },
-            },
-          })
-        );
-      }
+      if (pause) paragraphs.push(pauseParagraph(pause));
     }
   }
 
@@ -473,7 +243,7 @@ export async function renderScriptDocx(
       headers: {
         default: new Header({
           children: [new Paragraph({
-            children: [new TextRun({ text: headerText, size: 18, color: "888888" })],
+            children: [run(headerText, { size: 18, color: MUTED })],
             alignment: AlignmentType.RIGHT,
           })],
         }),

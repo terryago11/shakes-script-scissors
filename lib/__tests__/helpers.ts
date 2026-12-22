@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { fetchPlayXml, PLAYS } from "@/lib/folger/FolgerClient";
 import { parseTei } from "@/lib/folger/TeiParser";
-import type { Play, ScriptUnit, Speech } from "@/types/play";
+import type { Play, ScriptUnit, Speech, StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
 
 export { PLAYS };
@@ -33,4 +33,33 @@ export function allUnits(play: Play): ScriptUnit[] {
 
 export function allSpeeches(play: Play): Speech[] {
   return allUnits(play).filter((unit): unit is Speech => unit.type === "speech");
+}
+
+/** A speech of `words` words by one or more characters, for plays small enough to check by hand. */
+export function makeSpeech(id: string, characterIds: string | string[], words: string | number): Speech {
+  const ids = [characterIds].flat();
+  const texts = typeof words === "number" ? [Array(words).fill("word").join(" ")] : words.split("|");
+  return {
+    type: "speech", id, characterId: ids[0], characterIds: ids.length > 1 ? ids : undefined,
+    characterName: ids[0], speakerTag: ids.join(" and "), lineCount: texts.length,
+    lines: texts.map((text, i) => ({ id: `${id}-l${i + 1}`, ftln: i + 1, text })),
+  };
+}
+
+export function makeDirection(id: string, stageType: StageDirection["stageType"], characters: string[] = []): StageDirection {
+  return { type: "stage", id, text: `${id} ${stageType}`, characters, stageType };
+}
+
+/** Each act is a list of scenes, and each scene a list of units. Scenes are called "1.1", "1.2" and so on. */
+export function makePlay(acts: ScriptUnit[][][]): Play {
+  const units = acts.flat(2);
+  const characterIds = new Set(units.flatMap((u) => (u.type === "speech" ? u.characterIds ?? [u.characterId] : u.characters)));
+  return {
+    id: "test", title: "Test Play",
+    castList: [...characterIds].map((id) => ({ id, name: id })),
+    acts: acts.map((scenes, a) => ({
+      id: `${a + 1}`, number: a + 1, title: `Act ${a + 1}`,
+      scenes: scenes.map((sceneUnits, s) => ({ id: `${a + 1}.${s + 1}`, number: s + 1, title: `Scene ${s + 1}`, units: sceneUnits })),
+    })),
+  };
 }

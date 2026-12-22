@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Play, Act, Scene } from "@/types/play";
+import type { Play, Act, Scene, ScriptUnit, Speech } from "@/types/play";
 import type { LineCounts, ScriptUnitWithStatus } from "@/types/cut";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { SpeechEdit } from "@/types/edit";
@@ -562,7 +562,7 @@ export default function ScriptEditor({ playId }: Props) {
     return `${ctx.actTitle} · ${ctx.sceneTitle}`;
   })();
 
-  // Original play units — unexpanded, no cut filtering — used by DiffView's right (original) column
+  // Original play units, for searching the original text side by side
   const origUnitsByScene = new Map<string, import("@/types/play").ScriptUnit[]>();
   for (const act of play.acts) {
     for (const scene of act.scenes) {
@@ -580,13 +580,9 @@ export default function ScriptEditor({ playId }: Props) {
   // Diff mode: resolve left/right cuts (declared here so search index can use them)
   const leftDiffCut = diffLeftId ? (project.cuts.find((c) => c.id === diffLeftId) ?? activeCut) : activeCut;
   const rightDiffCut = diffRightId ? (project.cuts.find((c) => c.id === diffRightId) ?? null) : null;
-  const diffLeftUnits = (viewMode === "diff" && diffLeftId && diffLeftId !== activeCut.id)
-    ? computeCuts(play, leftDiffCut, project.assignments, project.actors).unitsByScene
-    : unitsByScene;
   const diffRightUnits = (viewMode === "diff" && rightDiffCut && play)
     ? computeCuts(play, rightDiffCut, project.assignments, project.actors).unitsByScene
     : undefined;
-  const diffRightSpeechEdits = rightDiffCut?.speechEdits;
 
   // Build flat search index. Scope depends on view mode:
   //   standard — all speeches + SDs + inserted SDs + delivery notes (including cut items)
@@ -678,16 +674,36 @@ export default function ScriptEditor({ playId }: Props) {
     ? computeSceneSpeakingTime(focusedLineCounts, project.settings?.wordsPerMinute ?? DEFAULT_WPM)
     : null;
 
-  function handleToggle(unitId: string) {
-    dispatch({ type: "TOGGLE_UNIT", unitId });
+  // Every unit as shown on screen, by id, with the scene it is in
+  const sceneOfUnit = new Map([...unitsByScene].flatMap(([sceneId, units]) => units.map((u) => [u.unit.id, sceneId] as const)));
+
+  /** All units of the scenes these units are in, which cutting and restoring need as context */
+  function sceneUnitsAround(unitIds: string[]): ScriptUnit[] {
+    const sceneIds = new Set(unitIds.map((id) => sceneOfUnit.get(id)));
+    return [...unitsByScene].flatMap(([sceneId, units]) => (sceneIds.has(sceneId) ? units.map((u) => u.unit) : []));
+  }
+
+  /** The speech as the play has it, for any part of it on screen */
+  function wholeSpeech(unitId: string): Speech | undefined {
+    const baseId = unitId.replace(/(?::(?:s2|sn\d+))+$/, "");
+    return play!.acts.flatMap((a) => a.scenes.flatMap((sc) => sc.units))
+      .find((u): u is Speech => u.type === "speech" && u.id === baseId);
+  }
+
+  function handleCutUnit(unitId: string) {
+    dispatch({ type: "APPLY_CUTS", sceneUnits: sceneUnitsAround([unitId]), unitIds: [unitId], ops: [] });
+  }
+
+  function handleRestoreUnits(unitIds: string[]) {
+    dispatch({ type: "RESTORE_UNITS", sceneUnits: sceneUnitsAround(unitIds), unitIds });
+  }
+
+  function handleRestoreSpeech(unitId: string) {
+    dispatch({ type: "RESTORE_SPEECH", sceneUnits: sceneUnitsAround([unitId]), unitId });
   }
 
   function handleRestoreScene() {
     setEasterEggVisible(true);
-  }
-
-  function handleClearEdits(unitId: string) {
-    dispatch({ type: "CLEAR_SPEECH_EDITS", unitId });
   }
 
   function handleReassign(unitId: string, characterIds: string[] | null) {
@@ -769,37 +785,31 @@ export default function ScriptEditor({ playId }: Props) {
   }
 
   function handleSplit(unitId: string, atLineIndex: number, atWordOffset?: number) {
-    dispatch({ type: "SPLIT_SPEECH", unitId, splitAtLineIndex: atLineIndex, splitAtWordOffset: atWordOffset });
+    const speech = wholeSpeech(unitId);
+    if (speech) dispatch({ type: "SPLIT_SPEECH", speech, unitId, lineIndex: atLineIndex, wordOffset: atWordOffset });
   }
 
-  function handleMerge(unitId: string, part2LineIds: string[]) {
-    dispatch({ type: "MERGE_SPEECH", unitId, part2LineIds });
+  function handleMerge(unitId: string) {
+    const speech = wholeSpeech(unitId);
+    if (speech) dispatch({ type: "MERGE_SPEECH", speech, unitId });
   }
 
   function handleAddInsertion(insertion: import("@/types/insertion").Insertion) {
     dispatch({ type: "ADD_INSERTION", insertion });
   }
 
-  function handleRemoveInsertion(insertionId: string, lineIds: string[]) {
-    dispatch({ type: "REMOVE_INSERTION", insertionId, lineIds });
-  }
-
   function handleScriptMouseUp() {
     if (activeTool !== "cut" || !scriptColRef.current) return;
+    if (viewMode === "diff" && leftDiffCut.id !== activeCut!.id) return;
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
     const range = sel.getRangeAt(0);
     const targets = resolveSelectionToOps(range, scriptColRef.current);
     if (targets.length === 0) return;
 
-    const speechLines = new Map<string, Array<{ id: string; text: string }>>();
-    for (const act of play!.acts) {
-      for (const scene of act.scenes) {
-        for (const unit of scene.units) {
-          if (unit.type === "speech") speechLines.set(unit.id, unit.lines);
-        }
-      }
-    }
+    const speechLines = new Map([...unitsByScene.values()].flat().flatMap(({ unit }) =>
+      unit.type === "speech" ? [[unit.id, unit.lines] as const] : []
+    ));
 
     const byUnit = new Map<string, typeof targets>();
     for (const t of targets) {
@@ -826,12 +836,8 @@ export default function ScriptEditor({ playId }: Props) {
       }
     }
 
-    for (const unitId of unitCuts) {
-      dispatch({ type: "SET_UNIT_STATUS", unitId, status: "cut" });
-    }
-    if (wordOps.length > 0) {
-      dispatch({ type: "BULK_ADD_EDIT_OPS", ops: wordOps });
-    }
+    // One gesture is one edit, so that one Undo takes it all back
+    dispatch({ type: "APPLY_CUTS", sceneUnits: sceneUnitsAround([...byUnit.keys()]), unitIds: unitCuts, ops: wordOps });
     sel.removeAllRanges();
   }
 
@@ -921,17 +927,17 @@ export default function ScriptEditor({ playId }: Props) {
     focusedSceneId,
     pauses: activeCut.pauses,
     speechReassignments: activeCut.speechReassignments ?? {},
+    onCutUnit: handleCutUnit,
+    onRestoreUnits: handleRestoreUnits,
+    onRestoreSpeech: handleRestoreSpeech,
     charsWithEntrance,
     onReassign: handleReassign,
     characterAliases: activeCut.characterAliases,
     stageDirectionEdits: activeCut.stageDirectionEdits,
-    speechSplits: activeCut.speechSplits,
     onSplit: handleSplit,
     onMerge: handleMerge,
     insertions: activeCut.insertions,
     onAddInsertion: handleAddInsertion,
-    onRemoveInsertion: handleRemoveInsertion,
-    insertedSDs: activeCut.insertedSDs,
     onRestoreScene: handleRestoreScene,
     activeCut,
   };
@@ -1076,28 +1082,24 @@ export default function ScriptEditor({ playId }: Props) {
         {/* Diff mode: true paired-row DiffView */}
         {viewMode === "diff" ? (
           <DiffView
+            play={play}
             orderedGroups={orderedGroups}
-            unitsByScene={diffLeftUnits}
-            origUnitsByScene={origUnitsByScene}
-            insertions={leftDiffCut.insertions}
-            speechEdits={leftDiffCut.speechEdits}
+            leftCut={leftDiffCut}
+            rightCut={rightDiffCut}
             assignments={project.assignments}
             actors={project.actors}
-            castList={play.castList}
             filteredCharacterIds={filteredCharacterIds}
             focusedSceneId={focusedSceneId}
-            onToggle={handleToggle}
-            onClearEdits={handleClearEdits}
-            characterAliases={leftDiffCut.characterAliases}
+            // Side by side can show any version, but edits always go to the active one
+            onRestoreSpeech={leftDiffCut.id === activeCut.id ? handleRestoreSpeech : null}
+            onRestoreUnits={leftDiffCut.id === activeCut.id ? handleRestoreUnits : null}
+            onCutUnit={leftDiffCut.id === activeCut.id ? handleCutUnit : null}
             cuts={project.cuts}
             activeCutId={activeCut.id}
             diffLeftId={diffLeftId}
             diffRightId={diffRightId}
             onSetDiffLeft={setDiffLeftId}
             onSetDiffRight={setDiffRightId}
-            rightUnitsByScene={diffRightUnits}
-            rightSpeechEdits={diffRightSpeechEdits}
-            activeCut={leftDiffCut}
           />
         ) : (
           <div className={`px-4 pb-6 ${
@@ -1115,9 +1117,7 @@ export default function ScriptEditor({ playId }: Props) {
                 onToggleCollapsed={() => toggleAct(group.act.id)}
                 collapsedScenes={collapsedScenes}
                 onToggleScene={toggleScene}
-                onToggle={handleToggle}
                 speechEdits={activeCut.speechEdits}
-                onClearEdits={handleClearEdits}
                 lineCounts={lineCounts}
                 {...sharedActBlockProps}
               />
