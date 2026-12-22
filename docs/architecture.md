@@ -6,9 +6,9 @@ Deep-dive notes on internals. See [CLAUDE.md](../CLAUDE.md) for dev commands, ke
 
 ```
 app/
-  page.tsx                ← home page; "Open Project" file import + cached-project list
+  page.tsx                ← home page; "Open Project" file import (asks before replacing a stored project) + stored-project list
   projects/[projectId]/
-    layout.tsx            ← nav bar (Save Project, view-mode dropdown, scene jumper), CutSelector
+    layout.tsx            ← loads the project; nav bar (Settings, view-mode dropdown, scene jumper)
     page.tsx              ← ScriptEditor (main cutting view)
     casting/              ← CastingManager (actor-character assignments + conflict detection)
     dashboard/            ← SceneDashboard (3-tab view: Scenes & Pauses, Matrix, Rehearsal)
@@ -16,6 +16,8 @@ app/
   view/page.tsx           ← read-only shared view (loads project from URL hash)
 
 components/
+  Dialog.tsx                ← base for modal dialogs (native <dialog>: Escape, focus containment, focus return)
+  UnsavedNotice.tsx         ← shown on every page while the last edits could not be saved
   ScriptEditor/
     ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; [Info]/[On Stage] sidebar tabs
     useCutSelection.ts      ← turns a mouse or touch selection into cuts
@@ -40,6 +42,12 @@ components/
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side-by-side)
     IntegrityChecks.tsx     ← no-exit/no-entrance/presence-only/few-lines warning cards; Removed/Flagged Characters section; Name Diagnostics table
 ```
+
+## Saving (`lib/project/projectStorage.ts`)
+
+Every edit is saved to `localStorage` at once. `StoredCopy` remembers the stored text its tab last read or wrote, so different text there means that another tab saved. The tab then takes that version over (`SYNC`): on the `storage` event, when it becomes visible, and before every edit. `save` never writes over text the tab has not taken over. When a save fails, the edits stay in memory, `UnsavedNotice` offers a backup, and the save is tried again at the next edit, at a change in another tab, and when a project is deleted.
+
+Stored projects are not checked against the Zod schema in `projectIO.ts`, which is for files: whatever an earlier version stored must keep opening.
 
 ## TEI Parsing Notes
 

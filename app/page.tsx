@@ -1,49 +1,58 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useProject, listStoredProjectIds, loadProjectFromStorage, type ProjectSummary } from "@/lib/project/ProjectStore";
-import { importProjectFromFile, exportProject } from "@/lib/project/projectIO";
+import { useProject } from "@/lib/project/ProjectStore";
+import { exportStoredProjects, importProjectFromFile, matchesStored } from "@/lib/project/projectIO";
+import { listStoredProjectIds, loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
+import { generateId } from "@/lib/project/projectUtils";
+import { fetchJson } from "@/lib/ui/usePlay";
 import type { PlayMeta } from "@/lib/folger/FolgerClient";
+import type { Project } from "@/types/project";
+import Dialog from "@/components/Dialog";
 import ThemeToggle from "@/components/ThemeToggle";
+
+/** `project` is null when what is stored cannot be read */
+interface StoredProject {
+  id: string;
+  project: Project | null;
+}
+
+const newerLabel = <strong className="text-stone-800 dark:text-stone-100"> (newer)</strong>;
 
 export default function HomePage() {
   const router = useRouter();
-  const { createProject, loadProject } = useProject();
+  const { createProject, loadProject, deleteProjects } = useProject();
   const [plays, setPlays] = useState<PlayMeta[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [playsError, setPlaysError] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [storedProjects, setStoredProjects] = useState<ProjectSummary[]>([]);
+  const [storedProjects, setStoredProjects] = useState<StoredProject[]>([]);
+  /** A file being opened whose project is already stored here, and that stored version */
+  const [conflict, setConflict] = useState<{ file: Project; stored: Project | null } | null>(null);
 
   // Pending-play modal state
   const [pendingPlay, setPendingPlay] = useState<PlayMeta | null>(null);
   const [projectName, setProjectName] = useState("");
-  const nameInputRef = useRef<HTMLInputElement>(null);
 
-  // Clear-all confirmation state
-  const [clearConfirm, setClearConfirm] = useState(false);
+  /** The project, or all of them, that the user is asked to confirm deleting */
+  const [confirmDelete, setConfirmDelete] = useState<string | "all" | null>(null);
 
   useEffect(() => {
-    fetch("/api/plays")
-      .then((r) => r.json())
-      .then((data: PlayMeta[]) => {
-        setPlays(data);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+    fetchJson<PlayMeta[]>("/api/plays")
+      .then(setPlays, () => setPlaysError(true))
+      .finally(() => setLoading(false));
 
     refreshProjects();
   }, []);
 
   function refreshProjects() {
-    const ids = listStoredProjectIds();
-    const summaries: ProjectSummary[] = ids
-      .map((id) => loadProjectFromStorage(id))
-      .filter((p): p is NonNullable<typeof p> => p !== null)
-      .map((p) => ({ id: p.id, playId: p.playId, playTitle: p.playTitle, name: p.name, updatedAt: p.updatedAt }))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    setStoredProjects(summaries);
+    setStoredProjects(
+      listStoredProjectIds()
+        .map((id) => ({ id, project: loadProjectFromStorage(id) }))
+        .sort((a, b) => (b.project?.updatedAt ?? "").localeCompare(a.project?.updatedAt ?? ""))
+    );
   }
 
   const filtered = plays.filter((p) =>
@@ -53,7 +62,6 @@ export default function HomePage() {
   function handleSelectPlay(play: PlayMeta) {
     setPendingPlay(play);
     setProjectName(play.title);
-    setTimeout(() => nameInputRef.current?.select(), 50);
   }
 
   function handleConfirmCreate(e: React.FormEvent) {
@@ -69,12 +77,18 @@ export default function HomePage() {
     setProjectName("");
   }
 
+  function openProject(project: Project) {
+    loadProject(project);
+    router.push(`/projects/${project.id}`);
+  }
+
   async function handleImport() {
     setImportError(null);
     try {
-      const project = await importProjectFromFile();
-      loadProject(project);
-      router.push(`/projects/${project.id}`);
+      const file = await importProjectFromFile();
+      if (readStoredText(file.id) === null) openProject(file);
+      else if (matchesStored(file)) router.push(`/projects/${file.id}`);
+      else setConflict({ file, stored: loadProjectFromStorage(file.id) });
     } catch (e) {
       if (e instanceof Error && e.message !== "Cancelled") {
         setImportError(e.message);
@@ -82,25 +96,10 @@ export default function HomePage() {
     }
   }
 
-  function handleClearAll() {
-    const keys = Object.keys(localStorage).filter((k) => k.startsWith("sss_"));
-    keys.forEach((k) => localStorage.removeItem(k));
-    setStoredProjects([]);
-    setClearConfirm(false);
-  }
-
-  function handleSaveProject(projectId: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    const project = loadProjectFromStorage(projectId);
-    if (project) exportProject(project);
-  }
-
-  function handleSaveAll() {
-    const ids = listStoredProjectIds();
-    ids.forEach((id) => {
-      const project = loadProjectFromStorage(id);
-      if (project) exportProject(project);
-    });
+  function handleDelete(projectIds: string[]) {
+    deleteProjects(projectIds);
+    refreshProjects();
+    setConfirmDelete(null);
   }
 
   return (
@@ -135,7 +134,7 @@ export default function HomePage() {
             <span className="shrink-0 mt-0.5">⚠</span>
             <span className="flex-1">Projects below are saved in <strong>this app only</strong> — not on disk. Clear app data and they&rsquo;re gone. Save backups regularly.</span>
             <button
-              onClick={handleSaveAll}
+              onClick={() => exportStoredProjects(storedProjects.map((p) => p.id))}
               className="shrink-0 px-2.5 py-1 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-medium whitespace-nowrap transition-colors"
             >
               ↓ Save all
@@ -145,18 +144,17 @@ export default function HomePage() {
             <h2 className="text-xl font-semibold text-stone-700 dark:text-stone-200">
               Locally Cached Projects
             </h2>
-            {/* Clear local cache — two-step confirm */}
-            {clearConfirm ? (
+            {confirmDelete === "all" ? (
               <span className="flex items-center gap-2 text-sm">
-                <span className="text-stone-500 dark:text-stone-400">Delete all local data?</span>
+                <span className="text-stone-500 dark:text-stone-400">Delete all projects from this app?</span>
                 <button
-                  onClick={handleClearAll}
+                  onClick={() => handleDelete(storedProjects.map((p) => p.id))}
                   className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
                 >
                   Yes, delete
                 </button>
                 <button
-                  onClick={() => setClearConfirm(false)}
+                  onClick={() => setConfirmDelete(null)}
                   className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700"
                 >
                   Cancel
@@ -164,44 +162,71 @@ export default function HomePage() {
               </span>
             ) : (
               <button
-                onClick={() => setClearConfirm(true)}
+                onClick={() => setConfirmDelete("all")}
                 className="text-xs text-stone-400 hover:text-red-500 transition-colors"
               >
-                Delete local cache
+                Delete all
               </button>
             )}
           </div>
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {storedProjects.map((p) => (
-              <li key={p.id}>
-                <div className="flex rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 overflow-hidden hover:border-amber-300 dark:hover:border-amber-700 transition-colors group">
-                  {/* Main open area */}
-                  <button
-                    onClick={() => router.push(`/projects/${p.id}`)}
-                    className="flex-1 text-left px-4 py-3 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
-                  >
-                    <div className="text-stone-800 dark:text-stone-100 text-sm font-medium">
-                      {p.name || p.playTitle}
+            {storedProjects.map(({ id, project }) => {
+              const title = project ? project.name || project.playTitle : "Damaged project";
+              const cardButton = "shrink-0 px-3 border-l border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-xs flex flex-col items-center justify-center gap-0.5";
+              return (
+                <li key={id} className="flex rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 overflow-hidden hover:border-amber-300 dark:hover:border-amber-700 transition-colors">
+                  {confirmDelete === id ? (
+                    <div className="flex-1 flex items-center gap-2 px-4 py-3 text-sm">
+                      <span className="flex-1 text-stone-500 dark:text-stone-400">Delete &ldquo;{title}&rdquo; from this app?</span>
+                      <button
+                        onClick={() => handleDelete([id])}
+                        className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
+                      >
+                        Yes, delete
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(null)}
+                        className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700"
+                      >
+                        Cancel
+                      </button>
                     </div>
-                    {p.name && p.name !== p.playTitle && (
-                      <div className="text-stone-400 dark:text-stone-400 text-xs">{p.playTitle}</div>
-                    )}
-                    <div className="text-stone-400 dark:text-stone-400 text-xs mt-0.5">
-                      Last saved {new Date(p.updatedAt).toLocaleDateString()}
-                    </div>
-                  </button>
-                  {/* Save button */}
-                  <button
-                    onClick={(e) => handleSaveProject(p.id, e)}
-                    className="shrink-0 px-3 border-l border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 hover:text-stone-600 dark:hover:text-stone-300 transition-colors text-xs flex flex-col items-center justify-center gap-0.5"
-                    title="Save project file"
-                  >
-                    <span className="text-base leading-none">↓</span>
-                    <span>Save</span>
-                  </button>
-                </div>
-              </li>
-            ))}
+                  ) : (
+                    <>
+                      {/* Main open area */}
+                      <button
+                        onClick={() => router.push(`/projects/${id}`)}
+                        className="flex-1 text-left px-4 py-3 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
+                      >
+                        <div className="text-stone-800 dark:text-stone-100 text-sm font-medium">{title}</div>
+                        {project?.name && project.name !== project.playTitle && (
+                          <div className="text-stone-400 dark:text-stone-400 text-xs">{project.playTitle}</div>
+                        )}
+                        <div className="text-stone-400 dark:text-stone-400 text-xs mt-0.5">
+                          {project ? `Last saved ${new Date(project.updatedAt).toLocaleDateString()}` : "It cannot be read"}
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => exportStoredProjects([id])}
+                        className={`${cardButton} hover:text-stone-600 dark:hover:text-stone-300`}
+                        title="Save project file"
+                      >
+                        <span className="text-base leading-none">↓</span>
+                        <span>Save</span>
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(id)}
+                        className={`${cardButton} hover:text-red-500`}
+                        title="Delete this project from this app"
+                      >
+                        <span className="text-base leading-none">×</span>
+                        <span>Delete</span>
+                      </button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -220,6 +245,10 @@ export default function HomePage() {
 
       {loading ? (
         <div className="text-stone-400 dark:text-stone-400 text-sm">Loading plays…</div>
+      ) : playsError ? (
+        <div className="text-red-600 dark:text-red-400 text-sm">
+          The list of plays could not be loaded. Check your connection, then reload the page.
+        </div>
       ) : (
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {filtered.map((play) => (
@@ -310,8 +339,8 @@ export default function HomePage() {
 
       {/* New project name modal */}
       {pendingPlay && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" onClick={handleCancelCreate}>
-          <div className="bg-white dark:bg-stone-900 rounded-xl shadow-xl p-6 w-full max-w-sm mx-4" onClick={(e) => e.stopPropagation()}>
+        <Dialog label="New project" onClose={handleCancelCreate} className="max-w-sm">
+          <div className="p-6">
             <h3 className="font-semibold text-stone-800 dark:text-stone-100 mb-1">New project</h3>
             <p className="text-sm text-stone-500 dark:text-stone-400 mb-4">
               {pendingPlay.title}
@@ -321,13 +350,12 @@ export default function HomePage() {
                 Project name
               </label>
               <input
-                ref={nameInputRef}
                 type="text"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 placeholder={pendingPlay.title}
                 className="w-full px-3 py-2 border border-stone-300 dark:border-stone-700 rounded-lg text-sm bg-white dark:bg-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400 mb-4"
-                autoFocus
+                onFocus={(e) => e.target.select()}
               />
               <div className="flex gap-2 justify-end">
                 <button
@@ -346,7 +374,53 @@ export default function HomePage() {
               </div>
             </form>
           </div>
-        </div>
+        </Dialog>
+      )}
+
+      {conflict && (
+        <Dialog label="This project is already in this app" onClose={() => setConflict(null)} className="max-w-md">
+          <div className="p-6 text-sm text-stone-500 dark:text-stone-400">
+            <h3 className="font-semibold text-base text-stone-800 dark:text-stone-100 mb-3">
+              &ldquo;{conflict.file.name || conflict.file.playTitle}&rdquo; is already in this app
+            </h3>
+            {conflict.stored ? (
+              <ul className="mb-3">
+                <li>In this app: last changed {new Date(conflict.stored.updatedAt).toLocaleString()}{conflict.stored.updatedAt > conflict.file.updatedAt && newerLabel}</li>
+                <li>In the file: last changed {new Date(conflict.file.updatedAt).toLocaleString()}{conflict.file.updatedAt > conflict.stored.updatedAt && newerLabel}</li>
+              </ul>
+            ) : (
+              <p className="mb-3">The one in this app is damaged and cannot be read.</p>
+            )}
+            <p className="mb-4">
+              Keep both to open the file as a separate project. If you replace, the version in this app is lost.
+            </p>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button
+                onClick={() => setConflict(null)}
+                className="px-4 py-2 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => openProject(conflict.file)}
+                className="px-4 py-2 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
+              >
+                Replace
+              </button>
+              <button
+                data-autofocus
+                onClick={() => openProject({
+                  ...conflict.file,
+                  id: generateId(),
+                  name: `${conflict.file.name || conflict.file.playTitle} (from file)`,
+                })}
+                className="px-4 py-2 font-medium bg-amber-500 text-white hover:bg-amber-600 rounded-lg transition-colors"
+              >
+                Keep both
+              </button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </main>
   );

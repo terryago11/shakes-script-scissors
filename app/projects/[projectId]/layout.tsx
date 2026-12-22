@@ -3,20 +3,21 @@
 import { useEffect, use, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { useProject, loadProjectFromStorage } from "@/lib/project/ProjectStore";
-import { exportProject, exportScriptHtml } from "@/lib/project/projectIO";
-import type { Cut } from "@/types/project";
-import type { Play } from "@/types/play";
+import { useProject } from "@/lib/project/ProjectStore";
+import { exportScriptHtml, exportStoredProjects } from "@/lib/project/projectIO";
+import { loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
+import type { Cut, Project } from "@/types/project";
 import SettingsModal from "@/components/SettingsModal/SettingsModal";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import { SceneJumpProvider, useSceneJump } from "@/lib/ui/SceneJumpContext";
 import { EditModeProvider, useEditMode, type EditTool } from "@/lib/ui/EditModeContext";
 import { EditNavProvider, useEditNav } from "@/lib/ui/EditNavContext";
-import { downloadExport, fetchOrExplain } from "@/lib/ui/download";
+import { downloadExport } from "@/lib/ui/download";
 import { MetricProvider } from "@/lib/ui/MetricContext";
 import { ViewModeProvider, useViewMode, type ViewMode } from "@/lib/ui/ViewModeContext";
 import { SearchProvider, useSearch } from "@/lib/ui/SearchContext";
 import { AuditionModeProvider, useAuditionMode } from "@/lib/ui/AuditionModeContext";
+import { fetchPlay } from "@/lib/ui/usePlay";
 
 // ─── Nav icons ────────────────────────────────────────────────────────────────
 
@@ -85,15 +86,41 @@ export default function ProjectLayout({
   const router = useRouter();
   const { project, activeCut, loadProject, dispatch } = useProject();
   const pathname = usePathname();
+  const [problem, setProblem] = useState<"missing" | "damaged" | null>(null);
 
   useEffect(() => {
     if (!project || project.id !== projectId) {
       const stored = loadProjectFromStorage(projectId);
       if (stored) loadProject(stored);
+      else setProblem(readStoredText(projectId) === null ? "missing" : "damaged");
     }
   }, [projectId, project, loadProject]);
 
   if (!project || project.id !== projectId) {
+    if (problem) {
+      return (
+        <div className="max-w-md mx-auto px-6 py-24 text-center text-sm text-stone-500 dark:text-stone-400">
+          <h1 className="mb-2 text-lg font-semibold text-stone-800 dark:text-stone-100">
+            {problem === "missing" ? "This project is not in this app" : "This project is damaged"}
+          </h1>
+          <p className="mb-6">
+            {problem === "missing"
+              ? "A project stays in the browser or desktop app it was made in, until that app’s data is cleared. If you have a backup file (.sss.json), open it from the home page."
+              : "What is stored for it cannot be read. If you have a backup file (.sss.json), open it from the home page."}
+          </p>
+          <div className="flex justify-center items-center gap-3">
+            <Link href="/" className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-medium transition-colors">
+              Go to the home page
+            </Link>
+            {problem === "damaged" && (
+              <button onClick={() => exportStoredProjects([projectId])} className="px-3 py-2 underline hover:text-stone-800 dark:hover:text-stone-200">
+                Download the damaged data
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex items-center justify-center min-h-screen text-stone-400 dark:text-stone-400">
         Loading project…
@@ -153,8 +180,7 @@ function ProjectNav({
   pathname,
   dispatch,
 }: {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  project: any;
+  project: Project;
   activeCut: Cut | null;
   projectId: string;
   isScriptPage: boolean;
@@ -216,7 +242,7 @@ function ProjectNav({
   }, [hamburgerOpen]);
 
   // Trigger easter egg whenever the Cut tool is exited (any exit path)
-  // Also show save reminder whenever any edit tool is exited back to "none"
+  // Also show save reminder whenever any edit tool is exited back to "none", until the next tool is picked
   const prevActiveTool = useRef<EditTool>("none");
   useEffect(() => {
     const prev = prevActiveTool.current;
@@ -224,52 +250,19 @@ function ProjectNav({
     if (prev === "cut" && activeTool !== "cut") {
       setEasterEggVisible(true);
     }
-    if (prev !== "none" && activeTool === "none") {
-      setShowSaveReminder(true);
-      const timer = setTimeout(() => setShowSaveReminder(false), 8000);
-      return () => clearTimeout(timer);
-    }
+    const left = prev !== "none" && activeTool === "none";
+    setShowSaveReminder(left);
+    if (!left) return;
+    const timer = setTimeout(() => setShowSaveReminder(false), 8000);
+    return () => clearTimeout(timer);
   }, [activeTool]);
 
-  function handleSettingsSave(updates: {
-    name?: string;
-    wordsPerMinute?: number;
-    quickChangeThresholdMinutes?: number;
-    rehearsalMinBlockMinutes?: number;
-    rehearsalMaxBlockMinutes?: number;
-    minActorStageTimeMinutes?: number;
-  }) {
-    if (updates.name !== undefined) {
-      dispatch({ type: "RENAME_PROJECT", name: updates.name });
-    }
-    const { wordsPerMinute, quickChangeThresholdMinutes, rehearsalMinBlockMinutes, rehearsalMaxBlockMinutes, minActorStageTimeMinutes } = updates;
-    if (wordsPerMinute !== undefined || quickChangeThresholdMinutes !== undefined ||
-        rehearsalMinBlockMinutes !== undefined || rehearsalMaxBlockMinutes !== undefined ||
-        minActorStageTimeMinutes !== undefined) {
-      dispatch({
-        type: "UPDATE_SETTINGS",
-        settings: {
-          ...(wordsPerMinute !== undefined ? { wordsPerMinute } : {}),
-          ...(quickChangeThresholdMinutes !== undefined ? { quickChangeThresholdMinutes } : {}),
-          ...(rehearsalMinBlockMinutes !== undefined ? { rehearsalMinBlockMinutes } : {}),
-          ...(rehearsalMaxBlockMinutes !== undefined ? { rehearsalMaxBlockMinutes } : {}),
-          ...(minActorStageTimeMinutes !== undefined ? { minActorStageTimeMinutes } : {}),
-        },
-      });
-    }
-  }
-
-  function handleExportJson() {
-    exportProject(project);
-  }
-
-  async function handleExportHtml() {
+  async function handleExportHtml(project: Project) {
     if (!activeCut) return;
     setExportingHtml(true);
     setExportMessage(null);
     try {
-      const res = await fetchOrExplain(`/api/play/${project.playId}`);
-      const play: Play = await res.json();
+      const play = await fetchPlay(project.playId);
       exportScriptHtml(play, activeCut, project.name, project.actors, project.assignments);
     } catch (e) {
       setExportMessage(`The HTML script was not exported. ${(e as Error).message}`);
@@ -278,7 +271,7 @@ function ProjectNav({
     }
   }
 
-  async function handleExportDocx(viewMode: "clean" | "standard") {
+  async function handleExportDocx(project: Project, viewMode: "clean" | "standard") {
     if (!activeCut) return;
     setExportingDocx(true);
     setExportMessage(null);
@@ -475,9 +468,7 @@ function ProjectNav({
         {settingsOpen && (
           <SettingsModal
             project={project}
-            onSave={handleSettingsSave}
             onClose={() => setSettingsOpen(false)}
-            onExportJson={handleExportJson}
             onExportHtml={handleExportHtml}
             exportingHtml={exportingHtml}
             onExportDocx={handleExportDocx}

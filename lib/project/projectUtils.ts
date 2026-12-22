@@ -1,6 +1,6 @@
 import { characterIdToName } from "@/lib/folger/TeiParser";
 import type { Play } from "@/types/play";
-import type { Cut } from "@/types/project";
+import type { Cut, Project, ProjectSettings } from "@/types/project";
 
 export function exportDateSuffix(): string {
   const now = new Date();
@@ -15,6 +15,11 @@ export function exportDateSuffix(): string {
 export function generateId(): string {
   return Math.random().toString(36).slice(2, 10) +
     Math.random().toString(36).slice(2, 10);
+}
+
+/** An empty name removes it, so that the play's title shows instead. */
+export function withSettings(project: Project, name: string, settings: ProjectSettings): Project {
+  return { ...project, name: name || undefined, settings: { ...project.settings, ...settings } };
 }
 
 /**

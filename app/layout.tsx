@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { ProjectProvider } from "@/lib/project/ProjectStore";
 import { ThemeProvider } from "@/lib/ui/ThemeContext";
+import UnsavedNotice from "@/components/UnsavedNotice";
 
 export const metadata: Metadata = {
   title: "ShakesScriptScissors",
@@ -30,7 +31,10 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen font-sans bg-white dark:bg-stone-950 dark:text-stone-100">
         <ThemeProvider>
-          <ProjectProvider>{children}</ProjectProvider>
+          <ProjectProvider>
+            {children}
+            <UnsavedNotice />
+          </ProjectProvider>
         </ThemeProvider>
       </body>
     </html>

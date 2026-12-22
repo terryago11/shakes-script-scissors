@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useReducer, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useReducer, useEffect, useCallback, useState } from "react";
 import type { Project, Actor, ActorAssignment, CastOption, Cut, ProjectSettings } from "@/types/project";
 import type { ScriptUnit, Speech } from "@/types/play";
 import type { SpeechEdit, EditOp } from "@/types/edit";
@@ -8,10 +8,11 @@ import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
-import { generateId, defaultColors } from "./projectUtils";
-import { PROJECT_VERSION, upgradeProject } from "./upgradeProject";
+import { exportProject } from "./projectIO";
+import { StoredCopy, deleteStoredProject } from "./projectStorage";
+import { generateId, defaultColors, withSettings } from "./projectUtils";
+import { PROJECT_VERSION } from "./upgradeProject";
 
-const STORAGE_PREFIX = "sss_project_";
 const MAX_HISTORY = 20;
 
 // --- State and actions ---
@@ -34,6 +35,8 @@ const initialState: ProjectState = {
 
 type ProjectAction =
   | { type: "LOAD"; project: Project }
+  /** Another tab saved the open project: take its version over, staying on this tab's draft */
+  | { type: "SYNC"; project: Project }
   | { type: "UNLOAD" }
   | { type: "SET_ACTIVE_CUT"; cutId: string }
   /** Cut whole units and parts of lines. `sceneUnits`: the expanded units of the scenes involved. */
@@ -52,13 +55,11 @@ type ProjectAction =
   | { type: "UPDATE_ACTOR"; actorId: string; name: string; color: string }
   | { type: "DELETE_ACTOR"; actorId: string }
   | { type: "ASSIGN_CHARACTER"; characterId: string; actorId: string | null }
-  | { type: "RENAME_PROJECT"; name: string }
   | { type: "SET_SCENE_ORDER"; sceneOrder: string[] }
   | { type: "SET_SD_CHARACTERS"; stageId: string; characters: string[] }
-  | { type: "REPLACE_PROJECT"; project: Project }
   | { type: "SET_PAUSE"; afterSceneId: string; name: string; minutes: number }
   | { type: "REMOVE_PAUSE"; afterSceneId: string }
-  | { type: "UPDATE_SETTINGS"; settings: Partial<ProjectSettings> }
+  | { type: "UPDATE_SETTINGS"; name: string; settings: ProjectSettings }
   | { type: "REASSIGN_SPEECH"; sceneUnits: ScriptUnit[]; unitId: string; characterIds: string[] | null }
   | { type: "SET_CHARACTER_ALIAS"; characterId: string; alias: string | null }
   | { type: "TOGGLE_CHARACTER_LINK"; charIdA: string; charIdB: string }
@@ -103,28 +104,32 @@ type ProjectAction =
     };
 
 export function reducer(state: ProjectState, action: ProjectAction): ProjectState {
-  if (!state.project && action.type !== "LOAD" && action.type !== "REPLACE_PROJECT") {
+  if (!state.project && action.type !== "LOAD") {
     return state;
   }
 
   switch (action.type) {
-    case "LOAD":
-    case "REPLACE_PROJECT": {
-      const activeCutId = action.project.activeCutId ||
-        action.project.cuts[0]?.id || null;
-      return { project: action.project, activeCutId, undoStack: [], redoStack: [] };
+    case "LOAD": {
+      const { cuts, activeCutId } = action.project;
+      const activeCut = cuts.find((c) => c.id === activeCutId) ?? cuts[0];
+      return { project: action.project, activeCutId: activeCut.id, undoStack: [], redoStack: [] };
+    }
+
+    case "SYNC": {
+      const before = state.project!.cuts.find((c) => c.id === state.activeCutId);
+      const after = action.project.cuts.find((c) => c.id === state.activeCutId);
+      if (!after) return reducer(state, { type: "LOAD", project: action.project });
+      // The undo steps hold whole drafts, so on a changed draft they would undo the other tab's edits
+      const sameDraft = JSON.stringify(before) === JSON.stringify(after);
+      return {
+        ...state,
+        project: action.project,
+        ...(sameDraft ? {} : { undoStack: [], redoStack: [] }),
+      };
     }
 
     case "UNLOAD":
       return { project: null, activeCutId: null, undoStack: [], redoStack: [] };
-
-    case "RENAME_PROJECT":
-      return {
-        ...state,
-        project: state.project
-          ? { ...state.project, name: action.name, updatedAt: now() }
-          : null,
-      };
 
     case "SET_ACTIVE_CUT":
       return {
@@ -145,7 +150,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
         ...state,
         project: {
           ...state.project,
-          cuts: state.project.cuts.map((c) => c.id === state.activeCutId ? prev : c),
+          cuts: state.project.cuts.map((c) => c.id === state.activeCutId ? { ...prev, name: c.name } : c),
           updatedAt: now(),
         },
         undoStack: state.undoStack.slice(0, -1),
@@ -161,7 +166,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
         ...state,
         project: {
           ...state.project,
-          cuts: state.project.cuts.map((c) => c.id === state.activeCutId ? next : c),
+          cuts: state.project.cuts.map((c) => c.id === state.activeCutId ? { ...next, name: c.name } : c),
           updatedAt: now(),
         },
         undoStack: [...state.undoStack, curr],
@@ -217,45 +222,8 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
 
     case "ADD_CUT": {
       const p = state.project!;
-      const source = action.cloneFromId
-        ? p.cuts.find((c) => c.id === action.cloneFromId)
-        : null;
-      const newCut: Cut = {
-        id: generateId(),
-        name: action.name,
-        createdAt: now(),
-        cutMap: source ? { ...source.cutMap } : {},
-        lineCutMap: source?.lineCutMap ? { ...source.lineCutMap } : {},
-        speechEdits: source?.speechEdits ? { ...source.speechEdits } : {},
-        sceneOrder: source?.sceneOrder ? [...source.sceneOrder] : undefined,
-        stageDirectionEdits: source?.stageDirectionEdits ? { ...source.stageDirectionEdits } : undefined,
-        pauses: source?.pauses ? { ...source.pauses } : undefined,
-        speechReassignments: source?.speechReassignments ? { ...source.speechReassignments } : undefined,
-        characterAliases: source?.characterAliases ? { ...source.characterAliases } : undefined,
-        characterLinks: source?.characterLinks
-          ? source.characterLinks.map(([a, b]) => [a, b] as [string, string])
-          : undefined,
-        speechSplits: source?.speechSplits
-          ? Object.fromEntries(Object.entries(source.speechSplits).map(([k, v]) => [k, { ...v }]))
-          : undefined,
-        insertions: source?.insertions
-          ? Object.fromEntries(Object.entries(source.insertions).map(([k, v]) => [k, { ...v, lines: [...v.lines] }]))
-          : undefined,
-        stageDurations: source?.stageDurations ? { ...source.stageDurations } : undefined,
-        partIndentOverrides: source?.partIndentOverrides ? { ...source.partIndentOverrides } : undefined,
-        insertedSDs: source?.insertedSDs
-          ? Object.fromEntries(Object.entries(source.insertedSDs).map(([k, v]) => [k, { ...v, characters: [...v.characters] }]))
-          : undefined,
-        sdFlagOverrides: source?.sdFlagOverrides
-          ? Object.fromEntries(Object.entries(source.sdFlagOverrides).map(([k, v]) => [k, { ...v }]))
-          : undefined,
-        lineSongOverrides: source?.lineSongOverrides ? { ...source.lineSongOverrides } : undefined,
-        sdTextEdits: source?.sdTextEdits ? { ...source.sdTextEdits } : undefined,
-        deliveryNoteEdits: source?.deliveryNoteEdits ? { ...source.deliveryNoteEdits } : undefined,
-        sceneSubdivisions: source?.sceneSubdivisions
-          ? Object.fromEntries(Object.entries(source.sceneSubdivisions).map(([k, v]) => [k, v.map((s) => ({ ...s }))]))
-          : undefined,
-      };
+      const source = p.cuts.find((c) => c.id === action.cloneFromId) ?? { cutMap: {} };
+      const newCut: Cut = { ...source, id: generateId(), name: action.name, createdAt: now() };
       const newProject = {
         ...p,
         cuts: [...p.cuts, newCut],
@@ -396,17 +364,11 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       return withUndo(state, (c) => ({ ...c, pauses: rest }));
     }
 
-    case "UPDATE_SETTINGS": {
-      const p = state.project!;
+    case "UPDATE_SETTINGS":
       return {
         ...state,
-        project: {
-          ...p,
-          settings: { ...(p.settings ?? { wordsPerMinute: 135 }), ...action.settings },
-          updatedAt: now(),
-        },
+        project: { ...withSettings(state.project!, action.name, action.settings), updatedAt: now() },
       };
-    }
 
     case "REASSIGN_SPEECH":
       return withUndo(state, (c) => reassignSpeech(c, action.sceneUnits, action.unitId, action.characterIds));
@@ -777,29 +739,59 @@ interface ProjectContextValue {
   activeCut: Cut | null;
   dispatch: React.Dispatch<ProjectAction>;
   createProject: (playId: string, playTitle: string, name?: string) => Project;
+  /** Open a project and store it, over any version already stored under its id */
   loadProject: (project: Project) => void;
-  unloadProject: () => void;
+  /** Delete stored projects, and close the open one if it is among them */
+  deleteProjects: (projectIds: string[]) => void;
+  /** The last edits could not be saved */
+  unsaved: boolean;
   canUndo: boolean;
   canRedo: boolean;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
 
-export function ProjectProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
+const storedCopy = new StoredCopy();
 
-  // Persist to localStorage on every project change
+export function ProjectProvider({ children }: { children: React.ReactNode }) {
+  const [state, rawDispatch] = useReducer(reducer, initialState);
+  const [unsaved, setUnsaved] = useState(false);
+
+  // Save on every project change
   useEffect(() => {
-    if (!state.project) return;
-    try {
-      localStorage.setItem(
-        `${STORAGE_PREFIX}${state.project.id}`,
-        JSON.stringify(state.project)
-      );
-    } catch {
-      // localStorage might be full or unavailable — silently ignore
-    }
+    if (state.project) storedCopy.save(state.project);
+    setUnsaved(storedCopy.unsaved !== null);
   }, [state.project]);
+
+  /** Bring this tab up to date with what other tabs saved, or save what did not fit before */
+  const refresh = useCallback(() => {
+    const newer = storedCopy.takeChanges();
+    if (newer) rawDispatch({ type: "SYNC", project: newer });
+    if (storedCopy.unsaved) storedCopy.save(storedCopy.unsaved);
+    setUnsaved(storedCopy.unsaved !== null);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("storage", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [refresh]);
+
+  // Look at the stored copy before every edit too, so that an edit never lands on an old version
+  const dispatch = useCallback((action: ProjectAction) => {
+    refresh();
+    rawDispatch(action);
+  }, [refresh]);
+
+  const loadProject = useCallback((project: Project) => {
+    // Opening another project drops edits that could not be saved: hand them over as a file
+    if (storedCopy.unsaved) exportProject(storedCopy.unsaved);
+    storedCopy.open(project.id);
+    rawDispatch({ type: "LOAD", project });
+  }, []);
 
   const createProject = useCallback((playId: string, playTitle: string, name?: string): Project => {
     const id = generateId();
@@ -824,17 +816,18 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       createdAt: now(),
       updatedAt: now(),
     };
-    dispatch({ type: "LOAD", project });
+    loadProject(project);
     return project;
-  }, []);
+  }, [loadProject]);
 
-  const loadProject = useCallback((project: Project) => {
-    dispatch({ type: "LOAD", project });
-  }, []);
-
-  const unloadProject = useCallback(() => {
-    dispatch({ type: "UNLOAD" });
-  }, []);
+  const deleteProjects = useCallback((projectIds: string[]) => {
+    if (storedCopy.id && projectIds.includes(storedCopy.id)) {
+      storedCopy.open(null);
+      rawDispatch({ type: "UNLOAD" });
+    }
+    projectIds.forEach(deleteStoredProject);
+    refresh();
+  }, [refresh]);
 
   const activeCut = state.project && state.activeCutId
     ? state.project.cuts.find((c) => c.id === state.activeCutId) ?? null
@@ -849,7 +842,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
         dispatch,
         createProject,
         loadProject,
-        unloadProject,
+        deleteProjects,
+        unsaved,
         canUndo: state.undoStack.length > 0,
         canRedo: state.redoStack.length > 0,
       }}
@@ -863,45 +857,4 @@ export function useProject() {
   const ctx = useContext(ProjectContext);
   if (!ctx) throw new Error("useProject must be used within a ProjectProvider");
   return ctx;
-}
-
-export interface ProjectSummary {
-  id: string;
-  playId: string;
-  playTitle: string;
-  name?: string;
-  updatedAt: string;
-}
-
-/** Load a full project from localStorage by ID */
-export function loadProjectFromStorage(projectId: string): Project | null {
-  try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${projectId}`);
-    if (!raw) return null;
-    const project = JSON.parse(raw) as Project;
-    // Migrate speechReassignments: v1 stored string values; v2 stores string[]
-    for (const cut of project.cuts ?? []) {
-      if (cut.speechReassignments) {
-        const migrated: Record<string, string[]> = {};
-        for (const [k, v] of Object.entries(cut.speechReassignments)) {
-          migrated[k] = typeof v === "string" ? [v] : (v as string[]);
-        }
-        cut.speechReassignments = migrated;
-      }
-    }
-    return upgradeProject(project);
-  } catch {
-    return null;
-  }
-}
-
-/** List all project IDs stored in localStorage */
-export function listStoredProjectIds(): string[] {
-  try {
-    return Object.keys(localStorage)
-      .filter((k) => k.startsWith(STORAGE_PREFIX))
-      .map((k) => k.slice(STORAGE_PREFIX.length));
-  } catch {
-    return [];
-  }
 }

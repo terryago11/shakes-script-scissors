@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import type { Play } from "@/types/play";
+import { fetchOrExplain, LoginExpiredError } from "./download";
 
 /** GET JSON from this app's API. When the login has expired, go to the login page. */
 export async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (res.status === 401) {
+  try {
+    return (await fetchOrExplain(url)).json();
+  } catch (e) {
+    if (!(e instanceof LoginExpiredError)) throw e;
     window.location.assign("/login");
     return new Promise(() => {}); // never settles: this page is going away
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
 }
 
 export function fetchPlay(playId: string): Promise<Play> {

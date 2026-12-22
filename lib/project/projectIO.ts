@@ -2,8 +2,11 @@ import { z } from "zod";
 import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
 import type { Play } from "@/types/play";
 import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
+import { sanitizeName } from "@/lib/export/fileNames";
+import { loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
 import { exportDateSuffix } from "@/lib/project/projectUtils";
 import { upgradeProject } from "@/lib/project/upgradeProject";
+import { saveFile } from "@/lib/ui/download";
 
 // --- Zod schema for validation on import ---
 
@@ -30,13 +33,21 @@ const CastOptionSchema = z.object({
   createdAt: z.string(),
 }).transform(({ actors: _actors, ...rest }) => rest);
 
+const SpeechEditSchema = z.object({
+  unitId: z.string(),
+  ops: z.array(z.discriminatedUnion("type", [
+    z.object({ type: z.literal("cut"), lineId: z.string(), start: z.number(), end: z.number() }),
+    z.object({ type: z.literal("insert"), lineId: z.string(), offset: z.number(), text: z.string() }),
+  ])),
+});
+
 export const CutSchema = z.object({
   id: z.string(),
   name: z.string(),
   createdAt: z.string(),
   cutMap: z.record(z.string(), z.enum(["cut", "kept"])),
   lineCutMap: z.record(z.string(), z.enum(["cut", "kept"])).optional(),
-  speechEdits: z.record(z.string(), z.unknown()).optional(),
+  speechEdits: z.record(z.string(), SpeechEditSchema).optional(),
   sceneOrder: z.array(z.string()).optional(),
   stageDirectionEdits: z.record(z.string(), z.array(z.string())).optional(),
   pauses: z.record(z.string(), z.object({ name: z.string(), minutes: z.number() })).optional(),
@@ -116,14 +127,11 @@ const ProjectSchema = z.object({
   updatedAt: z.string(),
 });
 
-/** Download the project as a JSON file */
-export function exportProject(project: Project): void {
-  const json = JSON.stringify(project, null, 2);
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  const displayName = project.name || project.playTitle;
-  const safeName = displayName.replace(/[^a-z0-9]/gi, "-").toLowerCase();
+function download(content: string | Blob, type: string, fileName: string): void {
+  saveFile(new Blob([content], { type }), fileName);
+}
+
+function projectFile(project: Project): { name: string; text: string } {
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, "0");
   const mm = String(now.getMonth() + 1).padStart(2, "0");
@@ -132,10 +140,33 @@ export function exportProject(project: Project): void {
   const min = String(now.getMinutes()).padStart(2, "0");
   const sss = String(now.getMilliseconds()).padStart(3, "0");
   const timestamp = `${dd}${mm}${yyyy}-${hh}${min}-${sss}`;
-  a.href = url;
-  a.download = `${safeName}+${timestamp}.sss.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+  return {
+    name: `${sanitizeName(project.name || project.playTitle)}+${timestamp}.sss.json`,
+    text: JSON.stringify(project, null, 2),
+  };
+}
+
+/** Download the project as a JSON file */
+export function exportProject(project: Project): void {
+  const file = projectFile(project);
+  download(file.text, "application/json", file.name);
+}
+
+/**
+ * Download stored projects: one as its project file, more as a ZIP of them, because browsers
+ * drop the downloads after the tenth. A damaged project is saved as the text that is stored.
+ */
+export async function exportStoredProjects(projectIds: string[]): Promise<void> {
+  const files = projectIds.map((id) => {
+    const project = loadProjectFromStorage(id);
+    return project ? projectFile(project) : { name: `damaged-project-${id}.txt`, text: readStoredText(id) ?? "" };
+  });
+  if (files.length === 1) return download(files[0].text, "application/json", files[0].name);
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  // Numbered, since projects can share a name
+  files.forEach((file, i) => zip.file(`${i + 1}-${file.name}`, file.text));
+  download(await zip.generateAsync({ type: "blob" }), "application/zip", `shakes-projects-${exportDateSuffix()}.zip`);
 }
 
 /** Parse and validate a project from a JSON string (e.g. from file import) */
@@ -144,14 +175,24 @@ export function importProjectFromJson(json: string): Project {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error("Invalid JSON file");
+    throw new Error("This file is not a project file, or it is damaged.");
   }
   const result = ProjectSchema.safeParse(parsed);
   if (!result.success) {
-    const issues = result.error.issues.map((i) => i.message).join(", ");
-    throw new Error(`Invalid project file: ${issues}`);
+    const { path, message } = result.error.issues[0];
+    throw new Error(`This file is not a project file, or it is damaged. (${[...path, message].join(" › ")})`);
   }
   return upgradeProject(result.data as Project);
+}
+
+/** Whether a project file holds the same as what is stored here under its id. */
+export function matchesStored(file: Project): boolean {
+  try {
+    const stored = importProjectFromJson(readStoredText(file.id) ?? "");
+    return JSON.stringify({ ...stored, updatedAt: "" }) === JSON.stringify({ ...file, updatedAt: "" });
+  } catch {
+    return false;
+  }
 }
 
 /** Download the cut script as a self-contained HTML file */
@@ -163,16 +204,8 @@ export function exportScriptHtml(
   assignments?: ActorAssignment[]
 ): void {
   const html = generateScriptHtml(play, cut, projectName, actors, assignments);
-  const blob = new Blob([html], { type: "text/html" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  const displayName = projectName || play.title;
-  const safeName = displayName.replace(/[^a-z0-9]/gi, "-").toLowerCase();
-  const safeCut = cut.name.replace(/[^a-z0-9]/gi, "-").toLowerCase();
-  a.href = url;
-  a.download = `${safeName}-${safeCut}-${exportDateSuffix()}.html`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const fileName = `${sanitizeName(projectName || play.title)}-${sanitizeName(cut.name)}-${exportDateSuffix()}.html`;
+  download(html, "text/html", fileName);
 }
 
 /** Open a file picker and return the imported Project */

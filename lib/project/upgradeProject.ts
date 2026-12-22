@@ -96,7 +96,7 @@ function moveEdits(cut: Cut, movedWords: Record<string, MovedWords[]>, speeches:
     }
   }
 
-  const moveLines = <T>(saved: Record<string, T> | undefined) => saved && Object.fromEntries(
+  const moveLines = <T>(saved: Record<string, T>): Record<string, T> => Object.fromEntries(
     Object.entries(saved).flatMap(([id, value]) => (
       Object.entries(movedWords).find(([key]) => key.endsWith(` ${id}`))?.[1]
         .map(([, line]) => [lineId(line), value]) ?? [[id, value]]
@@ -104,9 +104,9 @@ function moveEdits(cut: Cut, movedWords: Record<string, MovedWords[]>, speeches:
   );
   return {
     ...cut,
-    speechEdits: cut.speechEdits && speechEdits,
-    lineCutMap: moveLines(cut.lineCutMap),
-    lineSongOverrides: moveLines(cut.lineSongOverrides),
+    ...(cut.speechEdits && { speechEdits }),
+    ...(cut.lineCutMap && { lineCutMap: moveLines(cut.lineCutMap) }),
+    ...(cut.lineSongOverrides && { lineSongOverrides: moveLines(cut.lineSongOverrides) }),
   };
 }
 

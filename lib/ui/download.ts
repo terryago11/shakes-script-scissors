@@ -1,3 +1,9 @@
+export class LoginExpiredError extends Error {
+  constructor() {
+    super("Your login has expired. Reload the page to log in again.");
+  }
+}
+
 /** fetch, with an Error whose message can be shown to the user when it does not succeed. */
 export async function fetchOrExplain(url: string, init?: RequestInit): Promise<Response> {
   let res: Response;
@@ -6,7 +12,7 @@ export async function fetchOrExplain(url: string, init?: RequestInit): Promise<R
   } catch {
     throw new Error("Could not reach the server. Check your connection and try again.");
   }
-  if (res.status === 401) throw new Error("Your login has expired. Reload the page to log in again.");
+  if (res.status === 401) throw new LoginExpiredError();
   if (!res.ok) throw new Error("Something went wrong on the server. Try again.");
   return res;
 }

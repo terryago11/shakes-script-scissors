@@ -63,7 +63,7 @@ To create a portable backup file:
 
 **Re-export after every session.** If in doubt, download a fresh `.sss.json` before closing the tab.
 
-To open a saved project: from the home page, click **Open Project** and select your `.sss.json` file, or drag it onto the page.
+To open a saved project: from the home page, click **Open Project** and select your `.sss.json` file.
 
 ---
 
@@ -71,7 +71,7 @@ To open a saved project: from the home page, click **Open Project** and select y
 
 A project can have multiple cuts — different versions of the script:
 
-- The **Cut selector** (in the ⚙ settings panel) shows all cuts and lets you switch, rename, duplicate, or delete them
+- The **Draft** picker (in the ⚙ settings panel) shows all cuts and lets you switch, rename, duplicate, or delete them
 - Each cut stores its own marks, line counts, actor assignments, and scene order independently
 
 ---

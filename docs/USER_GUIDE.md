@@ -171,7 +171,7 @@ A small right-aligned line number appears every 5 lines in each scene, making it
 
 A project can hold many cuts — different versions of the script. Examples: "First pass", "Matinee", "Touring", "Director's cut".
 
-**Switching cuts**: open ⚙ Settings → the Cut selector shows all cuts; click to switch.
+**Switching cuts**: open ⚙ Settings → the **Draft** picker shows all cuts; pick one to switch.
 
 **Each cut stores independently**:
 - Word-level cuts
@@ -184,9 +184,9 @@ A project can hold many cuts — different versions of the script. Examples: "Fi
 - Intermissions (pauses)
 
 **Actions**:
-- **Rename**: double-click a cut name in the selector.
-- **Duplicate**: click the copy icon. The duplicate gets a new name and inherits all marks, assignments, and aliases.
-- **Delete**: click the trash icon (requires confirmation).
+- **Rename**: click **Rename** next to the picker, type the new name, and press **Enter** or click away. **Esc** cancels.
+- **Duplicate**: click **+ New**, and under *Start from* pick the cut to clone. The new cut gets everything the old one has.
+- **Delete**: click **Delete** next to the picker, and confirm. A deleted cut cannot be brought back. A project always keeps at least one cut.
 
 ---
 
@@ -450,11 +450,12 @@ Click the **⚙ gear** icon in the nav bar.
 
 | Setting | Description |
 |---------|-------------|
-| Project name | Optional display name for this production (e.g. "2026 Tour") |
+| Project name | Optional display name for this production (e.g. "2026 Tour"). Clear it to go back to the play's title |
 | Words per minute | Base rate for running-time calculations |
 | Quick-change threshold | Minimum costume-change time in minutes (default: 2.0) |
 | Theme | **Light** / **Dark** / **Auto** (follows OS) / **1602** — a Renaissance printing-press theme with parchment background and period typography; toggle also available on the home and login pages via the ☼ ☽ □ ✒ buttons |
-| Save Project (.sss.json) | Download the project file to disk — your durable backup |
+| Min actor stage time | Actors with less stage time than this are flagged in Casting (default: 10 minutes). Set it to 0 for no flags |
+| Save Project (.sss.json) | Save what you typed in Settings, and download the project file to disk — your durable backup |
 | Export as HTML | Download a self-contained HTML file of the full cut script (one-way, cannot be re-imported) |
 | Export as Word | Download the full cut as `.docx` (Clean or Standard mode); one-way export: only highlighting can be imported back — see [Exporting](#9-exporting) |
 
@@ -464,9 +465,13 @@ Click the **⚙ gear** icon in the nav bar.
 
 **Auto-save**: every change is automatically saved to the app's localStorage. If you close and reopen the app, your work is still there — *as long as you use the same device and haven't cleared app data.*
 
+If saving fails because the app has no storage left, a red notice stays on screen until your changes are saved. Click **Download backup** in it, then delete old projects on the home page to make room.
+
+**Two tabs**: you can keep a project open in more than one browser tab, for example Script in one and Casting in another. Each tab picks up what the others save. When another tab changes the cut you are working on, your undo history for that cut is cleared.
+
 **Backup file**: click ⚙ → **Save Project** to download a `.sss.json` file. Keep this as your portable backup — re-export after every session.
 
-**Open a project**: from the home page, click **Open Project** and select your `.sss.json` file, or drag it onto the home page.
+**Open a project**: from the home page, click **Open Project** and select your `.sss.json` file. If a different version of that project is already in the app, you are shown which one is newer, and can keep both or replace the one in the app.
 
 ### ⚠️ Storage risks
 
@@ -475,12 +480,12 @@ App localStorage is **ephemeral**. Your work will be lost if any of the followin
 - You clear app data or cookies (web: "Clear browsing data" in browser settings; desktop: reinstall)
 - You open the app in a private / incognito window (web only — storage is wiped when the window closes)
 - You switch to a different device (or a different browser, on web)
-- Storage quotas are enforced and old data is evicted
+- The browser runs low on disk space and evicts the app's data
 - The app is reinstalled or the computer is wiped
 
 **Treat auto-save as a convenience, not a backup.** Download a `.sss.json` file regularly via ⚙ → **Save Project**, and store it somewhere safe (cloud storage, email, USB).
 
-**Multiple projects**: the home page lists all projects currently stored in the app. Click a project card to open it.
+**Multiple projects**: the home page lists all projects currently stored in the app. Click a project card to open it, **↓ Save** to download its project file, or **× Delete** to remove it from the app (you are asked to confirm). **↓ Save all** downloads every project in one `.zip`; unzip it before you open a project from it. **Delete all** removes every project; your theme stays.
 
 ---
 

@@ -73,10 +73,10 @@ A complete list of capabilities for power users. For a full walkthrough, see the
 | Feature | Details |
 |---------|---------|
 | **Multiple cuts per project** | Unlimited named versions (e.g. "First pass", "Matinee", "Touring") |
-| **Switch between cuts** | ⚙ Settings → Cut selector |
-| **Rename** | Double-click any cut name |
-| **Duplicate** | Copies all marks, assignments, aliases, and links |
-| **Delete** | Requires confirmation |
+| **Switch between cuts** | ⚙ Settings → Draft picker |
+| **Rename** | ⚙ Settings → Rename |
+| **Duplicate** | ⚙ Settings → + New → clone; copies everything in the cut, including characters marked for removal |
+| **Delete** | ⚙ Settings → Delete; requires confirmation |
 | **Independent per cut** | Each cut stores its own cuts, line edits, scene order, assignments, aliases, links, durations, and pauses |
 
 ---
