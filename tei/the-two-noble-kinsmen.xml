@@ -32,13 +32,10 @@
 <role><name>Pirithous</name></role>
 </castItem>
 <castItem sameAs="#QUEENS.1_TNK">
-<role><name>Queens.1</name></role>
 </castItem>
 <castItem sameAs="#QUEENS.2_TNK">
-<role><name>Queens.2</name></role>
 </castItem>
 <castItem sameAs="#QUEENS.3_TNK">
-<role><name>Queens.3</name></role>
 </castItem>
 <castItem sameAs="#Jailer_TNK">
 <role><name>Jailer</name></role>
@@ -53,10 +50,8 @@
 <role><name>Wooer</name></role>
 </castItem>
 <castItem sameAs="#FRIENDS.1_TNK">
-<role><name>Friends.1</name></role>
 </castItem>
 <castItem sameAs="#FRIENDS.2_TNK">
-<role><name>Friends.2</name></role>
 </castItem>
 <castItem sameAs="#Doctor_TNK">
 <role><name>Doctor</name></role>
@@ -74,28 +69,20 @@
 <role><name>Gentleman</name></role>
 </castItem>
 <castItem sameAs="#KNIGHTS.PALAMON.0.1_TNK">
-<role><name>Knights.Palamon.0.1</name></role>
 </castItem>
 <castItem sameAs="#KNIGHTS.PALAMON.0.2_TNK">
-<role><name>Knights.Palamon.0.2</name></role>
 </castItem>
 <castItem sameAs="#KNIGHTS.PALAMON.0.3_TNK">
-<role><name>Knights.Palamon.0.3</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.1_TNK">
-<role><name>Countrymen.0.1</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.2_TNK">
-<role><name>Countrymen.0.2</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.3_TNK">
-<role><name>Countrymen.0.3</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.4_TNK">
-<role><name>Countrymen.0.4</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.5_TNK">
-<role><name>Countrymen.0.5</name></role>
 </castItem>
 <castItem sameAs="#Schoolmaster_TNK">
 <role><name>Schoolmaster</name></role>
@@ -116,13 +103,10 @@
 <role><name>Servant</name></role>
 </castItem>
 <castItem sameAs="#MESSENGERS.X.1_TNK">
-<role><name>Messengers.X.1</name></role>
 </castItem>
 <castItem sameAs="#MESSENGERS.X.2_TNK">
-<role><name>Messengers.X.2</name></role>
 </castItem>
 <castItem sameAs="#MESSENGERS.X.3_TNK">
-<role><name>Messengers.X.3</name></role>
 </castItem>
 <castItem sameAs="#Epilogue_TNK">
 <role><name>Epilogue</name></role>

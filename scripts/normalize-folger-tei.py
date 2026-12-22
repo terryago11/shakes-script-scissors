@@ -152,7 +152,7 @@ def collect_lines_from_sp(sp_el):
 def build_cast_list(root):
     """
     Build a list of (char_id, char_name) from Folger's <particDesc><listPerson>.
-    Returns list of (id, name) tuples.
+    Returns list of (id, name) tuples. The name is None for unnamed members of a group.
     """
     cast = []
     seen = set()
@@ -168,11 +168,7 @@ def build_cast_list(root):
         seen.add(char_id)
         # Get name from <persName><name>
         name_el = person.find(f".//{ns('name')}")
-        if name_el is not None and name_el.text:
-            name = name_el.text.strip()
-        else:
-            # Fallback: use the ID stem
-            name = char_id.split("_")[0].replace("#", "").title()
+        name = name_el.text.strip() if name_el is not None and name_el.text else None
         cast.append((f"#{char_id}", name))
     return cast
 
@@ -211,7 +207,8 @@ def normalize(input_path, output_path):
     for char_id, char_name in cast_items:
         # castItem sameAs="#CharId"
         lines_out.append(f'<castItem sameAs="{xml_escape(char_id)}">')
-        lines_out.append(f'<role><name>{xml_escape(char_name)}</name></role>')
+        if char_name:
+            lines_out.append(f'<role><name>{xml_escape(char_name)}</name></role>')
         lines_out.append('</castItem>')
     lines_out.append('</castList>')
     lines_out.append('</front>')

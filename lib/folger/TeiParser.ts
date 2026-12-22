@@ -588,13 +588,13 @@ function extractCastList(teiChildren: unknown[], playId: string): Character[] {
     // Some castItems use <role><name>King Claudius</name></role>,
     // others use <role>A Lord</role> (text directly in <role>, no <name> child).
     // When the TEI provides a name, use it verbatim — it's authored by Folger editors.
-    // Only run normalizeCharacterName on the ID stem fallback (for unnamed group chars).
+    // Only unnamed members of a group get a name made from their id.
     const teiName = nameNode
       ? extractAllText(getChildren(nameNode)).trim().replace(/\s+/g, " ")
       : roleNode
         ? extractAllText(getChildren(roleNode)).trim().replace(/\s+/g, " ")
         : null;
-    const name = teiName ?? normalizeCharacterName(id.replace(/^#/, "").replace(/_.*$/, ""));
+    const name = teiName ?? characterIdToName(id);
 
     if (!chars.find((c) => c.id === id)) {
       chars.push({ id, name });
@@ -605,216 +605,71 @@ function extractCastList(teiChildren: unknown[], playId: string): Character[] {
   return chars;
 }
 
-/**
- * Normalize character names from TEI ID stems into readable Title Case display names.
- *
- * ID patterns observed across the corpus (stem = part before _PlayId):
- *
- *   Simple:
- *     ATTENDANTS          → Attendants
- *     PLAYERS.1           → First Player
- *     PLAYERS.0.1         → First Player       (decimal ordinal)
- *     PLAYERS.King        → Player King
- *     PLAYERS.Queen       → Player Queen
- *
- *   With qualifier (GROUP.QUALIFIER.N or GROUP.QUALIFIER.N.M):
- *     LORDS.COURT.2       → Second Court Lord
- *     LORDS.DUMAINE.1     → First Lord Dumaine (proper name → append after noun)
- *     ATTENDANTS.KING.0.1 → First King Attendant
- *     SOLDIERS.0.1        → First Soldier
- *
- *   Qualifier only, no number (GROUP.QUALIFIER):
- *     FOLLOWERS.LAERTES   → Laertes' Follower  (proper name → possessive)
- *     ATTENDANTS.GUARDS   → Attendant Guards   (common noun → compound)
- *
- *   CamelCase compounds:
- *     GravediggersCompanion → Gravedigger's Companion
- *     Gravedigger           → Gravedigger  (no change)
- */
-function normalizeCharacterName(raw: string): string {
-  const ordinals: Record<string, string> = {
-    "0": "First", "1": "First", "2": "Second", "3": "Third", "4": "Fourth",
-    "5": "Fifth", "6": "Sixth", "7": "Seventh", "8": "Eighth", "9": "Ninth",
-  };
+const ORDINALS = ["First", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth"];
 
-  // Already contains apostrophe → already human-readable, just title-case
-  if (raw.includes("'")) return toTitleCase(raw);
-
-  // Only process dotted patterns here — split on dots first
-  if (raw.includes(".")) {
-    const parts = raw.split(".").map((p) => p.trim());
-
-    // Derive the singular group noun from parts[0] (always the group)
-    const groupSingular = toTitleCase(decapitalizePlural(parts[0]));
-
-    // Single-letter group prefix (e.g. "X.Officer" in some DraCor data) — just use the rest
-    if (groupSingular.length === 1) return toTitleCase(parts.slice(1).join(" "));
-
-    // Collect the remaining parts
-    const rest = parts.slice(1);
-
-    // All-numeric tail? → ordinal (e.g. PLAYERS.1 or PLAYERS.0.1)
-    // "all-numeric tail" = last part is a digit, second-to-last is also a digit (decimal) or nothing
-    const lastPart = rest[rest.length - 1];
-    const isNumericTail = /^\d+$/.test(lastPart);
-
-    if (isNumericTail) {
-      const ord = ordinals[lastPart] ?? `${lastPart}th`;
-      // Middle qualifier parts (everything between group and the final number)
-      const qualifiers = rest.slice(0, -1).filter((p) => !/^\d+$/.test(p));
-      if (qualifiers.length === 0) {
-        // e.g. PLAYERS.1, SOLDIERS.0.1 → "First Player"
-        return `${ord} ${groupSingular}`;
-      } else {
-        // e.g. LORDS.COURT.2 → "Second Court Lord"
-        //      LORDS.DUMAINE.1 → "First Lord Dumaine"  (proper name goes after)
-        //      ATTENDANTS.KING.0.1 → "First King Attendant"
-        const qualifier = toTitleCase(qualifiers.join(" "));
-        if (isProperName(qualifiers[0])) {
-          // Proper name: "First Lord Dumaine"
-          return `${ord} ${groupSingular} ${qualifier}`;
-        } else {
-          // Common noun qualifier: "Second Court Lord"
-          return `${ord} ${qualifier} ${groupSingular}`;
-        }
-      }
-    }
-
-    // Non-numeric tail → single qualifier word (GROUP.QUALIFIER)
-    // e.g. FOLLOWERS.LAERTES, ATTENDANTS.GUARDS, PLAYERS.Queen
-    // Groups that describe internal roles (not possession) always compound:
-    //   PLAYERS.King → Player King (not "King's Player")
-    // Groups that belong to someone use possessive: FOLLOWERS.LAERTES → Laertes' Follower
-    // Title/honorific groups always use compound (Title Name): DOCTOR.PINCH → Dr Pinch
-    const noPossessiveGroups = new Set(["player", "players"]);
-    const titleGroups = new Set([
-      "doctor", "dr", "friar", "father", "sir", "master", "mistress",
-    ]);
-    if (rest.length === 1) {
-      const qualifier = rest[0];
-      const groupLower = parts[0].toLowerCase();
-      const qualifierLower = qualifier.toLowerCase();
-      // Single-letter qualifier (e.g. DraCor "X" = anonymous group member) → "A/An GroupNoun"
-      if (/^[A-Z]$/.test(qualifier)) {
-        const article = /^[aeiou]/i.test(groupSingular) ? "An" : "A";
-        return `${article} ${groupSingular}`;
-      }
-      // Nationality/demonym adjectives (e.g. ATTENDANTS.ENGLISH → "English Attendants")
-      // These function as modifying adjectives, not possessives. Put qualifier first and
-      // preserve the original plural form of the group noun (toTitleCase of parts[0]).
-      const nationalityAdjectives = new Set([
-        "english", "french", "scottish", "welsh", "dutch", "roman", "trojan", "greek",
-        "venetian", "florentine", "paduan", "milanese", "egyptian", "turkish", "danish",
-        "persian", "bohemian", "spanish", "irish", "german", "viennese",
-      ]);
-      if (nationalityAdjectives.has(qualifierLower)) {
-        return `${toTitleCase(qualifier)} ${toTitleCase(parts[0])}`;
-      }
-      if (isProperName(qualifier) && !noPossessiveGroups.has(groupLower) && !titleGroups.has(groupLower)) {
-        // Proper name → possessive: "Laertes' Follower"
-        return `${toTitleCase(qualifier)}' ${groupSingular}`;
-      } else {
-        // Common noun, title group, or role-based group → compound: "Player Queen", "Dr Pinch"
-        return `${groupSingular} ${toTitleCase(qualifier)}`;
-      }
-    }
-
-    // GROUP.QUALIFIER.WORD (e.g. SOLDIERS.FORTINBRAS.Captain)
-    if (rest.length === 2 && !/^\d+$/.test(rest[0]) && !/^\d+$/.test(rest[1])) {
-      const qualifier = toTitleCase(rest[0]);
-      const role = toTitleCase(rest[1]);
-      if (isProperName(rest[0])) {
-        return `${qualifier}'s ${role}`;
-      } else {
-        return `${qualifier} ${role}`;
-      }
-    }
-
-    // Fallback for any other dotted pattern
-    return toTitleCase(parts.join(" "));
-  }
-
-  // No dots — bare ALL CAPS group (e.g. ATTENDANTS → Attendants)
-  if (/^[A-Z]+$/.test(raw)) return toTitleCase(raw);
-
-  // Has spaces — already partially formatted
-  if (raw.includes(" ")) return toTitleCase(raw);
-
-  // CamelCase — handle known possessive compounds
-  const possessiveRoots: [RegExp, string][] = [
-    [/^Gravediggers(Companion)?$/i, "Gravedigger's Companion"],
-    [/^Clowns(Companion)?$/i, "Clown's Companion"],
-  ];
-  for (const [pattern, replacement] of possessiveRoots) {
-    if (pattern.test(raw)) return replacement;
-  }
-
-  // Generic CamelCase split (e.g. DukeSenior → Duke Senior)
-  if (/[A-Z]/.test(raw.slice(1))) return splitCamelCase(raw);
-
-  // Plain word — title-case it
-  return toTitleCase(raw);
-}
-
-/**
- * Heuristic: is this a proper name (person/place) vs a common noun qualifier?
- * Proper names in the corpus: LAERTES, FORTINBRAS, DUMAINE, KING (borderline)
- * Common nouns: COURT, GUARDS, INTERPRETER
- * We treat ALL-CAPS words that match known character stems as proper names.
- * Fallback: words that look like English common nouns are not proper names.
- */
-function isProperName(word: string): boolean {
-  const commonNouns = new Set([
-    "court", "guard", "guards", "interpreter", "soldier", "soldiers",
-    "attendant", "attendants", "lord", "lords", "lady", "servant",
-    "captain", "officer", "messenger", "ambassador", "king", "queen",
-    "prince", "duke", "count", "earl", "jailer", "jailor",
-  ]);
-  return !commonNouns.has(word.toLowerCase());
-}
-
-/**
- * Title-case a string, keeping small connecting words (of, the, a, and, …)
- * lowercase unless they appear at the very start.
- * e.g. "DROMIO OF SYRACUSE" → "Dromio of Syracuse"
- */
-const SMALL_WORDS = new Set([
-  "of", "the", "a", "an", "and", "or", "but", "for",
-  "in", "on", "at", "to", "by", "from", "with",
+/** Said of a group: SOLDIERS.ROMAN */
+const ADJECTIVES = new Set([
+  "ENGLISH", "FRENCH", "SCOTTISH", "WELSH", "DUTCH", "ROMAN", "TROJAN", "GREEK", "VENETIAN", "FLORENTINE", "PADUAN",
+  "MILANESE", "EGYPTIAN", "TURKISH", "DANISH", "PERSIAN", "BOHEMIAN", "SPANISH", "IRISH", "GERMAN", "VIENNESE",
+  "VOLSCIAN", "BRITON", "REBEL", "COURT",
 ]);
-function toTitleCase(s: string): string {
-  return s.replace(/\b\w+/g, (word, offset) => {
-    if (offset > 0 && SMALL_WORDS.has(word.toLowerCase())) return word.toLowerCase();
-    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-  });
-}
-
-/** Remove trailing plural S/ES to get the stem for group names (e.g. "PLAYER" from "PLAYERS"). */
-function decapitalizePlural(s: string): string {
-  if (/[aeiou]s$/i.test(s)) return s; // "Chorus" — not a simple plural
-  if (/es$/i.test(s)) return s.slice(0, -2);
-  if (/s$/i.test(s)) return s.slice(0, -1);
-  return s;
-}
-
-/** Split a CamelCase string into space-separated Title Case words. */
-function splitCamelCase(s: string): string {
-  const spaced = s
-    .replace(/([A-Z][a-z]+)/g, " $1")
-    .replace(/([A-Z]+)(?=[A-Z][a-z])/g, " $1")
-    .trim();
-  return toTitleCase(spaced);
-}
+/** What the members of a group are, not whose they are: ATTENDANTS.GUARDS */
+const KINDS = new Set(["GUARDS", "CARRIERS", "GENTLEMEN", "KINGS", "NYMPHS", "REAPERS", "BROTHERS", "CAPTAINS"]);
 
 /**
- * Convert a raw TEI character ID (e.g. "#PLAYERS_Ham", "#SOLDIERS.FORTINBRAS_Ham")
- * to a human-readable display name using the same normalization as the cast list.
- * Useful when a character appears in stage directions but has no formal <castItem>.
+ * A readable name for a character whom the cast list does not name. In the ids, groups are in capitals and names are not:
+ *
+ *   #LadyMortimer_1H4           Lady Mortimer
+ *   #SPIRITS.Juno_Tmp           Juno
+ *   #PLAYERS.King_Ham           Player King
+ *   #Marina.Infant_Per          Infant Marina
+ *   #SENATORS.X_Tim             A Senator
+ *   #SOLDIERS.ROMAN_Cor         Roman Soldiers
+ *   #ATTENDANTS.GUARDS_Ham      Attendant Guards
+ *   #FOLLOWERS.LAERTES_Ham      Laertes' Followers
+ *   #LORDS.COURT.2_AWW          Second Court Lord
+ *   #SERVANTS.BAPTISTA.0.1_Shr  Baptista's First Servant
  */
 export function characterIdToName(id: string): string {
-  // Strip leading # and trailing _PlayId suffix (1-3 uppercase letters)
-  const stem = id.replace(/^#/, "").replace(/_[A-Z][a-zA-Z]+$/, "");
-  return normalizeCharacterName(stem);
+  const parts = id.replace(/^#|_[^_]*$/g, "").split(".");
+  const [group, ...qualifiers] = parts.filter((p) => !/^\d+$/.test(p));
+  const last = parts[parts.length - 1];
+
+  if (/[a-z]/.test(last)) {
+    const name = splitCamelCase(last);
+    if (last === group) return name;
+    if (group === "PLAYERS") return `Player ${name}`;
+    return /[a-z]/.test(group) ? `${name} ${splitCamelCase(group)}` : name;
+  }
+  if (last === "X" && parts.length > 1) {
+    const name = toTitleCase(singular(parts[parts.length - 2]));
+    return `${/^[AEIOU]/.test(name) ? "An" : "A"} ${name}`;
+  }
+
+  const isNumbered = /^\d+$/.test(last);
+  const kinds = qualifiers.filter((q) => KINDS.has(q));
+  return [
+    ...qualifiers.filter((q) => q !== "X" && !ADJECTIVES.has(q) && !KINDS.has(q)).map((q) => q + (q.endsWith("S") ? "'" : "'S")),
+    ...(isNumbered ? [ORDINALS[Number(last)] ?? `${last}th`] : []),
+    ...qualifiers.filter((q) => ADJECTIVES.has(q)),
+    isNumbered || kinds.length > 0 ? singular(group) : group,
+    ...(isNumbered ? kinds.map(singular) : kinds),
+    ...qualifiers.filter((q) => q === "X"),
+  ].map(toTitleCase).join(" ");
+}
+
+function toTitleCase(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+/** LADIES → LADY, WITCHES → WITCH, SQUIRES → SQUIRE, FISHERMEN → FISHERMAN */
+function singular(group: string): string {
+  return group.replace(/MEN$/, "MAN").replace(/IES$/, "Y").replace(/(CH|SS)ES$|([^S])S$/, "$1$2");
+}
+
+/** MayorOfCoventry → Mayor of Coventry, HenryVII → Henry VII */
+function splitCamelCase(name: string): string {
+  return name.replace(/([a-z])(?=[A-Z])/g, "$1 ").replace(/ Of /g, " of ");
 }
 
 // --- XML traversal helpers ---

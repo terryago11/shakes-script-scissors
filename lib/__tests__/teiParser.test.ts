@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { expandStageNotes } from "@/lib/cuts/expandUtils";
 import { fetchPlayXml } from "@/lib/folger/FolgerClient";
+import { characterIdToName } from "@/lib/folger/TeiParser";
+import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { allSpeeches, allUnits, loadPlay, PLAYS, skipWithoutTexts } from "./helpers";
 
 const opts = { skip: skipWithoutTexts };
@@ -137,6 +139,25 @@ test("what is sung is marked as sung, and rhymes that are spoken are not", opts,
   ]) assert.equal(await sung(playId, unitId), "none", `${playId} ${unitId}`);
   assert.match(await sung("Tmp", "sp-1104-p0"), /Here shall I die ashore—$/); // not "This is a very scurvy tune"
   assert.doesNotMatch(await sung("Oth", "sp-3021"), /Lay by these|Prithee hie thee/);
+});
+
+test("characters without a name in the cast list get a readable one", opts, async () => {
+  const names = (ids: string[]) => ids.map((id) => characterIdToName(id));
+  assert.deepEqual(names(["#LadyMortimer_1H4", "#MayorOfCoventry_3H6", "#HenryVI_1H6"]), ["Lady Mortimer", "Mayor of Coventry", "Henry VI"]);
+  assert.deepEqual(names(["#SPIRITS.Juno_Tmp", "#PLAYERS.King_Ham", "#Marina.Infant_Per"]), ["Juno", "Player King", "Infant Marina"]);
+  assert.deepEqual(names(["#LORDS.FREDERICK_AYL", "#FOLLOWERS.LAERTES_Ham", "#SENATORS.VOLSCIAN_Cor", "#ATTENDANTS.GUARDS_Ham"]),
+    ["Frederick's Lords", "Laertes' Followers", "Volscian Senators", "Attendant Guards"]);
+  assert.deepEqual(names(["#WITCHES.1_Mac", "#CITIZENS.ROMAN.2_Cor", "#SERVANTS.BAPTISTA.0.1_Shr", "#GENTLEMEN.X_H8"]),
+    ["First Witch", "Second Roman Citizen", "Baptista's First Servant", "A Gentleman"]);
+
+  for (const { id } of PLAYS) {
+    const play = await loadPlay(id);
+    const inDirections = allUnits(play).flatMap((u) => (u.type === "stage" ? u.characters : []));
+    for (const charId of new Set([...play.castList.map((c) => c.id), ...inDirections])) {
+      // Neither ids ("Attendants_1h4", "Queens.1") nor "Frederick' Lord"
+      assert.doesNotMatch(resolveCharacterName(charId, undefined, play.castList), /[_\d]|[^s]' /, id);
+    }
+  }
 });
 
 test("ids are unique within each play", opts, async () => {
