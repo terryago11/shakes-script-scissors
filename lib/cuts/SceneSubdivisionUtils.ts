@@ -1,7 +1,7 @@
 import type { Character, Play, Scene, ScriptUnit } from "@/types/play";
 import type { Cut, SubdivisionSplit } from "@/types/project";
 import { expandScene } from "./expandUtils";
-import { isResolvedSpeech, resolveScene } from "./sceneUnits";
+import type { ScriptItem } from "./scriptView";
 
 /** All 26 part labels — first three (A/B/C) are the UI-enforced max; rest are safety backstop */
 export const PART_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -31,6 +31,8 @@ export interface EffectiveSceneEntry {
   partCount: number;
   /** "A", "B", "C", … or "" if partCount === 1 */
   label: string;
+  /** The split this part starts at. Undefined for the first part. */
+  splitId?: string;
   /**
    * Display title:
    * - Not subdivided: scene.title (e.g. "A room in the castle")
@@ -106,40 +108,51 @@ export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): Effective
       partIndex: i,
       partCount,
       label,
+      splitId: splits[i - 1]?.id,
       title: `${scene.title} ${label}`,
     };
   });
 }
 
-/**
- * Count scene-relative line numbers (1-based) to find which speech unit contains line N.
- * Speeches accumulate lineCount; stage directions are skipped (they don't contribute to line count).
- *
- * @param expandedUnits The expanded unit list for the full scene (or sub-scene slice)
- * @param lineNumber 1-based scene-relative line number
- * @returns The unit ID of the speech that contains lineNumber, or null if out of range
- */
-export function findUnitAtLine(
-  expandedUnits: ScriptUnit[],
-  lineNumber: number,
-): { unitId: string; linesBefore: number; totalLines: number } | null {
-  let accumulated = 0;
-  let totalLines = 0;
-  for (const unit of expandedUnits) {
-    if (unit.type !== "speech") continue;
-    totalLines += unit.lineCount;
-  }
-  if (lineNumber < 1 || lineNumber > totalLines) return null;
+/** Divide a scene after a unit. `sceneUnits`: the scene's expanded units. */
+export function addSceneSplit(cut: Cut, sceneId: string, sceneUnits: ScriptUnit[], split: SubdivisionSplit): Cut {
+  const before = getSortedSplits(sceneUnits, cut.sceneSubdivisions?.[sceneId] ?? []);
+  const after = getSortedSplits(sceneUnits, [...before, split]);
+  return after.length === before.length ? cut : replaceSplits(cut, sceneId, before, after);
+}
 
-  for (const unit of expandedUnits) {
-    if (unit.type !== "speech") continue;
-    const linesBefore = accumulated;
-    accumulated += unit.lineCount;
-    if (accumulated >= lineNumber) {
-      return { unitId: unit.id, linesBefore, totalLines };
-    }
-  }
-  return null;
+/** Join a part to the one before it. The pause between those two goes; the others stay. */
+export function removeSceneSplit(cut: Cut, sceneId: string, sceneUnits: ScriptUnit[], splitId: string): Cut {
+  const before = getSortedSplits(sceneUnits, cut.sceneSubdivisions?.[sceneId] ?? []);
+  return replaceSplits(cut, sceneId, before, before.filter((s) => s.id !== splitId));
+}
+
+/** Pauses are saved by the number of the part they follow, so renumber them with the splits. */
+function replaceSplits(cut: Cut, sceneId: string, before: SubdivisionSplit[], after: SubdivisionSplit[]): Cut {
+  const pauseKey = (partIndex: number) => `after:${getSubSceneId(sceneId, partIndex)}`;
+  const pauses = Object.fromEntries(
+    Object.entries(cut.pauses ?? {}).filter(([key]) => !key.startsWith(`after:${sceneId}:p`))
+  );
+  after.forEach((split, i) => {
+    const pause = cut.pauses?.[pauseKey(before.indexOf(split))];
+    if (pause) pauses[pauseKey(i)] = pause;
+  });
+  const subdivisions = { ...cut.sceneSubdivisions, [sceneId]: after };
+  if (after.length === 0) delete subdivisions[sceneId];
+  return {
+    ...cut,
+    sceneSubdivisions: Object.keys(subdivisions).length > 0 ? subdivisions : undefined,
+    pauses: Object.keys(pauses).length > 0 ? pauses : undefined,
+  };
+}
+
+/** The last speech that has a line with this number, counted as the script shows it. Null when there is none. */
+export function findUnitAtLine(view: ScriptItem[], lineNumber: number): string | null {
+  // An inline direction can divide a printed line between two units, so take the later one
+  return view.reduce<string | null>(
+    (found, item) => (item.type === "speech" && item.lines.some((l) => l.originalNumber === lineNumber) ? item.id : found),
+    null
+  );
 }
 
 /**
@@ -152,75 +165,4 @@ export function getSplitUnitIds(scene: Scene, cut: Cut, castList: Character[]): 
   const splits = cut.sceneSubdivisions?.[scene.id] ?? [];
   if (splits.length === 0) return [];
   return getSortedSplits(expandScene(scene.units, cut, castList), splits).map((s) => s.afterUnitId);
-}
-
-/**
- * Get the total number of lines in a scene's expanded units (speeches only).
- * Used by the split dialog to validate the line number input.
- */
-export function getSceneLineCount(scene: Scene, cut: Cut, play: Play): number {
-  return expandScene(scene.units, cut, play.castList).reduce((sum, u) => sum + (u.type === "speech" ? u.lineCount : 0), 0);
-}
-
-/** A sub-scene: a contiguous segment of a scene split at major entrances */
-export interface SubScene {
-  id: string;
-  sceneId: string;
-  partIdx: number;
-  totalParts: number;
-  charSet: Set<string>;
-  wordCount: number;
-  minutes: number;
-  /** Last unitId of this segment — used to call onAddSceneSplit. Undefined for the final segment. */
-  splitAfterUnitId?: string;
-}
-
-/**
- * Walk a scene's units and split into sub-scenes at major entrances (≥2 chars
- * entering at once after at least one speech in the current segment).
- *
- * Character sets include everyone onstage, not just speakers — needed for blocking.
- */
-export function buildSubScenes(scene: Scene, cut: Cut, wpm: number, castList: Character[]): SubScene[] {
-  const segments: Array<{ chars: Set<string>; words: number; lastUnitId?: string }> = [
-    { chars: new Set(), words: 0 },
-  ];
-
-  const onstage = new Set<string>();
-
-  for (const resolved of resolveScene(scene, cut, castList)) {
-    if (resolved.status === "cut") continue;
-    let current = segments[segments.length - 1];
-
-    if (isResolvedSpeech(resolved)) {
-      for (const cid of resolved.speakers) onstage.add(cid);
-      for (const cid of onstage) current.chars.add(cid);
-      current.words += resolved.keptWords;
-    } else if (resolved.unit.stageType === "entrance") {
-      for (const cid of resolved.characters) onstage.add(cid);
-      if (resolved.characters.length >= 2 && current.words > 0) {
-        current = { chars: new Set(onstage), words: 0 };
-        segments.push(current);
-        continue; // the entrance opens the next part
-      }
-      for (const cid of resolved.characters) current.chars.add(cid);
-    } else if (resolved.unit.stageType === "exit") {
-      for (const cid of resolved.characters) onstage.delete(cid);
-    }
-    current.lastUnitId = resolved.unit.id;
-  }
-
-  const valid = segments.filter((s) => s.words > 0);
-  if (valid.length === 0) return [];
-
-  return valid.map((seg, i, arr) => ({
-    id: `${scene.id}::${i}`,
-    sceneId: scene.id,
-    partIdx: i,
-    totalParts: arr.length,
-    charSet: seg.chars,
-    wordCount: seg.words,
-    minutes: seg.words / wpm,
-    splitAfterUnitId: i < arr.length - 1 ? seg.lastUnitId : undefined,
-  }));
 }

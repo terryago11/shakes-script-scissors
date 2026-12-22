@@ -143,6 +143,8 @@ The **Line Count panel** is the right sidebar on desktop, or the drawer opened b
 
 Time is calculated from entrance and exit stage directions, not just from speeches. Each character accumulates time from when they enter to when they exit. Characters currently on stage all accumulate time simultaneously while a speech is being delivered.
 
+A character who speaks in a scene with no entrance there gets no on-stage time for it. This happens when the text leaves someone on from the scene before, such as Brutus and Cassius in *Julius Caesar* 4.3. In **Time**, the Dashboard marks these with ⚠ and lists who and where. To count their time, open the script and choose **Edit → Edit SDs**. Add them to an entrance near the start of the scene or, if there is none, hover below its first speech and insert one.
+
 **Words per minute** sets the base rate; adjust it in ⚙ Settings. The tool ships with common theatre rates:
 - Slow: 100 wpm
 - Amateur: 130 wpm
@@ -284,15 +286,15 @@ Open **Dashboard** by clicking the play title in the nav bar (or the grid icon).
 
 ### Tab 1 — Scenes & Pauses
 
-Lists all scenes with their cut-only line/word/time counts. Actor presence chips show which actors appear in each scene.
+Lists all scenes with their cut-only line/word/time counts. Actor presence chips show which actors appear in each scene, whether or not it is split into parts. Scene times include any song or dance time you added, so scenes and pauses add up to the running time in the header.
 
-**Reorder scenes**: grab the **⠿** handle and drag a scene to a new position. The script editor reflects the new order. An amber drop indicator shows where the scene will land.
+**Reorder scenes**: grab the **⠿** handle and drag a scene to a new position. The script editor reflects the new order. An amber line shows where the scene will land: above a scene, or below it when you drag over its lower half.
 
 **Insert a pause**: click the **⏸** button between two scenes to add a named intermission. Enter a name (e.g. "Interval") and duration in minutes. Pauses are included in total running time.
 
-**Split a scene into sub-parts (A/B/C)**: click the **✂ Split** button on a scene row (visible on hover). Enter a scene-relative line number, review the 2-line context preview, and click **Split here**. The scene expands into A/B/C sub-rows showing per-part counts. You can add up to 3 parts (A/B/C) per scene.
+**Split a scene into sub-parts (A/B/C)**: click the **✂ Split** button on a scene row (visible on hover). Enter a line number as the script shows it beside the line, review the 2-line context preview, and click **Split here**. The scene expands into A/B/C sub-rows showing per-part counts. You can add up to 3 parts (A/B/C) per scene.
 
-- To remove a sub-part: click the **×** button on a B or C sub-row. Removing a split merges that part back into the one above it; any pause after that sub-part is also removed.
+- To remove a sub-part: click the **×** button on a B or C sub-row. Removing a split merges that part back into the one above it and removes a pause set between the two. Other pauses stay where they are.
 - Pauses can be inserted after any sub-part using the **⏸** button between sub-rows.
 - Sub-scene dividers (amber horizontal rules labelled "Part B", "Part C") appear automatically in the script editor in all three view modes.
 
@@ -303,6 +305,7 @@ Lists all scenes with their cut-only line/word/time counts. Actor presence chips
 A character × scene grid showing cut-only values (lines, words, or time — set by the metric toggle in the dashboard header).
 
 - **Actor-grouped headers**: cast characters are grouped under their actor's name.
+- **Speakers outside the cast list**: a few speeches in the source name no speaker, or one the cast list leaves out. They have columns at the end, the first as "Unattributed".
 - **Sub-scene columns**: when a scene is subdivided, it expands to A/B/C sub-columns with amber label badges in the column headers.
 - **Column click**: filter visible rows to scenes where that character appears. Click again to clear.
 - **Row total**: right-edge column shows each character's total across all scenes.
@@ -313,7 +316,7 @@ A character × scene grid showing cut-only values (lines, words, or time — set
 
 Switch the Charts tab toggle to **Presence** for a Tableau-style two-panel visualization:
 
-- **By line number** (upper panel): one swimlane row per character, grouped by actor. Each speech appears as a colored bar positioned at its Folger through-line number, so you can see the temporal flow of who speaks when across the whole play. Act headers span the top; act boundary dividers mark the transitions. Click any character name to filter — their bars stay highlighted while all others dim. The same filter applies to the scene strips below.
+- **By line number** (upper panel): one swimlane row per character, grouped by actor. Each speech appears as a colored bar positioned at its Folger through-line number, so you can see the temporal flow of who speaks when across the whole play. The solid part of a bar is what is left of the speech and the faint part what was cut; hover it for the line count. A shared speech shows for everyone who speaks it. Act headers span the top; act boundary dividers mark the transitions. Click any character name to filter — their bars stay highlighted while all others dim. The same filter applies to the scene strips below.
 - **By scene** (lower panel): one row per scene, each strip proportionally sized to the scene's line count (longest scene = full width). Speech segments are colored by actor. Click any scene label to filter the swimlane above to only the characters who appear in that scene. Click again to clear.
 
 Both filters are mutually exclusive — selecting a scene clears any character selection and vice versa.
@@ -322,21 +325,20 @@ Both filters are mutually exclusive — selecting a scene clears any character s
 
 Two sections side by side:
 
-- **By Actor**: each actor's scenes with cut-only counts and totals.
-- **Suggested Rehearsal Blocks**: scenes grouped by shared cast using hierarchical clustering. Shows scene range, total duration, actor chips, and per-scene breakdown.
+- **By Actor**: each actor's scenes with cut-only counts and totals. A split scene is listed once, with its parts added up.
+- **Suggested Rehearsal Blocks**: scenes grouped by shared cast using hierarchical clustering. Everyone on stage or speaking is called, including silent characters who stay on from an earlier part. A block of several scenes never runs longer than the maximum you set. Shows scene range, total duration, actor chips, and per-scene breakdown.
 
 When director-defined sub-parts exist, a **Scenes / Sub-scenes** pill toggle appears in the Suggested Rehearsal Blocks header. In **Sub-scenes** mode the algorithm treats each A/B/C part as an independent unit — useful for scheduling rehearsals at sub-scene granularity once you've divided longer scenes.
 
 ### Tab 4 — Integrity
 
-Flags potential data gaps in the TEI source:
+Flags potential data gaps in the TEI source, and characters your cut leaves loose ends for:
 
-- **Missing Exit SDs**: characters with kept speeches but no exit SD.
-- **Missing Entrance SDs**: characters with kept speeches but no entrance SD.
+- **Missing Exit SDs**: characters who enter but never exit. Each is counted as on stage until the scene ends. Expand a card to see the scenes and the line number of each entrance.
+- **Missing Entrance SDs**: scene by scene, the characters who speak without an entrance, so that none of their time there is counted. See [Running time](#running-time) for how to fix it.
+- **Removed / Flagged Characters**: for each character marked for removal, the speeches and SDs still left. Speeches given to someone else count for whoever speaks them now.
 
-Each warning card is expandable and shows the scenes involved and the approximate line number of the nearest complementary SD.
-
-**Props tab**: an algorithmic props list useful as a starting point for the stage manager. Scans both stage directions (reliable — grey badges) and speech text (heuristic — amber badges). Dialogue refs carry a confidence signal: solid border = action verb detected on the same line (high confidence); dashed border = demonstrative/possessive context only (lower confidence). Large set pieces (bed, table, throne, coffin) are excluded from dialogue detection and only shown when explicitly called for in a stage direction. Hover any badge for a 5-word context snippet with the matched keyword in bold. Plurals are consolidated (sword + swords → sword). Treat all results as a starting point — verify before finalising your props list.
+**Props tab**: an algorithmic props list useful as a starting point for the stage manager. It follows the current cut, including rewritten and added stage directions, and gives line numbers as the script shows them. Scans both stage directions (reliable — grey badges) and speech text (heuristic — amber badges). Dialogue refs carry a confidence signal: solid border = action verb detected on the same line (high confidence); dashed border = demonstrative/possessive context only (lower confidence). Large set pieces (bed, table, throne, coffin) are excluded from dialogue detection and only shown when explicitly called for in a stage direction. Hover any badge for a 5-word context snippet with the matched keyword in bold. Plurals are consolidated (sword + swords → sword). Treat all results as a starting point — verify before finalising your props list.
 
 **Name Diagnostics** (collapsible): a developer/dramaturg table showing every character's name from each source — TEI ID, cast list, raw speaker tag, ID-normalized fallback, SD references, and resolved display name. Sky-blue rows have an active alias.
 

@@ -1,8 +1,8 @@
 import type { Play, StageDirection, ScriptUnit } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
-import { buildSceneEntries } from "./SceneSubdivisionUtils";
+import { buildSceneEntries, parseSubSceneId } from "./SceneSubdivisionUtils";
 import { isResolvedSpeech, resolveScene } from "./sceneUnits";
-import { cutMinutes, DEFAULT_WPM, lineSongMinutes, StageTracker } from "./onStage";
+import { cutMinutes, DEFAULT_WPM, lineSongMinutes, speakersOffStage, StageTracker } from "./onStage";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 
 export interface SceneStageTime {
@@ -23,16 +23,23 @@ export interface CharacterStageTime {
   scenes: SceneStageTime[];
 }
 
+export interface RunningTime {
+  minutes: number;
+  originalMinutes: number;
+}
+
 export interface StageTimeResult {
   byCharacter: Record<string, CharacterStageTime>;
+  /** Running time of each scene, and of each part of a subdivided scene. Leaves out pauses. */
+  byScene: Record<string, RunningTime>;
   totalMinutes: number;
   originalTotalMinutes: number;
   /** Total minutes added by pauses (already included in totalMinutes) */
   pauseMinutes: number;
-  /** Characters with kept speeches but no matching entrance or exit SD, or near-fully-cut */
+  /** Characters who come on but never exit, never speak, or speak very little */
   warnings: Array<{
     characterId: string;
-    type: "no-exit" | "no-entrance" | "entrance-only" | "few-lines";
+    type: "no-exit" | "entrance-only" | "few-lines";
     lineCount?: number;
   }>;
 }
@@ -122,8 +129,8 @@ export function computeStageTime(
   const wpm = settings?.wordsPerMinute ?? DEFAULT_WPM;
 
   const byCharacter: Record<string, CharacterStageTime> = {};
-  let totalMinutes = 0;
-  let originalTotalMinutes = 0;
+  const show: RunningTime = { minutes: 0, originalMinutes: 0 };
+  const byScene: Record<string, RunningTime> = {};
 
   // Per-scene minute accumulators: scene key → charId → minutes. The key is the real scene
   // id, or the part id ("{sceneId}:p0") when the scene is subdivided.
@@ -166,6 +173,8 @@ export function computeStageTime(
     for (const part of buildSceneEntries(scene, cut, play)) {
       allSceneKeys.push(part.id);
       pauseSlots.add(part.id);
+      for (const id of [sceneId, part.id]) byScene[id] ??= { minutes: 0, originalMinutes: 0 };
+      const running = new Set([show, byScene[sceneId], byScene[part.id]]);
 
       for (const { id } of part.units) {
         const resolved = resolvedById.get(id)!;
@@ -173,12 +182,13 @@ export function computeStageTime(
         const extra = Math.max(0, cut.stageDurations?.[id] ?? 0);
         stage.step(resolved);
         originalStage.step(resolved);
-        totalMinutes += cutMinutes(resolved, cut, wpm);
+        const minutes = cutMinutes(resolved, cut, wpm);
+        running.forEach((time) => { time.minutes += minutes; });
 
         if (!isResolvedSpeech(resolved)) {
           if (kept && resolved.unit.stageType === "entrance") resolved.characters.forEach((c) => enteredAnywhereChars.add(c));
           if (kept && resolved.unit.stageType === "exit") resolved.characters.forEach((c) => exitedAnywhereChars.add(c));
-          if (!resolved.isInsertion) originalTotalMinutes += extra;
+          if (!resolved.isInsertion) running.forEach((time) => { time.originalMinutes += extra; });
           continue;
         }
 
@@ -192,10 +202,10 @@ export function computeStageTime(
           }
         }
         if (!resolved.isInsertion) {
-          const minutes = resolved.originalWords / wpm;
+          const spoken = resolved.originalWords / wpm;
           const songMinutes = resolved.unit.lines.reduce((sum, line) => sum + lineSongMinutes(line, cut), 0);
-          originalTotalMinutes += minutes + extra + songMinutes;
-          credit(part.id, originalStage.onStage, minutes, "original");
+          running.forEach((time) => { time.originalMinutes += spoken + extra + songMinutes; });
+          credit(part.id, originalStage.onStage, spoken, "original");
         }
       }
     }
@@ -217,15 +227,11 @@ export function computeStageTime(
   for (const [key, pause] of Object.entries(cut.pauses ?? {})) {
     if (pauseSlots.has(key.replace(/^after:/, ""))) pauseMinutes += pause.minutes;
   }
-  totalMinutes += pauseMinutes;
 
   const warnings: StageTimeResult["warnings"] = [];
   for (const charId of speakingKeptChars) {
-    if (!exitedAnywhereChars.has(charId)) {
+    if (enteredAnywhereChars.has(charId) && !exitedAnywhereChars.has(charId)) {
       warnings.push({ characterId: charId, type: "no-exit" });
-    }
-    if (!enteredAnywhereChars.has(charId)) {
-      warnings.push({ characterId: charId, type: "no-entrance" });
     }
   }
 
@@ -245,7 +251,30 @@ export function computeStageTime(
     }
   }
 
-  return { byCharacter, totalMinutes, originalTotalMinutes, pauseMinutes, warnings };
+  return {
+    byCharacter,
+    byScene,
+    totalMinutes: show.minutes + pauseMinutes,
+    originalTotalMinutes: show.originalMinutes,
+    pauseMinutes,
+    warnings,
+  };
+}
+
+/**
+ * Characters who speak in a scene but have no stage time there, because no entrance brings them
+ * on first. By scene id. Someone who calls from off stage before entering is not one of them.
+ */
+export function findMissingEntrances(play: Play, cut: Cut, stageTime: StageTimeResult): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  for (const [sceneId, speakers] of speakersOffStage(play, cut)) {
+    const hasTime = (charId: string) => stageTime.byCharacter[charId]?.scenes.some(
+      (s) => s.minutes > 0 && (parseSubSceneId(s.sceneId)?.realSceneId ?? s.sceneId) === sceneId
+    );
+    const missing = [...speakers].filter((charId) => charId && !hasTime(charId));
+    if (missing.length > 0) result.set(sceneId, new Set(missing));
+  }
+  return result;
 }
 
 /**

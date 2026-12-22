@@ -4,20 +4,17 @@ import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Play, Act, Scene } from "@/types/play";
 import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
-export interface SongDanceItem {
-  id: string;
-  /** Display label shown in the scene list row */
-  label: string;
-  isSong: boolean;
-  isDance: boolean;
-}
-import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { runCountIntegrityCheck } from "@/lib/cuts/countIntegrityCheck";
 import type { LineCounts } from "@/types/cut";
-import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
-import { buildSceneEntries, buildSubScenes, type EffectiveSceneEntry, type SubScene } from "@/lib/cuts/SceneSubdivisionUtils";
+import { expandScene } from "@/lib/cuts/expandUtils";
+import { DEFAULT_WPM } from "@/lib/cuts/onStage";
+import { buildSubScenes, type SubScene } from "@/lib/cuts/rehearsalBlocks";
+import { buildSceneEntries, parseSubSceneId, type EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
+import { buildSceneView } from "@/lib/cuts/scriptView";
+import { computeStageTime, findMissingEntrances, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { useProject } from "@/lib/project/ProjectStore";
+import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { useMetric } from "@/lib/ui/MetricContext";
 import DashboardMatrix from "./DashboardMatrix";
 import type { CharSceneData } from "./DashboardMatrix";
@@ -25,8 +22,23 @@ import PresenceChart from "./PresenceChart";
 import SceneList from "./SceneList";
 import RehearsalGroupings from "./RehearsalGroupings";
 import IntegrityChecks, { PropsTab } from "./IntegrityChecks";
+import MissingEntrances from "./MissingEntrances";
 
-const DEFAULT_WPM = 135;
+export interface SongDanceItem {
+  id: string;
+  /** Display label shown in the scene list row */
+  label: string;
+  isSong: boolean;
+  isDance: boolean;
+}
+
+/** An actor's stage time in one scene, over all the characters they play */
+export interface ActorSceneTime {
+  minutes: number;
+  originalMinutes: number;
+  /** One of them speaks there but no entrance brings them on, so the time is too short */
+  isMissingEntrance?: boolean;
+}
 
 interface Props {
   play: Play;
@@ -75,31 +87,59 @@ function buildCharSceneMatrix(
   return matrix;
 }
 
-/** Build actor × scene time matrix — used by SceneList for actor presence strips */
+/** Build actor × scene time matrix, by real scene ID even when the scene is subdivided */
 function buildActorSceneMatrix(
   stageTime: StageTimeResult,
+  missingEntrances: Map<string, Set<string>>,
   actors: Actor[],
   assignments: ActorAssignment[],
-): Map<string, Map<string, { minutes: number; originalMinutes: number }>> {
+): Map<string, Map<string, ActorSceneTime>> {
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
-  const matrix = new Map<string, Map<string, { minutes: number; originalMinutes: number }>>();
-  for (const actor of actors) {
-    matrix.set(actor.id, new Map());
+  const matrix = new Map(actors.map((actor) => [actor.id, new Map<string, ActorSceneTime>()]));
+
+  function cellFor(charId: string, sceneId: string): ActorSceneTime | undefined {
+    const actorMap = matrix.get(charToActor.get(charId) ?? "");
+    if (actorMap && !actorMap.has(sceneId)) actorMap.set(sceneId, { minutes: 0, originalMinutes: 0 });
+    return actorMap?.get(sceneId);
   }
+
   for (const charTime of Object.values(stageTime.byCharacter)) {
-    const actorId = charToActor.get(charTime.characterId);
-    if (!actorId) continue;
-    const actorMap = matrix.get(actorId);
-    if (!actorMap) continue;
     for (const scene of charTime.scenes) {
-      const existing = actorMap.get(scene.sceneId) ?? { minutes: 0, originalMinutes: 0 };
-      actorMap.set(scene.sceneId, {
-        minutes: existing.minutes + scene.minutes,
-        originalMinutes: existing.originalMinutes + scene.originalMinutes,
-      });
+      const cell = cellFor(charTime.characterId, parseSubSceneId(scene.sceneId)?.realSceneId ?? scene.sceneId);
+      if (!cell) continue;
+      cell.minutes += scene.minutes;
+      cell.originalMinutes += scene.originalMinutes;
+    }
+  }
+  for (const [sceneId, charIds] of missingEntrances) {
+    for (const charId of charIds) {
+      const cell = cellFor(charId, sceneId);
+      if (cell) cell.isMissingEntrance = true;
     }
   }
   return matrix;
+}
+
+/** The songs and dances still in a scene, and anything else that has minutes added to it */
+function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanceItem[] {
+  const quote = (text: string) => `"${text.length > 35 ? text.slice(0, 33) + "…" : text}"`;
+  return buildSceneView(scene, cut, play.castList).flatMap((item): SongDanceItem[] => {
+    if (item.type === "divider" || item.resolved.status === "cut") return [];
+    const hasMinutes = Boolean(cut.stageDurations?.[item.id]);
+    if (item.type === "stage") {
+      return item.isSong || item.isDance || hasMinutes
+        ? [{ id: item.id, label: item.text, isSong: item.isSong, isDance: item.isDance }]
+        : [];
+    }
+    // Lines the director marked as sung are listed one by one, a song in the text as a whole
+    const sung = item.lines.filter((l) => l.isSong && l.text);
+    const marked = sung.filter((l) => cut.lineSongOverrides?.[l.line.id]);
+    const first = sung.find((l) => !marked.includes(l)) ?? (hasMinutes ? item.lines[0] : undefined);
+    return [
+      ...(first ? [{ id: item.id, text: first.text }] : []),
+      ...marked.map((l) => ({ id: l.line.id, text: l.text })),
+    ].map(({ id, text }) => ({ id, label: `${item.speaker}: ${quote(text)}`, isSong: true, isDance: false }));
+  });
 }
 
 function formatMinutes(m: number): string {
@@ -121,8 +161,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     setWpm(project.settings?.wordsPerMinute ?? DEFAULT_WPM);
   }, [project.settings?.wordsPerMinute, setWpm]);
 
-  const defaultSceneOrder = play.acts.flatMap((act) => act.scenes.map((s) => s.id));
-  const effectiveSceneOrder = activeCut.sceneOrder ?? defaultSceneOrder;
+  const effectiveSceneOrder = getEffectiveSceneOrder(play, activeCut);
 
   const sceneById = new Map<string, Scene>();
   const sceneActMap = new Map<string, Act>();
@@ -158,14 +197,16 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   }
   const stageTime = computeStageTime(play, activeCut, project.settings);
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
-  const actorSceneMatrix = buildActorSceneMatrix(stageTime, project.actors, project.assignments);
+  const missingEntrances = findMissingEntrances(play, activeCut, stageTime);
+  const charsMissingEntrance = new Set([...missingEntrances.values()].flatMap((charIds) => [...charIds]));
+  const actorSceneMatrix = buildActorSceneMatrix(stageTime, missingEntrances, project.actors, project.assignments);
 
-  // Actual scene durations (words / wpm) — includes virtual sub-scene IDs when subdivided
+  // Scene totals — include virtual sub-scene IDs when subdivided
   const sceneTimings = new Map<string, number>();
   const sceneLineTotals = new Map<string, number>();
   const sceneWordTotals = new Map<string, number>();
   for (const [sceneKey, sc] of Object.entries(lineCounts.byScene)) {
-    sceneTimings.set(sceneKey, sc.words.afterCut / wpm);
+    sceneTimings.set(sceneKey, stageTime.byScene[sceneKey]?.minutes ?? 0);
     sceneLineTotals.set(sceneKey, sc.lines.afterCut);
     sceneWordTotals.set(sceneKey, sc.words.afterCut);
   }
@@ -181,60 +222,20 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
       })
   );
 
-  // Build a map of sceneId → song/dance items (speeches with <lg> stanzas + song/dance SDs + line overrides)
-  // Also build lineId → { sceneId, charName, text } for line song overrides lookup
-  const lineSceneMap = new Map<string, { sceneId: string; charName: string; text: string }>();
-  for (const [sceneId, scene] of sceneById) {
-    for (const unit of scene.units) {
-      if (unit.type === "speech") {
-        for (const line of unit.lines) {
-          lineSceneMap.set(line.id, { sceneId, charName: unit.characterName, text: line.text });
-        }
-      }
-    }
-  }
+  const sceneSongDanceItems = new Map(
+    [...sceneById].map(([sceneId, scene]) => [sceneId, findSongsAndDances(scene, activeCut, play)])
+  );
 
-  const sceneSongDanceItems = new Map<string, SongDanceItem[]>();
-  for (const [sceneId, scene] of sceneById) {
-    const items: SongDanceItem[] = [];
-    for (const unit of scene.units) {
-      if (unit.type === "speech" && unit.isSong) {
-        // Song speech — show the first *sung* line, not the first line (which may be prose preamble)
-        const firstSungLine = unit.lines.find((l) => l.isSong) ?? unit.lines[0];
-        const firstLine = firstSungLine?.text ?? "";
-        const preview = firstLine.length > 35 ? firstLine.slice(0, 33) + "…" : firstLine;
-        items.push({ id: unit.id, label: `${unit.characterName}: "${preview}"`, isSong: true, isDance: false });
-      } else if (unit.type === "stage") {
-        // Apply sdFlagOverrides on top of TEI values
-        const flagOverride = activeCut.sdFlagOverrides?.[unit.id];
-        const isSong = flagOverride?.isSong ?? unit.isSong ?? false;
-        const isDance = flagOverride?.isDance ?? unit.isDance ?? false;
-        if (isSong || isDance) {
-          items.push({ id: unit.id, label: unit.text, isSong, isDance });
-        }
-      }
-    }
-    if (items.length > 0) sceneSongDanceItems.set(sceneId, items);
-  }
-
-  // Add director-marked song lines (lineSongOverrides = true) to sceneSongDanceItems
-  const lineSongOverrides = activeCut.lineSongOverrides ?? {};
-  for (const [lineId, isSong] of Object.entries(lineSongOverrides)) {
-    if (!isSong) continue;
-    const info = lineSceneMap.get(lineId);
-    if (!info) continue;
-    const existing = sceneSongDanceItems.get(info.sceneId) ?? [];
-    const preview = info.text.length > 35 ? info.text.slice(0, 33) + "…" : info.text;
-    existing.push({ id: lineId, label: `${info.charName}: "${preview}"`, isSong: true, isDance: false });
-    sceneSongDanceItems.set(info.sceneId, existing);
+  function expandedUnits(sceneId: string) {
+    return expandScene(sceneById.get(sceneId)!.units, activeCut, play.castList);
   }
 
   function handleAddSceneSplit(realSceneId: string, afterUnitId: string) {
-    dispatch({ type: "ADD_SCENE_SPLIT", realSceneId, afterUnitId });
+    dispatch({ type: "ADD_SCENE_SPLIT", realSceneId, sceneUnits: expandedUnits(realSceneId), afterUnitId });
   }
 
   function handleRemoveSceneSplit(realSceneId: string, splitId: string) {
-    dispatch({ type: "REMOVE_SCENE_SPLIT", realSceneId, splitId });
+    dispatch({ type: "REMOVE_SCENE_SPLIT", realSceneId, sceneUnits: expandedUnits(realSceneId), splitId });
   }
 
   function handleSetPause(afterSceneId: string, name: string, minutes: number) {
@@ -265,11 +266,10 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     dispatch({ type: "SET_SCENE_DESCRIPTION", sceneId, description });
   }
 
-  const hasPauses = activeCut.pauses && Object.keys(activeCut.pauses).length > 0;
   const pauseTotal = stageTime.pauseMinutes;
-  const hasCuts = stageTime.totalMinutes < stageTime.originalTotalMinutes - 0.01;
+  const hasCuts = stageTime.totalMinutes - pauseTotal < stageTime.originalTotalMinutes - 0.01;
 
-  const integrityWarnings = stageTime.warnings;
+  const integrityWarningCount = stageTime.warnings.length + charsMissingEntrance.size;
 
   const tabs: Array<{ key: Tab; label: string }> = [
     { key: "scenes", label: "Scenes & Pauses" },
@@ -277,7 +277,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     { key: "chart", label: "Charts" },
     { key: "rehearsal", label: "Rehearsal" },
     { key: "props", label: "Props" },
-    { key: "integrity", label: integrityWarnings.length > 0 ? `Integrity ⚠ ${integrityWarnings.length}` : "Integrity" },
+    { key: "integrity", label: integrityWarningCount > 0 ? `Integrity ⚠ ${integrityWarningCount}` : "Integrity" },
   ];
 
   return (
@@ -328,7 +328,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
               / {formatMinutes(stageTime.originalTotalMinutes)} original
             </div>
           )}
-          {hasPauses && pauseTotal > 0 && (
+          {pauseTotal > 0 && (
             <div className="text-xs text-amber-600 mt-0.5">
               incl. {formatMinutes(pauseTotal)} pauses
             </div>
@@ -358,6 +358,16 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         </div>
       </div>
 
+      {metric === "time" && charsMissingEntrance.size > 0 && (tab === "scenes" || tab === "matrix" || (tab === "chart" && chartMode === "bar") || tab === "rehearsal") && (
+        <details className="mb-6 px-3 py-2 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-xs text-amber-800 dark:text-amber-200">
+          <summary className="cursor-pointer font-medium">
+            ⚠ {charsMissingEntrance.size} character{charsMissingEntrance.size !== 1 ? "s speak" : " speaks"} in scenes
+            that have no entrance for them, so their time is too short. See who, and how to fix it.
+          </summary>
+          <MissingEntrances play={play} missingEntrances={missingEntrances} characterAliases={activeCut.characterAliases} />
+        </details>
+      )}
+
       {/* Tab: Scenes & Pauses */}
       {tab === "scenes" && (
         <div className="max-w-xl">
@@ -374,7 +384,6 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
             onRemovePause={handleRemovePause}
             onSetSceneOrder={handleSetSceneOrder}
             metric={metric}
-            wpm={wpm}
             sceneSongDanceSDs={sceneSongDanceItems}
             stageDurations={activeCut.stageDurations}
             onSetStageDuration={handleSetStageDuration}
@@ -405,6 +414,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           assignments={project.assignments}
           cellMatrix={cellMatrix}
           stageTimeByChar={stageTime.byCharacter}
+          missingEntrances={missingEntrances}
           pauses={activeCut.pauses}
           metric={metric}
           cutSceneIds={cutSceneIds}
@@ -449,6 +459,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
               assignments={project.assignments}
               cellMatrix={cellMatrix}
               stageTimeByChar={stageTime.byCharacter}
+              missingEntrances={missingEntrances}
               pauses={activeCut.pauses}
               metric={metric}
               cutSceneIds={cutSceneIds}
@@ -465,8 +476,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           {chartMode === "presence" && (
             <PresenceChart
               play={play}
-              activeCut={activeCut}
-              effectiveSceneOrder={effectiveSceneOrder}
+              byUnit={lineCounts.byUnit}
               columnEntries={columnEntries}
               actors={project.actors}
               assignments={project.assignments}
@@ -487,8 +497,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           sceneActMap={sceneActMap}
           actors={project.actors}
           assignments={project.assignments}
-          cellMatrix={cellMatrix}
-          stageTimeByChar={stageTime.byCharacter}
+          actorSceneMatrix={actorSceneMatrix}
           lineCounts={lineCounts}
           metric={metric}
           wpm={wpm}
@@ -512,6 +521,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           play={play}
           activeCut={activeCut}
           stageTime={stageTime}
+          missingEntrances={missingEntrances}
           characterAliases={activeCut.characterAliases}
           onToggleMarkedForRemoval={(characterId) =>
             dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId })

@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import type { Act, Play, Scene, ScriptUnit } from "@/types/play";
+import type { Act, Play, Scene } from "@/types/play";
 import type { LineCounts } from "@/types/cut";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import type { Actor, Cut } from "@/types/project";
-import type { SongDanceItem } from "./SceneDashboard";
-import type { EffectiveSceneEntry, SubScene } from "@/lib/cuts/SceneSubdivisionUtils";
-import { buildSceneEntries, findUnitAtLine, PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
+import type { ActorSceneTime, SongDanceItem } from "./SceneDashboard";
+import type { SubScene } from "@/lib/cuts/rehearsalBlocks";
+import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
+import { addSceneSplit, findUnitAtLine, getSplitUnitIds, PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
+import { buildSceneView } from "@/lib/cuts/scriptView";
 import PauseRow from "./PauseRow";
 
 interface SplitPreview {
@@ -15,6 +17,8 @@ interface SplitPreview {
   linesBefore: Array<{ speaker: string; text: string }>;
   linesAfter: Array<{ speaker: string; text: string }>;
   totalLines: number;
+  /** Index of the part that would begin here: 1 for Part B */
+  partIndex: number;
 }
 
 interface Props {
@@ -22,7 +26,7 @@ interface Props {
   sceneById: Map<string, Scene>;
   sceneActMap: Map<string, Act>;
   actors: Actor[];
-  actorSceneMatrix: Map<string, Map<string, { minutes: number; originalMinutes: number }>>;
+  actorSceneMatrix: Map<string, Map<string, ActorSceneTime>>;
   lineCounts: LineCounts;
   stageTime: StageTimeResult;
   pauses?: Record<string, { name: string; minutes: number }>;
@@ -30,7 +34,6 @@ interface Props {
   onRemovePause: (afterSceneId: string) => void;
   onSetSceneOrder?: (newOrder: string[]) => void;
   metric: "lines" | "words" | "time";
-  wpm: number;
   /** Song/dance items (speeches + SDs) in each scene, for duration editing */
   sceneSongDanceSDs?: Map<string, SongDanceItem[]>;
   /** Current extra durations keyed by SD id */
@@ -68,12 +71,12 @@ export default function SceneList({
   actors,
   actorSceneMatrix,
   lineCounts,
+  stageTime,
   pauses,
   onSetPause,
   onRemovePause,
   onSetSceneOrder,
   metric,
-  wpm,
   sceneSongDanceSDs,
   stageDurations,
   onSetStageDuration,
@@ -89,7 +92,7 @@ export default function SceneList({
   columnEntries,
   detectedSubdivisions,
 }: Props) {
-  const [dragOverSceneId, setDragOverSceneId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ sceneId: string; isAfter: boolean } | null>(null);
   const [editingDuration, setEditingDuration] = useState<string | null>(null); // SD id being edited
   const [durationInput, setDurationInput] = useState("");
   // Scene/act description editing
@@ -137,38 +140,41 @@ export default function SceneList({
       return;
     }
 
-    // Get expanded units for the entire scene (all parts)
-    const entries = buildSceneEntries(scene, activeCut, play);
-    const allUnits: ScriptUnit[] = entries.flatMap((e) => e.units);
-    const totalLines = allUnits.reduce((s, u) => s + (u.type === "speech" ? u.lineCount : 0), 0);
-
-    if (lineNum > totalLines) {
+    const view = buildSceneView(scene, activeCut, play.castList);
+    const speeches = view.filter((item) => item.type === "speech");
+    const totalLines = Math.max(0, ...speeches.flatMap((s) => s.lines.map((l) => l.originalNumber ?? 0)));
+    const afterUnitId = findUnitAtLine(view, lineNum);
+    if (!afterUnitId) {
       setSplitPreview(null);
       setSplitPreviewError(`Line must be between 1 and ${totalLines}`);
       return;
     }
 
-    const result = findUnitAtLine(allUnits, lineNum);
-    if (!result) {
+    const boundaryIdx = speeches.findIndex((s) => s.id === afterUnitId);
+    if (boundaryIdx === speeches.length - 1) {
       setSplitPreview(null);
-      setSplitPreviewError(`Line must be between 1 and ${totalLines}`);
+      setSplitPreviewError("That is the last speech, so no part could follow it");
       return;
     }
 
-    // Collect speeches for context: up to 2 before and 2 after the boundary unit
-    const speeches = allUnits.filter((u) => u.type === "speech");
-    const boundaryIdx = speeches.findIndex((u) => u.id === result.unitId);
-    const linesBefore = speeches.slice(Math.max(0, boundaryIdx - 1), boundaryIdx + 1).map((u) => ({
-      speaker: (u as Extract<typeof u, { type: "speech" }>).characterName,
-      text: (u as Extract<typeof u, { type: "speech" }>).lines[0]?.text ?? "",
-    }));
-    const linesAfter = speeches.slice(boundaryIdx + 1, boundaryIdx + 3).map((u) => ({
-      speaker: (u as Extract<typeof u, { type: "speech" }>).characterName,
-      text: (u as Extract<typeof u, { type: "speech" }>).lines[0]?.text ?? "",
-    }));
+    const divided = addSceneSplit(activeCut, sceneId, view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit])), { id: "", afterUnitId });
+    if (divided === activeCut) {
+      setSplitPreview(null);
+      setSplitPreviewError("The scene is already divided there");
+      return;
+    }
+
+    // Context: up to 2 speeches before and 2 after the boundary
+    const firstLine = (s: (typeof speeches)[number]) => ({ speaker: s.speaker, text: s.lines[0]?.line.text ?? "" });
 
     setSplitPreviewError(null);
-    setSplitPreview({ afterUnitId: result.unitId, linesBefore, linesAfter, totalLines });
+    setSplitPreview({
+      afterUnitId,
+      linesBefore: speeches.slice(Math.max(0, boundaryIdx - 1), boundaryIdx + 1).map(firstLine),
+      linesAfter: speeches.slice(boundaryIdx + 1, boundaryIdx + 3).map(firstLine),
+      totalLines,
+      partIndex: getSplitUnitIds(scene, divided, play.castList).indexOf(afterUnitId) + 1,
+    });
   }, [play, activeCut, sceneById]);
 
   useEffect(() => {
@@ -197,15 +203,13 @@ export default function SceneList({
     closeSplitDialog();
   }
 
-  // Find max value for bar scaling across all scenes
-  let maxVal = 1;
-  for (const sceneId of effectiveSceneOrder) {
-    const sc = lineCounts.byScene[sceneId];
-    if (!sc) continue;
-    const orig = metric === "time"
-      ? sc.words.original / wpm
-      : metric === "words" ? sc.words.original : sc.lines.original;
-    if (orig > maxVal) maxVal = orig;
+  /** What a scene, or part of one, is measured by: lines, words or running time */
+  function measure(sceneId: string): { original: number; afterCut: number } {
+    if (metric === "time") {
+      const time = stageTime.byScene[sceneId];
+      return { original: time?.originalMinutes ?? 0, afterCut: time?.minutes ?? 0 };
+    }
+    return lineCounts.byScene[sceneId]?.[metric] ?? { original: 0, afterCut: 0 };
   }
 
   function handleDragStart(e: React.DragEvent, sceneId: string) {
@@ -216,28 +220,32 @@ export default function SceneList({
   function handleDragOver(e: React.DragEvent, sceneId: string) {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    setDragOverSceneId(sceneId);
+    setDropTarget({ sceneId, isAfter: isOnLowerHalf(e) });
+  }
+
+  /** The lower half of a row means after it, so a scene can also be dropped at the very end */
+  function isOnLowerHalf(e: React.DragEvent): boolean {
+    const { top, height } = e.currentTarget.getBoundingClientRect();
+    return e.clientY > top + height / 2;
   }
 
   function handleDragLeave() {
-    setDragOverSceneId(null);
+    setDropTarget(null);
   }
 
   function handleDrop(e: React.DragEvent, targetSceneId: string) {
     e.preventDefault();
-    setDragOverSceneId(null);
+    setDropTarget(null);
     if (!onSetSceneOrder) return;
     const draggedId = e.dataTransfer.getData("text/plain");
-    if (!draggedId || draggedId === targetSceneId) return;
+    if (!effectiveSceneOrder.includes(draggedId) || draggedId === targetSceneId) return;
     const newOrder = effectiveSceneOrder.filter((id) => id !== draggedId);
-    const targetIndex = newOrder.indexOf(targetSceneId);
-    if (targetIndex === -1) return;
-    newOrder.splice(targetIndex, 0, draggedId);
-    onSetSceneOrder(newOrder);
+    newOrder.splice(newOrder.indexOf(targetSceneId) + (isOnLowerHalf(e) ? 1 : 0), 0, draggedId);
+    if (newOrder.some((id, i) => id !== effectiveSceneOrder[i])) onSetSceneOrder(newOrder);
   }
 
   function handleDragEnd() {
-    setDragOverSceneId(null);
+    setDropTarget(null);
   }
 
   function startEditDuration(sdId: string) {
@@ -294,8 +302,7 @@ export default function SceneList({
       {splitDialogSceneId && (() => {
         const scene = sceneById.get(splitDialogSceneId);
         if (!scene) return null;
-        const existingSplits = activeCut?.sceneSubdivisions?.[splitDialogSceneId]?.length ?? 0;
-        const nextLabel = PART_LABELS[existingSplits + 1] ?? "?";
+        const nextLabel = PART_LABELS[splitPreview?.partIndex ?? 0];
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={closeSplitDialog}>
             <div className="bg-white dark:bg-stone-900 rounded-lg shadow-xl border border-stone-200 dark:border-stone-700 max-w-sm w-full p-5" onClick={(e) => e.stopPropagation()}>
@@ -303,7 +310,7 @@ export default function SceneList({
                 Split &ldquo;{scene.title}&rdquo;
               </h3>
               <p className="text-xs text-stone-400 dark:text-stone-500 mb-3">
-                Part {PART_LABELS[existingSplits]} ends / Part {nextLabel} begins
+                The next part begins after the speech that has this line.
               </p>
               <div className="flex items-center gap-2 mb-3">
                 <label className="text-xs text-stone-600 dark:text-stone-400 shrink-0">Split after line:</label>
@@ -383,15 +390,7 @@ export default function SceneList({
         const actChanged = act.id !== lastActId;
         lastActId = act.id;
 
-        const sc = lineCounts.byScene[sceneId];
-        const original = sc
-          ? metric === "time" ? sc.words.original / wpm
-          : metric === "words" ? sc.words.original : sc.lines.original
-          : 0;
-        const afterCut = sc
-          ? metric === "time" ? sc.words.afterCut / wpm
-          : metric === "words" ? sc.words.afterCut : sc.lines.afterCut
-          : 0;
+        const { original, afterCut } = measure(sceneId);
 
         const pctKept = original > 0 ? (afterCut / original) * 100 : 100;
         const hasCuts = afterCut < original - (metric === "time" ? 0.01 : 0.5);
@@ -399,13 +398,13 @@ export default function SceneList({
         const pauseKey = `after:${sceneId}`;
         const pause = pauses?.[pauseKey];
 
-        // Actor presence strip: actors who are on stage in this scene
+        // Actor presence strip: actors who are on stage or speak in this scene
         const actorPresence = actors.filter((a) => {
           const cell = actorSceneMatrix.get(a.id)?.get(sceneId);
-          return cell && (cell.minutes > 0 || cell.originalMinutes > 0);
+          return cell && (cell.minutes > 0 || cell.originalMinutes > 0 || cell.isMissingEntrance);
         });
 
-        const isDragOver = dragOverSceneId === sceneId;
+        const isDragOver = dropTarget?.sceneId === sceneId;
 
         // Act description header row (only at act boundary)
         const actDescKey = `act:${act.id}`;
@@ -468,7 +467,7 @@ export default function SceneList({
             >
               {/* Drop indicator */}
               {isDragOver && (
-                <div className="pointer-events-none absolute -top-0.5 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
+                <div className={`pointer-events-none absolute left-0 right-0 h-0.5 bg-amber-400 rounded-full ${dropTarget.isAfter ? "-bottom-0.5" : "-top-0.5"}`} />
               )}
 
               {/* Act label + scene title + drag handle */}
@@ -655,14 +654,14 @@ export default function SceneList({
                           backgroundColor: actor.color + "18",
                           color: actor.color,
                         }}
-                        title={`${actor.name}: ${cell ? formatMinutes(cell.minutes) : "0"} on stage`}
+                        title={`${actor.name}: ${cell ? formatMinutes(cell.minutes) : "0"} on stage${cell?.isMissingEntrance ? ". Speaks here with no entrance, so this time is too short" : ""}`}
                       >
                         <span
                           className="w-1.5 h-1.5 rounded-full shrink-0"
                           style={{ backgroundColor: actor.color }}
                         />
                         <span className="text-stone-600" style={{ color: actor.color + "cc" }}>
-                          {actor.name}
+                          {actor.name}{cell?.isMissingEntrance && " ⚠"}
                         </span>
                       </div>
                     );
@@ -673,21 +672,10 @@ export default function SceneList({
 
             {/* Sub-scene rows — rendered when this scene has been subdivided */}
             {subScenesByRealId.has(sceneId) && subScenesByRealId.get(sceneId)!.map((entry) => {
-              const sc = lineCounts.byScene[entry.id];
-              const subOrig = sc
-                ? metric === "time" ? sc.words.original / wpm
-                : metric === "words" ? sc.words.original : sc.lines.original
-                : 0;
-              const subAfterCut = sc
-                ? metric === "time" ? sc.words.afterCut / wpm
-                : metric === "words" ? sc.words.afterCut : sc.lines.afterCut
-                : 0;
+              const { original: subOrig, afterCut: subAfterCut } = measure(entry.id);
               const subHasCuts = subAfterCut < subOrig - (metric === "time" ? 0.01 : 0.5);
               const subPauseKey = `after:${entry.id}`;
               const subPause = pauses?.[subPauseKey];
-              // The split that created this part is at splits[partIndex - 1]; for part A (index 0) there's no remove button
-              const splits = activeCut?.sceneSubdivisions?.[sceneId] ?? [];
-              const splitToRemove = entry.partIndex > 0 ? splits[entry.partIndex - 1] : null;
               const isLastPart = entry.partIndex === entry.partCount - 1;
 
               return (
@@ -699,9 +687,9 @@ export default function SceneList({
                       </span>
                       <span className="text-xs text-stone-500 dark:text-stone-400 truncate">{entry.title}</span>
                       {/* Remove split button (visible on hover, only for parts B and C) */}
-                      {splitToRemove && onRemoveSceneSplit && (
+                      {entry.splitId && onRemoveSceneSplit && (
                         <button
-                          onClick={() => onRemoveSceneSplit(sceneId, splitToRemove.id)}
+                          onClick={() => onRemoveSceneSplit(sceneId, entry.splitId!)}
                           title={`Remove split before Part ${entry.label}`}
                           className="opacity-0 group-hover/subsc:opacity-100 text-xs text-stone-300 hover:text-red-400 dark:text-stone-600 dark:hover:text-red-400 transition-opacity shrink-0"
                         >

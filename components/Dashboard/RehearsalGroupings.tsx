@@ -4,11 +4,11 @@ import { useState } from "react";
 import type { Act, Play, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
-import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { LineCounts } from "@/types/cut";
-import type { CharSceneData } from "./DashboardMatrix";
-import type { EffectiveSceneEntry, SubScene } from "@/lib/cuts/SceneSubdivisionUtils";
-import { PART_LABELS, buildSubScenes } from "@/lib/cuts/SceneSubdivisionUtils";
+import type { ActorSceneTime } from "./SceneDashboard";
+import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
+import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
+import { buildRehearsalBlocks, buildSubScenes, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 
 interface Props {
   play: Play;
@@ -17,8 +17,8 @@ interface Props {
   sceneActMap: Map<string, Act>;
   actors: Actor[];
   assignments: ActorAssignment[];
-  cellMatrix: Map<string, Map<string, CharSceneData>>;
-  stageTimeByChar: Record<string, CharacterStageTime>;
+  /** Actor ID → real scene ID → stage time */
+  actorSceneMatrix: Map<string, Map<string, ActorSceneTime>>;
   lineCounts: LineCounts;
   metric: "lines" | "words" | "time";
   wpm: number;
@@ -39,17 +39,6 @@ function fmtMins(m: number): string {
   return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
 }
 
-function countWords(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length;
-}
-
-
-interface RehearsalBlock {
-  subScenes: SubScene[];
-  totalMinutes: number;
-  isBigScene?: boolean;
-}
-
 export default function RehearsalGroupings({
   play,
   effectiveSceneOrder,
@@ -57,8 +46,7 @@ export default function RehearsalGroupings({
   sceneActMap,
   actors,
   assignments,
-  cellMatrix,
-  stageTimeByChar,
+  actorSceneMatrix,
   lineCounts,
   metric,
   wpm,
@@ -106,7 +94,7 @@ export default function RehearsalGroupings({
   }
 
   // ── By Actor section ─────────────────────────────────────────────────────────
-  interface ActorSceneEntry { sceneId: string; value: number }
+  interface ActorSceneEntry { sceneId: string; value: number; isMissingEntrance: boolean }
 
   const actorScenes = new Map<string, ActorSceneEntry[]>();
   const actorTotals = new Map<string, number>();
@@ -115,16 +103,12 @@ export default function RehearsalGroupings({
     const entries: ActorSceneEntry[] = [];
     const charIds = actorToChars.get(actor.id) ?? [];
     for (const sceneId of effectiveSceneOrder) {
-      let value = 0;
-      for (const charId of charIds) {
-        if (metric === "time") {
-          value += stageTimeByChar[charId]?.scenes.find((s) => s.sceneId === sceneId)?.minutes ?? 0;
-        } else {
-          const data = cellMatrix.get(charId)?.get(sceneId);
-          if (data) value += metric === "words" ? data.wordsAfterCut : data.linesAfterCut;
-        }
-      }
-      if (value > 0) entries.push({ sceneId, value });
+      const time = actorSceneMatrix.get(actor.id)?.get(sceneId);
+      const isMissingEntrance = metric === "time" && Boolean(time?.isMissingEntrance);
+      const value = metric === "time"
+        ? time?.minutes ?? 0
+        : charIds.reduce((sum, charId) => sum + (lineCounts.byCharacterByScene[charId]?.[sceneId]?.[metric].afterCut ?? 0), 0);
+      if (value > 0 || isMissingEntrance) entries.push({ sceneId, value, isMissingEntrance });
     }
     actorScenes.set(actor.id, entries);
     actorTotals.set(actor.id, entries.reduce((s, e) => s + e.value, 0));
@@ -133,190 +117,32 @@ export default function RehearsalGroupings({
   // ── Big scene detection ───────────────────────────────────────────────────────
   // Any scene within 80% of the max speaking-character count AND >10 min is
   // treated as a "full company" scene and isolated in its own block.
-  const bigSceneIds = new Set<string>();
-  {
-    let maxChars = 0;
-    const sceneCounts = new Map<string, { chars: number; mins: number }>();
-    for (const sceneId of effectiveSceneOrder) {
-      const mins = (lineCounts.byScene[sceneId]?.words.afterCut ?? 0) / wpm;
-      let charCount = 0;
-      for (const [, sceneMap] of cellMatrix) {
-        if ((sceneMap.get(sceneId)?.linesAfterCut ?? 0) > 0) charCount++;
-      }
-      sceneCounts.set(sceneId, { chars: charCount, mins });
-      if (mins >= 10 && charCount > maxChars) maxChars = charCount;
-    }
-    if (maxChars > 0) {
-      for (const [sceneId, { chars, mins }] of sceneCounts) {
-        if (mins >= 10 && chars >= maxChars * 0.8) bigSceneIds.add(sceneId);
-      }
-    }
-  }
-
-  // ── Sub-scene building ────────────────────────────────────────────────────────
-  /** Build a single SubScene from an EffectiveSceneEntry (director-defined A/B/C part) */
-  function buildSubSceneFromEntry(entry: EffectiveSceneEntry): SubScene | null {
-    const charSet = new Set<string>();
-    let wordCount = 0;
-    const onstage = new Set<string>();
-    for (const unit of entry.units) {
-      if (unit.type === "stage") {
-        const chars = activeCut.stageDirectionEdits?.[unit.id] ?? unit.characters;
-        if (unit.stageType === "entrance") for (const cid of chars) onstage.add(cid);
-        else if (unit.stageType === "exit") for (const cid of chars) onstage.delete(cid);
-      } else if (unit.type === "speech") {
-        const isKept = (activeCut.cutMap[unit.id] ?? "kept") === "kept";
-        if (!isKept) continue;
-        for (const cid of onstage) charSet.add(cid);
-        const speakers = activeCut.speechReassignments?.[unit.id]
-          ?? unit.characterIds ?? [unit.characterId];
-        for (const cid of speakers) { charSet.add(cid); onstage.add(cid); }
-        for (const line of unit.lines) {
-          if (activeCut.lineCutMap?.[line.id] === "cut") continue;
-          wordCount += countWords(line.text);
-        }
-      }
-    }
-    if (wordCount === 0) return null;
-    return {
-      id: entry.id,
-      sceneId: entry.realSceneId,
-      partIdx: entry.partIndex,
-      totalParts: entry.partCount,
-      charSet,
-      wordCount,
-      minutes: wordCount / wpm,
-    };
-  }
-
-  const allSubScenes: SubScene[] = [];
-  if (rehearsalSubMode === "subscenes" && columnEntries) {
-    for (const entry of columnEntries) {
-      if (bigSceneIds.has(entry.realSceneId)) continue;
-      const ss = buildSubSceneFromEntry(entry);
-      if (ss) allSubScenes.push(ss);
-    }
-  } else {
-    for (const sceneId of effectiveSceneOrder) {
-      if (bigSceneIds.has(sceneId)) continue;
+  function divideScenes(divideAt: "entrances" | "splits" | "none"): SubScene[] {
+    return effectiveSceneOrder.flatMap((sceneId) => {
       const scene = sceneById.get(sceneId);
-      if (!scene) continue;
-      const subs = buildSubScenes(scene, activeCut, wpm, play.castList);
-      allSubScenes.push(...subs);
-    }
+      return scene ? buildSubScenes(scene, activeCut, wpm, play.castList, divideAt) : [];
+    });
   }
-
-  // ── Jaccard clustering (character-based or actor-based) ───────────────────────
-  function jaccard(a: Set<string>, b: Set<string>): number {
-    if (a.size === 0 && b.size === 0) return 0;
-    let inter = 0;
-    for (const c of a) if (b.has(c)) inter++;
-    const union = a.size + b.size - inter;
-    return union === 0 ? 0 : inter / union;
+  function countSpeakers(sceneId: string): number {
+    return Object.values(lineCounts.byCharacterByScene).filter((scenes) => scenes[sceneId]?.lines.afterCut > 0).length;
   }
-
-  // Resolve the set to use for similarity (actor mode maps chars → actor ids)
-  function simSet(ss: SubScene): Set<string> {
-    return clusterMode === "actor" ? charSetToActorSet(ss.charSet) : ss.charSet;
-  }
-
-  const simCache = new Map<string, number>();
-  function getSim(a: SubScene, b: SubScene): number {
-    const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
-    if (!simCache.has(key)) simCache.set(key, jaccard(simSet(a), simSet(b)));
-    return simCache.get(key)!;
-  }
-
-  const THRESHOLD = 0.33;
-  type Cluster = { items: SubScene[] };
-  let clusters: Cluster[] = allSubScenes.map((ss) => ({ items: [ss] }));
-
-  function clusterSim(c1: Cluster, c2: Cluster): number {
-    let min = 1;
-    for (const a of c1.items) for (const b of c2.items) {
-      const s = getSim(a, b);
-      if (s < min) min = s;
-    }
-    return min;
-  }
-
-  while (clusters.length > 1) {
-    let best = -1, bi = -1, bj = -1;
-    for (let i = 0; i < clusters.length; i++)
-      for (let j = i + 1; j < clusters.length; j++) {
-        const s = clusterSim(clusters[i], clusters[j]);
-        if (s > best) { best = s; bi = i; bj = j; }
-      }
-    if (best < THRESHOLD) break;
-    clusters[bi] = { items: [...clusters[bi].items, ...clusters[bj].items] };
-    clusters.splice(bj, 1);
-  }
-
-  // Sort sub-scenes within each cluster by canonical play order
-  const sceneOrderIndex = rehearsalSubMode === "subscenes" && columnEntries
-    ? new Map(columnEntries.map((e, i) => [e.id, i]))
-    : new Map(effectiveSceneOrder.map((id, i) => [id, i]));
-  function subSceneOrder(ss: SubScene): number {
-    if (rehearsalSubMode === "subscenes" && columnEntries) {
-      return sceneOrderIndex.get(ss.id) ?? 999;
-    }
-    return (sceneOrderIndex.get(ss.sceneId) ?? 999) * 100 + ss.partIdx;
-  }
-  for (const c of clusters) c.items.sort((a, b) => subSceneOrder(a) - subSceneOrder(b));
+  const longScenes = divideScenes("none").filter((ss) => ss.minutes >= 10);
+  const maxSpeakers = Math.max(1, ...longScenes.map((ss) => countSpeakers(ss.sceneId)));
+  const bigScenes = longScenes.filter((ss) => countSpeakers(ss.sceneId) >= maxSpeakers * 0.8);
 
   // ── Build rehearsal blocks ────────────────────────────────────────────────────
-  const blocks: RehearsalBlock[] = [];
-
-  for (const cluster of clusters) {
-    const distinctScenes = new Set(cluster.items.map((ss) => ss.sceneId));
-    if (distinctScenes.size < 2) continue;
-
-    const totalMins = cluster.items.reduce((s, ss) => s + ss.minutes, 0);
-    if (totalMins < minBlockMinutes) continue;
-
-    if (totalMins <= maxBlockMinutes) {
-      blocks.push({ subScenes: cluster.items, totalMinutes: totalMins });
-    } else {
-      let current: SubScene[] = [];
-      let currentMins = 0;
-      for (const ss of cluster.items) {
-        if (current.length >= 2 && currentMins + ss.minutes > maxBlockMinutes) {
-          const dScenes = new Set(current.map((s) => s.sceneId));
-          if (dScenes.size >= 2 && currentMins >= minBlockMinutes)
-            blocks.push({ subScenes: current, totalMinutes: currentMins });
-          current = [ss];
-          currentMins = ss.minutes;
-        } else {
-          current.push(ss);
-          currentMins += ss.minutes;
-        }
-      }
-      const dScenes = new Set(current.map((s) => s.sceneId));
-      if (dScenes.size >= 2 && currentMins >= minBlockMinutes)
-        blocks.push({ subScenes: current, totalMinutes: currentMins });
-    }
-  }
-
-  blocks.sort((a, b) => new Set(b.subScenes.map((s) => s.sceneId)).size - new Set(a.subScenes.map((s) => s.sceneId)).size);
-
-  // Add each big scene as its own isolated "full company" block (in script order)
-  for (const bigId of effectiveSceneOrder.filter((id) => bigSceneIds.has(id))) {
-    const bigMins = (lineCounts.byScene[bigId]?.words.afterCut ?? 0) / wpm;
-    const bigCharSet = new Set<string>();
-    for (const [cid, sceneMap] of cellMatrix) {
-      if ((sceneMap.get(bigId)?.linesAfterCut ?? 0) > 0) bigCharSet.add(cid);
-    }
-    const bigSub: SubScene = {
-      id: `${bigId}::big`,
-      sceneId: bigId,
-      partIdx: 0,
-      totalParts: 1,
-      charSet: bigCharSet,
-      wordCount: lineCounts.byScene[bigId]?.words.afterCut ?? 0,
-      minutes: bigMins,
-    };
-    blocks.push({ subScenes: [bigSub], totalMinutes: bigMins, isBigScene: true });
-  }
+  const allSubScenes = divideScenes(rehearsalSubMode === "subscenes" ? "splits" : "entrances");
+  const playingOrder = new Map(allSubScenes.map((ss, i) => [ss.id, i]));
+  const blocks: RehearsalBlock[] = [
+    ...buildRehearsalBlocks(allSubScenes.filter((ss) => !bigScenes.some((big) => big.sceneId === ss.sceneId)), {
+      minMinutes: minBlockMinutes,
+      maxMinutes: maxBlockMinutes,
+      // In actor mode, doubling counts as one presence
+      castOf: clusterMode === "actor" ? (ss) => charSetToActorSet(ss.charSet) : undefined,
+    }),
+    // Each big scene is a block of its own, in script order
+    ...bigScenes.map((ss) => ({ subScenes: [ss], totalMinutes: ss.minutes })),
+  ];
 
   const hasActors = actors.length > 0 && assignments.length > 0;
 
@@ -388,7 +214,7 @@ export default function RehearsalGroupings({
                         {charIds.map((cid) => resolveCharacterName(cid, characterAliases, play.castList)).join(" / ")}
                       </div>
                       <div className="pl-5 space-y-1">
-                        {entries.map(({ sceneId, value }) => {
+                        {entries.map(({ sceneId, value, isMissingEntrance }) => {
                           const scene = sceneById.get(sceneId);
                           const act = sceneActMap.get(sceneId);
                           if (!scene || !act) return null;
@@ -401,7 +227,8 @@ export default function RehearsalGroupings({
                                   className="tabular-nums font-medium px-1.5 py-0.5 rounded text-xs shrink-0"
                                   style={{ backgroundColor: actor.color + "20", color: actor.color }}
                                 >
-                                  {metric === "time" ? fmtMins(value) : value.toLocaleString()}
+                                  {metric !== "time" ? value.toLocaleString() : value > 0 ? fmtMins(value) : "no entrance"}
+                                  {isMissingEntrance && " ⚠"}
                                 </span>
                               </div>
                               {(() => {
@@ -617,9 +444,7 @@ export default function RehearsalGroupings({
                       const act = sceneActMap.get(ss.sceneId);
                       if (!scene || !act) return null;
 
-                      const prevSs = block.subScenes[sIdx - 1];
-                      const prevOrder = prevSs ? subSceneOrder(prevSs) : -1;
-                      const hasGap = sIdx > 0 && subSceneOrder(ss) - prevOrder > 1;
+                      const hasGap = sIdx > 0 && playingOrder.get(ss.id)! - playingOrder.get(block.subScenes[sIdx - 1].id)! > 1;
 
                       const label = ss.totalParts > 1
                         ? `${scene.title} (Part ${PART_LABELS[ss.partIdx] ?? ss.partIdx + 1})`
