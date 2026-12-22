@@ -160,6 +160,13 @@ test("characters without a name in the cast list get a readable one", opts, asyn
   }
 });
 
+test("a direction in several parts keeps the words between them", opts, async () => {
+  const texts = (await loadPlay("3H6")).acts.flatMap((a) => a.scenes).flatMap((s) => s.units).map((u) => (u.type === "stage" ? u.text : ""));
+  const at = texts.findIndex((t) => t.startsWith("Warwick and the rest cry all"));
+  assert.match(texts[at], /and set upon the guard,$/);
+  assert.match(texts[at + 1], /^who fly/);
+});
+
 test("ids are unique within each play", opts, async () => {
   for (const { id } of PLAYS) {
     const unitIds = allUnits(await loadPlay(id)).map((u) => u.id);

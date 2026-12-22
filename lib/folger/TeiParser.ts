@@ -544,10 +544,18 @@ function charactersIn(node: unknown): string[] {
  * exit, each in a <stage> of its own.
  */
 function readDirections(stage: unknown): Omit<StageDirection, "type" | "id">[] {
-  const parts = getAttr(stage, "@_type") === "mixed" ? getChildren(stage).filter((c) => getTagName(c) === "stage") : [];
-  return (parts.length > 0 ? parts : [stage]).map((node) => {
+  // Words between the parts ("and") go with the part before them, those at the start with the first
+  const parts: { node: unknown; content: unknown[] }[] = [];
+  let opening: unknown[] = [];
+  for (const child of getAttr(stage, "@_type") === "mixed" ? getChildren(stage) : []) {
+    if (getTagName(child) === "stage") {
+      parts.push({ node: child, content: [...opening, ...getChildren(child)] });
+      opening = [];
+    } else (parts.at(-1)?.content ?? opening).push(child);
+  }
+  return (parts.length > 0 ? parts : [{ node: stage, content: getChildren(stage) }]).map(({ node, content }) => {
     const type = getAttr(node, "@_type") as StageDirection["stageType"] | "dumbshow";
-    const text = extractAllText(getChildren(node));
+    const text = extractAllText(content);
     // A dumbshow is mimed: show and time it like a dance
     const stageType = type === "dumbshow" ? "business" : type;
     // An entrance or exit that mentions a song is still only an entrance or exit
