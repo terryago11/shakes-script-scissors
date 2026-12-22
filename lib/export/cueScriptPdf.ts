@@ -32,10 +32,6 @@ export function buildZipFileName(playTitle: string, cutName: string): string {
   return `${sanitizeName(playTitle)}_${sanitizeName(cutName)}_cue_scripts.zip`;
 }
 
-export function buildDocxFileName(playTitle: string, cutName: string): string {
-  return `${sanitizeName(playTitle)}_${sanitizeName(cutName)}_cue_scripts.docx`;
-}
-
 export function pdfToBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
