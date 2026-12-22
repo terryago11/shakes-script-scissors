@@ -106,7 +106,10 @@ export function parseTei(xml: string, playId: string): Play {
   let actFallbackN = 0;
 
   for (const topDiv of topDivs) {
-    const divType = getAttr(topDiv, "@_type") ?? "act";
+    const n = getAttr(topDiv, "@_n") ?? "";
+    // The Two Noble Kinsmen calls its prologue <div type="act" n="prologue">
+    const isActInName = getAttr(topDiv, "@_type") === "act" && TOP_DIV_TYPES.includes(n);
+    const divType = isActInName ? n : getAttr(topDiv, "@_type");
     const divChildren = getChildren(topDiv);
     const divHeadText = extractText(findFirst(divChildren, "head")) ?? "";
 
@@ -118,13 +121,14 @@ export function parseTei(xml: string, playId: string): Play {
 
     if (divType === "act") {
       actFallbackN++;
-      actNum = parseInt(getAttr(topDiv, "@_n") || String(actFallbackN), 10);
+      actNum = parseInt(n || String(actFallbackN), 10);
       actId = `${playId}-a${actNum}`;
       actTitle = divHeadText || `Act ${actNum}`;
       actDivType = undefined; // "act" is the default
     } else if (divType === "prologue") {
       actNum = 0;
-      actId = `${playId}-prologue`;
+      // "aNaN" was a mistake, but saved projects refer to that prologue by it
+      actId = isActInName ? `${playId}-aNaN` : `${playId}-prologue`;
       actTitle = divHeadText || "Prologue";
       actDivType = "prologue";
     } else if (divType === "induction") {
@@ -189,7 +193,7 @@ export function parseTei(xml: string, playId: string): Play {
         const scene: Scene = {
           id: sceneId,
           number: isSpecial ? 0 : sceneNum,
-          title: sceneHeadText.trim(),
+          title: collapseWhitespace(sceneHeadText),
           units,
         };
         if (isChorus) scene.sceneType = "chorus";
@@ -202,7 +206,7 @@ export function parseTei(xml: string, playId: string): Play {
     const act: Act = {
       id: actId,
       number: actNum,
-      title: actTitle.trim(),
+      title: collapseWhitespace(actTitle),
       scenes,
     };
     if (actDivType) act.divType = actDivType;

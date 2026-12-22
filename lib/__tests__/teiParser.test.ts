@@ -75,6 +75,13 @@ test("King Lear 4.4 is present without renumbering the stage directions after it
   assert.deepEqual(numbered, numbered.map((_, i) => i));
 });
 
+test("the prologue of The Two Noble Kinsmen is a prologue, under the id saved projects know", opts, async () => {
+  const prologue = (await loadPlay("TNK")).acts[0];
+  assert.equal(prologue.divType, "prologue");
+  assert.equal(prologue.number, 0);
+  assert.deepEqual([prologue.id, prologue.scenes[0].id], ["TNK-aNaN", "TNK-aNaN-s1"]);
+});
+
 test("ids are unique within each play", opts, async () => {
   for (const { id } of PLAYS) {
     const unitIds = allUnits(await loadPlay(id)).map((u) => u.id);
