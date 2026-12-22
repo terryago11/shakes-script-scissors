@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { computeDoublingLimits, fullyCutCharacters, sameNamePairs, suggestMinimumCast } from "@/lib/cuts/CastingUtils";
+import { computeCuts } from "@/lib/cuts/CutEngine";
+import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
+import { computePairwiseSharedMinutes, getSharedMinutes } from "@/lib/cuts/StageTimeEngine";
+import { newActors } from "@/lib/project/castOptions";
+import { importProjectFromJson } from "@/lib/project/projectIO";
+import { reducer } from "@/lib/project/ProjectStore";
+import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
+import type { Actor, ActorAssignment, Cut, Project } from "@/types/project";
+import type { Play } from "@/types/play";
+import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
+
+const settings = { wordsPerMinute: 100 };
+const enter = (id: string, ...chars: string[]) => makeDirection(id, "entrance", chars);
+const exit = (id: string, ...chars: string[]) => makeDirection(id, "exit", chars);
+
+// ─── Suggest ────────────────────────────────────────────────────────────────
+
+function suggestFor(play: Play, desiredActorCount?: number, cut = makeCut()) {
+  const { lineCounts } = computeCuts(play, cut, [], []);
+  const chars = play.castList.filter((c) => lineCounts.byCharacter[c.id].afterCut > 0);
+  const limits = computeDoublingLimits(play, cut);
+  const result = suggestMinimumCast(chars.map((c) => c.id), limits, {
+    lineCounts: Object.fromEntries(chars.map((c) => [c.id, lineCounts.byCharacter[c.id].afterCut])),
+    sameActorPairs: sameNamePairs(chars, limits),
+    desiredActorCount,
+  });
+  return { ...result, chars, limits };
+}
+
+test("Suggest casts everyone once, with the number of actors asked for", { skip: skipWithoutTexts }, async () => {
+  for (const { id } of PLAYS.slice(0, 12)) {
+    const play = await loadPlay(id);
+    const { naturalMinimum, conflicts } = suggestFor(play);
+    assert.deepEqual(conflicts, [], `${id}: no clashes at the minimum`);
+    for (const wanted of [naturalMinimum - 3, naturalMinimum - 1, naturalMinimum + 3]) {
+      const { groups, chars } = suggestFor(play, wanted);
+      assert.equal(groups.length, wanted, `${id}: ${wanted} actors`);
+      assert.deepEqual(groups.flat().sort(), chars.map((c) => c.id).sort());
+    }
+  }
+});
+
+test("below the minimum, every pair that meets on stage is listed", { skip: skipWithoutTexts }, async () => {
+  const play = await loadPlay("AWW");
+  const { naturalMinimum } = suggestFor(play);
+  const { groups, conflicts, limits } = suggestFor(play, naturalMinimum - 3);
+  const clashes = groups.flatMap((group) => group.flatMap((a, i) => group.slice(i + 1)
+    .filter((b) => ["together", "unplaced"].includes(limits.get(a)?.get(b)?.reason ?? ""))
+    .map((b) => [a, b].sort().join())));
+  assert.ok(clashes.length > 0);
+  assert.deepEqual(conflicts.map((c) => [c.charA, c.charB].sort().join()).sort(), clashes.sort());
+});
+
+test("people who answer each other are not doubled, though the text gives them no entrance", { skip: skipWithoutTexts }, async () => {
+  const { groups, chars, limits } = suggestFor(await loadPlay("JC"));
+  const [first, second] = ["First Plebeian", "Second Plebeian"].map((name) => chars.find((c) => c.name === name)!.id);
+  assert.equal(limits.get(first)!.get(second)!.reason, "unplaced");
+  assert.notEqual(groups.findIndex((g) => g.includes(first)), groups.findIndex((g) => g.includes(second)));
+});
+
+test("adding the missing person to an entrance settles whether two speakers meet", () => {
+  const play = makePlay([[[enter("in", "A"), makeSpeech("s1", "A", 300), exit("out", "A"), enter("in2", "C"), makeSpeech("s2", "B", 300)]]]);
+  assert.equal(computeDoublingLimits(play, makeCut()).get("A")!.get("B")!.reason, "unplaced");
+  const limitWith = (stageDirectionEdits: Record<string, string[]>) =>
+    computeDoublingLimits(play, makeCut({ stageDirectionEdits }), { ...settings, quickChangeThresholdMinutes: 0 }).get("A")?.get("B")?.reason;
+  assert.equal(limitWith({ in: ["A", "B"] }), "together");
+  assert.equal(limitWith({ in2: ["C", "B"] }), undefined);
+});
+
+test("scenes that are cut do not stop anyone from doubling", () => {
+  const play = makePlay([[
+    [enter("in", "A", "B"), makeSpeech("s1", "A", 10), makeSpeech("s2", "B", 10)],
+    [enter("in2", "A"), makeSpeech("s3", "A", 500), exit("out2", "A"), makeSpeech("s4", "C", 500), enter("in3", "B"), makeSpeech("s5", "B", 10)],
+  ]]);
+  const cut = makeCut({ cutMap: { in: "cut", s1: "cut", s2: "cut" } });
+  assert.ok(computeDoublingLimits(play, makeCut()).get("A")!.get("B"));
+  assert.equal(computeDoublingLimits(play, cut, settings).get("A")?.get("B"), undefined);
+  assert.equal(getSharedMinutes(computePairwiseSharedMinutes(play, cut), "A", "B"), 0);
+  assert.deepEqual(computeQuickChanges(play, cut, cast({ A: "ann", B: "ann" }), settings).warnings, []);
+});
+
+test("someone who must double with a character already cast goes to that actor", () => {
+  const { groups, joins } = suggestMinimumCast(["B", "C"], new Map(), {
+    sameActorPairs: [["A", "B"]],
+    alreadyCast: { A: "ann" },
+  });
+  assert.deepEqual(joins, [{ charId: "B", actorId: "ann" }]);
+  assert.deepEqual(groups, [["C"]]);
+});
+
+test("new actors never get a name that is taken", () => {
+  const pool = ["Actor 01", "Actor 02", "Actor 04"].map((name, i): Actor => ({ id: `${i}`, name, color: "#000000" }));
+  assert.deepEqual(newActors(2, pool).map((a) => a.name), ["Actor 05", "Actor 06"]);
+});
+
+// ─── Quick changes and cut characters ───────────────────────────────────────
+
+test("quick changes name the scene as the text does", { skip: skipWithoutTexts }, async () => {
+  const play = await loadPlay("Rom");
+  const [romeo, capulet] = ["Romeo", "Capulet"].map((name) => play.castList.find((c) => c.name === name)!.id);
+  const { warnings } = computeQuickChanges(play, makeCut(), cast({ [romeo]: "ann", [capulet]: "ann" }));
+  assert.ok(warnings.some((w) => w.exitLocation.startsWith("Act 1, scene 1: ") && w.enterLocation === "Act 1, scene 2: ~l.0"));
+});
+
+test("an interval between two parts of a scene leaves time to change", () => {
+  const play = makePlay([[[enter("in", "A"), makeSpeech("s1", "A", 10), exit("out", "A"), enter("in2", "B"), makeSpeech("s2", "B", 10)]]]);
+  const split = { sceneSubdivisions: { "1.1": [{ id: "x", afterUnitId: "out" }] } };
+  const warnings = (cut: Cut) => computeQuickChanges(play, cut, cast({ A: "ann", B: "ann" }), settings).warnings.length;
+  assert.equal(warnings(makeCut(split)), 1);
+  assert.equal(warnings(makeCut({ ...split, pauses: { "after:1.1:p0": { name: "Interval", minutes: 15 } } })), 0);
+});
+
+test("a character with lines given to them is not fully cut", () => {
+  const play = makePlay([[[enter("in", "A", "B"), makeSpeech("s1", "A", 10), makeSpeech("s2", "B", 10)]]]);
+  const removed = (over: Partial<Cut>) => {
+    const cut = makeCut(over);
+    return [...fullyCutCharacters(play, cut, computeCuts(play, cut, [], []).lineCounts.byCharacter)];
+  };
+  const withoutB = { cutMap: { s2: "cut" as const }, stageDirectionEdits: { in: ["A"] } };
+  assert.deepEqual(removed(withoutB), ["B"]);
+  assert.deepEqual(removed({ ...withoutB, speechReassignments: { s1: ["B"] } }), []);
+});
+
+test("an actor who plays two speakers of one line says it once", () => {
+  const play = makePlay([[[makeSpeech("s1", ["A", "B"], 5)]]]);
+  const { lineCounts } = computeCuts(play, makeCut(), cast({ A: "ann", B: "ann" }), [{ id: "ann", name: "Ann", color: "#000000" }]);
+  assert.equal(lineCounts.byActor.ann.afterCut, 1);
+});
+
+// ─── The cast and the saved options ─────────────────────────────────────────
+
+function cast(parts: Record<string, string>): ActorAssignment[] {
+  return Object.entries(parts).map(([characterId, actorId]) => ({ characterId, actorId }));
+}
+const partsOf = (assignments: ActorAssignment[]) => Object.fromEntries(assignments.map((a) => [a.characterId, a.actorId]));
+
+type Action = Parameters<typeof reducer>[1];
+
+function makeProject(over: Partial<Project> = {}): Project {
+  return {
+    version: PROJECT_VERSION, id: "p", playId: "Rom", playTitle: "Test",
+    actors: ["ann", "bob", "cal"].map((id) => ({ id, name: id, color: "#000000" })), assignments: cast({ Romeo: "ann" }),
+    cuts: [makeCut()], activeCutId: "cut", createdAt: "x", updatedAt: "x", ...over,
+  };
+}
+function run(project: Project, ...actions: Action[]): Project {
+  const start = reducer({ project: null, activeCutId: null, undoStack: [], redoStack: [] }, { type: "LOAD", project });
+  return actions.reduce(reducer, start).project!;
+}
+const optionParts = (project: Project) => Object.fromEntries(project.castOptions!.map((o) => [o.name, partsOf(o.assignments)]));
+const assign = (characterId: string, actorId: string): Action => ({ type: "ASSIGN_CHARACTER", characterId, actorId });
+const enterAuditions: Action = { type: "ENSURE_CHOSEN_OPTION", newOptionId: "default" };
+const saveLean: Action = { type: "SAVE_CAST_OPTION", option: { id: "lean", name: "Lean", assignments: cast({ Romeo: "bob" }) } };
+
+test("casting on the Casting page is kept in the chosen option", () => {
+  const project = run(makeProject(), enterAuditions, saveLean, assign("Juliet", "bob"), assign("Nurse", "cal"),
+    { type: "APPLY_CAST_OPTION", optionId: "lean" });
+  assert.deepEqual(partsOf(project.assignments), { Romeo: "bob" });
+  const back = run(project, { type: "APPLY_CAST_OPTION", optionId: "default" });
+  assert.deepEqual(partsOf(back.assignments), { Romeo: "ann", Juliet: "bob", Nurse: "cal" });
+});
+
+test("updating the chosen option leaves the cast alone, and neither is lost", () => {
+  const updated = run(makeProject(), enterAuditions,
+    { type: "UPDATE_CAST_OPTION", optionId: "default", changes: { assignments: cast({ Romeo: "ann", Juliet: "cal" }) } });
+  assert.deepEqual(partsOf(updated.assignments), { Romeo: "ann" });
+  assert.equal(updated.castOptions![0].aheadOfCast, true);
+  // Auditions open on the option as it was saved
+  assert.equal(run(updated, { ...enterAuditions, newOptionId: "other" }), updated);
+
+  const both = run(updated, assign("Nurse", "bob"), { ...enterAuditions, newOptionId: "other" });
+  assert.deepEqual(optionParts(both), { Default: { Romeo: "ann", Juliet: "cal" }, "Working cast": { Romeo: "ann", Nurse: "bob" } });
+  assert.equal(both.activeCastOptionId, "other");
+});
+
+test("a cast that an older version left out of its option is saved before Auditions start", () => {
+  const stale = { id: "old", name: "Default", order: 1, assignments: cast({ Romeo: "ann" }), createdAt: "x" };
+  const project = run(makeProject({ castOptions: [stale], activeCastOptionId: "old", assignments: cast({ Romeo: "ann", Juliet: "bob" }) }), enterAuditions);
+  assert.deepEqual(optionParts(project), { Default: { Romeo: "ann" }, "Working cast": { Romeo: "ann", Juliet: "bob" } });
+});
+
+test("Suggest > Replace keeps the cast there was, and the actors other options use", () => {
+  const project = run(makeProject(), enterAuditions, saveLean, {
+    type: "REPLACE_CAST", name: "Suggested", assignments: cast({ Romeo: "cal" }), actors: makeProject().actors,
+  });
+  assert.deepEqual(partsOf(project.assignments), { Romeo: "cal" });
+  assert.deepEqual(optionParts(project), { Default: { Romeo: "ann" }, Lean: { Romeo: "bob" }, Suggested: { Romeo: "cal" } });
+  assert.equal(project.castOptions!.find((o) => o.id === project.activeCastOptionId)!.name, "Suggested");
+});
+
+test("removing an actor removes them from every option", () => {
+  const project = run(makeProject(), enterAuditions, saveLean, { type: "DELETE_ACTOR", actorId: "bob" });
+  assert.deepEqual(optionParts(project), { Default: { Romeo: "ann" }, Lean: {} });
+});
+
+test("must-double pairs come with the option that is chosen, and go back with the one before", () => {
+  const links = (project: Project) => project.cuts[0].characterLinks ?? [];
+  const project = run(makeProject({ cuts: [makeCut({ characterLinks: [["A", "B"]] })] }), enterAuditions, saveLean,
+    { type: "UPDATE_CAST_OPTION", optionId: "lean", changes: { characterLinks: [["C", "D"]] } },
+    { type: "APPLY_CAST_OPTION", optionId: "lean" });
+  assert.deepEqual(links(project), [["C", "D"]]);
+  assert.deepEqual(links(run(project, { type: "APPLY_CAST_OPTION", optionId: "default" })), [["A", "B"]]);
+});
+
+test("a project saved with 0 as the desired number of actors still opens", () => {
+  const option = { id: "o", name: "Default", order: 1, assignments: [], desiredActorCount: 0, createdAt: "x" };
+  const project = importProjectFromJson(JSON.stringify(makeProject({ castOptions: [option] })));
+  assert.equal(project.castOptions![0].desiredActorCount, undefined);
+  const ahead = makeProject({ castOptions: [{ ...option, desiredActorCount: 9, aheadOfCast: true }], activeCastOptionId: "o" });
+  assert.deepEqual(importProjectFromJson(JSON.stringify(ahead)), ahead);
+});

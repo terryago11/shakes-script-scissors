@@ -20,8 +20,10 @@ export interface CastOption {
   assignments: ActorAssignment[];
   /** Per-option desired actor count for Suggest. Absent = use naturalMinimum. */
   desiredActorCount?: number;
-  /** Must-double character pairs for this option (IDs in lexicographic order). */
+  /** Must-double pairs of this option (IDs in lexicographic order). Absent = the cut's pairs apply. */
   characterLinks?: Array<[string, string]>;
+  /** The chosen option was updated in Auditions, and the cast does not have the changes yet. */
+  aheadOfCast?: boolean;
   createdAt: string;
 }
 

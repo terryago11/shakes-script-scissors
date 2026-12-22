@@ -8,6 +8,7 @@ import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
+import { addCastAsOption, addCastOption, chosenOption, markChosen, replaceCast, sameAssignments, setCast } from "./castOptions";
 import { exportProject } from "./projectIO";
 import { StoredCopy, deleteStoredProject } from "./projectStorage";
 import { generateId, defaultColors, withSettings } from "./projectUtils";
@@ -32,6 +33,9 @@ const initialState: ProjectState = {
   undoStack: [],
   redoStack: [],
 };
+
+/** What a draft in Auditions can change */
+export type CastOptionChanges = Partial<Pick<CastOption, "assignments" | "desiredActorCount" | "characterLinks">>;
 
 type ProjectAction =
   | { type: "LOAD"; project: Project }
@@ -64,13 +68,17 @@ type ProjectAction =
   | { type: "SET_CHARACTER_ALIAS"; characterId: string; alias: string | null }
   | { type: "TOGGLE_CHARACTER_LINK"; charIdA: string; charIdB: string }
   | { type: "TOGGLE_MARK_FOR_REMOVAL"; characterId: string }
+  /** The full list of actors, and who plays whom */
   | { type: "BULK_SET_CAST"; actors: Actor[]; assignments: ActorAssignment[] }
-  | { type: "EXTEND_CAST"; actors: Actor[]; assignments: ActorAssignment[] }
-  | { type: "SAVE_CAST_OPTION"; name: string; assignments?: ActorAssignment[]; desiredActorCount?: number; characterLinks?: Array<[string, string]> }
+  /** The same, but the cast so far stays available as an option */
+  | { type: "REPLACE_CAST"; actors: Actor[]; assignments: ActorAssignment[]; name: string }
+  /** Make sure the cast is saved as the chosen option. A new option gets `newOptionId`. */
+  | { type: "ENSURE_CHOSEN_OPTION"; newOptionId: string }
+  | { type: "SAVE_CAST_OPTION"; option: Omit<CastOption, "order" | "createdAt"> }
   | { type: "APPLY_CAST_OPTION"; optionId: string }
   | { type: "RENAME_CAST_OPTION"; optionId: string; name: string }
   | { type: "DELETE_CAST_OPTION"; optionId: string }
-  | { type: "UPDATE_CAST_OPTION"; optionId: string; assignments?: ActorAssignment[]; desiredActorCount?: number | null; characterLinks?: Array<[string, string]> | null }
+  | { type: "UPDATE_CAST_OPTION"; optionId: string; changes: CastOptionChanges }
   /** `speech` is the whole speech as the play has it; `unitId` and the position are as shown */
   | { type: "SPLIT_SPEECH"; speech: Speech; unitId: string; lineIndex: number; wordOffset?: number }
   | { type: "MERGE_SPEECH"; speech: Speech; unitId: string }
@@ -322,12 +330,14 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
 
     case "DELETE_ACTOR": {
       const p = state.project!;
+      const withoutActor = (list: ActorAssignment[]) => list.filter((a) => a.actorId !== action.actorId);
       return {
         ...state,
         project: {
           ...p,
           actors: p.actors.filter((a) => a.id !== action.actorId),
-          assignments: p.assignments.filter((a) => a.actorId !== action.actorId),
+          assignments: withoutActor(p.assignments),
+          castOptions: p.castOptions?.map((o) => ({ ...o, assignments: withoutActor(o.assignments) })),
           updatedAt: now(),
         },
       };
@@ -341,10 +351,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       const newAssignments: ActorAssignment[] = action.actorId
         ? [...filtered, { characterId: action.characterId, actorId: action.actorId }]
         : filtered;
-      return {
-        ...state,
-        project: { ...p, assignments: newAssignments, updatedAt: now() },
-      };
+      return { ...state, project: { ...setCast(p, newAssignments), updatedAt: now() } };
     }
 
     case "SET_PAUSE":
@@ -416,67 +423,50 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       }));
     }
 
-    case "BULK_SET_CAST": {
-      const p = state.project!;
+    case "BULK_SET_CAST":
       return {
         ...state,
-        project: {
-          ...p,
-          actors: action.actors,
-          assignments: action.assignments,
-          updatedAt: now(),
-        },
+        project: { ...setCast(state.project!, action.assignments, action.actors), updatedAt: now() },
       };
+
+    case "REPLACE_CAST":
+      return {
+        ...state,
+        project: { ...replaceCast(state.project!, action.assignments, action.actors, action.name), updatedAt: now() },
+      };
+
+    case "ENSURE_CHOSEN_OPTION": {
+      const p = state.project!;
+      const chosen = chosenOption(p);
+      if (chosen && chosen.id === p.activeCastOptionId) return state;
+      const project = chosen ? markChosen(p, chosen.id) : addCastAsOption(p, action.newOptionId);
+      return { ...state, project: { ...project, updatedAt: now() } };
     }
 
-    case "EXTEND_CAST": {
-      const p = state.project!;
-      return {
-        ...state,
-        project: {
-          ...p,
-          actors: [...p.actors, ...action.actors],
-          assignments: [...p.assignments, ...action.assignments],
-          updatedAt: now(),
-        },
-      };
-    }
-
-    case "SAVE_CAST_OPTION": {
-      const p = state.project!;
-      const existing = p.castOptions ?? [];
-      const nextOrder = existing.length === 0
-        ? 1
-        : Math.max(...existing.map((o) => o.order)) + 1;
-      const opt: CastOption = {
-        id: generateId(),
-        name: action.name,
-        order: nextOrder,
-        assignments: action.assignments ? action.assignments.map((a) => ({ ...a })) : p.assignments.map((a) => ({ ...a })),
-        ...(action.desiredActorCount !== undefined ? { desiredActorCount: action.desiredActorCount } : {}),
-        ...(action.characterLinks !== undefined ? { characterLinks: action.characterLinks.map(([a, b]) => [a, b] as [string, string]) } : {}),
-        createdAt: now(),
-      };
-      return {
-        ...state,
-        project: {
-          ...p,
-          castOptions: [...existing, opt],
-          updatedAt: now(),
-        },
-      };
-    }
+    case "SAVE_CAST_OPTION":
+      return { ...state, project: { ...addCastOption(state.project!, action.option), updatedAt: now() } };
 
     case "APPLY_CAST_OPTION": {
-      const p = state.project!;
-      const opt = (p.castOptions ?? []).find((o) => o.id === action.optionId);
-      if (!opt) return state;
+      const option = state.project!.castOptions?.find((o) => o.id === action.optionId);
+      if (!option) return state;
+      const cutLinks = state.project!.cuts.find((c) => c.id === state.activeCutId)?.characterLinks ?? [];
+      const pairKeys = (pairs: Array<[string, string]>) => pairs.map((pair) => pair.join()).sort().join("|");
+      const links = option.characterLinks && pairKeys(option.characterLinks) !== pairKeys(cutLinks)
+        ? option.characterLinks
+        : null;
+      const next = links ? withUndo(state, (c) => ({ ...c, characterLinks: links.length > 0 ? links : undefined })) : state;
+      const project = markChosen(next.project!, option.id);
       return {
-        ...state,
+        ...next,
         project: {
-          ...p,
-          assignments: opt.assignments.map((a) => ({ ...a })),
-          activeCastOptionId: opt.id,
+          ...project,
+          assignments: option.assignments,
+          castOptions: project.castOptions!.map((o) => {
+            // The cut holds the chosen option's pairs now. Options that relied on the pairs it
+            // held before get their own copy.
+            if (o.id === option.id) return { ...o, characterLinks: undefined };
+            return links && !o.characterLinks ? { ...o, characterLinks: cutLinks } : o;
+          }),
           updatedAt: now(),
         },
       };
@@ -509,19 +499,9 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       const p = state.project!;
       const opts = (p.castOptions ?? []).map((o) => {
         if (o.id !== action.optionId) return o;
-        const next = { ...o };
-        if (action.assignments) next.assignments = action.assignments.map((a) => ({ ...a }));
-        if (action.desiredActorCount === null) {
-          delete next.desiredActorCount;
-        } else if (action.desiredActorCount !== undefined) {
-          next.desiredActorCount = action.desiredActorCount;
-        }
-        if (action.characterLinks === null) {
-          delete next.characterLinks;
-        } else if (action.characterLinks !== undefined) {
-          next.characterLinks = action.characterLinks.map(([a, b]) => [a, b] as [string, string]);
-        }
-        return next;
+        const next = { ...o, ...action.changes };
+        const differs = next.characterLinks !== undefined || !sameAssignments(next.assignments, p.assignments);
+        return { ...next, aheadOfCast: (o.id === p.activeCastOptionId && differs) || undefined };
       });
       return { ...state, project: { ...p, castOptions: opts, updatedAt: now() } };
     }

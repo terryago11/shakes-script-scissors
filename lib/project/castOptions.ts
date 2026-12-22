@@ -1,0 +1,90 @@
+import type { Actor, ActorAssignment, CastOption, Project } from "@/types/project";
+import { defaultColors, generateId } from "./projectUtils";
+
+/**
+ * How the cast and the saved options fit together.
+ *
+ * The cast (`project.assignments`) is what the production uses. The chosen option
+ * (`activeCastOptionId`) is its saved copy, so changes on the Casting page go to both.
+ * Auditions work on a draft of a saved option. A draft reaches its option with Update Option,
+ * and the cast only with Choose; leaving drops it. After Update Option on the chosen option,
+ * that option is ahead of the cast until it is chosen again.
+ */
+
+export function sameAssignments(a: ActorAssignment[], b: ActorAssignment[]): boolean {
+  const actorOf = new Map(a.map((x) => [x.characterId, x.actorId]));
+  return a.length === b.length && b.every((x) => actorOf.get(x.characterId) === x.actorId);
+}
+
+/** The option the cast was chosen from, or null when the cast is not saved as an option. */
+export function chosenOption(project: Project): CastOption | null {
+  const options = project.castOptions ?? [];
+  const active = options.find((o) => o.id === project.activeCastOptionId);
+  if (active?.aheadOfCast) return active;
+  // Older versions let the active option go stale, or never marked one: go by what it holds
+  const holdsCast = (o: CastOption) => sameAssignments(o.assignments, project.assignments);
+  return active && holdsCast(active) ? active : options.find(holdsCast) ?? null;
+}
+
+export function addCastOption(project: Project, option: Omit<CastOption, "order" | "createdAt">): Project {
+  const options = project.castOptions ?? [];
+  const order = Math.max(0, ...options.map((o) => o.order)) + 1;
+  return { ...project, castOptions: [...options, { ...option, order, createdAt: new Date().toISOString() }] };
+}
+
+/** Mark an option as the one the cast is, or none when the cast is no longer any of them. */
+export function markChosen(project: Project, optionId: string | undefined): Project {
+  return {
+    ...project,
+    activeCastOptionId: optionId,
+    castOptions: project.castOptions?.map((o) => (o.aheadOfCast ? { ...o, aheadOfCast: undefined } : o)),
+  };
+}
+
+/** Save the cast as an option of its own, and mark it as chosen. */
+export function addCastAsOption(project: Project, optionId = generateId()): Project {
+  const name = project.castOptions?.length ? "Working cast" : "Default";
+  return markChosen(addCastOption(project, { id: optionId, name, assignments: project.assignments }), optionId);
+}
+
+/** Change the cast. The chosen option follows, unless it is ahead: then the cast is no longer that option. */
+export function setCast(project: Project, assignments: ActorAssignment[], actors: Actor[] = project.actors): Project {
+  if (sameAssignments(assignments, project.assignments)) return { ...project, actors };
+  const chosen = chosenOption(project);
+  if (!chosen || !sameAssignments(chosen.assignments, project.assignments)) {
+    return { ...markChosen(project, undefined), actors, assignments };
+  }
+  return {
+    ...project,
+    actors,
+    assignments,
+    activeCastOptionId: chosen.id,
+    castOptions: project.castOptions!.map((o) => (o === chosen ? { ...o, assignments } : o)),
+  };
+}
+
+/** Put a new cast in place of the old one, as a new option. The old cast stays as an option too. */
+export function replaceCast(project: Project, assignments: ActorAssignment[], actors: Actor[], name: string): Project {
+  if (project.assignments.length === 0) return setCast(project, assignments, actors);
+  const chosen = chosenOption(project);
+  const isSaved = chosen && sameAssignments(chosen.assignments, project.assignments);
+  const id = generateId();
+  return {
+    ...markChosen(addCastOption(isSaved ? project : addCastAsOption(project), { id, name, assignments }), id),
+    actors,
+    assignments,
+  };
+}
+
+/** More actors, named "Actor 05" and so on after the ones there are, never using a name twice. */
+export function newActors(count: number, existing: Actor[]): Actor[] {
+  const all = [...existing];
+  const digits = Math.max(2, String(existing.length + count).length);
+  for (let n = existing.length + 1; all.length < existing.length + count; n++) {
+    const name = `Actor ${String(n).padStart(digits, "0")}`;
+    if (all.some((a) => a.name === name)) continue;
+    const color = defaultColors.find((c) => !all.some((a) => a.color === c)) ?? defaultColors[all.length % defaultColors.length];
+    all.push({ id: generateId(), name, color });
+  }
+  return all.slice(existing.length);
+}

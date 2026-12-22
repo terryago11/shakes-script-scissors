@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, use, useRef, useState } from "react";
+import { useEffect, useEffectEvent, use, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
@@ -194,35 +194,35 @@ function ProjectNav({
   const { activeTool, setActiveTool } = useEditMode();
   const { showLineNumbers } = useViewMode();
   const audition = useAuditionMode();
-  // Destructure stable setter refs so the nav-guard effect dep array stays narrow.
-  const { on: auditionOn, dirty: auditionDirty, setOn, setDraft, setDirty, setPendingExitHref } = audition;
   const isDashboard = pathname.startsWith(`/projects/${projectId}/dashboard`);
 
-  // Audition Mode nav guard: when on, intercept clicks on nav <a> tags and confirm if dirty.
+  // Auditions: ask before a link, or the browser's Back button, drops unsaved changes
+  const hasUnsavedDraft = audition.draft !== null && audition.dirty;
+  const askToLeave = useEffectEvent(audition.requestLeave);
   useEffect(() => {
-    if (!auditionOn) return;
+    if (!hasUnsavedDraft) return;
     function handleClick(e: MouseEvent) {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      const link = target.closest("a[href]");
-      if (!link) return;
-      const href = link.getAttribute("href") ?? "";
+      const href = (e.target as HTMLElement | null)?.closest("a[href]")?.getAttribute("href") ?? "";
       if (!href.startsWith(`/projects/${projectId}`) && href !== "/") return;
-      // Allow navigation to the casting page itself
       if (href === `/projects/${projectId}/casting`) return;
-      if (auditionDirty) {
-        e.preventDefault();
-        e.stopPropagation();
-        setPendingExitHref(href);
-        return;
-      }
-      setOn(false);
-      setDraft(null);
-      setDirty(false);
+      e.preventDefault();
+      e.stopPropagation();
+      askToLeave(() => router.push(href));
     }
+    function handleHistory(e: NavigateEvent) {
+      if (e.navigationType !== "traverse" || !e.cancelable) return;
+      e.preventDefault();
+      askToLeave(() => window.navigation.traverseTo(e.destination.key));
+    }
+    // Browsers from before 2026 may lack the Navigation API; there, Back leaves without asking
+    const navigation = "navigation" in window ? window.navigation : undefined;
     document.addEventListener("click", handleClick, true);
-    return () => document.removeEventListener("click", handleClick, true);
-  }, [auditionOn, auditionDirty, projectId, setOn, setDraft, setDirty, setPendingExitHref]);
+    navigation?.addEventListener("navigate", handleHistory);
+    return () => {
+      document.removeEventListener("click", handleClick, true);
+      navigation?.removeEventListener("navigate", handleHistory);
+    };
+  }, [hasUnsavedDraft, projectId, router]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportingHtml, setExportingHtml] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
@@ -483,34 +483,25 @@ function ProjectNav({
       )}
 
       {/* Auditions overlay — covers entire header when auditions are on (casting page only) */}
-      {isCastingPage && audition.on && (
+      {isCastingPage && audition.draft && (
         <div className="absolute inset-0 bg-blue-600 dark:bg-blue-800 border-b border-blue-700 dark:border-blue-900 z-10 flex items-center gap-3 px-4 overflow-x-auto">
           <span className="font-semibold text-white shrink-0 text-sm">Auditions</span>
-          {audition.draft && (
-            <span className="text-blue-200 text-xs shrink-0">
-              {audition.draft.order} · {audition.draft.name}
-            </span>
-          )}
-          {audition.pendingExitHref !== null ? (
+          <span className="text-blue-200 text-xs shrink-0">
+            {audition.draft.order} · {audition.draft.name}
+          </span>
+          {audition.leaveQuestion ? (
             <>
               <span className="text-white text-xs flex-1 whitespace-nowrap">
-                Lose unsaved changes to &ldquo;{audition.draft?.name}&rdquo;?
+                Lose unsaved changes to &ldquo;{audition.draft.name}&rdquo;?
               </span>
               <button
-                onClick={() => {
-                  const href = audition.pendingExitHref!;
-                  audition.setOn(false);
-                  audition.setDraft(null);
-                  audition.setDirty(false);
-                  audition.setPendingExitHref(null);
-                  if (href) router.push(href);
-                }}
+                onClick={audition.leaveQuestion.confirm}
                 className="text-xs px-2.5 py-1 rounded border border-red-400 bg-red-500 hover:bg-red-400 transition-colors shrink-0 text-white"
               >
                 Yes, exit
               </button>
               <button
-                onClick={() => audition.setPendingExitHref(null)}
+                onClick={audition.leaveQuestion.cancel}
                 className="text-xs px-2.5 py-1 rounded border border-blue-300 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
               >
                 Cancel
@@ -522,15 +513,7 @@ function ProjectNav({
                 Use &ldquo;Update Option&rdquo; to save casting changes to this option.
               </span>
               <button
-                onClick={() => {
-                  if (audition.dirty) {
-                    audition.setPendingExitHref("");
-                    return;
-                  }
-                  audition.setOn(false);
-                  audition.setDraft(null);
-                  audition.setDirty(false);
-                }}
+                onClick={() => audition.requestLeave()}
                 className="text-xs px-2.5 py-1 rounded border border-blue-400 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
               >
                 Exit Auditions ×
@@ -653,26 +636,14 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
 }
 
 function NavAuditionModeButton() {
-  const { on, setOn, setDraft, setDirty } = useAuditionMode();
-  const { project } = useProject();
+  const { draft, enter } = useAuditionMode();
 
   // When auditions are on the overlay (absolute inset-0) covers the header — this button is hidden.
-  if (on) return null;
+  if (draft) return null;
 
   return (
     <button
-      onClick={() => {
-        setOn(true);
-        // Auto-select active option (or first) when entering auditions
-        const options = project?.castOptions ?? [];
-        if (options.length > 0) {
-          const activeOpt = project?.activeCastOptionId
-            ? options.find((o) => o.id === project.activeCastOptionId) ?? options[0]
-            : options[0];
-          setDraft({ ...activeOpt, assignments: (project?.assignments ?? []).map((a) => ({ ...a })) });
-        }
-        setDirty(false);
-      }}
+      onClick={enter}
       className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:border-blue-300 dark:hover:border-blue-800 hover:text-blue-700 dark:hover:text-blue-400 transition-colors shrink-0"
       title="Auditions — compare and manage cast options"
     >

@@ -132,6 +132,7 @@ export default function CharacterCard({
             <input
               autoFocus
               type="text"
+              aria-label={`Display name for ${character.name}`}
               value={aliasInput}
               onChange={(e) => setAliasInput(e.target.value)}
               onKeyDown={(e) => {
@@ -195,7 +196,7 @@ export default function CharacterCard({
           {!isExcluded && (conflictCount ?? 0) > 0 && (
             <span
               className="text-xs text-amber-600 font-medium shrink-0"
-              title={`${conflictCount} doubling conflict${conflictCount! > 1 ? "s" : ""} — this actor is on stage as two characters simultaneously`}
+              title={`${conflictCount} doubling conflict${conflictCount! > 1 ? "s" : ""} — this actor also plays someone who is, or may be, on stage at the same time`}
             >
               ⚠ {conflictCount}
             </span>
@@ -254,6 +255,7 @@ export default function CharacterCard({
                     onClick={() => onToggleLink(id)}
                     className="text-sky-400 dark:text-sky-500 hover:text-sky-700 dark:hover:text-sky-300 leading-none ml-0.5"
                     title={`Remove "must double" with ${linkedName}`}
+                    aria-label={`Remove "must double" with ${linkedName}`}
                   >
                     ×
                   </button>
@@ -263,6 +265,7 @@ export default function CharacterCard({
             {showLinkSelect ? (
               <select
                 autoFocus
+                aria-label={`${displayName} must double with`}
                 defaultValue=""
                 onChange={(e) => {
                   if (e.target.value) onToggleLink(e.target.value);
@@ -372,6 +375,7 @@ export default function CharacterCard({
       </div>
 
       <select
+        aria-label={`Actor for ${displayName}`}
         value={assignedActorId || ""}
         onChange={(e) => onAssign(e.target.value || null)}
         disabled={isExcluded}

@@ -1,43 +1,102 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
+import { chosenOption } from "@/lib/project/castOptions";
+import { useProject, type CastOptionChanges } from "@/lib/project/ProjectStore";
+import { generateId } from "@/lib/project/projectUtils";
 import type { CastOption } from "@/types/project";
 
+/** Auditions, the trial mode of the Casting page. `lib/project/castOptions.ts` has the rules. */
 interface AuditionModeContextValue {
-  on: boolean;
-  setOn: (v: boolean) => void;
+  /** The option on trial: a saved option with the unsaved changes on top. Null outside Auditions. */
   draft: CastOption | null;
-  setDraft: (d: CastOption | null) => void;
+  /** The draft has unsaved changes */
   dirty: boolean;
-  setDirty: (v: boolean) => void;
-  /** Non-null when an exit-confirmation is pending. Empty string = just exit; non-empty = exit + navigate to href. */
-  pendingExitHref: string | null;
-  setPendingExitHref: (href: string | null) => void;
+  /** Start Auditions on the chosen option */
+  enter: () => void;
+  /** Put another saved option on trial, dropping unsaved changes */
+  open: (optionId: string) => void;
+  /** Change the draft. Nothing is saved. */
+  change: (changes: CastOptionChanges) => void;
+  /** Save the draft to its option */
+  save: () => void;
+  /** Save the draft, make it the cast, and leave */
+  choose: () => void;
+  /** Leave, dropping unsaved changes */
+  leave: () => void;
+  /** Leave and then do `after`, but ask first when there are unsaved changes */
+  requestLeave: (after?: () => void) => void;
+  /** The question asked by `requestLeave`, while it is open */
+  leaveQuestion: { confirm: () => void; cancel: () => void } | null;
 }
 
-const AuditionModeContext = createContext<AuditionModeContextValue>({
-  on: false,
-  setOn: () => {},
-  draft: null,
-  setDraft: () => {},
-  dirty: false,
-  setDirty: () => {},
-  pendingExitHref: null,
-  setPendingExitHref: () => {},
-});
+const AuditionModeContext = createContext<AuditionModeContextValue | null>(null);
 
 export function AuditionModeProvider({ children }: { children: React.ReactNode }) {
-  const [on, setOn] = useState(false);
-  const [draft, setDraft] = useState<CastOption | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [pendingExitHref, setPendingExitHref] = useState<string | null>(null);
+  const { project, dispatch } = useProject();
+  const [optionId, setOptionId] = useState<string | null>(null);
+  const [changes, setChanges] = useState<CastOptionChanges | null>(null);
+  const [asking, setAsking] = useState<{ after?: () => void } | null>(null);
+
+  const saved = project?.castOptions?.find((o) => o.id === optionId);
+  const draft = saved ? { ...saved, ...changes } : null;
+  const dirty = changes !== null;
+
+  const open = useCallback((id: string | null) => {
+    setOptionId(id);
+    setChanges(null);
+    setAsking(null);
+  }, []);
+  const leave = useCallback(() => open(null), [open]);
+
+  function enter() {
+    if (!project) return;
+    const newOptionId = generateId();
+    dispatch({ type: "ENSURE_CHOSEN_OPTION", newOptionId });
+    open(chosenOption(project)?.id ?? newOptionId);
+  }
+
+  function save() {
+    if (!draft || !changes) return;
+    dispatch({ type: "UPDATE_CAST_OPTION", optionId: draft.id, changes });
+    open(draft.id);
+  }
+
+  function choose() {
+    if (!draft) return;
+    save();
+    dispatch({ type: "APPLY_CAST_OPTION", optionId: draft.id });
+    leave();
+  }
+
+  function requestLeave(after?: () => void) {
+    if (dirty) {
+      setAsking({ after });
+      return;
+    }
+    leave();
+    after?.();
+  }
+
+  const leaveQuestion = draft && asking && {
+    confirm: () => { leave(); asking.after?.(); },
+    cancel: () => setAsking(null),
+  };
+
   return (
-    <AuditionModeContext.Provider value={{ on, setOn, draft, setDraft, dirty, setDirty, pendingExitHref, setPendingExitHref }}>
+    <AuditionModeContext.Provider
+      value={{
+        draft, dirty, enter, open, save, choose, leave, requestLeave, leaveQuestion,
+        change: (next) => setChanges((before) => ({ ...before, ...next })),
+      }}
+    >
       {children}
     </AuditionModeContext.Provider>
   );
 }
 
 export function useAuditionMode() {
-  return useContext(AuditionModeContext);
+  const ctx = useContext(AuditionModeContext);
+  if (!ctx) throw new Error("useAuditionMode must be used within an AuditionModeProvider");
+  return ctx;
 }

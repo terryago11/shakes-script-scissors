@@ -1,4 +1,4 @@
-import type { Play } from "@/types/play";
+import type { Act, Play, Scene } from "@/types/play";
 import type { Cut, ActorAssignment, ProjectSettings } from "@/types/project";
 import { stageMovements, type StageMovement } from "./onStage";
 
@@ -8,28 +8,26 @@ export interface QuickChangeWarning {
   actorId: string;
   exitCharacterId: string;
   enterCharacterId: string;
-  /** Scene where the exit happened */
-  exitSceneId: string;
-  /** Act number (1-based) of the exit scene */
-  exitActNum: number;
-  /** Scene number (1-based, within its act) of the exit scene */
-  exitSceneNum: number;
-  /** Approximate scene-relative line number (original/uncut) of the exit */
-  exitApproxLine: number;
-  /** Scene where the entrance happens */
-  enterSceneId: string;
-  /** Act number (1-based) of the entrance scene */
-  enterActNum: number;
-  /** Scene number (1-based, within its act) of the entrance scene */
-  enterSceneNum: number;
-  /** Approximate scene-relative line number (original/uncut) of the entrance */
-  enterApproxLine: number;
+  /** Where in the uncut text, e.g. "Act 1, scene 2: ~l.47" */
+  exitLocation: string;
+  enterLocation: string;
   /** Gap in minutes between the exit and the entrance */
   gapMinutes: number;
 }
 
 export interface QuickChangeResult {
   warnings: QuickChangeWarning[];
+}
+
+const HEADINGS: Record<string, string> = {
+  prologue: "Prologue", epilogue: "Epilogue", induction: "Induction", chorus: "Chorus",
+};
+
+/** "Act 2, scene 1", with the heading in the text where there is no number: "Prologue", "Act 2, Chorus" */
+export function sceneLabel(act: Act, scene: Scene): string {
+  const heading = HEADINGS[act.divType ?? ""] ?? (act.number > 0 ? null : act.title);
+  if (heading && act.scenes.length === 1) return heading;
+  return `${heading ?? `Act ${act.number}`}, ${HEADINGS[scene.sceneType ?? ""] ?? `scene ${scene.number}`}`;
 }
 
 export function computeQuickChanges(
@@ -41,10 +39,8 @@ export function computeQuickChanges(
   const threshold = settings?.quickChangeThresholdMinutes ?? DEFAULT_THRESHOLD_MINUTES;
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
 
-  // The numbers printed in the text: a prologue or induction does not make Act 1 "Act 2"
-  const location = new Map(
-    play.acts.flatMap((act) => act.scenes.map((s) => [s.id, { actNum: act.number ?? 0, sceneNum: s.number ?? 0 }]))
-  );
+  const labels = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, sceneLabel(act, scene)])));
+  const location = (move: StageMovement) => `${labels.get(move.sceneId)}: ~l.${move.approxLine}`;
 
   const warnings: QuickChangeWarning[] = [];
   // actorId → charId → that character's latest exit
@@ -63,20 +59,12 @@ export function computeQuickChanges(
     for (const exit of exits.values()) {
       const gapMinutes = move.at - exit.at;
       if (exit.charId === move.charId || gapMinutes >= threshold) continue;
-      const from = location.get(exit.sceneId)!;
-      const to = location.get(move.sceneId)!;
       warnings.push({
         actorId,
         exitCharacterId: exit.charId,
         enterCharacterId: move.charId,
-        exitSceneId: exit.sceneId,
-        exitActNum: from.actNum,
-        exitSceneNum: from.sceneNum,
-        exitApproxLine: exit.approxLine,
-        enterSceneId: move.sceneId,
-        enterActNum: to.actNum,
-        enterSceneNum: to.sceneNum,
-        enterApproxLine: move.approxLine,
+        exitLocation: location(exit),
+        enterLocation: location(move),
         gapMinutes,
       });
     }

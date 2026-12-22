@@ -1,67 +1,81 @@
 import type { Play } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
-import { stageMovements, StageTracker } from "./onStage";
+import { DEFAULT_WPM, speakersOffStage, stageMovements, StageTracker } from "./onStage";
 import { DEFAULT_THRESHOLD_MINUTES } from "./QuickChangeEngine";
-import { resolveScene } from "./sceneUnits";
+import { isResolvedSpeech, resolveScene } from "./sceneUnits";
+import { computePairwiseSharedMinutes, getSharedMinutes } from "./StageTimeEngine";
 
-export interface SuggestResult {
-  assignments: Array<{ charId: string; actorIndex: number }>;
-  /** Pairs forced onto the same actor because desiredActorCount < naturalMinimum. */
-  forcedConflicts: Array<{ charA: string; charB: string; sharedMinutes: number }>;
-  /** The minimum number of actors the algorithm would need without a desiredActorCount. */
-  naturalMinimum: number;
+/** Why two characters should not share an actor */
+export interface DoublingLimit {
+  /**
+   * together: the directions put them on stage at the same time.
+   * unplaced: both speak in a scene where one of them is off stage by the directions, so the
+   * text does not say whether they meet.
+   * quickChange: too little time to change from one into the other.
+   */
+  reason: "together" | "unplaced" | "quickChange";
+  /** For "unplaced": the scenes where both speak */
+  sceneIds: string[];
+  /** How bad it is to double them anyway: minutes on stage together, or speaking in those scenes */
+  minutes: number;
 }
 
-/**
- * Options for the minimum-cast suggestion algorithm.
- */
-export interface SuggestOptions {
-  /**
-   * afterCut line counts per character (charId → lines).
-   * Used to sort large parts first so they naturally claim solo slots.
-   */
-  lineCounts?: Record<string, number>;
-  /**
-   * Pairs of character IDs that CANNOT share an actor.
-   * Typically derived from quick-change gaps: if the gap between one
-   * character's last exit and another's next entrance is below the
-   * quick-change threshold, they cannot be doubled.
-   */
-  forbiddenPairs?: Array<[string, string]>;
-  /**
-   * Pairs of character IDs that MUST share the same actor.
-   * Used for characters that are the same person in different TEI roles
-   * (e.g., a character in the frame story and their role in a
-   * play-within-the-play), or for duplicate character IDs that
-   * normalise to the same display name.
-   */
-  sameActorPairs?: Array<[string, string]>;
-  /**
-   * When set, adjust the result to use exactly this many actors.
-   * If below naturalMinimum, groups are merged (recording forcedConflicts).
-   * If above naturalMinimum, groups are split (large→solo) until count = target.
-   */
-  desiredActorCount?: number;
-  /** Pairwise shared stage-time map, used by the merge phase to pick lowest-conflict merges. */
-  sharedMinutes?: Map<string, Map<string, number>>;
+/** Symmetric: `get(a)?.get(b)` and `get(b)?.get(a)` are the same limit */
+export type DoublingLimits = Map<string, Map<string, DoublingLimit>>;
+
+export function computeDoublingLimits(play: Play, cut: Cut, settings?: ProjectSettings): DoublingLimits {
+  const limits: DoublingLimits = new Map();
+  const set = (a: string, b: string, limit: DoublingLimit) => {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      if (!limits.has(from)) limits.set(from, new Map());
+      limits.get(from)!.set(to, limit);
+    }
+  };
+
+  // From the weakest reason to the strongest, which is the one to report
+  for (const [a, b] of quickChangePairs(play, cut, settings)) {
+    set(a, b, { reason: "quickChange", sceneIds: [], minutes: 0 });
+  }
+
+  const wpm = settings?.wordsPerMinute ?? DEFAULT_WPM;
+  const offStage = speakersOffStage(play, cut);
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const unplaced = offStage.get(scene.id);
+    if (!unplaced) continue;
+    const spoken = new Map<string, number>();
+    for (const resolved of resolveScene(scene, cut, play.castList)) {
+      if (!isResolvedSpeech(resolved) || resolved.status === "cut") continue;
+      for (const charId of resolved.speakers) {
+        if (charId) spoken.set(charId, (spoken.get(charId) ?? 0) + resolved.keptWords / wpm);
+      }
+    }
+    const speakers = [...spoken.keys()];
+    speakers.forEach((a, i) => {
+      for (const b of speakers.slice(i + 1)) {
+        if (!unplaced.has(a) && !unplaced.has(b)) continue;
+        const before = limits.get(a)?.get(b);
+        const known = before?.reason === "unplaced" ? before : { sceneIds: [], minutes: 0 };
+        set(a, b, {
+          reason: "unplaced",
+          sceneIds: [...known.sceneIds, scene.id],
+          minutes: known.minutes + spoken.get(a)! + spoken.get(b)!,
+        });
+      }
+    });
+  }
+
+  const shared = computePairwiseSharedMinutes(play, cut, settings);
+  for (const [a, others] of simultaneousPairs(play, cut)) {
+    for (const b of others) set(a, b, { reason: "together", sceneIds: [], minutes: getSharedMinutes(shared, a, b) });
+  }
+  return limits;
 }
 
-/**
- * Walk the cut play in playing order and return all (charA, charB) pairs whose minimum gap – the time between
- * one character's last exit and the other's next entrance – is below the
- * quick-change threshold in the current cut. These pairs cannot be doubled.
- *
- * This mirrors QuickChangeEngine but operates at the character level
- * (no actor assignment required), so it can be used BEFORE casting.
- */
-export function buildForbiddenPairs(
-  play: Play,
-  cut: Cut,
-  settings?: ProjectSettings,
-): Array<[string, string]> {
+/** Pairs where one character enters less than the quick-change threshold after the other exits. */
+function quickChangePairs(play: Play, cut: Cut, settings?: ProjectSettings): Array<[string, string]> {
   const threshold = settings?.quickChangeThresholdMinutes ?? DEFAULT_THRESHOLD_MINUTES;
   const lastExit = new Map<string, number>();
-  const forbidden = new Map<string, [string, string]>();
+  const pairs: Array<[string, string]> = [];
 
   for (const move of stageMovements(play, cut, settings)) {
     if (move.type === "exit") {
@@ -69,28 +83,21 @@ export function buildForbiddenPairs(
       continue;
     }
     for (const [exited, at] of lastExit) {
-      if (exited === move.charId || move.at - at >= threshold) continue;
-      const pair: [string, string] = exited < move.charId ? [exited, move.charId] : [move.charId, exited];
-      forbidden.set(pair.join("::"), pair);
+      if (exited !== move.charId && move.at - at < threshold) pairs.push([exited, move.charId]);
     }
   }
-  return Array.from(forbidden.values());
+  return pairs;
 }
 
-/** For each character, everyone who is ever on stage with them in the cut. */
-export function computeSimultaneousMap(play: Play, cut: Cut): Map<string, Set<string>> {
+/** For each character, who is on stage when they enter. */
+function simultaneousPairs(play: Play, cut: Cut): Map<string, Set<string>> {
   const together = new Map<string, Set<string>>();
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
     const stage = new StageTracker();
     for (const resolved of resolveScene(scene, cut, play.castList)) {
       for (const charId of stage.step(resolved).entered) {
         if (!together.has(charId)) together.set(charId, new Set());
-        for (const other of stage.onStage) {
-          if (other === charId) continue;
-          if (!together.has(other)) together.set(other, new Set());
-          together.get(charId)!.add(other);
-          together.get(other)!.add(charId);
-        }
+        for (const other of stage.onStage) if (other !== charId) together.get(charId)!.add(other);
       }
     }
   }
@@ -98,252 +105,151 @@ export function computeSimultaneousMap(play: Play, cut: Cut): Map<string, Set<st
 }
 
 /**
- * Greedy minimum-cast suggestion.
- *
- * Improvements over plain Welsh-Powell:
- *  1. **sameActorPairs** (union-find): characters that are the same person in
- *     different TEI roles (play-within-play, duplicate IDs with identical
- *     display names) are merged into one virtual node before colouring, so
- *     they always land on the same actor.
- *  2. **forbiddenPairs** (quick-change constraints): pairs that cannot be
- *     doubled because the gap between their scenes is too short are treated as
- *     additional graph edges (same as simultaneous-presence conflicts).
- *  3. **Sort by line count DESC** instead of degree: large parts (Hamlet,
- *     Claudius, …) are processed first and naturally claim their own slots,
- *     while smaller parts fill in afterwards.
- *  4. **Prefer smallest existing total** when picking a slot: among all valid
- *     existing slots, the one whose current accumulated line count is smallest
- *     is preferred, so small parts cluster together rather than being attached
- *     to large-part actors.
+ * Characters the source lists more than once under one name and who never meet, such as a
+ * messenger in two acts. Suggest gives them to one actor.
+ */
+export function sameNamePairs(chars: Array<{ id: string; name: string }>, limits: DoublingLimits): Array<[string, string]> {
+  const pairs: Array<[string, string]> = [];
+  const idsByName = new Map<string, string[]>();
+  for (const { id, name } of chars) {
+    const ids = idsByName.get(name) ?? [];
+    const meets = ids.some((other) => (limits.get(id)?.get(other)?.reason ?? "quickChange") !== "quickChange");
+    if (meets) continue;
+    if (ids.length > 0) pairs.push([ids[0], id]);
+    idsByName.set(name, [...ids, id]);
+  }
+  return pairs;
+}
+
+export interface SuggestOptions {
+  /** Lines per character in the cut. Large parts are placed first, so they get an actor to themselves. */
+  lineCounts?: Record<string, number>;
+  /** Characters who must share an actor, whatever the limits say */
+  sameActorPairs?: Array<[string, string]>;
+  /**
+   * How many new actors to use. Below the minimum, the parts that share least time are doubled
+   * anyway; above it, the actors with most parts give some up.
+   */
+  desiredActorCount?: number;
+  /** Who already has an actor (character → actor), when suggesting only for the rest */
+  alreadyCast?: Record<string, string>;
+}
+
+export interface SuggestResult {
+  /** The parts of each new actor, most lines first */
+  groups: string[][];
+  /** Characters who must share an actor with someone already cast */
+  joins: Array<{ charId: string; actorId: string }>;
+  /** Everyone doubled in this suggestion although they meet, or may meet, worst first */
+  conflicts: Array<{ charA: string; charB: string; limit: DoublingLimit }>;
+  /** The number of new actors needed to avoid all limits */
+  naturalMinimum: number;
+}
+
+/** Characters who go to one actor whatever happens */
+interface Part {
+  charIds: string[];
+  lines: number;
+}
+
+/**
+ * Greedy graph colouring: place the parts from large to small, each with the actor who has the
+ * fewest lines among those it can be doubled with, or with a new actor.
  */
 export function suggestMinimumCast(
-  speakingCharIds: string[],
-  simultaneousMap: Map<string, Set<string>>,
-  options?: SuggestOptions,
+  charIds: string[],
+  limits: DoublingLimits,
+  { lineCounts = {}, sameActorPairs = [], desiredActorCount, alreadyCast = {} }: SuggestOptions = {},
 ): SuggestResult {
-  if (speakingCharIds.length === 0) {
-    return { assignments: [], forcedConflicts: [], naturalMinimum: 0 };
-  }
-
-  const {
-    lineCounts = {},
-    forbiddenPairs = [],
-    sameActorPairs = [],
-    desiredActorCount,
-    sharedMinutes,
-  } = options ?? {};
-
-  // ── Step 1: Union-Find for sameActorPairs ──────────────────────────────
-  const parent: Record<string, string> = {};
-
-  function find(x: string): string {
-    if (!parent[x]) return x;
-    parent[x] = find(parent[x]); // path compression
-    return parent[x];
-  }
-
-  function union(x: string, y: string) {
-    const px = find(x);
-    const py = find(y);
-    if (px !== py) parent[px] = py;
-  }
-
+  const linked = new Map<string, Set<string>>();
+  const groupOf = (charId: string) => linked.get(charId) ?? new Set([charId]);
   for (const [a, b] of sameActorPairs) {
-    if (speakingCharIds.includes(a) && speakingCharIds.includes(b)) {
-      union(a, b);
+    const group = new Set([...groupOf(a), ...groupOf(b)]);
+    for (const charId of group) linked.set(charId, group);
+  }
+
+  const parts: Part[] = [];
+  const joins: SuggestResult["joins"] = [];
+  for (const group of new Set(charIds.map((id) => linked.get(id) ?? id))) {
+    const members = typeof group === "string" ? [group] : charIds.filter((id) => group.has(id));
+    const castMember = typeof group === "string" ? undefined : [...group].find((id) => alreadyCast[id]);
+    if (castMember) joins.push(...members.map((charId) => ({ charId, actorId: alreadyCast[castMember] })));
+    else parts.push({ charIds: members, lines: members.reduce((sum, id) => sum + (lineCounts[id] ?? 0), 0) });
+  }
+  parts.sort((a, b) => b.lines - a.lines);
+
+  const linesOf = (group: Part[]) => group.reduce((sum, part) => sum + part.lines, 0);
+  const limitsBetween = (a: Part[], b: Part[]) =>
+    a.flatMap((p) => p.charIds).flatMap((charA) => {
+      const others = limits.get(charA);
+      if (!others) return [];
+      return b.flatMap((p) => p.charIds).flatMap((charB) => others.get(charB) ?? []);
+    });
+
+  const groups: Part[][] = [];
+  for (const part of parts) {
+    const [lightest] = groups
+      .filter((group) => limitsBetween(group, [part]).length === 0)
+      .sort((a, b) => linesOf(a) - linesOf(b));
+    if (lightest) lightest.push(part);
+    else groups.push([part]);
+  }
+  const naturalMinimum = groups.length;
+
+  const target = Math.max(1, desiredActorCount ?? naturalMinimum);
+  while (groups.length > target) {
+    let best = { i: 0, j: 1, minutes: Infinity, count: Infinity };
+    groups.forEach((a, i) => groups.slice(i + 1).forEach((b, offset) => {
+      const between = limitsBetween(a, b);
+      const minutes = between.reduce((sum, limit) => sum + limit.minutes, 0);
+      if (minutes < best.minutes || (minutes === best.minutes && between.length < best.count)) {
+        best = { i, j: i + 1 + offset, minutes, count: between.length };
+      }
+    }));
+    groups[best.i].push(...groups[best.j]);
+    groups.splice(best.j, 1);
+  }
+  while (groups.length < target) {
+    const [busiest] = [...groups].sort((a, b) => b.length - a.length || linesOf(b) - linesOf(a));
+    if (!busiest || busiest.length < 2) break; // everyone has one part
+    groups.push(busiest.splice(1, 1)); // their second largest part
+  }
+  groups.sort((a, b) => linesOf(b) - linesOf(a));
+
+  const conflicts: SuggestResult["conflicts"] = [];
+  const result = groups.map((group) => group.flatMap((part) => part.charIds));
+  const addConflicts = (charIdsOfActor: string[], isNew: (charId: string) => boolean) => {
+    charIdsOfActor.forEach((charA, i) => {
+      for (const charB of charIdsOfActor.slice(i + 1)) {
+        const limit = limits.get(charA)?.get(charB);
+        if (!limit || limit.reason === "quickChange" || !(isNew(charA) || isNew(charB))) continue;
+        conflicts.push({ charA, charB, limit });
+      }
+    });
+  };
+  result.forEach((group) => addConflicts(group, () => true));
+  for (const actorId of new Set(joins.map((join) => join.actorId))) {
+    const joined = joins.filter((join) => join.actorId === actorId).map((join) => join.charId);
+    const had = Object.keys(alreadyCast).filter((charId) => alreadyCast[charId] === actorId);
+    addConflicts([...had, ...joined], (charId) => joined.includes(charId));
+  }
+  conflicts.sort((a, b) => b.limit.minutes - a.limit.minutes);
+
+  return { groups: result, joins, conflicts, naturalMinimum };
+}
+
+/**
+ * Characters with nothing left to do in the cut: no words to say, their own or given to them,
+ * and no entrance or exit.
+ */
+export function fullyCutCharacters(play: Play, cut: Cut, linesLeft: Record<string, { afterCut: number }>): Set<string> {
+  const moved = new Set<string>();
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    for (const resolved of resolveScene(scene, cut, play.castList)) {
+      if (isResolvedSpeech(resolved) || resolved.status === "cut") continue;
+      const { stageType } = resolved.unit;
+      if (stageType === "entrance" || stageType === "exit") resolved.characters.forEach((id) => moved.add(id));
     }
   }
-
-  // ── Step 2: Group chars by representative ─────────────────────────────
-  const repToChars = new Map<string, string[]>(); // rep → [charId, ...]
-  for (const charId of speakingCharIds) {
-    const rep = find(charId);
-    if (!repToChars.has(rep)) repToChars.set(rep, []);
-    repToChars.get(rep)!.push(charId);
-  }
-
-  const virtualChars = Array.from(repToChars.keys());
-
-  // ── Step 3: Build extended constraint map (simultaneous + forbidden) ───
-  const constraintMap = new Map<string, Set<string>>();
-
-  function addConstraint(charA: string, charB: string) {
-    const ra = find(charA);
-    const rb = find(charB);
-    if (ra === rb) return; // same merged group — no conflict
-    if (!constraintMap.has(ra)) constraintMap.set(ra, new Set());
-    if (!constraintMap.has(rb)) constraintMap.set(rb, new Set());
-    constraintMap.get(ra)!.add(rb);
-    constraintMap.get(rb)!.add(ra);
-  }
-
-  for (const [charId, simSet] of simultaneousMap) {
-    for (const otherId of simSet) addConstraint(charId, otherId);
-  }
-  for (const [a, b] of forbiddenPairs) {
-    addConstraint(a, b);
-  }
-
-  // ── Step 4: Aggregate line counts per virtual-char group ───────────────
-  const groupLines: Record<string, number> = {};
-  for (const [rep, chars] of repToChars) {
-    groupLines[rep] = chars.reduce((s, id) => s + (lineCounts[id] ?? 0), 0);
-  }
-
-  // ── Step 5: Sort virtual chars by line count DESC (large parts first) ──
-  const sorted = [...virtualChars].sort(
-    (a, b) => (groupLines[b] ?? 0) - (groupLines[a] ?? 0),
-  );
-
-  // ── Step 6: Greedy assignment with "prefer smallest existing total" ─────
-  // slotTotals: slot index → cumulative line count assigned to it
-  const slotTotals: Record<number, number> = {};
-  const assignment: Record<string, number> = {}; // rep → slot
-  let nextSlot = 0;
-
-  for (const rep of sorted) {
-    const usedByNeighbors = new Set<number>();
-    for (const neighborRep of constraintMap.get(rep) ?? []) {
-      if (assignment[neighborRep] !== undefined) {
-        usedByNeighbors.add(assignment[neighborRep]);
-      }
-    }
-
-    // Find all valid *existing* slots (not blocked by a neighbour)
-    const validExisting = Object.keys(slotTotals)
-      .map(Number)
-      .filter((s) => !usedByNeighbors.has(s))
-      .sort((a, b) => (slotTotals[a] ?? 0) - (slotTotals[b] ?? 0)); // ascending totals
-
-    const chosenSlot =
-      validExisting.length > 0
-        ? validExisting[0] // prefer smallest existing total (clusters small parts)
-        : nextSlot++; // no valid slot → open a new one
-
-    assignment[rep] = chosenSlot;
-    slotTotals[chosenSlot] = (slotTotals[chosenSlot] ?? 0) + (groupLines[rep] ?? 0);
-  }
-
-  // ── Step 7: Renumber slots so actor 0 has the most lines ──────────────
-  const sortedSlots = Object.keys(slotTotals)
-    .map(Number)
-    .sort((a, b) => (slotTotals[b] ?? 0) - (slotTotals[a] ?? 0));
-  const slotRemap: Record<number, number> = {};
-  sortedSlots.forEach((slot, idx) => {
-    slotRemap[slot] = idx;
-  });
-
-  // ── Step 8: Build mutable groups for merge/split ─────────────────────
-  const naturalMinimum = sortedSlots.length;
-  // groups: slotIndex → set of repIds
-  const groups = new Map<number, Set<string>>();
-  for (const [rep, slotAfterRemap] of Object.entries(assignment)) {
-    const mapped = slotRemap[slotAfterRemap];
-    if (!groups.has(mapped)) groups.set(mapped, new Set());
-    groups.get(mapped)!.add(rep);
-  }
-
-  const forcedConflicts: Array<{ charA: string; charB: string; sharedMinutes: number }> = [];
-
-  if (desiredActorCount !== undefined && desiredActorCount < naturalMinimum) {
-    // ── Merge phase: repeatedly merge the pair of groups with least shared time ──
-    function sumShared(gA: Set<string>, gB: Set<string>): number {
-      let total = 0;
-      for (const ra of gA) {
-        for (const rb of gB) {
-          // Sum pairwise shared minutes across all chars in each rep group
-          for (const ca of (repToChars.get(ra) ?? [])) {
-            for (const cb of (repToChars.get(rb) ?? [])) {
-              const [lo, hi] = ca < cb ? [ca, cb] : [cb, ca];
-              total += sharedMinutes?.get(lo)?.get(hi) ?? 0;
-            }
-          }
-        }
-      }
-      return total;
-    }
-    function worstPair(gA: Set<string>, gB: Set<string>): { charA: string; charB: string; sharedMinutes: number } | null {
-      let best: { charA: string; charB: string; sharedMinutes: number } | null = null;
-      for (const ra of gA) {
-        for (const rb of gB) {
-          for (const ca of (repToChars.get(ra) ?? [])) {
-            for (const cb of (repToChars.get(rb) ?? [])) {
-              const [lo, hi] = ca < cb ? [ca, cb] : [cb, ca];
-              const mins = sharedMinutes?.get(lo)?.get(hi) ?? 0;
-              if (!best || mins > best.sharedMinutes) {
-                best = { charA: ca, charB: cb, sharedMinutes: mins };
-              }
-            }
-          }
-        }
-      }
-      return best;
-    }
-
-    while (groups.size > desiredActorCount) {
-      const keys = Array.from(groups.keys());
-      let bestI = -1, bestJ = -1, bestShared = Infinity;
-      for (let i = 0; i < keys.length; i++) {
-        for (let j = i + 1; j < keys.length; j++) {
-          const s = sumShared(groups.get(keys[i])!, groups.get(keys[j])!);
-          if (s < bestShared) { bestShared = s; bestI = keys[i]; bestJ = keys[j]; }
-        }
-      }
-      if (bestI === -1) break;
-      // Record worst conflict pair from this merge
-      const wp = worstPair(groups.get(bestI)!, groups.get(bestJ)!);
-      if (wp) forcedConflicts.push(wp);
-      // Merge bestJ into bestI
-      for (const rep of groups.get(bestJ)!) {
-        groups.get(bestI)!.add(rep);
-        assignment[rep] = bestI;
-      }
-      groups.delete(bestJ);
-    }
-  } else if (desiredActorCount !== undefined && desiredActorCount > naturalMinimum) {
-    // ── Split phase: move lowest-line char from largest group to solo ──────
-    let nextIdx = Math.max(...Array.from(groups.keys())) + 1;
-    while (groups.size < desiredActorCount) {
-      // Find the largest group (by total lines)
-      let largestKey = -1, largestLines = -1;
-      for (const [k, reps] of groups) {
-        const lines = Array.from(reps).reduce((s, r) =>
-          s + (repToChars.get(r) ?? []).reduce((ss, c) => ss + (lineCounts[c] ?? 0), 0), 0);
-        if (lines > largestLines) { largestLines = lines; largestKey = k; }
-      }
-      if (largestKey === -1 || groups.get(largestKey)!.size <= 1) break;
-      // Move the lowest-line rep to a new solo group
-      const reps = Array.from(groups.get(largestKey)!);
-      let minRep = reps[0], minLines = Infinity;
-      for (const r of reps) {
-        const l = (repToChars.get(r) ?? []).reduce((s, c) => s + (lineCounts[c] ?? 0), 0);
-        if (l < minLines) { minLines = l; minRep = r; }
-      }
-      groups.get(largestKey)!.delete(minRep);
-      groups.set(nextIdx, new Set([minRep]));
-      assignment[minRep] = nextIdx;
-      nextIdx++;
-    }
-  }
-
-  // ── Renumber groups so 0 has the most lines ───────────────────────────
-  const groupLinesBySlot = new Map<number, number>();
-  for (const [k, reps] of groups) {
-    groupLinesBySlot.set(k, Array.from(reps).reduce<number>((s, r) =>
-      s + (repToChars.get(r) ?? []).reduce<number>((ss, c) => ss + (lineCounts[c] ?? 0), 0), 0));
-  }
-  const finalSlots = Array.from(groups.keys()).sort((a, b) => (groupLinesBySlot.get(b) ?? 0) - (groupLinesBySlot.get(a) ?? 0));
-  const finalRemap: Record<number, number> = {};
-  finalSlots.forEach((slot, idx) => { finalRemap[slot] = idx; });
-
-  // ── Final mapping: rep → charIds ───────────────────────────────────────
-  const result: Array<{ charId: string; actorIndex: number }> = [];
-  for (const [rep, chars] of repToChars) {
-    const actorIndex = finalRemap[assignment[rep]];
-    for (const charId of chars) {
-      result.push({ charId, actorIndex });
-    }
-  }
-
-  return { assignments: result, forcedConflicts, naturalMinimum };
+  return new Set(play.castList.map((c) => c.id).filter((id) => !moved.has(id) && !linesLeft[id]?.afterCut));
 }

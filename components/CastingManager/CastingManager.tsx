@@ -3,32 +3,29 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import type { StageDirection } from "@/types/play";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { usePlay } from "@/lib/ui/usePlay";
-import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
+import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
-import { computeStageTime, computePairwiseSharedMinutes } from "@/lib/cuts/StageTimeEngine";
-import { characterIdToName } from "@/lib/folger/TeiParser";
-import { suggestMinimumCast, buildForbiddenPairs, computeSimultaneousMap } from "@/lib/cuts/CastingUtils";
-import { defaultColors, generateId } from "@/lib/project/projectUtils";
-import { downloadExport } from "@/lib/ui/download";
-import type { Actor, ActorAssignment, CastOption } from "@/types/project";
+import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
+import { computeDoublingLimits, fullyCutCharacters, type DoublingLimit } from "@/lib/cuts/CastingUtils";
+import { speakersOffStage } from "@/lib/cuts/onStage";
+import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
+import { chosenOption, sameAssignments } from "@/lib/project/castOptions";
+import { resolveCharacterName } from "@/lib/project/projectUtils";
+import type { Actor, ActorAssignment } from "@/types/project";
+import AuditionBar from "./AuditionBar";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
-import CompareCastOptions from "./CompareCastOptions";
+import SuggestPanel from "./SuggestPanel";
 
 interface Props {
   playId: string;
 }
 
-/** Returns the effective character list for an SD, applying any overrides. */
-function getEffectiveChars(sd: StageDirection, edits?: Record<string, string[]>): string[] {
-  return edits?.[sd.id] ?? sd.characters;
-}
-
-
 type ActorSort = "az" | "lines" | "words" | "time" | "first";
+
+const NO_LINKS: Array<[string, string]> = [];
 
 export default function CastingManager({ playId }: Props) {
   const { project, activeCut, dispatch } = useProject();
@@ -43,516 +40,182 @@ export default function CastingManager({ playId }: Props) {
   const [showHelp, setShowHelp] = useState(false);
   const [actorSort, setActorSort] = useState<ActorSort>("az");
   const [fullCastBannerDismissed, setFullCastBannerDismissed] = useState(false);
-  const [renamingOptionId, setRenamingOptionId] = useState<string | null>(null);
-  const [renamingOptionValue, setRenamingOptionValue] = useState("");
-  const [compareOpen, setCompareOpen] = useState(false);
-  const [showNewOptionInput, setShowNewOptionInput] = useState(false);
-  const [newOptionName, setNewOptionName] = useState("");
-  const [pendingConfirm, setPendingConfirm] = useState<{ message: string; onConfirm: () => void } | null>(null);
   const [showUnassignConfirm, setShowUnassignConfirm] = useState(false);
-  const [castingSheetDownloading, setCastingSheetDownloading] = useState(false);
-  const [castingSheetMessage, setCastingSheetMessage] = useState<string | null>(null);
   const [localDesiredCount, setLocalDesiredCount] = useState<number | null>(null);
+  const [suggestOpen, setSuggestOpen] = useState(false);
 
-  // Reset audition mode when leaving the casting page
-  useEffect(() => {
-    return () => {
-      audition.setOn(false);
-      audition.setDraft(null);
-      audition.setDirty(false);
-    };
-    // Only run on unmount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Auto-create "Default" option if project has actors but no saved options
-  useEffect(() => {
-    if (!project) return;
-    if ((project.castOptions ?? []).length > 0) return;
-    if (project.actors.length === 0) return;
-    dispatch({
-      type: "SAVE_CAST_OPTION",
-      name: "Default",
-      assignments: project.assignments,
-      characterLinks: activeCut?.characterLinks,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project?.id]);
-
-  // When audition mode turns on, auto-select an option if none selected
-  useEffect(() => {
-    if (!audition.on || audition.draft) return;
-    const options = project?.castOptions ?? [];
-    if (options.length === 0) return;
-    const activeOpt = project?.activeCastOptionId
-      ? options.find((o) => o.id === project.activeCastOptionId) ?? options[0]
-      : options[0];
-    audition.setDraft({ ...activeOpt, assignments: (project?.assignments ?? []).map((a) => ({ ...a })) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audition.on]);
-
-  // #16 Suggest state machine
-  type SuggestedGroup = { actorIndex: number; charIds: string[] };
-  type ForcedConflict = { charA: string; charB: string; sharedMinutes: number };
-  type SuggestState =
-    | { phase: "idle" }
-    | { phase: "choosing" }
-    | {
-        phase: "preview";
-        groups: SuggestedGroup[];
-        mode: "replace" | "extend";
-        forcedConflicts: ForcedConflict[];
-        naturalMinimum: number;
-        usedActorCount: number;
-      };
-  const [suggestState, setSuggestState] = useState<SuggestState>({ phase: "idle" });
+  // Auditions end when leaving the casting page
+  const { leave: leaveAuditions } = audition;
+  useEffect(() => leaveAuditions, [leaveAuditions]);
 
   const threshold = project?.settings?.quickChangeThresholdMinutes ?? 2.0;
   const minActorStageTime = project?.settings?.minActorStageTimeMinutes ?? 10;
 
-  // Pairwise shared stage time — must be declared before any early returns (Rules of Hooks)
-  const pairwiseSharedMinutes = useMemo(
-    () => (activeCut && play ? computePairwiseSharedMinutes(play, activeCut, project?.settings) : null),
-    [activeCut, play, project?.settings]
+  // Before any early returns (Rules of Hooks)
+  const settings = project?.settings;
+  const limits = useMemo(
+    () => (activeCut && play ? computeDoublingLimits(play, activeCut, settings) : null),
+    [activeCut, play, settings]
   );
 
   if (playLoadError) {
     return <div className="text-red-500 dark:text-red-400 text-sm p-6">{playLoadError}</div>;
   }
 
-  if (!project || !play) {
+  if (!project || !play || !activeCut || !limits) {
     return <div className="text-stone-400 dark:text-stone-400 text-sm p-6">Loading…</div>;
   }
 
-  // ── Audition Mode plumbing ────────────────────────────────────────────────
-  const isAudition = audition.on;
-  const draft = audition.draft;
-  // Actors are a global project pool — cast options only vary assignments.
-  const effectiveActors: Actor[] = project.actors;
-  const effectiveAssignments: ActorAssignment[] =
-    isAudition && draft ? draft.assignments : project.assignments;
+  // In Auditions everything below shows and changes the draft; otherwise the cast
+  const { draft } = audition;
+  const actors = project.actors;
+  const assignments = draft ? draft.assignments : project.assignments;
   const castOptions = project.castOptions ?? [];
-  const activeOption = project.activeCastOptionId
-    ? castOptions.find((o) => o.id === project.activeCastOptionId) ?? null
-    : null;
-  const effectiveCharacterLinks: Array<[string, string]> =
-    isAudition && draft
-      ? (draft.characterLinks ?? activeCut?.characterLinks ?? [])
-      : (activeCut?.characterLinks ?? []);
-
-  function setDraftAssignments(next: ActorAssignment[]) {
-    if (!draft) return;
-    audition.setDraft({ ...draft, assignments: next });
-    audition.setDirty(true);
-  }
-  function setDraftDesiredCount(count: number | null) {
-    if (!draft) return;
-    const next = { ...draft };
-    if (count === null) delete next.desiredActorCount;
-    else next.desiredActorCount = count;
-    audition.setDraft(next);
-    audition.setDirty(true);
-  }
-
-  function setDraftLinks(next: Array<[string, string]>) {
-    if (!draft) return;
-    audition.setDraft({ ...draft, characterLinks: next.length > 0 ? next : undefined });
-    audition.setDirty(true);
-  }
+  const chosen = chosenOption(project);
+  const characterLinks = draft?.characterLinks ?? activeCut.characterLinks ?? NO_LINKS;
 
   function applyToggleLink(charIdA: string, charIdB: string) {
-    const [a, b] = charIdA < charIdB ? [charIdA, charIdB] : [charIdB, charIdA];
-    if (isAudition && draft) {
-      const current = draft.characterLinks ?? [];
-      const exists = current.some(([x, y]) => x === a && y === b);
-      setDraftLinks(exists ? current.filter(([x, y]) => !(x === a && y === b)) : [...current, [a, b]]);
-    } else {
+    if (!draft) {
       dispatch({ type: "TOGGLE_CHARACTER_LINK", charIdA, charIdB });
+      return;
     }
+    const [a, b] = charIdA < charIdB ? [charIdA, charIdB] : [charIdB, charIdA];
+    const others = characterLinks.filter(([x, y]) => !(x === a && y === b));
+    audition.change({ characterLinks: others.length < characterLinks.length ? others : [...others, [a, b]] });
   }
 
-  // Actors are global — add/update/delete always go to the project.
-  function applyAddActor(name: string) {
-    dispatch({ type: "ADD_ACTOR", name });
-  }
-  function applyUpdateActor(actorId: string, name: string, color: string) {
-    dispatch({ type: "UPDATE_ACTOR", actorId, name, color });
-  }
   function applyDeleteActor(actorId: string) {
-    // Remove from global pool (which also clears project.assignments for that actor).
     dispatch({ type: "DELETE_ACTOR", actorId });
-    // Also remove from draft assignments if in audition mode.
-    if (isAudition && draft) {
-      setDraftAssignments(draft.assignments.filter((a) => a.actorId !== actorId));
-    }
+    if (draft && audition.dirty) audition.change({ assignments: assignments.filter((a) => a.actorId !== actorId) });
   }
+
+  /** Everywhere an actor has parts, since removing them removes those too */
+  function placesWithParts(actorId: string): string[] {
+    const hasParts = (list: ActorAssignment[]) => list.some((a) => a.actorId === actorId);
+    return [
+      ...(hasParts(project!.assignments) ? ["the current cast"] : []),
+      ...castOptions.filter((o) => hasParts(o.assignments)).map((o) => `${o.order} · ${o.name}`),
+      ...(audition.dirty && hasParts(assignments) ? ["this draft"] : []),
+    ];
+  }
+
   function applyAssignCharacter(characterId: string, actorId: string | null) {
-    if (isAudition && draft) {
-      const filtered = draft.assignments.filter((a) => a.characterId !== characterId);
-      setDraftAssignments(actorId ? [...filtered, { characterId, actorId }] : filtered);
-    } else {
+    if (!draft) {
       dispatch({ type: "ASSIGN_CHARACTER", characterId, actorId });
+      return;
     }
+    const others = assignments.filter((a) => a.characterId !== characterId);
+    audition.change({ assignments: actorId ? [...others, { characterId, actorId }] : others });
   }
-  // Suggest results: actors always go into the global pool; assignments go into draft when in audition.
-  function applyBulkSetCast(actors: Actor[], assignments: ActorAssignment[]) {
-    dispatch({ type: "BULK_SET_CAST", actors, assignments });
-  }
-  function applyExtendCast(actors: Actor[], assignments: ActorAssignment[]) {
-    if (isAudition && draft) {
-      dispatch({ type: "EXTEND_CAST", actors, assignments: [] });
-      setDraftAssignments([...draft.assignments, ...assignments]);
+
+  function applySuggestion(mode: "replace" | "extend", nextActors: Actor[], nextAssignments: ActorAssignment[]) {
+    if (draft) {
+      // Actors are shared by all options, so new ones are added at once
+      dispatch({ type: "BULK_SET_CAST", actors: nextActors, assignments: project!.assignments });
+      audition.change({ assignments: nextAssignments });
+    } else if (mode === "extend") {
+      dispatch({ type: "BULK_SET_CAST", actors: nextActors, assignments: nextAssignments });
     } else {
-      dispatch({ type: "EXTEND_CAST", actors, assignments });
+      const count = new Set(nextAssignments.map((a) => a.actorId)).size;
+      dispatch({ type: "REPLACE_CAST", actors: nextActors, assignments: nextAssignments, name: `Suggested, ${count} actors` });
     }
   }
 
   function handleAddActor() {
     const name = newActorName.trim();
     if (!name) return;
-    applyAddActor(name);
+    dispatch({ type: "ADD_ACTOR", name });
     setNewActorName("");
   }
 
-  function handleSuggest() {
-    if (!activeCut) return;
-    // Always show the choosing panel — it doubles as the desired-count picker.
-    setSuggestState({ phase: "choosing" });
-  }
+  const nameOf = (charId: string) => resolveCharacterName(charId, activeCut.characterAliases, play.castList);
+  const sceneLabels = new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, sceneLabel(act, s)])));
 
-  async function handlePrintCastingSheet() {
-    if (!play || !activeCut) return;
-    setCastingSheetDownloading(true);
-    setCastingSheetMessage(null);
-    try {
-      setCastingSheetMessage(await downloadExport("casting-grid-pdf", {
-        playId,
-        cut: activeCut,
-        actors: effectiveActors,
-        characterLinks: effectiveCharacterLinks,
-        wordsPerMinute: project?.settings?.wordsPerMinute,
-        projectName: project?.name,
-        optionName: draft?.name,
-      }));
-    } catch (e) {
-      setCastingSheetMessage(`The casting sheet was not downloaded. ${(e as Error).message}`);
-    } finally {
-      setCastingSheetDownloading(false);
-    }
-  }
+  const charToActor: Record<string, string> = Object.fromEntries(assignments.map((a) => [a.characterId, a.actorId]));
 
-  function runSuggest(mode: "replace" | "extend", desiredActorCount?: number) {
-    if (!activeCut) return;
+  const { lineCounts } = computeCuts(play, activeCut, assignments, actors);
+  const stageTime = computeStageTime(play, activeCut, settings);
+  const quickChanges = computeQuickChanges(play, activeCut, assignments, settings).warnings;
 
-    const unassignedOnly = mode === "extend";
-
-    const activeChars = speakingChars.filter((c) => {
-      if (effectivelyExcludedIds.has(c.id)) return false;
-      if (unassignedOnly && charToActor[c.id]) return false;
-      return true;
-    });
-
-    if (activeChars.length === 0) {
-      setSuggestState({ phase: "idle" });
-      return;
-    }
-
-    const activeCharIds = activeChars.map((c) => c.id);
-
-    function displayName(id: string): string {
-      return (
-        activeCut?.characterAliases?.[id] ??
-        speakingChars.find((c) => c.id === id)?.name ??
-        characterIdToName(id)
-      );
-    }
-
-    const nameGroups = new Map<string, string[]>();
-    for (const c of activeChars) {
-      const n = displayName(c.id);
-      if (!nameGroups.has(n)) nameGroups.set(n, []);
-      nameGroups.get(n)!.push(c.id);
-    }
-    const sameActorPairs: Array<[string, string]> = [];
-    for (const group of nameGroups.values()) {
-      if (group.length < 2) continue;
-      for (let i = 1; i < group.length; i++) {
-        const simSet = simultaneousMap.get(group[0]) ?? new Set();
-        if (!simSet.has(group[i])) {
-          sameActorPairs.push([group[0], group[i]]);
-        }
-      }
-    }
-
-    const linkPairs = effectiveCharacterLinks.filter(
-      ([a, b]) => activeCharIds.includes(a) && activeCharIds.includes(b)
-    );
-    const allSameActorPairs = [...sameActorPairs, ...linkPairs];
-
-    const lineCountsForSuggest: Record<string, number> = {};
-    for (const c of activeChars) {
-      lineCountsForSuggest[c.id] = lineCounts?.byCharacter[c.id]?.afterCut ?? 0;
-    }
-
-    const result = suggestMinimumCast(activeCharIds, simultaneousMap, {
-      lineCounts: lineCountsForSuggest,
-      forbiddenPairs,
-      sameActorPairs: allSameActorPairs,
-      desiredActorCount,
-      sharedMinutes: pairwiseSharedMinutes ?? undefined,
-    });
-
-    const groups = new Map<number, string[]>();
-    for (const { charId, actorIndex } of result.assignments) {
-      if (!groups.has(actorIndex)) groups.set(actorIndex, []);
-      groups.get(actorIndex)!.push(charId);
-    }
-    const sortedGroups = Array.from(groups.entries())
-      .sort(([a], [b]) => a - b)
-      .map(([actorIndex, charIds]) => ({ actorIndex, charIds }));
-
-    setSuggestState({
-      phase: "preview",
-      groups: sortedGroups,
-      mode,
-      forcedConflicts: result.forcedConflicts,
-      naturalMinimum: result.naturalMinimum,
-      usedActorCount: sortedGroups.length,
-    });
-  }
-
-  function handleApplySuggestion() {
-    if (suggestState.phase !== "preview") return;
-    const { groups, mode } = suggestState;
-
-    const existingCount = effectiveActors.length;
-    const usedColors = new Set(effectiveActors.map((a) => a.color));
-    const totalAfterAdd = existingCount + groups.length;
-    const pad = (n: number) => String(n).padStart(Math.max(2, String(totalAfterAdd).length), "0");
-    const newActors: Actor[] = groups.map((g, i) => {
-      const color = defaultColors.find((c) => !usedColors.has(c)) || defaultColors[i % defaultColors.length];
-      usedColors.add(color);
-      return {
-        id: generateId(),
-        name: `Actor ${pad(existingCount + g.actorIndex + 1)}`,
-        color,
-      };
-    });
-    const newAssignments: ActorAssignment[] = [];
-    for (let i = 0; i < groups.length; i++) {
-      const actorId = newActors[i].id;
-      for (const charId of groups[i].charIds) {
-        newAssignments.push({ characterId: charId, actorId });
-      }
-    }
-
-    if (mode === "replace") {
-      const replacePad = (n: number) => String(n).padStart(Math.max(2, String(groups.length).length), "0");
-      if (isAudition && draft) {
-        // Audition mode replace: reuse existing global actor slots to avoid
-        // polluting the pool with duplicates (which would corrupt other options' cards).
-        // Map actorIndex → existing actor by position; only add extras if needed.
-        const draftAssignments: ActorAssignment[] = [];
-        const actorsToAdd: Actor[] = [];
-        for (let i = 0; i < groups.length; i++) {
-          let actorId: string;
-          if (i < effectiveActors.length) {
-            actorId = effectiveActors[i].id;
-          } else {
-            const extra: Actor = {
-              id: generateId(),
-              name: `Actor ${replacePad(i + 1)}`,
-              color: defaultColors[i % defaultColors.length],
-            };
-            actorId = extra.id;
-            actorsToAdd.push(extra);
-          }
-          for (const charId of groups[i].charIds) {
-            draftAssignments.push({ characterId: charId, actorId });
-          }
-        }
-        if (actorsToAdd.length > 0) {
-          dispatch({ type: "EXTEND_CAST", actors: actorsToAdd, assignments: [] });
-        }
-        setDraftAssignments(draftAssignments);
-      } else {
-        const replaceActors: Actor[] = groups.map((g, i) => ({
-          id: newActors[i].id,
-          name: `Actor ${replacePad(g.actorIndex + 1)}`,
-          color: defaultColors[i % defaultColors.length],
-        }));
-        applyBulkSetCast(replaceActors, newAssignments);
-      }
-    } else {
-      applyExtendCast(newActors, newAssignments);
-    }
-    setSuggestState({ phase: "idle" });
-  }
-
-  // Build character → actor lookup from effective (audition-aware) assignments
-  const charToActor: Record<string, string> = {};
-  for (const a of effectiveAssignments) {
-    charToActor[a.characterId] = a.actorId;
-  }
-
-  // Only show characters that have at least one line
-  const speakingCharIds = new Set<string>();
-  const allSpeeches: Array<{ id: string; characterId: string }> = [];
-  // Collect entrance/exit SDs per character (using effective character list)
-  const sdsByChar = new Map<string, Array<{ id: string }>>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      for (const unit of scene.units) {
-        if (unit.type === "speech") {
-          speakingCharIds.add(unit.characterId);
-          allSpeeches.push({ id: unit.id, characterId: unit.characterId });
-        } else if (unit.type === "stage" && (unit.stageType === "entrance" || unit.stageType === "exit")) {
-          for (const charId of getEffectiveChars(unit, activeCut?.stageDirectionEdits)) {
-            if (!sdsByChar.has(charId)) sdsByChar.set(charId, []);
-            sdsByChar.get(charId)!.push({ id: unit.id });
-          }
-        }
-      }
-    }
-  }
-  const speakingChars = play.castList.filter((c) => speakingCharIds.has(c.id));
-
-  // Fully-cut: all speeches AND all entrance/exit SDs for the character must be cut
-  const fullyCutCharIds = new Set<string>(
-    [...speakingCharIds].filter((charId) => {
-      const speeches = allSpeeches.filter((s) => s.characterId === charId);
-      const sds = sdsByChar.get(charId) ?? [];
-      const allSpeechesCut = speeches.length > 0 && speeches.every((s) => activeCut?.cutMap[s.id] === "cut");
-      const allSdsCut = sds.every((sd) => activeCut?.cutMap[sd.id] === "cut");
-      return allSpeechesCut && allSdsCut;
-    })
-  );
-  // Merge manually-flagged characters into a single exclusion set
-  const markedSet = new Set(activeCut?.markedForRemoval ?? []);
+  // Everyone with something to say, in the text or in this cut
+  const speakingChars = play.castList.filter((c) => {
+    const lines = lineCounts.byCharacter[c.id];
+    return lines.original > 0 || lines.afterCut > 0;
+  });
+  const fullyCutCharIds = fullyCutCharacters(play, activeCut, lineCounts.byCharacter);
+  const markedSet = new Set(activeCut.markedForRemoval ?? []);
   const effectivelyExcludedIds = new Set([...fullyCutCharIds, ...markedSet]);
+  const activeChars = speakingChars
+    .filter((c) => !effectivelyExcludedIds.has(c.id))
+    .map((c) => ({ id: c.id, name: nameOf(c.id) }));
 
-  // Compute line/word/time counts using effective (audition-aware) assignments
-  const { lineCounts } = activeCut
-    ? computeCuts(play, activeCut, effectiveAssignments, effectiveActors)
-    : { lineCounts: { byCharacter: {}, words: { byCharacter: {} } } as never };
-  const stageTime = activeCut ? computeStageTime(play, activeCut, project.settings) : null;
-
-  // Build simultaneous map (chars that are ever on stage at the same moment in the cut)
-  const simultaneousMap: Map<string, Set<string>> = activeCut ? computeSimultaneousMap(play, activeCut) : new Map();
-
-  // Quick-change warnings (use effective assignments for audition accuracy)
-  const quickChangeResult = activeCut
-    ? computeQuickChanges(play, activeCut, effectiveAssignments, project.settings)
-    : null;
-
-  // For each character: count how many of its simultaneous partners share its assigned actor
-  const conflictsPerChar = new Map<string, number>();
-  for (const [charId, simSet] of simultaneousMap) {
-    const myActor = charToActor[charId];
-    if (!myActor) continue;
-    let count = 0;
-    for (const otherCharId of simSet) {
-      if (charToActor[otherCharId] === myActor) count++;
+  // How many kept directions name each character, and in what order the actors first speak
+  const directionCounts = new Map<string, number>();
+  const actorsByFirstLine: string[] = [];
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    for (const resolved of resolveScene(scene, activeCut, play.castList)) {
+      if (resolved.status === "cut") continue;
+      if (isResolvedSpeech(resolved)) {
+        for (const charId of resolved.speakers) {
+          const actorId = charToActor[charId];
+          if (actorId && !actorsByFirstLine.includes(actorId)) actorsByFirstLine.push(actorId);
+        }
+      } else {
+        for (const charId of resolved.characters) directionCounts.set(charId, (directionCounts.get(charId) ?? 0) + 1);
+      }
     }
-    if (count > 0) conflictsPerChar.set(charId, count);
   }
 
-  // Deduplicated list of current doubling conflicts (same actor, simultaneously on stage)
-  const conflictsList: Array<{ actorId: string; charA: string; charB: string }> = [];
-  {
-    const _seen = new Set<string>();
-    for (const [charId] of conflictsPerChar) {
-      const myActor = charToActor[charId];
-      if (!myActor) continue;
-      for (const otherCharId of simultaneousMap.get(charId) ?? new Set()) {
-        if (charToActor[otherCharId] !== myActor) continue;
-        const key = [charId, otherCharId].sort().join("|");
-        if (_seen.has(key)) continue;
-        _seen.add(key);
-        conflictsList.push({ actorId: myActor, charA: charId, charB: otherCharId });
-      }
+  // Characters who speak in a scene where no entrance brings them on, so clashes there are unknown
+  const offStageSpeakers = [...speakersOffStage(play, activeCut)]
+    .map(([sceneId, ids]) => ({ sceneId, charIds: [...ids].filter((id) => id && !effectivelyExcludedIds.has(id)) }))
+    .filter(({ charIds }) => charIds.length > 0);
+
+  // Characters on one actor who meet on stage, or may
+  const conflictsPerChar = new Map<string, number>();
+  const conflictsList: Array<{ actorId: string; charA: string; charB: string; limit: DoublingLimit }> = [];
+  for (const [charA, others] of limits) {
+    for (const [charB, limit] of others) {
+      if (limit.reason === "quickChange" || !charToActor[charA] || charToActor[charA] !== charToActor[charB]) continue;
+      conflictsPerChar.set(charA, (conflictsPerChar.get(charA) ?? 0) + 1);
+      if (charA < charB) conflictsList.push({ actorId: charToActor[charA], charA, charB, limit });
     }
   }
 
   // For each character: the set of actor IDs that would cause a doubling conflict
   function getConflictingActorIds(charId: string): Set<string> {
-    const simSet = simultaneousMap.get(charId) ?? new Set<string>();
     const conflicting = new Set<string>();
-    for (const otherCharId of simSet) {
-      const actorId = charToActor[otherCharId];
-      if (actorId) conflicting.add(actorId);
+    for (const [otherId, limit] of limits!.get(charId) ?? []) {
+      if (limit.reason !== "quickChange" && charToActor[otherId]) conflicting.add(charToActor[otherId]);
     }
     return conflicting;
   }
 
-  // Forbidden pairs for compatibility computation (quick-change constraints)
-  const forbiddenPairs = activeCut
-    ? buildForbiddenPairs(play, activeCut, project?.settings)
-    : ([] as Array<[string, string]>);
-  const forbiddenPairsSet = new Set(forbiddenPairs.map(([a, b]) => `${a}|${b}`));
-  function areForbidden(a: string, b: string): boolean {
-    return forbiddenPairsSet.has(`${a}|${b}`) || forbiddenPairsSet.has(`${b}|${a}`);
-  }
-
-  // SD remnant count for fully-cut characters (non-cut SDs that still mention them)
-  const sdRemnantCountMap = new Map<string, number>();
-  if (activeCut) {
-    for (const charId of effectivelyExcludedIds) {
-      let count = 0;
-      for (const act of play.acts) {
-        for (const scene of act.scenes) {
-          for (const unit of scene.units) {
-            if (unit.type === "stage") {
-              const chars = getEffectiveChars(unit, activeCut.stageDirectionEdits);
-              if (chars.includes(charId) && activeCut.cutMap[unit.id] !== "cut") count++;
-            }
-          }
-        }
-      }
-      if (count > 0) sdRemnantCountMap.set(charId, count);
-    }
-  }
-
   // Compatibility lists: for each assigned character, which other characters can/can't share the actor
   const compatibilityMap = new Map<string, CompatEntry[]>();
-  for (const char of speakingChars) {
-    if (effectivelyExcludedIds.has(char.id)) continue;
+  for (const char of activeChars) {
     const actorId = charToActor[char.id];
     if (!actorId) continue;
-    const actorCharIds = effectiveAssignments
-      .filter((a) => a.actorId === actorId)
-      .map((a) => a.characterId);
-    const entries: CompatEntry[] = [];
-    for (const other of speakingChars) {
-      if (other.id === char.id) continue;
-      if (effectivelyExcludedIds.has(other.id)) continue;
-      const isAssignedToSameActor = charToActor[other.id] === actorId;
-      const otherName = activeCut?.characterAliases?.[other.id] ?? other.name;
-      if (isAssignedToSameActor) {
-        entries.push({ charId: other.id, charName: otherName, status: "ok", assigned: true });
-        continue;
-      }
-      let conflictReason: string | undefined;
+    const actorCharIds = assignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
+    compatibilityMap.set(char.id, activeChars.filter((other) => other.id !== char.id).map((other) => {
+      const entry = { charId: other.id, charName: other.name };
+      if (charToActor[other.id] === actorId) return { ...entry, status: "ok", assigned: true };
       for (const actorCharId of actorCharIds) {
-        if (simultaneousMap.get(actorCharId)?.has(other.id)) {
-          const n = activeCut?.characterAliases?.[actorCharId] ?? speakingChars.find((c) => c.id === actorCharId)?.name ?? actorCharId;
-          conflictReason = `On stage with ${n}`;
-          break;
-        }
-        if (areForbidden(actorCharId, other.id)) {
-          const n = activeCut?.characterAliases?.[actorCharId] ?? speakingChars.find((c) => c.id === actorCharId)?.name ?? actorCharId;
-          conflictReason = `Quick change < ${threshold}m from ${n}`;
-          break;
-        }
+        const limit = limits.get(actorCharId)?.get(other.id);
+        if (!limit) continue;
+        const name = nameOf(actorCharId);
+        const reason = limit.reason === "together" ? `On stage with ${name}`
+          : limit.reason === "unplaced" ? `Speaks in a scene with ${name}, where an entrance is missing`
+          : `Quick change < ${threshold}m from ${name}`;
+        return { ...entry, status: "conflict", reason, assigned: false };
       }
-      entries.push({ charId: other.id, charName: otherName, status: conflictReason ? "conflict" : "ok", reason: conflictReason, assigned: false });
-    }
-    compatibilityMap.set(char.id, entries);
+      return { ...entry, status: "ok", assigned: false };
+    }));
   }
 
   // Build a Map<charId, Set<charId>> from the cut's character links
   const linkedCharIdsMap = new Map<string, Set<string>>();
-  for (const [a, b] of effectiveCharacterLinks) {
+  for (const [a, b] of characterLinks) {
     if (!linkedCharIdsMap.has(a)) linkedCharIdsMap.set(a, new Set());
     if (!linkedCharIdsMap.has(b)) linkedCharIdsMap.set(b, new Set());
     linkedCharIdsMap.get(a)!.add(b);
@@ -572,103 +235,39 @@ export default function CastingManager({ playId }: Props) {
     if (hasViolation) hasLinkViolationMap.set(char.id, true);
   }
 
-  // All active (non-fully-cut) characters with resolved display names — for the "Link with…" dropdown
-  const allActiveCharsForLinks = speakingChars
-    .filter((c) => !effectivelyExcludedIds.has(c.id))
-    .map((c) => ({
-      id: c.id,
-      name: activeCut?.characterAliases?.[c.id] ?? c.name,
-    }));
-
   // #17 Per-actor stats (from effective casting)
   const actorStatsMap = new Map<string, { lines: number; words: number; time: number }>();
-  for (const actor of effectiveActors) {
-    const charIds = effectiveAssignments.filter((a) => a.actorId === actor.id).map((a) => a.characterId);
-    const lines = charIds.reduce((s, id) => s + (lineCounts?.byCharacter[id]?.afterCut ?? 0), 0);
-    const words = charIds.reduce((s, id) => s + (lineCounts?.words?.byCharacter[id]?.afterCut ?? 0), 0);
-    const time = charIds.reduce((s, id) => s + (stageTime?.byCharacter[id]?.minutes ?? 0), 0);
-    actorStatsMap.set(actor.id, { lines, words, time });
+  for (const actor of actors) {
+    const charIds = assignments.filter((a) => a.actorId === actor.id).map((a) => a.characterId);
+    const time = charIds.reduce((s, id) => s + (stageTime.byCharacter[id]?.minutes ?? 0), 0);
+    actorStatsMap.set(actor.id, {
+      lines: lineCounts.byActor[actor.id].afterCut,
+      words: lineCounts.words.byActor[actor.id].afterCut,
+      time,
+    });
   }
 
   // #18 Sort actors
-  // First appearance: earliest unit index among all chars the actor plays
-  const actorFirstAppearance = new Map<string, number>();
-  {
-    let idx = 0;
-    for (const act of play.acts) {
-      for (const scene of act.scenes) {
-        for (const unit of scene.units) {
-          if (unit.type === "speech") {
-            const actorId = charToActor[unit.characterId];
-            if (actorId && !actorFirstAppearance.has(actorId)) {
-              actorFirstAppearance.set(actorId, idx);
-            }
-          }
-          idx++;
-        }
-      }
-    }
-  }
-
-  const sortedActors = [...effectiveActors].sort((a, b) => {
+  const firstLine = (actorId: string) => {
+    const index = actorsByFirstLine.indexOf(actorId);
+    return index === -1 ? Infinity : index;
+  };
+  const sortedActors = [...actors].sort((a, b) => {
     const sa = actorStatsMap.get(a.id) ?? { lines: 0, words: 0, time: 0 };
     const sb = actorStatsMap.get(b.id) ?? { lines: 0, words: 0, time: 0 };
-    const fa = actorFirstAppearance.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-    const fb = actorFirstAppearance.get(b.id) ?? Number.MAX_SAFE_INTEGER;
     switch (actorSort) {
       case "lines": return sb.lines - sa.lines || a.name.localeCompare(b.name);
       case "words": return sb.words - sa.words || a.name.localeCompare(b.name);
       case "time":  return sb.time - sa.time || a.name.localeCompare(b.name);
-      case "first": return fa - fb || a.name.localeCompare(b.name);
+      case "first": return Math.sign(firstLine(a.id) - firstLine(b.id)) || a.name.localeCompare(b.name);
       default:      return a.name.localeCompare(b.name);
     }
   });
 
   // #21 Full cast banner
-  const activeNonCutChars = speakingChars.filter((c) => !effectivelyExcludedIds.has(c.id));
-  const isFullyCast =
-    activeNonCutChars.length > 0 && activeNonCutChars.every((c) => charToActor[c.id]);
+  const isFullyCast = activeChars.length > 0 && activeChars.every((c) => charToActor[c.id]);
 
-  const desiredCount = isAudition ? (draft?.desiredActorCount ?? null) : localDesiredCount;
-
-  const unassignedCount = speakingChars.filter(
-    (c) => !effectivelyExcludedIds.has(c.id) && !charToActor[c.id]
-  ).length;
-
-  // Note: cannot be useMemo — depends on values computed after the early returns above.
-  const naturalMinimum = (() => {
-    if (!activeCut) return null;
-    const activeCharsForMin = speakingChars.filter((c) => !effectivelyExcludedIds.has(c.id));
-    const activeCharIdsForMin = activeCharsForMin.map((c) => c.id);
-    if (activeCharIdsForMin.length === 0) return null;
-
-    const nameGroupsForMin = new Map<string, string[]>();
-    for (const c of activeCharsForMin) {
-      const n = activeCut.characterAliases?.[c.id] ?? c.name;
-      if (!nameGroupsForMin.has(n)) nameGroupsForMin.set(n, []);
-      nameGroupsForMin.get(n)!.push(c.id);
-    }
-    const sameActorPairsForMin: Array<[string, string]> = [];
-    for (const group of nameGroupsForMin.values()) {
-      if (group.length < 2) continue;
-      for (let i = 1; i < group.length; i++) {
-        const simSet = simultaneousMap.get(group[0]) ?? new Set();
-        if (!simSet.has(group[i])) sameActorPairsForMin.push([group[0], group[i]]);
-      }
-    }
-    const linkPairsForMin = effectiveCharacterLinks.filter(
-      ([a, b]) => activeCharIdsForMin.includes(a) && activeCharIdsForMin.includes(b)
-    );
-
-    const result = suggestMinimumCast(activeCharIdsForMin, simultaneousMap, {
-      lineCounts: Object.fromEntries(
-        activeCharIdsForMin.map((id) => [id, lineCounts?.byCharacter[id]?.afterCut ?? 0])
-      ),
-      forbiddenPairs,
-      sameActorPairs: [...sameActorPairsForMin, ...linkPairsForMin],
-    });
-    return result.naturalMinimum;
-  })();
+  const compareHint = "Toggle Auditions to compare casting options";
 
   return (
     <div>
@@ -677,10 +276,12 @@ export default function CastingManager({ playId }: Props) {
       <div className="flex items-center gap-3 mb-2">
         <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100">Casting</h1>
         <span className="text-xs text-stone-400 dark:text-stone-500 mt-1">
-          {activeOption
-            ? `${activeOption.order} · ${activeOption.name} | Toggle Auditions to compare casting options`
+          {chosen
+            ? chosen.aheadOfCast
+              ? `${chosen.order} · ${chosen.name} was changed in Auditions. Choose it there to use the changes.`
+              : `${chosen.order} · ${chosen.name} | ${compareHint}`
             : castOptions.length > 0
-              ? "1 · Default | Toggle Auditions to compare casting options"
+              ? compareHint
               : <span className="italic">Toggle Auditions to manage cast options</span>
           }
         </span>
@@ -690,219 +291,16 @@ export default function CastingManager({ playId }: Props) {
       </p>
 
       {/* ── Auditions option chip bar ──────────────────────────────────────── */}
-      {isAudition && (
-        <div className="mb-6 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 px-4 py-3">
-          {/* Option chips row */}
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider shrink-0">
-              Cast Options
-            </span>
-            {castOptions.map((opt) => {
-              const isSelected = draft?.id === opt.id;
-              return renamingOptionId === opt.id ? (
-                <input
-                  key={opt.id}
-                  autoFocus
-                  value={renamingOptionValue}
-                  onChange={(e) => setRenamingOptionValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && renamingOptionValue.trim()) {
-                      dispatch({ type: "RENAME_CAST_OPTION", optionId: opt.id, name: renamingOptionValue.trim() });
-                      if (draft?.id === opt.id) audition.setDraft({ ...draft, name: renamingOptionValue.trim() });
-                      setRenamingOptionId(null);
-                    } else if (e.key === "Escape") {
-                      setRenamingOptionId(null);
-                    }
-                  }}
-                  onBlur={() => {
-                    if (renamingOptionValue.trim()) {
-                      dispatch({ type: "RENAME_CAST_OPTION", optionId: opt.id, name: renamingOptionValue.trim() });
-                      if (draft?.id === opt.id) audition.setDraft({ ...draft, name: renamingOptionValue.trim() });
-                    }
-                    setRenamingOptionId(null);
-                  }}
-                  className="text-sm px-2 py-1 border border-blue-400 dark:border-blue-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white dark:bg-stone-900"
-                />
-              ) : (
-                <div key={opt.id} className="flex items-center gap-1">
-                  <button
-                    onClick={() => {
-                      if (isSelected) return;
-                      if (audition.dirty) {
-                        setPendingConfirm({
-                          message: `Switch to "${opt.order} · ${opt.name}"? Unsaved changes to "${draft?.name}" will be lost.`,
-                          onConfirm: () => {
-                            audition.setDraft({ ...opt, assignments: opt.assignments.map((a) => ({ ...a })) });
-                            audition.setDirty(false);
-                          },
-                        });
-                        return;
-                      }
-                      audition.setDraft({ ...opt, assignments: opt.assignments.map((a) => ({ ...a })) });
-                      audition.setDirty(false);
-                    }}
-                    className={`text-sm px-3 py-1 rounded-lg border transition-colors ${
-                      isSelected
-                        ? "border-blue-500 bg-blue-500 text-white"
-                        : "border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900"
-                    } ${project.activeCastOptionId === opt.id ? "font-semibold" : ""}`}
-                    title={project.activeCastOptionId === opt.id ? "Currently chosen for the project" : undefined}
-                  >
-                    {opt.order} · {opt.name}
-                    {project.activeCastOptionId === opt.id && " ✓"}
-                  </button>
-                  <button
-                    onClick={() => { setRenamingOptionId(opt.id); setRenamingOptionValue(opt.name); }}
-                    className="text-blue-300 dark:text-blue-600 hover:text-blue-600 dark:hover:text-blue-300 text-xs"
-                    title="Rename"
-                  >✎</button>
-                  {castOptions.length > 1 && (
-                    <button
-                      onClick={() => {
-                        setPendingConfirm({
-                          message: `Delete option "${opt.order} · ${opt.name}"?`,
-                          onConfirm: () => {
-                            dispatch({ type: "DELETE_CAST_OPTION", optionId: opt.id });
-                            if (draft?.id === opt.id) {
-                              const remaining = castOptions.filter((o) => o.id !== opt.id);
-                              if (remaining.length > 0) {
-                                audition.setDraft({ ...remaining[0], assignments: remaining[0].assignments.map((a) => ({ ...a })) });
-                              } else {
-                                audition.setDraft(null);
-                              }
-                              audition.setDirty(false);
-                            }
-                          },
-                        });
-                      }}
-                      className="text-blue-300 dark:text-blue-600 hover:text-red-500 dark:hover:text-red-400 text-xs"
-                      title="Delete"
-                    >✕</button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Inline confirmation bar (replaces confirm() dialogs) */}
-          {pendingConfirm && (
-            <div className="flex items-center gap-2 mb-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950 border border-amber-300 dark:border-amber-700 text-sm text-amber-900 dark:text-amber-100">
-              <span className="flex-1">{pendingConfirm.message}</span>
-              <button
-                onClick={() => { pendingConfirm.onConfirm(); setPendingConfirm(null); }}
-                className="px-2 py-0.5 rounded border border-red-400 bg-red-500 text-white text-xs hover:bg-red-600"
-              >Yes</button>
-              <button
-                onClick={() => setPendingConfirm(null)}
-                className="px-2 py-0.5 rounded border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 text-xs hover:bg-stone-100 dark:hover:bg-stone-800"
-              >Cancel</button>
-            </div>
-          )}
-
-          {/* Action buttons row: Update Option | New Option | Compare */}
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            {draft && (
-              <button
-                onClick={() => {
-                  dispatch({ type: "UPDATE_CAST_OPTION", optionId: draft.id, assignments: draft.assignments, desiredActorCount: draft.desiredActorCount ?? null, characterLinks: effectiveCharacterLinks.length > 0 ? effectiveCharacterLinks : null });
-                  audition.setDirty(false);
-                  setPendingConfirm(null);
-                }}
-                disabled={!audition.dirty}
-                className="text-xs px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Update Option
-              </button>
-            )}
-            {showNewOptionInput ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const n = newOptionName.trim();
-                  if (!n) return;
-                  dispatch({ type: "SAVE_CAST_OPTION", name: n, assignments: effectiveAssignments, desiredActorCount: desiredCount ?? undefined, characterLinks: effectiveCharacterLinks.length > 0 ? effectiveCharacterLinks : undefined });
-                  setShowNewOptionInput(false);
-                  setNewOptionName("");
-                }}
-                className="flex items-center gap-1"
-              >
-                <input
-                  autoFocus
-                  value={newOptionName}
-                  onChange={(e) => setNewOptionName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Escape") { setShowNewOptionInput(false); setNewOptionName(""); } }}
-                  placeholder="Option name…"
-                  className="text-sm px-2 py-1 border border-blue-400 dark:border-blue-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white dark:bg-stone-900 text-stone-800 dark:text-stone-200 w-36"
-                />
-                <button
-                  type="submit"
-                  disabled={!newOptionName.trim()}
-                  className="text-xs px-2 py-1 rounded-lg border border-blue-400 bg-blue-500 text-white hover:bg-blue-400 disabled:opacity-50"
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowNewOptionInput(false); setNewOptionName(""); }}
-                  className="text-xs px-2 py-1 rounded-lg border border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
-                >
-                  ✕
-                </button>
-              </form>
-            ) : (
-              <button
-                onClick={() => {
-                  setNewOptionName(`Option ${castOptions.length + 1}`);
-                  setShowNewOptionInput(true);
-                }}
-                className="text-xs px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors"
-              >
-                + New Option
-              </button>
-            )}
-            <button
-              onClick={() => setCompareOpen(true)}
-              className="text-xs px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors"
-            >
-              Compare
-            </button>
-            <button
-              onClick={handlePrintCastingSheet}
-              disabled={!play || !activeCut || castingSheetDownloading}
-              className="text-xs px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
-            >
-              {castingSheetDownloading ? "Downloading…" : "Download Casting Sheet"}
-            </button>
-          </div>
-          {castingSheetMessage && (
-            <p role="alert" className="mb-3 text-xs text-red-600 dark:text-red-400">{castingSheetMessage}</p>
-          )}
-
-          {/* Choose casting option row — applies selected option to the project */}
-          {draft && (
-            <div className="border-t border-blue-200 dark:border-blue-800 pt-2 mt-1">
-              <button
-                onClick={() => {
-                  dispatch({ type: "UPDATE_CAST_OPTION", optionId: draft.id, assignments: draft.assignments, desiredActorCount: draft.desiredActorCount ?? null, characterLinks: effectiveCharacterLinks.length > 0 ? effectiveCharacterLinks : null });
-                  dispatch({ type: "APPLY_CAST_OPTION", optionId: draft.id });
-                  audition.setDirty(false);
-                  audition.setOn(false);
-                  audition.setDraft(null);
-                }}
-                className="text-xs px-4 py-1.5 rounded-lg border border-green-500 dark:border-green-700 text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40 hover:bg-green-100 dark:hover:bg-green-900 transition-colors font-medium"
-              >
-                Choose casting option: {draft.order} · {draft.name}
-              </button>
-              <span className="ml-2 text-xs text-blue-400 dark:text-blue-500">
-                Sets this option as the project&apos;s active cast.
-              </span>
-            </div>
-          )}
-
-          <p className="text-xs text-blue-500 dark:text-blue-400 mt-2 italic">
-            A cast option captures assignments and must-double links. Actors are shared across all options — try different configurations without losing your work.
-          </p>
-        </div>
+      {draft && (
+        <AuditionBar
+          project={project}
+          play={play}
+          activeCut={activeCut}
+          draft={draft}
+          characterLinks={characterLinks}
+          lineCounts={lineCounts}
+          stageTime={stageTime}
+        />
       )}
 
       {/* Actor management */}
@@ -912,10 +310,11 @@ export default function CastingManager({ playId }: Props) {
           <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
             Actors
           </h2>
-          {effectiveActors.length > 1 && (
+          {actors.length > 1 && (
             <div className="ml-auto flex items-center gap-1.5 text-xs text-stone-400 dark:text-stone-500">
-              <span>Sort:</span>
+              <label htmlFor="actor-sort">Sort:</label>
               <select
+                id="actor-sort"
                 value={actorSort}
                 onChange={(e) => setActorSort(e.target.value as ActorSort)}
                 className="border border-stone-200 dark:border-stone-700 rounded px-1.5 py-0.5 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
@@ -934,6 +333,7 @@ export default function CastingManager({ playId }: Props) {
           <input
             type="text"
             placeholder="Actor name…"
+            aria-label="Actor name"
             value={newActorName}
             onChange={(e) => setNewActorName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleAddActor()}
@@ -948,7 +348,7 @@ export default function CastingManager({ playId }: Props) {
             Add Actor
           </button>
           <button
-            onClick={handleSuggest}
+            onClick={() => setSuggestOpen(true)}
             className="px-4 py-2 text-sm border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
             title="Suggest the minimum number of actors needed (greedy doubling algorithm)"
           >
@@ -956,7 +356,7 @@ export default function CastingManager({ playId }: Props) {
           </button>
           <button
             onClick={() => setShowUnassignConfirm(true)}
-            disabled={effectiveAssignments.length === 0}
+            disabled={assignments.length === 0}
             className="px-4 py-2 text-sm border border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 hover:border-red-300 dark:hover:border-red-800 hover:text-red-600 dark:hover:text-red-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-stone-300 disabled:hover:text-stone-500"
             title="Remove all character-to-actor assignments"
           >
@@ -979,14 +379,15 @@ export default function CastingManager({ playId }: Props) {
         {/* Unassign all inline confirmation */}
         {showUnassignConfirm && (
           <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-sm text-red-800 dark:text-red-200">
-            <span className="flex-1">Remove all character assignments? This cannot be undone.</span>
+            <span className="flex-1">
+              {draft
+                ? `Remove all character assignments from this draft of "${draft.name}"?`
+                : "Remove all character assignments? This cannot be undone."}
+            </span>
             <button
               onClick={() => {
-                if (isAudition && draft) {
-                  setDraftAssignments([]);
-                } else {
-                  dispatch({ type: "BULK_SET_CAST", actors: effectiveActors, assignments: [] });
-                }
+                if (draft) audition.change({ assignments: [] });
+                else dispatch({ type: "BULK_SET_CAST", actors, assignments: [] });
                 setShowUnassignConfirm(false);
               }}
               className="px-3 py-1 rounded border border-red-400 bg-red-500 text-white text-xs hover:bg-red-600 shrink-0"
@@ -1009,8 +410,8 @@ export default function CastingManager({ playId }: Props) {
               <strong className="text-stone-600 dark:text-stone-300">How the suggestion works:</strong>{" "}
               Characters are treated as nodes in a graph. Two characters share an edge — and
               therefore <em>cannot</em> be doubled — if they are ever on stage simultaneously,
-              or if the gap between one&apos;s exit and the other&apos;s entrance is below the
-              quick-change threshold (currently <strong className="text-stone-700 dark:text-stone-200">{threshold} min</strong>).
+              if both speak in a scene where the script gives one of them no entrance, or if the gap
+              between one&apos;s exit and the other&apos;s entrance is below the quick-change threshold (currently <strong className="text-stone-700 dark:text-stone-200">{threshold} min</strong>).
               The algorithm fills the largest parts first, then clusters smaller parts onto
               actors with the fewest accumulated lines, minimising the total actor count.
             </p>
@@ -1056,155 +457,26 @@ export default function CastingManager({ playId }: Props) {
           </div>
         )}
 
-        {/* #16 Replace / Extend choice panel + desired actor count */}
-        {suggestState.phase === "choosing" && (
-          <div className="mb-4 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-900 px-4 py-3 space-y-3">
-            {/* Desired actor count row */}
-            <div className="flex items-center gap-3 text-sm">
-              <label className="text-stone-600 dark:text-stone-300 shrink-0">
-                Desired # of actors:
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={desiredCount ?? naturalMinimum ?? ""}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value, 10);
-                  isAudition ? setDraftDesiredCount(isNaN(v) ? null : v) : setLocalDesiredCount(isNaN(v) ? null : v);
-                }}
-                className="w-20 border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white dark:bg-stone-800 dark:text-stone-200"
-              />
-              {naturalMinimum !== null && (
-                <span className="text-xs text-stone-400 dark:text-stone-500">
-                  algorithm minimum: {naturalMinimum}
-                </span>
-              )}
-            </div>
-            {effectiveActors.length > 0 && (
-              <div>
-                <p className="text-sm text-stone-700 dark:text-stone-200 mb-2">
-                  You already have {effectiveActors.length} actor{effectiveActors.length !== 1 ? "s" : ""}.
-                  What would you like to do?
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => runSuggest("replace", desiredCount ?? undefined)}
-                    className="flex-1 text-sm px-3 py-2 rounded-lg border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/60 transition-colors"
-                  >
-                    <span className="font-medium">Replace</span>
-                    <span className="block text-xs opacity-70 font-normal mt-0.5">Clear existing cast and suggest from scratch</span>
-                  </button>
-                  <button
-                    onClick={() => runSuggest("extend", desiredCount ?? undefined)}
-                    disabled={unassignedCount === 0}
-                    title={unassignedCount === 0 ? "All characters are already assigned" : undefined}
-                    className="flex-1 text-sm px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <span className="font-medium">Extend</span>
-                    <span className="block text-xs opacity-70 font-normal mt-0.5">Add actors only for unassigned characters</span>
-                  </button>
-                  <button
-                    onClick={() => setSuggestState({ phase: "idle" })}
-                    className="px-3 py-2 text-sm border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-            {effectiveActors.length === 0 && (
-              <div className="flex gap-2">
-                <button
-                  onClick={() => runSuggest("replace", desiredCount ?? undefined)}
-                  className="flex-1 text-sm px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 transition-colors"
-                >
-                  Suggest
-                </button>
-                <button
-                  onClick={() => setSuggestState({ phase: "idle" })}
-                  className="px-3 py-2 text-sm border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Minimum cast suggestion preview */}
-        {suggestState.phase === "preview" && (
-          <div className="mb-4 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-900 px-4 py-3">
-            <div className="flex items-center gap-3 mb-2">
-              <span className="text-sm font-medium text-stone-700 dark:text-stone-200">
-                {suggestState.mode === "extend" ? "Suggested additions: " : "Suggested: "}
-                {suggestState.usedActorCount} actor{suggestState.usedActorCount !== 1 ? "s" : ""}
-                {suggestState.usedActorCount === suggestState.naturalMinimum
-                  ? " (minimum)"
-                  : suggestState.usedActorCount < suggestState.naturalMinimum
-                    ? ` (minimum is ${suggestState.naturalMinimum} — forced conflicts below)`
-                    : ` (minimum is ${suggestState.naturalMinimum})`}
-              </span>
-              <div className="ml-auto flex gap-2">
-                <button
-                  onClick={handleApplySuggestion}
-                  className="text-xs px-3 py-1.5 bg-amber-500 text-white rounded-lg hover:bg-amber-600"
-                >
-                  Apply
-                </button>
-                <button
-                  onClick={() => setSuggestState({ phase: "idle" })}
-                  className="text-xs px-3 py-1.5 border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 rounded-lg hover:bg-white dark:hover:bg-stone-800"
-                >
-                  Dismiss
-                </button>
-              </div>
-            </div>
-            <div className="space-y-1 mb-2">
-              {suggestState.groups.map((g) => {
-                const offset = suggestState.mode === "extend" ? effectiveActors.length : 0;
-                return (
-                  <div key={g.actorIndex} className="flex items-start gap-2 text-xs">
-                    <span
-                      className="w-3 h-3 rounded-full mt-0.5 shrink-0"
-                      style={{ backgroundColor: defaultColors[(offset + g.actorIndex) % defaultColors.length] }}
-                    />
-                    <span className="text-stone-500 dark:text-stone-400 shrink-0">Actor {offset + g.actorIndex + 1}:</span>
-                    <span className="text-stone-700 dark:text-stone-200">
-                      {[
-                        ...new Set(
-                          g.charIds.map(
-                            (id) =>
-                              activeCut?.characterAliases?.[id] ??
-                              speakingChars.find((c) => c.id === id)?.name ??
-                              characterIdToName(id)
-                          )
-                        ),
-                      ].join(", ")}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            {/* Forced conflict warnings */}
-            {suggestState.forcedConflicts.length > 0 && (
-              <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-800 rounded bg-amber-50 dark:bg-amber-950/40 px-2 py-1.5">
-                <p className="text-xs font-medium text-amber-800 dark:text-amber-300 mb-1">
-                  ⚠ Below minimum — these pairs share an actor despite being on stage together:
-                </p>
-                <div className="space-y-0.5">
-                  {suggestState.forcedConflicts.map((fc, i) => {
-                    const nameA = activeCut?.characterAliases?.[fc.charA] ?? speakingChars.find((c) => c.id === fc.charA)?.name ?? characterIdToName(fc.charA);
-                    const nameB = activeCut?.characterAliases?.[fc.charB] ?? speakingChars.find((c) => c.id === fc.charB)?.name ?? characterIdToName(fc.charB);
-                    return (
-                      <p key={i} className="text-xs text-amber-700 dark:text-amber-400">
-                        {nameA} / {nameB} — {fc.sharedMinutes.toFixed(1)} min shared
-                      </p>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+        {suggestOpen && (
+          <SuggestPanel
+            chars={activeChars}
+            actors={actors}
+            assignments={assignments}
+            limits={limits}
+            lineCounts={Object.fromEntries(activeChars.map((c) => [c.id, lineCounts.byCharacter[c.id].afterCut]))}
+            links={characterLinks}
+            desiredCount={draft ? draft.desiredActorCount ?? null : localDesiredCount}
+            onDesiredCountChange={(count) =>
+              draft ? audition.change({ desiredActorCount: count ?? undefined }) : setLocalDesiredCount(count)
+            }
+            replaceHint={draft
+              ? "Cast every part again in this draft"
+              : "Cast every part again. The cast you have now stays available in Auditions."}
+            onApply={applySuggestion}
+            onClose={() => setSuggestOpen(false)}
+            nameOf={nameOf}
+            sceneLabels={sceneLabels}
+          />
         )}
 
         {/* Actor chips */}
@@ -1213,26 +485,17 @@ export default function CastingManager({ playId }: Props) {
             {sortedActors.map((actor) => {
               const isEditing = editingActorId === actor.id;
               const isConfirmingDelete = confirmDeleteActorId === actor.id;
-              const assignedCharIds = effectiveAssignments
+              const assignedCharIds = assignments
                 .filter((a) => a.actorId === actor.id)
                 .map((a) => a.characterId);
               const assignedCount = assignedCharIds.length;
               const stats = actorStatsMap.get(actor.id) ?? { lines: 0, words: 0, time: 0 };
               const isLowTime = stats.time > 0 && stats.time < minActorStageTime;
               const actorConflictCount = conflictsList.filter((c) => c.actorId === actor.id).length;
-              const actorQuickChangeCount = quickChangeResult?.warnings.filter((w) => w.actorId === actor.id).length ?? 0;
+              const actorQuickChangeCount = quickChanges.filter((w) => w.actorId === actor.id).length;
 
               // Resolve display names for assigned characters (deduplicated)
-              const assignedCharNames = [
-                ...new Set(
-                  assignedCharIds.map(
-                    (id) =>
-                      activeCut?.characterAliases?.[id] ??
-                      play?.castList.find((c) => c.id === id)?.name ??
-                      characterIdToName(id)
-                  )
-                ),
-              ];
+              const assignedCharNames = [...new Set(assignedCharIds.map(nameOf))];
 
               if (isConfirmingDelete) {
                 return (
@@ -1241,8 +504,7 @@ export default function CastingManager({ playId }: Props) {
                     className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-sm"
                   >
                     <span className="text-red-700 dark:text-red-300 text-xs">
-                      Remove {actor.name}
-                      {assignedCount > 0 ? ` (${assignedCount} assigned char${assignedCount > 1 ? "s" : ""})` : ""}?
+                      Remove {actor.name}, and their parts in {placesWithParts(actor.id).join(", ")}?
                     </span>
                     <button
                       onClick={() => {
@@ -1279,8 +541,9 @@ export default function CastingManager({ playId }: Props) {
                   >
                     <input
                       type="color"
+                      aria-label={`Color for ${actor.name}`}
                       value={actor.color}
-                      onChange={(e) => applyUpdateActor(actor.id, actor.name, e.target.value)}
+                      onChange={(e) => dispatch({ type: "UPDATE_ACTOR", actorId: actor.id, name: actor.name, color: e.target.value })}
                       className="sr-only"
                     />
                   </label>
@@ -1290,11 +553,12 @@ export default function CastingManager({ playId }: Props) {
                         <input
                           autoFocus
                           type="text"
+                          aria-label={`New name for ${actor.name}`}
                           value={editingActorName}
                           onChange={(e) => setEditingActorName(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter" && editingActorName.trim()) {
-                              applyUpdateActor(actor.id, editingActorName.trim(), actor.color);
+                              dispatch({ type: "UPDATE_ACTOR", actorId: actor.id, name: editingActorName.trim(), color: actor.color });
                               setEditingActorId(null);
                             } else if (e.key === "Escape") {
                               setEditingActorId(null);
@@ -1302,7 +566,7 @@ export default function CastingManager({ playId }: Props) {
                           }}
                           onBlur={() => {
                             if (editingActorName.trim()) {
-                              applyUpdateActor(actor.id, editingActorName.trim(), actor.color);
+                              dispatch({ type: "UPDATE_ACTOR", actorId: actor.id, name: editingActorName.trim(), color: actor.color });
                             }
                             setEditingActorId(null);
                           }}
@@ -1332,7 +596,7 @@ export default function CastingManager({ playId }: Props) {
                       )}
                       <button
                         onClick={() => {
-                          if (assignedCount > 0) {
+                          if (placesWithParts(actor.id).length > 0) {
                             setConfirmDeleteActorId(actor.id);
                           } else {
                             applyDeleteActor(actor.id);
@@ -1340,6 +604,7 @@ export default function CastingManager({ playId }: Props) {
                         }}
                         className="ml-1 text-xs text-stone-300 dark:text-stone-600 hover:text-red-400 dark:hover:text-red-500"
                         title="Remove actor"
+                        aria-label={`Remove ${actor.name}`}
                       >
                         ✕
                       </button>
@@ -1376,20 +641,14 @@ export default function CastingManager({ playId }: Props) {
         </div>
         {conflictsList.length === 0 ? (
           <p className="text-sm text-stone-400 dark:text-stone-400">
-            No doubling conflicts detected.
+            {offStageSpeakers.length === 0
+              ? "No doubling conflicts detected."
+              : "No doubling conflicts found among the entrances in the script. See below for what may be missing."}
           </p>
         ) : (
           <div className="space-y-2">
             {conflictsList.map((c, i) => {
-              const actor = effectiveActors.find((a) => a.id === c.actorId);
-              const nameA =
-                activeCut?.characterAliases?.[c.charA] ??
-                play.castList.find((ch) => ch.id === c.charA)?.name ??
-                characterIdToName(c.charA);
-              const nameB =
-                activeCut?.characterAliases?.[c.charB] ??
-                play.castList.find((ch) => ch.id === c.charB)?.name ??
-                characterIdToName(c.charB);
+              const actor = actors.find((a) => a.id === c.actorId);
               return (
                 <div
                   key={i}
@@ -1408,9 +667,94 @@ export default function CastingManager({ playId }: Props) {
                         {actor?.name ?? c.actorId}
                       </span>
                     </div>
-                    <span className="text-stone-500 dark:text-stone-400 truncate min-w-0">
-                      {nameA} + {nameB} — simultaneously on stage
+                    <span className="text-stone-500 dark:text-stone-400 min-w-0">
+                      {nameOf(c.charA)} + {nameOf(c.charB)} —{" "}
+                      {c.limit.reason === "together"
+                        ? "simultaneously on stage"
+                        : `both speak in ${c.limit.sceneIds.map((id) => sceneLabels.get(id)).join("; ")}, where one has no entrance`}
                     </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {offStageSpeakers.length > 0 && (
+          <div className="mt-3 px-4 py-3 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-sm text-stone-600 dark:text-stone-300">
+            <p className="font-medium text-amber-800 dark:text-amber-300">
+              These characters speak in scenes where no entrance brings them on
+            </p>
+            <p className="mt-1 text-xs">
+              So the page cannot tell who they meet there, and Suggest does not double them with anyone else who
+              speaks in the scene unless you ask for fewer actors than the minimum. To settle it, open the scene
+              in <Link href={`/projects/${projectId}`} className="underline decoration-dotted">Script</Link> and
+              add them to an entrance with Edit SDs.
+            </p>
+            <ul className="mt-2 space-y-0.5 text-xs">
+              {offStageSpeakers.map(({ sceneId, charIds }) => (
+                <li key={sceneId}>
+                  <span className="text-stone-400 dark:text-stone-500">{sceneLabels.get(sceneId)}:</span>{" "}
+                  {charIds.map(nameOf).join(", ")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* Quick-change warnings */}
+      <div className="mb-8">
+        <div className="flex items-center gap-4 mb-3">
+          <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
+            Quick-change Warnings
+          </h2>
+          <div className="text-xs text-stone-400 dark:text-stone-500 ml-auto">
+            Threshold: {threshold} min <span className="text-stone-300 dark:text-stone-600">(change in Settings ⚙)</span>
+          </div>
+        </div>
+
+        {quickChanges.length === 0 ? (
+          <p className="text-sm text-stone-400 dark:text-stone-400">
+            No quick changes detected below {threshold} min.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {quickChanges.map((w, i) => {
+              const actor = actors.find((a) => a.id === w.actorId);
+              const mins = Math.floor(w.gapMinutes);
+              const secs = Math.round((w.gapMinutes - mins) * 60);
+              const gapLabel = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+
+              return (
+                <div
+                  key={i}
+                  className="px-4 py-3 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-sm"
+                >
+                  {/* Row 1: actor · characters · gap */}
+                  <div className="flex items-center gap-3">
+                    <span className="text-amber-500 shrink-0">⚡</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {actor && (
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: actor.color }}
+                        />
+                      )}
+                      <span className="font-medium text-stone-700 dark:text-stone-200 shrink-0">
+                        {actor?.name ?? w.actorId}
+                      </span>
+                    </div>
+                    <span className="text-stone-500 dark:text-stone-400 truncate min-w-0">
+                      {nameOf(w.exitCharacterId)} → {nameOf(w.enterCharacterId)}
+                    </span>
+                    <span className="ml-auto shrink-0 font-medium text-amber-700 dark:text-amber-300 tabular-nums">
+                      {gapLabel} gap
+                    </span>
+                  </div>
+                  {/* Row 2: act / scene / original line location */}
+                  <div className="mt-1 ml-6 text-xs text-stone-400 dark:text-stone-400 tabular-nums">
+                    {w.exitLocation} → {w.enterLocation}
+                    <span className="ml-1.5 text-stone-300 dark:text-stone-600">(original lines)</span>
                   </div>
                 </div>
               );
@@ -1419,85 +763,8 @@ export default function CastingManager({ playId }: Props) {
         )}
       </div>
 
-      {/* Quick-change warnings */}
-      {quickChangeResult && (
-        <div className="mb-8">
-          <div className="flex items-center gap-4 mb-3">
-            <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
-              Quick-change Warnings
-            </h2>
-            <div className="text-xs text-stone-400 dark:text-stone-500 ml-auto">
-              Threshold: {threshold} min <span className="text-stone-300 dark:text-stone-600">(change in Settings ⚙)</span>
-            </div>
-          </div>
-
-          {quickChangeResult.warnings.length === 0 ? (
-            <p className="text-sm text-stone-400 dark:text-stone-400">
-              No quick changes detected below {threshold} min.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {quickChangeResult.warnings.map((w, i) => {
-                const actor = effectiveActors.find((a) => a.id === w.actorId);
-                const exitChar = play.castList.find((c) => c.id === w.exitCharacterId);
-                const enterChar = play.castList.find((c) => c.id === w.enterCharacterId);
-                const exitName =
-                  activeCut?.characterAliases?.[w.exitCharacterId] ??
-                  exitChar?.name ??
-                  characterIdToName(w.exitCharacterId);
-                const enterName =
-                  activeCut?.characterAliases?.[w.enterCharacterId] ??
-                  enterChar?.name ??
-                  characterIdToName(w.enterCharacterId);
-                const mins = Math.floor(w.gapMinutes);
-                const secs = Math.round((w.gapMinutes - mins) * 60);
-                const gapLabel = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
-
-                // Format location: "Act 1, scene 2: ~l.47"
-                const exitLoc = `Act ${w.exitActNum}, scene ${w.exitSceneNum}: ~l.${w.exitApproxLine}`;
-                const enterLoc = `Act ${w.enterActNum}, scene ${w.enterSceneNum}: ~l.${w.enterApproxLine}`;
-
-                return (
-                  <div
-                    key={i}
-                    className="px-4 py-3 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-sm"
-                  >
-                    {/* Row 1: actor · characters · gap */}
-                    <div className="flex items-center gap-3">
-                      <span className="text-amber-500 shrink-0">⚡</span>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {actor && (
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: actor.color }}
-                          />
-                        )}
-                        <span className="font-medium text-stone-700 dark:text-stone-200 shrink-0">
-                          {actor?.name ?? w.actorId}
-                        </span>
-                      </div>
-                      <span className="text-stone-500 dark:text-stone-400 truncate min-w-0">
-                        {exitName} → {enterName}
-                      </span>
-                      <span className="ml-auto shrink-0 font-medium text-amber-700 dark:text-amber-300 tabular-nums">
-                        {gapLabel} gap
-                      </span>
-                    </div>
-                    {/* Row 2: act / scene / original line location */}
-                    <div className="mt-1 ml-6 text-xs text-stone-400 dark:text-stone-400 tabular-nums">
-                      {exitLoc} → {enterLoc}
-                      <span className="ml-1.5 text-stone-300 dark:text-stone-600">(original lines)</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* #21 Full cast banner */}
-      {isFullyCast && !isAudition && !fullCastBannerDismissed && (
+      {isFullyCast && !draft && !fullCastBannerDismissed && (
         <div className="mb-4 flex items-center gap-3 px-4 py-3 rounded-lg border border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40 text-sm">
           <span className="text-green-600 dark:text-green-400 shrink-0">✓</span>
           <span className="text-green-800 dark:text-green-300 flex-1">
@@ -1527,14 +794,14 @@ export default function CastingManager({ playId }: Props) {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
         {(() => {
           const quickChangeCharIds = new Set<string>(
-            quickChangeResult?.warnings.flatMap((w) => [w.exitCharacterId, w.enterCharacterId]) ?? []
+            quickChanges.flatMap((w) => [w.exitCharacterId, w.enterCharacterId])
           );
           return speakingChars.map((char) => (
             <CharacterCard
               key={char.id}
               character={char}
               assignedActorId={charToActor[char.id] || null}
-              actors={effectiveActors}
+              actors={actors}
               onAssign={(actorId) => applyAssignCharacter(char.id, actorId)}
               conflictCount={conflictsPerChar.get(char.id) ?? 0}
               conflictingActorIds={getConflictingActorIds(char.id)}
@@ -1543,19 +810,19 @@ export default function CastingManager({ playId }: Props) {
               onToggleMarkedForRemoval={() =>
                 dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId: char.id })
               }
-              lineCounts={lineCounts?.byCharacter[char.id] ?? { original: 0, afterCut: 0 }}
-              wordCounts={lineCounts?.words.byCharacter[char.id] ?? { original: 0, afterCut: 0 }}
-              stageMinutes={stageTime?.byCharacter[char.id]?.minutes}
-              alias={activeCut?.characterAliases?.[char.id]}
+              lineCounts={lineCounts.byCharacter[char.id]}
+              wordCounts={lineCounts.words.byCharacter[char.id]}
+              stageMinutes={stageTime.byCharacter[char.id]?.minutes}
+              alias={activeCut.characterAliases?.[char.id]}
               onSetAlias={(alias) =>
                 dispatch({ type: "SET_CHARACTER_ALIAS", characterId: char.id, alias })
               }
               linkedCharIds={linkedCharIdsMap.get(char.id)}
-              allActiveChars={allActiveCharsForLinks}
+              allActiveChars={activeChars}
               onToggleLink={(otherId) => applyToggleLink(char.id, otherId)}
               compatibilityList={compatibilityMap.get(char.id)}
               hasLinkViolation={hasLinkViolationMap.get(char.id) ?? false}
-              sdRemnantCount={sdRemnantCountMap.get(char.id)}
+              sdRemnantCount={directionCounts.get(char.id)}
               projectId={projectId}
               hasQuickChange={quickChangeCharIds.has(char.id)}
             />
@@ -1563,17 +830,6 @@ export default function CastingManager({ playId }: Props) {
         })()}
       </div>
 
-      {/* Compare Cast Options modal */}
-      {compareOpen && (
-        <CompareCastOptions
-          project={project}
-          play={play}
-          activeCut={activeCut}
-          lineCounts={lineCounts}
-          stageTime={stageTime}
-          onClose={() => setCompareOpen(false)}
-        />
-      )}
     </div>
     </div>
   );

@@ -28,8 +28,10 @@ const CastOptionSchema = z.object({
   // actors was removed in v2 — actors live in project.actors (global pool)
   actors: z.array(ActorSchema).optional(),
   assignments: z.array(AssignmentSchema),
-  desiredActorCount: z.number().int().positive().optional(),
+  // Older versions could save 0 here; the project must still open
+  desiredActorCount: z.number().int().positive().optional().catch(undefined),
   characterLinks: z.array(z.tuple([z.string(), z.string()])).optional(),
+  aheadOfCast: z.boolean().optional(),
   createdAt: z.string(),
 }).transform(({ actors: _actors, ...rest }) => rest);
 
