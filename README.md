@@ -25,8 +25,8 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 | Platform | File to download |
 |----------|-----------------|
 | macOS (Apple Silicon — M1/M2/M3/M4) | `ShakesScriptScissors-<version>-arm64.dmg` |
-| macOS (Intel) | `ShakesScriptScissors-<version>-x64.dmg` |
-| Windows | `ShakesScriptScissors Setup <version>.exe` |
+| macOS (Intel) | `ShakesScriptScissors-<version>.dmg` |
+| Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux (**untested**) | `ShakesScriptScissors-<version>.AppImage` |
 
 ### macOS
@@ -36,7 +36,7 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 ### Windows
 1. Run the `.exe` installer. An install wizard will guide you through the setup and create desktop and Start Menu shortcuts.
 2. **First launch only**: Windows SmartScreen may show a warning. Click **More info** → **Run anyway**.
-3. **File association**: `.sss.json` project files are associated with the app — you can double-click them to open directly.
+3. To open a `.sss.json` project file, start the app and click **Open Project**.
 4. To uninstall: **Settings → Apps → Apps & features → ShakesScriptScissors → Uninstall**.
 
 ### Linux
@@ -49,7 +49,7 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 
 The desktop app runs the same Next.js server locally — no internet connection required after install (play texts are bundled). Authentication is disabled in the desktop build; the play selector opens directly.
 
-**Network access prompts**: The app may ask for local and/or remote network access on first launch — click **Allow**. The local prompt is for the built-in Next.js server (`localhost`); the remote prompt is for fetching play texts from dracor.org. Both are required.
+**Network access**: The built-in server answers only to your own computer (`localhost`). The app uses the internet only to check for new versions. If your computer still asks about network access on first launch, click **Allow**.
 
 ---
 
@@ -96,7 +96,7 @@ npm run dev
 | `npm run dev` | Start dev server at http://localhost:3000 |
 | `npm run build` | Production build |
 | `npm run lint` | ESLint check |
-| `npm run validate` | Parse all 37 local TEI files and report line/character counts |
+| `npm run validate` | Check the text of all 38 plays and report line and character counts |
 | `npx tsc --noEmit` | TypeScript type check |
 
 ---

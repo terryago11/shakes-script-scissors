@@ -5,7 +5,7 @@
 ```bash
 npm run electron:build    # Full build: next build → cp -rL standalone → esbuild → electron-builder
 npm run electron:release  # Same as build, but publishes artifacts to GitHub Releases (needs GH_TOKEN)
-npm run electron:dev      # Bundle main.ts with esbuild then open Electron window (spawns next dev automatically)
+npm run electron:dev      # Bundle main.ts with esbuild then open Electron window (spawns next dev on port 47321 automatically)
 npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 ```
 
@@ -19,6 +19,11 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 - `electron:build` creates `.next/standalone-resolved` (a symlink-dereferenced copy via `cp -rL`) before calling electron-builder. This step is necessary because electron-builder's `extraResources` silently strips `node_modules` and `.next` directories; the `afterPack` hook (`electron/afterPack.js`) copies them manually instead.
 - `electron/main.ts` is compiled by **esbuild** (not tsc) via `electron:bundle`. esbuild bundles `electron-updater` and all its deps into the single `electron/main.js` output — this is required because `electron-builder.yml` excludes `node_modules` from the ASAR. `tsconfig.electron.json` is type-check-only (`noEmit: true`).
 - `electron/main.js` (bundled from `main.ts`) and `dist-electron/` are gitignored.
+- The server listens on `127.0.0.1:47321`, so other computers cannot reach it, but the window opens `http://localhost:47321`. Do not change that address: saved projects belong to it in the browser storage, and would seem lost under another one.
+- Only one copy of the app runs at a time (`requestSingleInstanceLock`). Opening it again brings the first window to the front.
+- If the server cannot start (for example because the port is taken), the app shows an error box and quits.
+- `electron:dev` keeps its projects in a separate folder (`…-dev`), so it does not open those of the installed app.
+- `.sss.json` is not registered as a file type. Windows looks only at the last part of a file name (`.json`), so registering it had no effect.
 - Icons live in `electron/assets/` — `icon.icns` (macOS), `icon.png` (Linux), `icon.ico` (Windows). Regenerate from `icon.svg` via `bash scripts/generate-icons.sh` (uses macOS built-ins; `brew install imagemagick` for `.ico`).
 - Auto-updates: `electron-updater` checks for new GitHub Releases on startup (production only).
   - **Windows**: downloads the new installer in the background; shows "Restart now / Later" dialog when done — dialog includes release notes when provided by the GitHub Release; title bar shows download progress (`Downloading update X%`) while downloading; installs silently on restart.
@@ -31,7 +36,9 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 1. `npm run electron:build` → open `dist-electron/ShakesScriptScissors-<version>-arm64.dmg` → drag to Applications.
 2. Launch — play selector should appear, no login prompt (auth disabled in desktop build).
 3. Check auto-update: `log stream --predicate 'process == "ShakesScriptScissors"'` — expect `[updater] checkForUpdates` succeeding or a non-fatal 404 (no release yet). Both are fine.
-4. Cmd+Q should exit cleanly (Next.js server terminated by `before-quit` handler).
+4. Click the Dock icon several times while the app starts — only one window should open. Minimise it and open the app again — the same window should come back.
+5. Projects saved in the previous version should still be listed on the first page.
+6. Cmd+Q should exit cleanly (Next.js server terminated by `before-quit` handler).
 
 **Linux:** `npm run electron:build -- --linux` → `chmod +x dist-electron/ShakesScriptScissors-<version>.AppImage` → run it. Ubuntu 22.04+ needs `libfuse2` (`sudo apt install libfuse2`) to run AppImages. As of v1.2.1 this was verified headless (build succeeds, bundled Next.js server starts) but not on a real desktop; do the manual check before announcing Linux support.
 
