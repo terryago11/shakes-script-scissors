@@ -112,6 +112,33 @@ test("the prologue of The Two Noble Kinsmen is a prologue, under the id saved pr
   assert.deepEqual([prologue.id, prologue.scenes[0].id], ["TNK-aNaN", "TNK-aNaN-s1"]);
 });
 
+test("what is sung is marked as sung, and rhymes that are spoken are not", opts, async () => {
+  /** "all", "none" or the words of the sung lines */
+  const sung = async (playId: string, unitId: string) => {
+    const { lines } = allSpeeches(await loadPlay(playId)).find((s) => s.id === unitId)!;
+    const marked = lines.filter((l) => l.isSong);
+    if (marked.length === 0) return "none";
+    return marked.length === lines.length ? "all" : marked.map((l) => l.text).join(" ");
+  };
+  for (const [playId, unitId] of [
+    ["AYL", "sp-2601"], // "It was a lover and his lass", refrains included
+    ["TN", "sp-2615"], // "When that I was and a little tiny boy"
+    ["Ham", "sp-2927"], // "How should I your true love know"
+    ["LLL", "sp-2883"], // "When icicles hang by the wall", sung after Spring's half of the song
+    ["MND", "sp-0649"], // "You spotted snakes"
+    ["Cym", "sp-2576"], // the dirge, which two brothers take in turns
+    ["Tmp", "sp-1788"], // "Honor, riches, marriage-blessing"
+    ["Ant", "sp-1469"], // the burden of "Come, thou monarch of the vine"
+  ]) assert.equal(await sung(playId, unitId), "all", `${playId} ${unitId}`);
+  for (const [playId, unitId] of [
+    ["MND", "sp-2119"], // Thisbe's death
+    ["Ant", "sp-1471"], // Caesar takes his leave after a song in which he joined
+    ["AYL", "sp-0923"], // Jaques offers a verse of his own after the song
+  ]) assert.equal(await sung(playId, unitId), "none", `${playId} ${unitId}`);
+  assert.match(await sung("Tmp", "sp-1104-p0"), /Here shall I die ashore—$/); // not "This is a very scurvy tune"
+  assert.doesNotMatch(await sung("Oth", "sp-3021"), /Lay by these|Prithee hie thee/);
+});
+
 test("ids are unique within each play", opts, async () => {
   for (const { id } of PLAYS) {
     const unitIds = allUnits(await loadPlay(id)).map((u) => u.id);

@@ -67,8 +67,9 @@ export function parseTei(xml: string, playId: string): Play {
   // Helper: parse <stage> and <sp> children from a node list into ScriptUnit[]
   function parseSceneUnits(children: unknown[], sceneId: string, stageIds = playStageIds): ScriptUnit[] {
     const units: ScriptUnit[] = [];
-    // Track when a <label> element says "Song" immediately before a <sp>
-    let precedingLabelIsSong = false;
+    // Who sings the next speech, as far as the text just before it says
+    const noSong = { singers: [] as string[], isAnnounced: false, goesOn: false };
+    let song = noSong;
     // Shared verse line chain: accumulates text of part="I" lines so part="F"/"I"+prev
     // fragments can be indented proportionally. Resets per scene (shared lines don't span scenes).
     const partCtx = { accumulatedText: "" };
@@ -76,27 +77,37 @@ export function parseTei(xml: string, playId: string): Play {
       const tagName = getTagName(child);
       if (tagName === "#text") continue; // whitespace between elements
       if (tagName === "label") {
-        // <label>Song.</label> appears in scene context before a song speech
-        const labelText = extractAllText(getChildren(child));
-        precedingLabelIsSong = /\bsong\b|\bsings\b/i.test(labelText);
+        // <label>Song.</label>
+        const isSong = /\bsong\b|\bsings\b/i.test(extractAllText(getChildren(child)));
+        song = isSong ? { ...noSong, singers: [ANYONE] } : noSong;
       } else if (tagName === "stage") {
+        // "The rest shall bear this burden:" stands before words that name no speaker
+        const isAnnounced = /\bsong\b|\bburden\b/i.test(extractAllText(getChildren(child)));
+        song = { singers: singersIn(child), isAnnounced, goesOn: false };
         for (const direction of readDirections(child)) {
           units.push({ type: "stage", id: `${stageIds.prefix}-stg-${stageIds.next++}`, ...direction });
         }
-        precedingLabelIsSong = false;
       } else if (tagName === "sp") {
-        const inSongContext = precedingLabelIsSong;
-        precedingLabelIsSong = false; // reset — label applies to the immediately following speech only
+        const speakers = charactersIn(child);
+        const singers = speakers.filter((id) => includesSinger(song.singers, [id]));
+        // A song goes on in the next speech when that is a stanza too, or has the same singers
+        const isSung = song.goesOn
+          ? !containsTag([child], "p") && (containsTag([child], "lg") || singers.length > 0)
+          : song.singers.includes(ANYONE) || singers.length > 0 || (song.isAnnounced && !findFirst(getChildren(child), "speaker"));
+        song = noSong;
         try {
-          const speechUnits = parseSpeech(child, playId, speechIndex, castList, inSongContext, partCtx);
+          const speechUnits = parseSpeech(child, playId, speechIndex, castList, isSung, partCtx);
           speechIndex++;
           units.push(...speechUnits);
+          const last = speechUnits.at(-1);
+          if (isSung && last?.type === "speech" && last.lines.at(-1)?.isSong) {
+            song = { singers: singers.length > 0 ? singers : speakers, isAnnounced: false, goesOn: true };
+          }
         } catch (e) {
           console.warn(`[TeiParser] Skipping malformed speech in ${sceneId}:`, e);
         }
       } else {
-        // Any other element resets the label context
-        precedingLabelIsSong = false;
+        song = noSong;
       }
     }
     return units;
@@ -242,16 +253,28 @@ function collectSceneDivs(nodes: unknown[]): unknown[] {
   });
 }
 
-/**
- * <lg type> values that indicate a verse poem (not a sung song).
- * DraCor/Folger TEI uses rhyme-scheme codes (e.g. "AABBcDDc") for songs and
- * descriptor names (e.g. "quatrain") for non-sung verse.
- * When an <lg> has a type matching this set, its lines are NOT flagged as isSong.
- */
+/** Stanza types printed with every second line indented. The other types are rhyme schemes ("AABBcDDc"). */
 const POEM_LG_TYPES = new Set([
   "quatrain", "couplet", "sonnet", "verse", "tercet", "triplet",
   "sestet", "octave", "refrain", "distich", "strophe",
 ]);
+
+/** "Sings.", "They sing.", "singing"; not "in song and dance" or "Catch sung" */
+const SINGS = /\bsings?\b|\bsinging\b/i;
+const ANYONE = "*";
+
+/** Who a direction says is singing. A delivery note such as "Sings." is about whoever speaks next. */
+function singersIn(stage: unknown): string[] {
+  return readDirections(stage).flatMap((direction) =>
+    !SINGS.test(direction.text) ? [] : direction.stageType === "delivery" ? [ANYONE] : direction.characters
+  );
+}
+
+/** Members of a group share the start of their ids: #FAIRIES.TITANIA.0.1_MND, #FAIRIES.TITANIA_MND */
+function includesSinger(singers: string[], speakers: string[]): boolean {
+  const group = (id: string) => id.split(/[._]/)[0];
+  return singers.some((s) => s === ANYONE || speakers.some((c) => group(c) === group(s)));
+}
 
 /**
  * Parse a <sp> element into one or more ScriptUnit objects.
@@ -271,10 +294,10 @@ function parseSpeech(
   playId: string,
   index: number,
   castList: Character[],
-  /** True when a scene-level <label>Song.</label> immediately precedes this speech */
-  inSongContext = false,
+  /** True when what comes before this speech says that it is sung */
+  isSung: boolean,
   /** Shared-line chain context — persists across speeches within a scene */
-  partCtx: { accumulatedText: string } = { accumulatedText: "" },
+  partCtx: { accumulatedText: string },
 ): ScriptUnit[] {
   const id = getAttr(spNode, "@_xml:id") || `${playId}-sp-${index}`;
   const whoRaw = getAttr(spNode, "@_who") || "";
@@ -305,11 +328,27 @@ function parseSpeech(
   // Delivery note from a pre-speech <stage> (e.g. "[within]") — rendered inline after char name
   let deliveryNote: string | undefined;
 
+  // A song in verse lasts until the next direction or until prose. One in prose is a single <p>.
+  let song: "none" | "starts" | "goes on" = isSung ? "starts" : "none";
+  const isSungVerse = () => {
+    if (song === "starts") song = "goes on";
+    return song === "goes on";
+  };
+  const isSungProse = () => {
+    const isSungHere = song === "starts";
+    song = "none";
+    return isSungHere;
+  };
+
   for (const child of spChildren) {
     const tag = getTagName(child);
     if (tag === "speaker") continue;
 
     if (tag === "stage") {
+      const isCue = includesSinger(singersIn(child), allCharacterIds);
+      // ", as Moonshine" beside the name does not end a song that was announced before the speech
+      if (isCue) song = "starts";
+      else if (hasAnyLines) song = "none";
       if (!hasAnyLines && getAttr(child, "@_type") === "entrance") {
         // ", returning" beside the name: it brings the speaker on stage, which a delivery note cannot do
         const [entrance] = readDirections(child);
@@ -350,7 +389,7 @@ function parseSpeech(
       const lChildren = getChildren(child);
       // A quoted letter can start inside a verse line and run on over <lb> markers (H8 3.1).
       if (containsTag(lChildren, "lb")) {
-        const run = splitProseByLb(lChildren, id, lineIndex, { lineId, ftln });
+        const run = splitProseByLb(lChildren, id, lineIndex, isSungVerse(), { lineId, ftln });
         for (const rl of run) {
           segments[segments.length - 1].push(rl);
           lineIndex++;
@@ -361,6 +400,12 @@ function parseSpeech(
       }
       const line = readVerseLine(child, lineId, ftln);
       if (line) {
+        if (line.stageNote && !line.stageNotePre) {
+          const singers = lChildren.filter((c) => getTagName(c) === "stage").flatMap(singersIn);
+          song = includesSinger(singers, allCharacterIds) ? "starts" : "none";
+        }
+        // A short line among sung ones is a remark: "Oh, ho!"
+        if (isSungVerse() && getAttr(child, "@_ana") !== "#short") line.isSong = true;
         const spoken = allWords(line);
         if (partAttr === "I" && !prevAttr) {
           // First fragment — start chain, no indent on this line
@@ -386,7 +431,7 @@ function parseSpeech(
     } else if (tag === "p") {
       // Prose paragraph — split at <lb> markers
       const pChildren = getChildren(child);
-      const proseLines = splitProseByLb(pChildren, id, lineIndex);
+      const proseLines = splitProseByLb(pChildren, id, lineIndex, isSungProse());
       for (const pl of proseLines) {
         segments[segments.length - 1].push(pl);
         lineIndex++;
@@ -401,7 +446,7 @@ function parseSpeech(
       const abChildren = getChildren(child);
       if (containsTag(abChildren, "lb") || containsTag(abChildren, "l")) {
         // Wrapper around a song or letter that has its own line structure
-        for (const al of splitProseByLb(abChildren, id, lineIndex)) {
+        for (const al of splitProseByLb(abChildren, id, lineIndex, isSungVerse())) {
           segments[segments.length - 1].push(al);
           lineIndex++;
           hasAnyLines = true;
@@ -409,20 +454,16 @@ function parseSpeech(
       } else {
         const text = extractAllText(abChildren).trim();
         if (text) {
-          segments[segments.length - 1].push({ id: lineId, ftln, text });
+          segments[segments.length - 1].push({ id: lineId, ftln, text, ...(isSungVerse() && { isSong: true }) });
           lineIndex++;
           hasAnyLines = true;
         }
       }
       partCtx.accumulatedText = "";
     } else if (tag === "lg") {
-      // <lg> line group / stanza — songs vs poems.
-      // A preceding <label>Song.</label> (inSongContext) overrides POEM_LG_TYPES so that
-      // named stanza types like "quatrain" are still treated as sung (e.g. "Full fathom five").
       const lgType = (getAttr(child, "@_type") ?? "").toLowerCase();
-      const isSongStanza = inSongContext || !POEM_LG_TYPES.has(lgType);
-      const isPoemTypeLg = POEM_LG_TYPES.has(lgType);
-      const lgLines = extractLgLines(child, id, lineIndex, isSongStanza, undefined, isPoemTypeLg);
+      if (lgType === "song" || /\bsong\b/i.test(extractText(findFirst(getChildren(child), "head")))) song = "starts";
+      const lgLines = extractLgLines(child, id, lineIndex, isSungVerse(), POEM_LG_TYPES.has(lgType));
       for (const ll of lgLines) {
         segments[segments.length - 1].push(ll);
         lineIndex++;
@@ -430,10 +471,12 @@ function parseSpeech(
       }
       partCtx.accumulatedText = "";
     } else if (tag === "q") {
-      // <q> quotation block — verse lines, or a prose letter split by <lb>. Not a song.
+      // <q> quotation block — a song, other verse, or a prose letter split by <lb>
+      if (getAttr(child, "@_type") === "song") song = "starts";
+      const isSong = isSungVerse();
       const qLines = containsTag(getChildren(child), "lb")
-        ? splitProseByLb([child], id, lineIndex)
-        : extractLgLines(child, id, lineIndex, false);
+        ? splitProseByLb([child], id, lineIndex, isSong)
+        : extractLgLines(child, id, lineIndex, isSong, true);
       for (const ql of qLines) {
         segments[segments.length - 1].push(ql);
         lineIndex++;
@@ -983,10 +1026,11 @@ function readVerseLine(node: unknown, id: string, ftln: number): Line | null {
 /**
  * Recursively extract lines from an <lg> (line-group/stanza) element.
  * <lg> can contain <l>, <lg> (nested stanzas), and <p>/<ab> elements.
- * @param isSong — when true, every extracted line gets `isSong: true` (marks it as a sung line)
- * @param stanzaPos — running position within the stanza (0-indexed); tracks indent alternation
+ * @param isSong whether the lines are sung
+ * @param indent whether every second line is indented, as the Folger editions print quatrains
+ * @param stanzaPos position within the stanza, which nested stanzas continue
  */
-function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, isSong = false, stanzaPos = { n: 0 }, isPoemType = false): Line[] {
+function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, isSong: boolean, indent: boolean, stanzaPos = { n: 0 }): Line[] {
   const lines: Line[] = [];
   let lineIndex = startIndex;
   for (const child of getChildren(lgNode)) {
@@ -998,9 +1042,7 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
       const line = readVerseLine(child, lineId, ftln);
       if (line) {
         if (isSong) line.isSong = true;
-        // B-rhyme indent: odd positions in poem stanzas, and in song stanzas that are
-        // also a named poem type (e.g. quatrain) — gives the Folger alternating-indent layout
-        if (stanzaPos.n % 2 === 1 && (!isSong || isPoemType)) {
+        if (indent && stanzaPos.n % 2 === 1) {
           line.poemIndent = true;
         }
         stanzaPos.n++;
@@ -1012,15 +1054,13 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
       const line = lines[lines.length - 1];
       placeStageNote(line, addToNote(line, child), allWords(line), "");
     } else if (tag === "lg") {
-      // Nested <lg> inherits the isSong flag and continues the stanza position counter
-      const nested = extractLgLines(child, speechId, lineIndex, isSong, stanzaPos, isPoemType);
+      const nested = extractLgLines(child, speechId, lineIndex, isSong, indent, stanzaPos);
       for (const l of nested) { lines.push(l); lineIndex++; }
     } else if (tag === "p") {
       const pChildren = getChildren(child);
-      const proseLines = splitProseByLb(pChildren, speechId, lineIndex);
+      const proseLines = splitProseByLb(pChildren, speechId, lineIndex, isSong);
       for (const pl of proseLines) {
-        if (isSong) pl.isSong = true;
-        if (stanzaPos.n % 2 === 1 && (!isSong || isPoemType)) {
+        if (indent && stanzaPos.n % 2 === 1) {
           pl.poemIndent = true;
         }
         stanzaPos.n++;
@@ -1035,7 +1075,7 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
       if (text) {
         const line: Line = { id: lineId, ftln, text };
         if (isSong) line.isSong = true;
-        if (stanzaPos.n % 2 === 1 && (!isSong || isPoemType)) {
+        if (indent && stanzaPos.n % 2 === 1) {
           line.poemIndent = true;
         }
         stanzaPos.n++;
@@ -1056,12 +1096,14 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
  * <p><q type="letter">text <lb/>text</q></p> — so inline elements are walked, not flattened.
  * Text is never discarded: if no <lb> has been seen yet, the line gets a synthetic id.
  *
+ * @param isSong whether the lines are sung, until a direction at the start of a line says otherwise
  * @param start id/ftln for text that precedes the first <lb> (used when an <l> contains <lb>s)
  */
 function splitProseByLb(
   nodes: unknown[],
   speechId: string,
   startIndex: number,
+  isSong: boolean,
   start?: { lineId: string; ftln: number },
 ): Line[] {
   const lines: Line[] = [];
@@ -1078,6 +1120,7 @@ function splitProseByLb(
     const textBefore = collapseWhitespace(textBeforeStage ?? "");
     if (textBefore || textAfter) {
       const line: Line = { id: currentLbId || `${speechId}-t-${lineIndex}`, ftln: currentFtln, text: textBefore || textAfter };
+      if (isSong) line.isSong = true;
       placeStageNote(line, note, textBefore, textAfter);
       note = {};
       lines.push(line);
@@ -1108,12 +1151,13 @@ function splitProseByLb(
           currentText = "";
         }
         addToNote(note, child);
+        if (!textBeforeStage.trim()) isSong = singersIn(child).includes(ANYONE);
       } else if (tag === "l" || (["q", "lg", "ab"].includes(tag) && containsTag(getChildren(child), "l") && !containsTag(getChildren(child), "lb"))) {
         // Verse inside prose (<p><q type="song"><l>…</l></q></p>) — keep its own line structure.
         flush();
-        const isSong = /\bsong\b/i.test(getAttr(child, "@_type") ?? "");
+        const isSongText = getAttr(child, "@_type") === "song";
         const wrapped = tag === "l" ? { lg: [child] } : child;
-        for (const vl of extractLgLines(wrapped, speechId, lineIndex, isSong)) {
+        for (const vl of extractLgLines(wrapped, speechId, lineIndex, isSong || isSongText, !isSongText)) {
           lines.push(vl);
           lineIndex++;
         }
