@@ -16,6 +16,9 @@ function getGitCommitDate(): string {
 const nextConfig: NextConfig = {
   // Standalone output bundles a self-contained server for Electron packaging.
   output: "standalone",
+  // Otherwise "next dev" writes its own instructions into CLAUDE.md or AGENTS.md on every start.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   env: {
     NEXT_PUBLIC_COMMIT_DATE: getGitCommitDate(),
     NEXT_PUBLIC_APP_VERSION: pkg.version,
