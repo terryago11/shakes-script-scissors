@@ -103,3 +103,24 @@ export function stageMovements(play: Play, cut: Cut, settings?: ProjectSettings)
   }
   return movements;
 }
+
+/**
+ * Scenes in which a character speaks without being on stage, by scene id. The source texts leave
+ * some entrances out (Brutus and Cassius in Julius Caesar 4.3), and by the rules above these
+ * characters then have no stage time there. Say so wherever stage time or clashes are shown,
+ * instead of reporting that all is well.
+ */
+export function speakersOffStage(play: Play, cut: Cut): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const tracker = new StageTracker();
+    const missing = new Set<string>();
+    for (const resolved of resolveScene(scene, cut, play.castList)) {
+      tracker.step(resolved);
+      if (!isResolvedSpeech(resolved) || resolved.status === "cut") continue;
+      resolved.speakers.filter((id) => !tracker.onStage.has(id)).forEach((id) => missing.add(id));
+    }
+    if (missing.size > 0) result.set(scene.id, missing);
+  }
+  return result;
+}

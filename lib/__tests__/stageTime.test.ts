@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeOnStageByScene, computeStageTime } from "@/lib/cuts/StageTimeEngine";
-import { makeCut, makeDirection, makePlay, makeSpeech } from "./helpers";
+import { speakersOffStage } from "@/lib/cuts/onStage";
+import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 // The rules these tests hold the engine to are in docs/architecture.md, "Stage Time Engine".
 const settings = { wordsPerMinute: 100 };
@@ -57,4 +58,15 @@ test("counts use the words that are left, and credit every speaker of a shared s
   assert.deepEqual(lineCounts.words.total, { original: 6, afterCut: 3 });
   assert.equal(lineCounts.byCharacter.B.afterCut, 1);
   assert.equal(lineCounts.byCharacter.A.afterCut, 2);
+});
+
+test("speakers with no entrance in a scene are reported, until the director adds them", { skip: skipWithoutTexts }, async () => {
+  const caesar = await loadPlay("JC");
+  const scene = caesar.acts[3].scenes[2];
+  const names = (cut = makeCut()) => [...speakersOffStage(caesar, cut).get(scene.id) ?? []].map((id) => caesar.castList.find((c) => c.id === id)!.name);
+  assert.match(names().sort().join(), /Cassius,Marcus Brutus/);
+  const entrance = scene.units.find((u) => u.type === "speech")!;
+  const ids = [...speakersOffStage(caesar, makeCut()).get(scene.id)!];
+  const added = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: entrance.id, text: "They enter.", characters: ids, stageType: "entrance" } } });
+  assert.ok(names(added).length <= 1, "at most whoever speaks before the added entrance");
 });
