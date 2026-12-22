@@ -1,569 +1,289 @@
 /**
- * WordCutParser — maps highlighted Word doc paragraphs onto canonical play lines.
+ * Turns the highlighting in a Word document into cuts.
  *
- * Folger Word doc format (observed from real AYLI production doc):
- *  - Act headings: Heading1 style, e.g. "ACT 1"
- *  - Scene headings: body style, e.g. "Scene 1" or "Scene 2"
- *  - Speeches: "SPEAKER_NAME  speech text..." (2+ spaces after speaker label)
- *    Speaker label may include delivery note: "OLIVER, threatening Orlando  What, boy!"
- *  - Continuation lines (same speech, no speaker label): "which God made, a poor unworthy..."
- *  - Stage directions: plain body paragraphs with no speaker label (ignored for cut matching)
- *
- * Two paragraph patterns for speeches:
- *  A) Entire speech in ONE long paragraph ("ORLANDO  As I remember, Adam...") [1200+ chars]
- *  B) Speech split across MULTIPLE paragraphs by typographic line-breaks
- *     First: "ORLANDO  Go apart, Adam, and thou shalt hear how he"
- *     Next:  "will shake me up.Adam steps aside."  (no speaker label = continuation)
- *
- * Matching strategy:
- *  1. Group paragraphs into SpeakerBlocks — a new block starts when a speaker label is found
- *  2. Match each block to a canonical Speech by comparing first ~12 stripped tokens
- *  3. For each highlight within the block, search it across all canonical lines of the speech
- *
- * Rules:
- *  - Highlights only = cuts.
- *  - Inserted text, SDs, speaker names, Word tracked changes → ignored.
- *  - Word doc MUST have clear Act + Scene headings → hard reject if absent.
- *  - Match rate < 40% → hard reject; 40–70% → soft warning.
+ * The document's words are paired with the play's words (alignWords.ts), and each highlighted
+ * word cuts the word it is paired with. Speaker names and stage directions are paired too, so
+ * that they are recognised and left alone. Highlighted text that has no place in the play is
+ * reported to the user.
  */
 
-import type { Play, Speech, Line } from "@/types/play";
-import type { SpeechEdit } from "@/types/edit";
-import {
-  tokenize,
-  jaccardSimilarity,
-  parseNumber,
-  findTokenSpan,
-} from "./TextNormalizer";
+import type { Line, Play, ScriptUnit } from "@/types/play";
+import type { Cut } from "@/types/project";
+import type { EditOp } from "@/types/edit";
+import { applyCuts } from "@/lib/cuts/editCut";
+import { expandScene } from "@/lib/cuts/expandUtils";
+import { alignWords, findGaps, wordsIn, type Word } from "./alignWords";
 import type { DocxParagraph } from "./DocxHighlightExtractor";
 
-// ---------- Public types ----------
-
 export interface WordImportResult {
-  cutMap: Record<string, "cut" | "kept">;
-  lineCutMap: Record<string, "cut" | "kept">;
-  speechEdits: Record<string, SpeechEdit>;
-  stats: WordImportStats;
+  cuts: Pick<Cut, "cutMap" | "speechEdits">;
+  /** Share of the document's words that are in the play, 0..1 */
+  matchRate: number;
+  speechesCut: number;
+  /** Whole lines cut in speeches that are otherwise kept */
+  linesCut: number;
+  linesPartlyCut: number;
+  /** Highlighted text that could not be placed in the play */
+  unplaced: string[];
 }
 
-export interface WordImportStats {
-  matchedSpeeches: number;
-  totalCanonicalSpeeches: number;
-  /** Count of unmatched highlighted paragraphs/blocks. */
-  highlightedButUnmatched: number;
-  /** Full text of unmatched highlighted paragraphs, for user review. */
-  skippedHighlights: string[];
-  /** Overall speech match rate 0..1 */
+export interface WordImportError {
+  code: "LOW_MATCH";
   matchRate: number;
 }
 
-export type WordImportError =
-  | { code: "NO_STRUCTURE"; message: string }
-  | { code: "LOW_MATCH"; matchRate: number };
+const MIN_MATCH_RATE = 0.4;
+/** "THE EARL OF GLOUCESTER" where the play has only "GLOUCESTER" */
+const MAX_LABEL_WORDS = 5;
 
-// ---------- Heading detection ----------
-
-const ACT_RE =
-  /^act[\s.,;:\u2013\u2014-]+([ivxlcdm]+|\d+|one|two|three|four|five)/i;
-const SCENE_RE =
-  /^scene[\s.,;:\u2013\u2014-]+([ivxlcdm]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten)/i;
-const COMBINED_RE =
-  /^act[\s.,;:\u2013\u2014-]+([ivxlcdm]+|\d+|one|two|three|four|five)[,\s;]+scene[\s.,;:\u2013\u2014-]+([ivxlcdm]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten)/i;
-
-// Tokens used for speech matching (first N tokens)
-const SPEECH_MATCH_TOKENS = 12;
-// Minimum Jaccard for speech-level match
-const SPEECH_MATCH_THRESHOLD = 0.4;
-
-// ---------- Internal types ----------
-
-interface SpeakerBlock {
-  /** Extracted speaker label (may include delivery note), e.g. "OLIVER, threatening Orlando" */
-  rawLabel: string;
-  /** Just the character name portion, e.g. "OLIVER", "FIRST LORD" */
-  charName: string;
-  /** Combined speech text from all paragraphs, with speaker labels stripped */
-  combinedText: string;
-  /** Original paragraphs in document order */
-  paragraphs: DocxParagraph[];
+/** A line of the play, or the part of one before or after an inline direction. */
+interface ScriptLine {
+  speechId: string;
+  /** The speech, or the part of it that the line is shown in */
+  unitId: string;
+  line: Line;
+  /** For each character of the line, whether it is cut */
+  cut: boolean[];
 }
 
-// ---------- Main export ----------
-
-export function parseWordCuts(
-  paragraphs: DocxParagraph[],
-  play: Play
-): WordImportResult | WordImportError {
-  // Step 1: Detect scene regions
-  const sceneRegions = detectSceneRegions(paragraphs, play);
-  if (!sceneRegions) {
-    return {
-      code: "NO_STRUCTURE",
-      message:
-        'No Act or Scene headings found. The document must have clear "Act I / Scene 1" style headings.',
-    };
-  }
-
-  const cutMap: Record<string, "cut" | "kept"> = {};
-  const lineCutMap: Record<string, "cut" | "kept"> = {};
-  const speechEditsMap: Record<string, SpeechEdit> = {};
-
-  let matchedSpeeches = 0;
-  let totalCanonicalSpeeches = 0;
-  const skippedHighlights: string[] = [];
-
-  // Step 2: Process each scene
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      const region = sceneRegions.get(scene.id);
-      if (!region) continue;
-
-      const { startIdx, endIdx } = region;
-
-      // Collect canonical speeches (not stage directions)
-      const canonicalSpeeches = scene.units.filter(
-        (u): u is Speech => u.type === "speech"
-      );
-      totalCanonicalSpeeches += canonicalSpeeches.length;
-
-      // Group doc paragraphs into speaker blocks
-      const blocks = buildSpeakerBlocks(paragraphs, startIdx, endIdx);
-
-      // Track which canonical speeches have been matched (to avoid double-matching)
-      const matchedSpeechIds = new Set<string>();
-
-      // Match each block to a canonical speech
-      for (const block of blocks) {
-        const speech = matchBlockToSpeech(
-          block,
-          canonicalSpeeches,
-          matchedSpeechIds
-        );
-
-        if (!speech) {
-          // Unmatched block — record any highlights as skipped
-          const anyHighlight = block.paragraphs.some((p) =>
-            p.runs.some((r) => r.isHighlighted && r.text.trim())
-          );
-          if (anyHighlight) {
-            skippedHighlights.push(block.combinedText.slice(0, 200));
-          }
-          continue;
-        }
-
-        matchedSpeeches++;
-        matchedSpeechIds.add(speech.id);
-
-        // Process highlights in this block against canonical lines
-        applyBlockHighlights(
-          block,
-          speech,
-          cutMap,
-          lineCutMap,
-          speechEditsMap
-        );
-      }
-    }
-  }
-
-  // Step 3: Match rate check (speech-level)
-  const matchRate =
-    totalCanonicalSpeeches > 0 ? matchedSpeeches / totalCanonicalSpeeches : 0;
-
-  if (matchRate < 0.4) {
-    return { code: "LOW_MATCH", matchRate };
-  }
-
-  return {
-    cutMap,
-    lineCutMap,
-    speechEdits: speechEditsMap,
-    stats: {
-      matchedSpeeches,
-      totalCanonicalSpeeches,
-      highlightedButUnmatched: skippedHighlights.length,
-      skippedHighlights,
-      matchRate,
-    },
-  };
+interface ScriptWord extends Word {
+  /** Undefined for speaker names and stage directions, which cannot be cut from a document */
+  line?: ScriptLine;
+  /** Part of the speaker's name before a speech */
+  isLabel?: boolean;
 }
 
-// ---------- Speaker block building ----------
-
-/**
- * Group paragraphs in [startIdx, endIdx) into SpeakerBlocks.
- * A new block starts whenever a speaker label (ALL_CAPS + 2+ spaces) is found.
- * Continuation paragraphs (no speaker label) are appended to the current block.
- */
-function buildSpeakerBlocks(
-  paragraphs: DocxParagraph[],
-  startIdx: number,
-  endIdx: number
-): SpeakerBlock[] {
-  const blocks: SpeakerBlock[] = [];
-  let current: SpeakerBlock | null = null;
-
-  for (let i = startIdx; i < endIdx; i++) {
-    const para = paragraphs[i];
-    const { rawLabel, charName, speechText } = parseSpeakerLabel(
-      para.fullText
-    );
-
-    if (rawLabel) {
-      // New speaker block
-      if (current) blocks.push(current);
-      current = {
-        rawLabel,
-        charName,
-        combinedText: speechText,
-        paragraphs: [para],
-      };
-    } else if (current) {
-      // Continuation — append to current block (don't start new block)
-      current.combinedText =
-        current.combinedText + " " + para.fullText.trim();
-      current.paragraphs.push(para);
-    }
-    // If no current block and no speaker label → standalone non-speech para (stage dir etc.), skip
-  }
-  if (current) blocks.push(current);
-  return blocks;
-}
-
-/**
- * Extract the speaker label and remaining speech text from a paragraph.
- * Speaker label = everything before the first run of 2+ spaces (within the first 60 chars).
- * The label must start with an uppercase letter.
- *
- * Examples:
- *   "ADAM  Yonder comes..." → label="ADAM", charName="ADAM", text="Yonder comes..."
- *   "OLIVER, threatening Orlando  What, boy!" → label="OLIVER, threatening Orlando", charName="OLIVER", text="What, boy!"
- *   "which God made, a poor unworthy..." → label="", no match
- */
-function parseSpeakerLabel(text: string): {
-  rawLabel: string;
-  charName: string;
-  speechText: string;
-} {
-  // Find first occurrence of 2+ spaces within first 80 characters
-  const searchArea = text.slice(0, 80);
-  const match = searchArea.match(/^(.+?)\s{2,}/);
-  if (match) {
-    const candidate = match[1].trim();
-    // Must start with an uppercase letter (speaker labels are ALL_CAPS or mixed with delivery notes)
-    if (/^[A-Z]/.test(candidate) && candidate.length >= 2) {
-      // The char name is the part before the first comma (strips delivery notes)
-      const charName = candidate.split(",")[0].trim();
-      const speechText = text.slice(match[0].length).trim();
-      return { rawLabel: candidate, charName, speechText };
-    }
-  }
-  return { rawLabel: "", charName: "", speechText: text.trim() };
-}
-
-// ---------- Speech matching ----------
-
-/**
- * Find the canonical speech that best matches this block.
- * Comparison: normalised first N tokens of block's combinedText vs each speech's full text.
- */
-function matchBlockToSpeech(
-  block: SpeakerBlock,
-  speeches: Speech[],
-  alreadyMatched: Set<string>
-): Speech | null {
-  if (!block.charName || !block.combinedText.trim()) return null;
-
-  const normBlockName = block.charName.toLowerCase();
-  const blockTokens = tokenize(block.combinedText).slice(
-    0,
-    SPEECH_MATCH_TOKENS
+export function parseWordCuts(paragraphs: DocxParagraph[], play: Play): WordImportResult | WordImportError {
+  const doc = readDocument(paragraphs);
+  const script = readPlay(play);
+  const alignment = alignWords(
+    doc.words.map((w) => w.text),
+    script.words.map((w) => w.text),
+    script.words.map((w, i, all) => Boolean(w.isLabel && !all[i - 1]?.isLabel))
   );
-  if (blockTokens.length === 0) return null;
 
-  let bestSpeech: Speech | null = null;
-  let bestScore = -1;
+  const matched = alignment.toPlay.filter((j) => j !== -1).length;
+  const matchRate = doc.words.length > 0 ? matched / doc.words.length : 0;
+  if (matchRate < MIN_MATCH_RATE) return { code: "LOW_MATCH", matchRate };
 
-  for (const speech of speeches) {
-    if (alreadyMatched.has(speech.id)) continue;
-
-    // 1. Speaker name match (normalised)
-    const normalizedSpeakerTag = speech.speakerTag?.toLowerCase() ?? "";
-    const normalizedCharName = speech.characterName?.toLowerCase() ?? "";
-    const nameMatch =
-      normalizedSpeakerTag.includes(normBlockName) ||
-      normalizedCharName.includes(normBlockName) ||
-      normBlockName.includes(normalizedCharName.split(" ")[0] ?? "");
-
-    if (!nameMatch) continue;
-
-    // 2. Text similarity
-    const speechFullText = speech.lines.map((l) => l.text).join(" ");
-    const speechTokens = tokenize(speechFullText).slice(0, SPEECH_MATCH_TOKENS);
-    const sim = jaccardSimilarity(blockTokens, speechTokens);
-
-    if (sim > bestScore) {
-      bestScore = sim;
-      bestSpeech = speech;
-    }
-  }
-
-  if (bestScore >= SPEECH_MATCH_THRESHOLD) return bestSpeech;
-
-  // Fallback: if we have a single unmatched speech for this character, accept it
-  // (handles very short speeches like "Ay." that score low but are the only option)
-  if (bestSpeech && bestScore > 0.1) {
-    const unmatchedForChar = speeches.filter(
-      (s) =>
-        !alreadyMatched.has(s.id) &&
-        (s.speakerTag?.toLowerCase().includes(normBlockName) ||
-          s.characterName?.toLowerCase().includes(normBlockName) ||
-          normBlockName.includes(
-            (s.characterName?.toLowerCase() ?? "").split(" ")[0]
-          ))
-    );
-    if (unmatchedForChar.length === 1) return unmatchedForChar[0];
-  }
-
-  return null;
+  const unplaced = transferHighlights(doc, script.words, alignment);
+  return { matchRate, unplaced, ...collectCuts(script.units, script.lines) };
 }
 
-// ---------- Highlight application ----------
+// ---------- Reading both texts ----------
 
-/**
- * For each highlight in the block's paragraphs, find it in the canonical speech's
- * lines and record cut operations.
- */
-function applyBlockHighlights(
-  block: SpeakerBlock,
-  speech: Speech,
-  cutMap: Record<string, "cut" | "kept">,
-  lineCutMap: Record<string, "cut" | "kept">,
-  speechEditsMap: Record<string, SpeechEdit>
-): void {
-  // Collect all highlighted spans from all paragraphs in the block
-  // (strips speaker label text from the first paragraph before extracting spans)
-  const hlSpans: string[] = [];
-  const keptSpans: string[] = [];
-
-  for (let pi = 0; pi < block.paragraphs.length; pi++) {
-    const para = block.paragraphs[pi];
-
-    // For the first paragraph, strip the speaker label runs before analysing highlights
-    const effectiveRuns =
-      pi === 0 ? strippedRuns(para, block.rawLabel) : para.runs;
-
-    // Merge consecutive highlighted/non-highlighted runs
-    let currentHl = "";
-    let currentKept = "";
-    for (const run of effectiveRuns) {
-      if (run.isHighlighted) {
-        if (currentKept.trim()) keptSpans.push(currentKept);
-        currentKept = "";
-        currentHl += run.text;
-      } else {
-        if (currentHl.trim()) hlSpans.push(currentHl);
-        currentHl = "";
-        currentKept += run.text;
-      }
-    }
-    if (currentHl.trim()) hlSpans.push(currentHl);
-    if (currentKept.trim()) keptSpans.push(currentKept);
-  }
-
-  if (hlSpans.length === 0) return; // Nothing highlighted in this block
-
-  const hasKeptText = keptSpans.some((s) => tokenize(s).length > 0);
-
-  // If nothing is un-highlighted → entire speech cut
-  if (!hasKeptText) {
-    cutMap[speech.id] = "cut";
-    return;
-  }
-
-  // Partial highlight → try to map each highlighted span to canonical lines
-  for (const hlText of hlSpans) {
-    const hlTokens = tokenize(hlText);
-    if (hlTokens.length === 0) continue;
-
-    // Check if all lines in the speech have this span highlighted
-    // → happens when the entire remaining speech text is highlighted
-    let foundInAnyLine = false;
-
-    for (const line of speech.lines) {
-      const lineTokens = tokenize(line.text);
-      if (lineTokens.length === 0) continue;
-
-      // Check full-line match first
-      const lineJaccard = jaccardSimilarity(hlTokens, lineTokens);
-
-      if (lineJaccard >= 0.85) {
-        // Entire line highlighted
-        if (!cutMap[speech.id]) {
-          lineCutMap[line.id] = "cut";
-        }
-        foundInAnyLine = true;
-      } else {
-        // Partial line match — try token span
-        const span = findTokenSpan(hlText, line.text);
-        if (span) {
-          if (!speechEditsMap[speech.id]) {
-            speechEditsMap[speech.id] = { unitId: speech.id, ops: [] };
-          }
-          speechEditsMap[speech.id].ops.push({
-            type: "cut",
-            lineId: line.id,
-            start: span.start,
-            end: span.end,
-          });
-          foundInAnyLine = true;
-          // Don't break — highlighted text might span multiple lines
-        }
-      }
-    }
-
-    void foundInAnyLine; // acknowledged — we don't need to act on unfound spans
-  }
-
-  // Roll up: if all lines are now in lineCutMap → promote to speech-level cut
-  if (speech.lines.length > 0) {
-    const allLinesMarked = speech.lines.every(
-      (l) => lineCutMap[l.id] === "cut"
-    );
-    if (allLinesMarked) {
-      cutMap[speech.id] = "cut";
-      for (const l of speech.lines) {
-        delete lineCutMap[l.id];
-      }
-    }
-  }
+interface DocumentWord extends Word {
+  /** How many words come before it in its paragraph */
+  position: number;
 }
 
-/**
- * For the first paragraph of a speaker block, strip the speaker label text from
- * the runs before analysing highlights (to avoid marking the label itself as a cut).
- */
-function strippedRuns(
-  para: DocxParagraph,
-  rawLabel: string
-): typeof para.runs {
-  // Find where the speech text starts — after the speaker label + 2+ spaces
-  const labelLen = rawLabel.length;
-  let consumed = 0;
-  let labelDone = false;
-  const result: typeof para.runs = [];
+interface HighlightedText {
+  text: string;
+  /** For each character of the text */
+  highlighted: boolean[];
+  words: DocumentWord[];
+}
 
-  for (const run of para.runs) {
-    if (labelDone) {
-      result.push(run);
+function readDocument(paragraphs: DocxParagraph[]): HighlightedText {
+  let text = "";
+  const highlighted: boolean[] = [];
+  const words: DocumentWord[] = [];
+  for (const paragraph of paragraphs) {
+    const start = text.length;
+    for (const run of paragraph) {
+      text += run.text;
+      for (let i = 0; i < run.text.length; i++) highlighted.push(run.isHighlighted);
+    }
+    const paragraphText = text.slice(start);
+    if (!isHeading(paragraphText)) {
+      words.push(...wordsIn(paragraphText).map((w, position) => ({
+        ...w, start: start + w.start, end: start + w.end, position,
+      })));
+    }
+    text += "\n";
+    highlighted.push(false);
+  }
+  return { text, highlighted, words };
+}
+
+const NUMBER = "(?:[ivxlc]+|\\d+|one|two|three|four|five|six|seven|eight|nine|ten)";
+const HEADING = new RegExp(
+  `^\\W*(?:(?:act|scene)\\W+${NUMBER}\\b|(?:prologue|epilogue|induction|chorus)\\W*(?:scene\\W+)?${NUMBER}?\\W*$)`, "i"
+);
+
+function isHeading(text: string): boolean {
+  return HEADING.test(text) && text.trim().split(/\s+/).length <= 6;
+}
+
+const NOTHING_CUT: Cut = { id: "", name: "", createdAt: "", cutMap: {} };
+
+function readPlay(play: Play) {
+  const units: ScriptUnit[] = [];
+  const lines: ScriptLine[] = [];
+  const words: ScriptWord[] = [];
+  for (const source of play.acts.flatMap((act) => act.scenes.flatMap((scene) => scene.units))) {
+    if (source.type === "speech") {
+      words.push(...wordsIn(source.speakerTag).map((w) => ({ ...w, isLabel: true })));
+    }
+    for (const unit of expandScene([source], NOTHING_CUT, play.castList)) {
+      units.push(unit);
+      if (unit.type === "stage") {
+        words.push(...wordsIn(unit.text));
+        continue;
+      }
+      for (const line of unit.lines) {
+        const scriptLine: ScriptLine = {
+          speechId: source.id, unitId: unit.id, line, cut: Array(line.text.length).fill(false),
+        };
+        const lineWords = wordsIn(line.text).map((w) => ({ ...w, line: scriptLine }));
+        if (lineWords.length > 0) lines.push(scriptLine);
+        words.push(...lineWords);
+      }
+    }
+  }
+  return { units, lines, words };
+}
+
+// ---------- Carrying the highlighting over ----------
+
+/** Mark what is cut in the lines of the play. Returns the highlighted text that has no place there. */
+function transferHighlights(
+  doc: HighlightedText,
+  play: ScriptWord[],
+  alignment: ReturnType<typeof alignWords>
+): string[] {
+  const { toPlay, toDocument } = alignment;
+  const highlightedWord = doc.words.map(
+    ({ start, end }) => doc.highlighted.slice(start, end).filter(Boolean).length * 2 > end - start
+  );
+  const cutWord = (word: ScriptWord) => word.line?.cut.fill(true, word.start, word.end);
+
+  play.forEach((word, j) => {
+    const i = toDocument[j];
+    if (i === -1 || !word.line) return;
+    const { start, end } = doc.words[i];
+    if (end - start !== word.end - word.start) {
+      if (highlightedWord[i]) cutWord(word);
+      return;
+    }
+    for (let k = 0; k < end - start; k++) word.line.cut[word.start + k] = doc.highlighted[start + k];
+  });
+
+  // Words that the document lacks or spells differently go with the words around them
+  for (let start = 0; start < play.length; start++) {
+    if (toDocument[start] !== -1) continue;
+    let end = start;
+    while (end < play.length && toDocument[end] === -1) end++;
+    for (const word of play.slice(start, end)) {
+      const neighbours = ([[start - 1, 1], [end, -1]] as const).filter(
+        ([j]) => word.line && play[j]?.line?.unitId === word.line.unitId
+      );
+      const isHighlighted = neighbours.every(([j, towardsGap]) => {
+        const beside = toDocument[j] + towardsGap;
+        return highlightedWord[toDocument[j]] && (toPlay[beside] !== -1 || highlightedWord[beside]);
+      });
+      if (neighbours.length > 0 && isHighlighted) cutWord(word);
+    }
+    start = end;
+  }
+
+  const unplaced: string[] = [];
+  for (const { start, end, near } of findGaps(alignment)) {
+    const isHighlighted = highlightedWord.slice(start, end);
+    if (!isHighlighted.includes(true)) continue;
+
+    // Other words in the same place are another edition's text
+    if (near.length === isHighlighted.length) {
+      near.forEach((j, k) => isHighlighted[k] && cutWord(play[j]));
       continue;
     }
-    const remaining = consumed + run.text.length;
-    if (remaining <= labelLen) {
-      // Entirely within the label — skip
-      consumed = remaining;
-    } else if (consumed < labelLen) {
-      // Partially in label — slice the run
-      const offset = labelLen - consumed;
-      // Skip the leading 2+ spaces too
-      const afterLabel = run.text.slice(offset);
-      const trimmed = afterLabel.replace(/^\s+/, "");
-      if (trimmed) {
-        result.push({ text: trimmed, isHighlighted: run.isHighlighted });
-      }
-      consumed = remaining;
-      labelDone = true;
-    } else {
-      result.push(run);
-      labelDone = true;
+    const [shorter, longer] = [near.length, isHighlighted.length].sort((a, b) => a - b);
+    if (!isHighlighted.includes(false) && longer <= 3 * shorter) {
+      near.forEach((j) => cutWord(play[j]));
+      continue;
+    }
+    // Extra words inside a passage that is cut from end to end: nothing was missed
+    const isEnclosed = highlightedWord[start - 1] && highlightedWord[end];
+    if (isEnclosed && near.every((j) => play[j].line?.cut[play[j].start] ?? true)) continue;
+
+    for (let i = start; i < end; i++) {
+      if (!highlightedWord[i]) continue;
+      const first = i;
+      while (i + 1 < end && highlightedWord[i + 1]) i++;
+      let last = i;
+      const next = toPlay[i + 1];
+      const { position } = doc.words[i];
+      if (position < MAX_LABEL_WORDS && (play[next]?.isLabel || play[next - 1]?.isLabel)) last -= position + 1;
+      if (last >= first) unplaced.push(doc.text.slice(doc.words[first].start, doc.words[last].end).replace(/\s+/g, " "));
     }
   }
-  return result;
+  return unplaced;
 }
 
-// ---------- Scene region detection ----------
+// ---------- Writing the cuts ----------
 
-interface SceneRegion {
-  startIdx: number; // inclusive (first paragraph AFTER the heading)
-  endIdx: number; // exclusive
+/** The parts of a line to cut, or "all". A cut word takes its punctuation and the space after it along. */
+function cutRanges({ line: { text }, cut }: ScriptLine): "all" | Array<{ start: number; end: number }> {
+  const letters = new Set(wordsIn(text).flatMap(({ start, end }) => Array.from({ length: end - start }, (_, k) => start + k)));
+  // One character for each of the text: x cut, k kept, "." punctuation, or a space
+  const marks = [...Array(text.length).keys()]
+    .map((i) => (letters.has(i) ? (cut[i] ? "x" : "k") : /\s/.test(text[i]) ? " " : "."))
+    .join("");
+  if (!marks.includes("x")) return [];
+  if (!marks.includes("k")) return "all";
+  const fill = (match: string) => "x".repeat(match.length);
+  const whole = marks
+    .replace(/\S+/g, (chunk) => (chunk.includes("x") && !chunk.includes("k") ? fill(chunk) : chunk))
+    .replace(/x[ .]+(?=x)/g, fill)
+    .replace(/x +/g, fill);
+  return [...whole.matchAll(/x+/g)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 }
 
-function detectSceneRegions(
-  paragraphs: DocxParagraph[],
-  play: Play
-): Map<string, SceneRegion> | null {
-  interface HeadingMark {
-    idx: number;
-    actNum: number;
-    sceneNum: number | null;
+function groupBy<T>(items: T[], key: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const group = groups.get(key(item));
+    if (group) group.push(item);
+    else groups.set(key(item), [item]);
   }
+  return [...groups.values()];
+}
 
-  const marks: HeadingMark[] = [];
-  let lastActNum = 0;
+function collectCuts(units: ScriptUnit[], lines: ScriptLine[]) {
+  const ranges = new Map(lines.map((line) => [line, cutRanges(line)]));
+  const isCut = (line: ScriptLine) => ranges.get(line) === "all";
 
-  for (let i = 0; i < paragraphs.length; i++) {
-    const text = paragraphs[i].fullText.trim();
-    if (!text) continue;
-
-    // Combined "Act N, Scene M"
-    const combined = text.match(COMBINED_RE);
-    if (combined) {
-      const a = parseNumber(combined[1]);
-      const s = parseNumber(combined[2]);
-      if (a > 0 && s > 0) {
-        marks.push({ idx: i, actNum: a, sceneNum: s });
-        lastActNum = a;
-        continue;
-      }
+  const unitsCut: string[] = [];
+  const ops: Array<{ unitId: string; op: EditOp }> = [];
+  for (const unitLines of groupBy(lines, (l) => l.unitId)) {
+    const { unitId } = unitLines[0];
+    if (unitLines.every(isCut)) {
+      unitsCut.push(unitId);
+      continue;
     }
-
-    // Act-only heading (short paragraph)
-    const actM = text.match(ACT_RE);
-    if (actM && text.split(/\s+/).length <= 6) {
-      const a = parseNumber(actM[1]);
-      if (a > 0) {
-        marks.push({ idx: i, actNum: a, sceneNum: null });
-        lastActNum = a;
-        continue;
-      }
-    }
-
-    // Scene-only heading
-    const sceneM = text.match(SCENE_RE);
-    if (sceneM && text.split(/\s+/).length <= 6 && lastActNum > 0) {
-      const s = parseNumber(sceneM[1]);
-      if (s > 0) {
-        marks.push({ idx: i, actNum: lastActNum, sceneNum: s });
-        continue;
+    for (const line of unitLines) {
+      const { id: lineId, text } = line.line;
+      const lineRanges = ranges.get(line)!;
+      for (const range of lineRanges === "all" ? [{ start: 0, end: text.length }] : lineRanges) {
+        ops.push({ unitId, op: { type: "cut", lineId, ...range } });
       }
     }
   }
+  const { cutMap, speechEdits } = applyCuts(NOTHING_CUT, units, unitsCut, ops);
 
-  if (marks.length === 0) return null;
-  if (!marks.some((m) => m.sceneNum !== null)) return null;
-
-  // Canonical (actNum, sceneNum) → sceneId
-  const canonicalMap = new Map<string, string>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      canonicalMap.set(`${act.number}:${scene.number}`, scene.id);
+  let speechesCut = 0;
+  let linesCut = 0;
+  let linesPartlyCut = 0;
+  for (const speechLines of groupBy(lines, (l) => l.speechId)) {
+    if (speechLines.every(isCut)) {
+      speechesCut++;
+      continue;
+    }
+    // A line that an inline direction interrupts is in two parts
+    for (const parts of groupBy(speechLines, (l) => l.line.id)) {
+      if (parts.every(isCut)) linesCut++;
+      else if (parts.some((part) => ranges.get(part)!.length > 0)) linesPartlyCut++;
     }
   }
-
-  const sceneMarks = marks.filter(
-    (m): m is HeadingMark & { sceneNum: number } => m.sceneNum !== null
-  );
-
-  const result = new Map<string, SceneRegion>();
-  for (let i = 0; i < sceneMarks.length; i++) {
-    const m = sceneMarks[i];
-    const sceneId = canonicalMap.get(`${m.actNum}:${m.sceneNum}`);
-    if (!sceneId) continue;
-    const startIdx = m.idx + 1;
-    const endIdx =
-      i + 1 < sceneMarks.length ? sceneMarks[i + 1].idx : paragraphs.length;
-    result.set(sceneId, { startIdx, endIdx });
-  }
-
-  return result.size > 0 ? result : null;
+  return { cuts: { cutMap, speechEdits }, speechesCut, linesCut, linesPartlyCut };
 }
