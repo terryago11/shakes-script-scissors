@@ -41,6 +41,7 @@ export interface Speech {
   /** Raw text from the TEI <speaker> tag verbatim, e.g. "GHOST OF HAMLET'S FATHER " */
   speakerTag: string;
   lines: Line[];
+  /** How many `lines` there are. For what to show use `computeCuts`: a direction inside a line makes two of it here. */
   lineCount: number;
   /** True when the speech contains <lg> stanza children (e.g. a sung song) */
   isSong?: boolean;

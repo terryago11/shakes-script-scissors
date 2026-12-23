@@ -180,7 +180,7 @@ function buildScriptData(
       if (item.type !== "speech") continue;
       for (const id of item.resolved.originalSpeakers) lineCounts.set(id, lineCounts.get(id) ?? 0);
       for (const id of item.resolved.speakers) {
-        lineCounts.set(id, (lineCounts.get(id) ?? 0) + item.resolved.keptLines.length);
+        lineCounts.set(id, (lineCounts.get(id) ?? 0) + item.resolved.lineCounts.afterCut);
       }
     }
     scenes.push({

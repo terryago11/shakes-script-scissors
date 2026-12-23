@@ -128,7 +128,6 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
 
   let previous: ResolvedSpeech | null = null;
   const originalLines = new LineCounter();
-  const keptLines = new LineCounter();
   const units = resolveScene(scene, cut, castList);
   const stage = new StageTracker(units);
 
@@ -147,7 +146,7 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
             : [{ type: "cut", text: line.text, start: 0 }],
           text: kept?.text ?? "",
           originalNumber: resolved.isInsertion ? null : originalLines.count(line),
-          keptNumber: kept ? keptLines.count(line) : null,
+          keptNumber: kept?.number ?? null,
           isSong: cut.lineSongOverrides?.[line.id] ?? cut.sdFlagOverrides?.[id]?.isSong ?? line.isSong ?? false,
           songMinutes: kept?.songMinutes ?? 0,
           indentChars: cut.partIndentOverrides?.[line.id] ?? line.partIndent

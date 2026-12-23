@@ -40,8 +40,8 @@ test("in every play each speech stands under the heading of its act, also when s
     for (const cut of [makeCut(), divided, { ...divided, sceneOrder: order }]) {
       const { scenes, acts, totalLines, entries, lineCounts } = presence(play, cut);
       assert.equal(totalLines, lineCounts.total.original, id);
-      const speeches = entries.flatMap((e) => e.units.filter((u) => u.type === "speech" && u.lines.length > 0).map((u) => u.id));
-      assert.deepEqual(scenes.flatMap((s) => s.bars.map((bar) => bar.id)), speeches, `${id}: every speech once, in playing order`);
+      const speeches = entries.flatMap((e) => e.units.filter((u) => lineCounts.byUnit[u.id]?.lines.original > 0).map((u) => u.id));
+      assert.deepEqual(scenes.flatMap((s) => s.bars.map((bar) => bar.id)), speeches, `${id}: every speech with lines once, in playing order`);
       let end = 0;
       for (const bar of scenes.flatMap((s) => s.bars)) {
         assert.equal(bar.start, end, `${id}: ${bar.id} follows the speech before it`);

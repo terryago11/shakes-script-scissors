@@ -50,10 +50,10 @@ export function computeCuts(
           unitsWithStatus.push({ unit: resolved.unit, status: resolved.status });
           continue;
         }
-        const { unit, status, keptLines, speakers, originalSpeakers, isInsertion } = resolved;
+        const { unit, status, speakers, originalSpeakers, isInsertion } = resolved;
 
         const counts: SceneCounts = {
-          lines: { original: isInsertion ? 0 : unit.lineCount, afterCut: keptLines.length },
+          lines: resolved.lineCounts,
           words: { original: isInsertion ? 0 : resolved.originalWords, afterCut: resolved.keptWords },
         };
         for (const target of [total, byScene[scene.id], byAct[act.id]]) {

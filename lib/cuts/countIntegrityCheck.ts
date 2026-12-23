@@ -1,9 +1,12 @@
-import type { LineCounts } from "@/types/cut";
+import type { CountPair, LineCounts, SceneCounts } from "@/types/cut";
+import { parseSubSceneId } from "./SceneSubdivisionUtils";
 
 export interface IntegrityDiscrepancy {
-  charId: string;
+  /** A character, an actor, a scene that has parts, or "total" */
+  id: string;
   field: "lines.original" | "lines.afterCut" | "words.original" | "words.afterCut";
-  source: "byCharacterByScene" | "byUnit";
+  /** What was added up to compare with the count for `id` */
+  source: "byCharacterByScene" | "byUnit" | "byScene" | "byAct" | "parts";
   expected: number;
   actual: number;
 }
@@ -15,66 +18,77 @@ export interface IntegrityReport {
   charsChecked: number;
 }
 
+function emptyCounts(): SceneCounts {
+  return { lines: { original: 0, afterCut: 0 }, words: { original: 0, afterCut: 0 } };
+}
+
+function add(target: SceneCounts, source: SceneCounts, field: keyof CountPair): void {
+  target.lines[field] += source.lines[field];
+  target.words[field] += source.words[field];
+}
+
+function sum(all: SceneCounts[]): SceneCounts {
+  const result = emptyCounts();
+  for (const counts of all) {
+    add(result, counts, "original");
+    add(result, counts, "afterCut");
+  }
+  return result;
+}
+
 /**
- * Cross-check that the load-bearing engine outputs (byUnit, byCharacterByScene) reconcile
- * with the canonical byCharacter / words.byCharacter totals. Should always pass when the
- * engine is the sole source of truth — fires only if a future change breaks the invariant.
+ * Cross-check that everything the engine counts adds up: characters by unit and by scene, actors by
+ * unit, the total by unit, by scene and by act, and each divided scene by its parts. Should always
+ * pass when the engine is the sole source of truth — fires only if a future change breaks the invariant.
  */
 export function runCountIntegrityCheck(lineCounts: LineCounts): IntegrityReport {
   const discrepancies: IntegrityDiscrepancy[] = [];
-  const charIds = Object.keys(lineCounts.byCharacter);
-
-  // Invert byUnit once (O(U)) so the per-character checks are O(C) not O(C×U).
-  interface CharTotals { linesOrig: number; linesAfter: number; wordsOrig: number; wordsAfter: number }
-  const unitTotals = new Map<string, CharTotals>();
-  for (const entry of Object.values(lineCounts.byUnit)) {
-    for (const charId of entry.originalSpeakers) {
-      const t = unitTotals.get(charId) ?? { linesOrig: 0, linesAfter: 0, wordsOrig: 0, wordsAfter: 0 };
-      t.linesOrig += entry.lines.original;
-      t.wordsOrig += entry.words.original;
-      unitTotals.set(charId, t);
+  const compare = (id: string, source: IntegrityDiscrepancy["source"], expected: SceneCounts, actual: SceneCounts) => {
+    for (const unit of ["lines", "words"] as const) {
+      for (const field of ["original", "afterCut"] as const) {
+        if (expected[unit][field] === actual[unit][field]) continue;
+        discrepancies.push({ id, field: `${unit}.${field}`, source, expected: expected[unit][field], actual: actual[unit][field] });
+      }
     }
-    for (const charId of entry.effectiveSpeakers) {
-      const t = unitTotals.get(charId) ?? { linesOrig: 0, linesAfter: 0, wordsOrig: 0, wordsAfter: 0 };
-      t.linesAfter += entry.lines.afterCut;
-      t.wordsAfter += entry.words.afterCut;
-      unitTotals.set(charId, t);
+  };
+  const { total, byCharacter, byActor, byUnit, byScene, byAct, byCharacterByScene, words } = lineCounts;
+
+  // Invert byUnit once, so the checks for each character and actor need not go through all units
+  const actorOf = new Map(Object.entries(byActor).flatMap(([actorId, { characters }]) => characters.map((id) => [id, actorId] as const)));
+  const byCharacterFromUnits = new Map<string, SceneCounts>();
+  const byActorFromUnits = new Map<string, SceneCounts>();
+  const addTo = (totals: Map<string, SceneCounts>, ids: Iterable<string | undefined>, unit: SceneCounts, field: keyof CountPair) => {
+    for (const id of new Set(ids)) {
+      if (id === undefined) continue;
+      if (!totals.has(id)) totals.set(id, emptyCounts());
+      add(totals.get(id)!, unit, field);
+    }
+  };
+  for (const unit of Object.values(byUnit)) {
+    for (const [speakers, field] of [[unit.originalSpeakers, "original"], [unit.effectiveSpeakers, "afterCut"]] as const) {
+      addTo(byCharacterFromUnits, speakers, unit, field);
+      addTo(byActorFromUnits, speakers.map((id) => actorOf.get(id)), unit, field);
     }
   }
 
+  const charIds = [...new Set([...Object.keys(byCharacter), ...byCharacterFromUnits.keys()])];
   for (const charId of charIds) {
-    const expected = lineCounts.byCharacter[charId];
-    const expectedWords = lineCounts.words.byCharacter[charId];
-    if (!expected || !expectedWords) continue;
+    const expected = byCharacter[charId] ? { lines: byCharacter[charId], words: words.byCharacter[charId] } : emptyCounts();
+    compare(charId, "byCharacterByScene", expected, sum(Object.values(byCharacterByScene[charId] ?? {})));
+    compare(charId, "byUnit", expected, byCharacterFromUnits.get(charId) ?? emptyCounts());
+  }
+  for (const actorId of Object.keys(byActor)) {
+    compare(actorId, "byUnit", { lines: byActor[actorId], words: words.byActor[actorId] }, byActorFromUnits.get(actorId) ?? emptyCounts());
+  }
 
-    const sceneEntries = lineCounts.byCharacterByScene[charId] ?? {};
-    let scLinesOrig = 0, scLinesAfter = 0, scWordsOrig = 0, scWordsAfter = 0;
-    for (const counts of Object.values(sceneEntries)) {
-      scLinesOrig += counts.lines.original;
-      scLinesAfter += counts.lines.afterCut;
-      scWordsOrig += counts.words.original;
-      scWordsAfter += counts.words.afterCut;
-    }
-
-    if (scLinesOrig !== expected.original)
-      discrepancies.push({ charId, field: "lines.original", source: "byCharacterByScene", expected: expected.original, actual: scLinesOrig });
-    if (scLinesAfter !== expected.afterCut)
-      discrepancies.push({ charId, field: "lines.afterCut", source: "byCharacterByScene", expected: expected.afterCut, actual: scLinesAfter });
-    if (scWordsOrig !== expectedWords.original)
-      discrepancies.push({ charId, field: "words.original", source: "byCharacterByScene", expected: expectedWords.original, actual: scWordsOrig });
-    if (scWordsAfter !== expectedWords.afterCut)
-      discrepancies.push({ charId, field: "words.afterCut", source: "byCharacterByScene", expected: expectedWords.afterCut, actual: scWordsAfter });
-
-    const u = unitTotals.get(charId) ?? { linesOrig: 0, linesAfter: 0, wordsOrig: 0, wordsAfter: 0 };
-
-    if (u.linesOrig !== expected.original)
-      discrepancies.push({ charId, field: "lines.original", source: "byUnit", expected: expected.original, actual: u.linesOrig });
-    if (u.linesAfter !== expected.afterCut)
-      discrepancies.push({ charId, field: "lines.afterCut", source: "byUnit", expected: expected.afterCut, actual: u.linesAfter });
-    if (u.wordsOrig !== expectedWords.original)
-      discrepancies.push({ charId, field: "words.original", source: "byUnit", expected: expectedWords.original, actual: u.wordsOrig });
-    if (u.wordsAfter !== expectedWords.afterCut)
-      discrepancies.push({ charId, field: "words.afterCut", source: "byUnit", expected: expectedWords.afterCut, actual: u.wordsAfter });
+  const wholePlay = { lines: total, words: words.total };
+  const isPart = (id: string) => parseSubSceneId(id) !== null;
+  compare("total", "byUnit", wholePlay, sum(Object.values(byUnit)));
+  compare("total", "byAct", wholePlay, sum(Object.values(byAct)));
+  compare("total", "byScene", wholePlay, sum(Object.keys(byScene).filter((id) => !isPart(id)).map((id) => byScene[id])));
+  for (const sceneId of new Set(Object.keys(byScene).flatMap((id) => parseSubSceneId(id)?.realSceneId ?? []))) {
+    const parts = Object.keys(byScene).filter((id) => parseSubSceneId(id)?.realSceneId === sceneId);
+    compare(sceneId, "parts", byScene[sceneId], sum(parts.map((id) => byScene[id])));
   }
 
   return { ok: discrepancies.length === 0, discrepancies, charsChecked: charIds.length };

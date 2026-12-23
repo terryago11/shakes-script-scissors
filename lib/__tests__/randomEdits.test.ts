@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { findSongsAndDances } from "@/components/Dashboard/SceneDashboard";
+import { runCountIntegrityCheck } from "@/lib/cuts/countIntegrityCheck";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { buildSceneEntries } from "@/lib/cuts/SceneSubdivisionUtils";
 import { isSceneTop, sceneTop } from "@/lib/cuts/expandUtils";
@@ -180,12 +181,21 @@ function checkOrder(action: Action, before: ScriptItem[], after: ScriptItem[]) {
   }
 }
 
-/** The words, minutes and parts that the pages show are the ones on the page of the script. */
-function checkCounts(play: Play, cut: Cut, uncutWords: number) {
+/** Lines and words of the full text */
+function lengthOf(play: Play, cut: Cut): [lines: number, words: number] {
+  const { total, words } = computeCuts(play, cut, [], []).lineCounts;
+  return [total.original, words.total.original];
+}
+
+/** The lines, words, minutes and parts that the pages show are the ones on the page of the script. */
+function checkCounts(play: Play, cut: Cut, uncut: [lines: number, words: number]) {
   const scene = play.acts[0].scenes[0];
   const view = buildSceneView(scene, cut, play.castList);
   const lines = view.flatMap((i) => (i.type === "speech" ? i.lines.filter((l) => l.text) : []));
   const words = lines.reduce((sum, l) => sum + countWords(l.text), 0);
+  // The halves of a line around a direction or a split are one line
+  const lineCount = new Set(lines.map((l) => l.line.id.split(":")[0])).size;
+  assert.equal(lineCount, Math.max(0, ...lines.map((l) => l.keptNumber!)));
   const sumOf = (list: number[]) => list.reduce((sum, n) => sum + n, 0);
 
   const parts = buildSceneEntries(scene, cut, play);
@@ -193,9 +203,11 @@ function checkCounts(play: Play, cut: Cut, uncutWords: number) {
   for (const item of view) if (item.type === "divider") onPage.push([]); else onPage.at(-1)!.push(item.id);
   assert.deepEqual(parts.map((p) => p.units.map((u) => u.id)), onPage);
 
-  const { byScene, words: { total } } = computeCuts(play, cut, [], []).lineCounts;
-  assert.deepEqual([byScene[scene.id].words.afterCut, byScene[scene.id].lines.afterCut, total.original], [words, lines.length, uncutWords]);
-  assert.equal(sumOf(parts.map((p) => byScene[p.id].words.afterCut)), words);
+  const { lineCounts } = computeCuts(play, cut, [], []);
+  const { byScene } = lineCounts;
+  assert.deepEqual([byScene[scene.id].words.afterCut, byScene[scene.id].lines.afterCut], [words, lineCount]);
+  assert.deepEqual(lengthOf(play, cut), uncut, "the full text has the same length in every draft");
+  assert.deepEqual(runCountIntegrityCheck(lineCounts).discrepancies, []);
 
   // At one word a minute, minutes are words
   const time = computeStageTime(play, cut, { wordsPerMinute: 1 });
@@ -213,7 +225,7 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
   for (let seed = SEED_FROM + 1; seed <= SEED_FROM + SEEDS; seed++) {
     const random = randomFrom(seed);
     const play = excerpt(plays[seed % plays.length], random);
-    const uncutWords = computeCuts(play, makeCut(), [], []).lineCounts.words.total.original;
+    const uncut = lengthOf(play, makeCut());
     const view = (cut: Cut) => buildSceneView(play.acts[0].scenes[0], cut, play.castList);
     const project: Project = {
       version: PROJECT_VERSION, id: "p", playId: play.id, playTitle: play.title, actors: [], assignments: [],
@@ -232,7 +244,7 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
         assert.deepEqual(asSaved(cutOf(undone)), asSaved(before));
         assert.deepEqual(asSaved(cutOf(reducer(undone, { type: "REDO" }))), asSaved(cutOf(next)));
         checkOrder(action, view(before), view(cutOf(next)));
-        checkCounts(play, cutOf(next), uncutWords);
+        checkCounts(play, cutOf(next), uncut);
       } catch (error) {
         (error as Error).message = `seed ${seed}, step ${step}, ${action.type}: ${(error as Error).message}`;
         throw error;

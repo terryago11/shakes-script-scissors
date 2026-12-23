@@ -34,10 +34,13 @@ export function buildPresence(play: Play, entries: EffectiveSceneEntry[], byUnit
     const start = result.totalLines;
     const bars: SpeechBar[] = [];
     for (const unit of entry.units) {
-      if (unit.type !== "speech" || unit.lines.length === 0) continue;
-      const { effectiveSpeakers, lines } = byUnit[unit.id];
-      bars.push({ id: unit.id, charIds: effectiveSpeakers, sceneLabel: label, start: result.totalLines, lines: unit.lineCount, keptLines: lines.afterCut });
-      result.totalLines += unit.lineCount;
+      if (unit.type !== "speech") continue;
+      const { effectiveSpeakers, lines: { original, afterCut } } = byUnit[unit.id];
+      // More are left than there were in an added speech, and in the rest of a line that somebody else has now
+      const lines = Math.max(original, afterCut);
+      if (lines === 0) continue;
+      bars.push({ id: unit.id, charIds: effectiveSpeakers, sceneLabel: label, start: result.totalLines, lines, keptLines: afterCut });
+      result.totalLines += lines;
     }
     if (bars.length === 0) continue;
     const lines = result.totalLines - start;

@@ -1,3 +1,4 @@
+import type { CountPair } from "@/types/cut";
 import type { Character, Line, Scene, ScriptUnit, Speech, StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { applyEditsToLine, segmentsToText } from "./applyEdits";
@@ -13,6 +14,8 @@ export interface KeptLine {
   line: Line;
   /** The line as it will be spoken: cut words removed, inserted words added */
   text: string;
+  /** Its number among the lines still spoken in the scene */
+  number: number;
   /** Minutes the director added to it as a song. Of a line in two halves, the first that is kept has them. */
   songMinutes: number;
 }
@@ -22,6 +25,8 @@ export interface ResolvedSpeech {
   status: "kept" | "cut";
   /** Lines with something left to say. Empty when the speech is cut, or has no words in the text either. */
   keptLines: KeptLine[];
+  /** The printed lines that begin here. The rest of a line that began in the speech before is not one more. */
+  lineCounts: CountPair;
   keptWords: number;
   originalWords: number;
   /** Who speaks it in this cut */
@@ -59,16 +64,18 @@ export function lineSongMinutes(line: Line, cut: Cut): number {
   return isSong ? Math.max(0, cut.stageDurations?.[line.id] ?? 0) : 0;
 }
 
-/** Numbers the printed lines of a scene. A line that a direction or a split divides has one number. */
+/**
+ * Numbers the printed lines of a scene. A line that a direction or a split divides has one number, except
+ * where its parts are given different `speakers`: then each has a line, as people who share a verse line do.
+ */
 export class LineCounter {
   number = 0;
-  private lineId = "";
+  private numbers = new Map<string, number>();
 
-  count(line: Line): number {
-    const printedLine = line.id.replace(/(?::[ab])+$/, "");
-    if (printedLine !== this.lineId) this.number++;
-    this.lineId = printedLine;
-    return this.number;
+  count(line: Line, speakers: string[] = []): number {
+    const key = [line.id.replace(/(?::[ab])+$/, ""), ...[...speakers].sort()].join(" ");
+    if (!this.numbers.has(key)) this.numbers.set(key, ++this.number);
+    return this.numbers.get(key)!;
   }
 }
 
@@ -101,8 +108,20 @@ export function isReassigned(cut: Cut, speech: Speech): boolean {
   return Boolean(override?.length && override[0] !== "__ALL__");
 }
 
-/** @param timedLines the lines that already have their song minutes, by id */
-function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): ResolvedSpeech {
+/** What the units of a scene have so far, as each printed line counts once */
+interface LinesSoFar {
+  original: LineCounter;
+  kept: LineCounter;
+  /** The lines that already have their song minutes, by id */
+  timed: Set<string>;
+}
+
+function resolveSpeech(speech: Speech, cut: Cut, soFar: LinesSoFar): ResolvedSpeech {
+  const isInsertion = Boolean(cut.insertions?.[speech.id]);
+  const speakers = effectiveSpeakers(cut, speech);
+  const before = { original: soFar.original.number, afterCut: soFar.kept.number };
+  if (!isInsertion) speech.lines.forEach((line) => soFar.original.count(line));
+
   const allOps = cut.speechEdits?.[speech.id]?.ops ?? [];
   const keptLines: KeptLine[] = [];
   const isKept = savedStatus(cut, speech.id) === "kept";
@@ -116,28 +135,30 @@ function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): Resol
       // A full stop that is all a cut leaves of a line goes with its words
       const isLeftover = countWords(text) === 0 && countWords(line.text) > 0 && ops.every((op) => op.type === "cut");
       if (!text.trim() || isLeftover) continue;
-      keptLines.push({ line, text, songMinutes: timedLines.has(line.id) ? 0 : lineSongMinutes(line, cut) });
-      timedLines.add(line.id);
+      const songMinutes = soFar.timed.has(line.id) ? 0 : lineSongMinutes(line, cut);
+      keptLines.push({ line, text, number: soFar.kept.count(line, speakers), songMinutes });
+      soFar.timed.add(line.id);
     }
   }
   return {
     unit: speech,
     status: isKept && (keptLines.length > 0 || !hasWords) ? "kept" : "cut",
     keptLines,
+    lineCounts: { original: soFar.original.number - before.original, afterCut: soFar.kept.number - before.afterCut },
     keptWords: keptLines.reduce((sum, l) => sum + countWords(l.text), 0),
     originalWords: speech.lines.reduce((sum, l) => sum + countWords(l.text), 0),
-    speakers: effectiveSpeakers(cut, speech),
+    speakers,
     originalSpeakers: originalSpeakers(speech),
     deliveryNote: (cut.deliveryNoteEdits?.[speech.id] ?? speech.deliveryNote) || undefined,
-    isInsertion: Boolean(cut.insertions?.[speech.id]),
+    isInsertion,
   };
 }
 
 export function resolveUnits(units: ScriptUnit[], cut: Cut): ResolvedUnit[] {
-  const timedLines = new Set<string>();
+  const soFar: LinesSoFar = { original: new LineCounter(), kept: new LineCounter(), timed: new Set() };
   const resolved = units.map((unit): ResolvedUnit =>
     unit.type === "speech"
-      ? resolveSpeech(unit, cut, timedLines)
+      ? resolveSpeech(unit, cut, soFar)
       : {
           unit,
           status: cut.cutMap[unit.id] === "cut" ? "cut" : "kept",
