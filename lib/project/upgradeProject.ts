@@ -206,9 +206,10 @@ function moveSpeech(
   const [then, now] = [linesThen, linesNow].map((its) => ({ type: "speech", id: speechId, lines: its }) as Speech);
   const split = cut.speechSplits?.[speechId];
   const isMoved = Object.keys(words).length > 0 || String(linesThen.map(({ id }) => id)) !== String(linesNow.map(({ id }) => id));
-  const newSplits = version === 1 || isMoved
+  const movedSplits = version === 1 || isMoved
     ? moveSplits(cut.speechSplits, then, now, words) : pick(cut.speechSplits, (id) => isPartOf(id, speechId)) ?? {};
   const before = expandStageNotes(split && version === 1 ? divideThen(then, split) : expandSplits([then], cut.speechSplits));
+  const newSplits = splitWhereSpeakersMeet(movedSplits, before, now, words, cut.speechReassignments);
   const after = expandStageNotes(expandSplits([now], newSplits));
   const piecesNow = after.flatMap(readPieces);
   // A line split between two words is "L:a" in one part and "L:b" in the next, and its direction "L:a:sd"
@@ -408,6 +409,39 @@ function moveSpeech(
     sdTextEdits: perDirection(cut.sdTextEdits),
     sdFlagOverrides: perDirection(cut.sdFlagOverrides),
   };
+}
+
+/**
+ * Some directions stood before a line and come after it now, so that the line has joined the part before it. If these
+ * two parts were given to different people, the line becomes a part of its own, and both keep the words they had.
+ */
+function splitWhereSpeakersMeet(
+  splits: NonNullable<Cut["speechSplits"]>, before: ScriptUnit[], now: Speech, words: Words, speakers: Cut["speechReassignments"] = {}
+): NonNullable<Cut["speechSplits"]> {
+  const parts = before.filter((unit) => unit.type === "speech");
+  return parts.slice(1).reduce((all, part, i) => {
+    const [first] = readPieces(part);
+    const [to] = piecesOf(first.line, words);
+    if (String(speakers[part.id]) === String(speakers[parts[i].id]) || first.start > 0 || isRepeated(first) || to.at > 0) return all;
+    const divided = expandSplits([now], all) as Speech[];
+    // With a direction inside a line, a part can begin with the words after it: the line alone does not tell
+    const isStartOfPart = expandStageNotes(divided).flatMap((unit) => readPieces(unit).slice(0, 1)).some((piece) => (
+      piece.line === to.line && piece.start === 0 && piece.beforeDirection === Boolean(to.beforeDirection)
+    ));
+    const isLine = ({ id }: Line) => wholeLineId(id) === to.line;
+    const joined = divided.find(({ lines }) => lines.findIndex(isLine) > 0);
+    if (isStartOfPart || !joined) return all;
+    const { id, lines } = joined;
+    const index = lines.findIndex(isLine);
+    return {
+      ...Object.fromEntries(Object.entries(all).map(([other, split]) => (
+        !isPartOf(other, id) ? [other, split] : [`${id}:s2${other.slice(id.length)}`, {
+          ...split, splitAtLineIndex: split.splitAtLineIndex - (other === id ? index : 0),
+        }]
+      ))),
+      [id]: { splitAtLineIndex: index },
+    };
+  }, splits);
 }
 
 /** Move the split of a speech, and then those of the parts after it. Version 1 had only one. */

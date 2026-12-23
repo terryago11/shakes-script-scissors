@@ -617,11 +617,33 @@ test("what followed words that version 1 printed twice comes after the speeches 
 
 test("a delivery note stays on the part after a direction where the words before it changed places", opts, async () => {
   // "And to confirm it plain, (She shows a token.) You gave me this. But take it": the direction now follows "You gave me this."
-  const { notes, speakers } = whatIsLeft(await loadPlay("LLL"), open("LLL", makeCut({
-    deliveryNoteEdits: { "sp-2391:sn1": "laughing" }, speechReassignments: { "sp-2391:sn1": ["#Maria_LLL"] },
+  const play = await loadPlay("LLL");
+  const deliveryNoteEdits = { "sp-2391:sn1": "laughing" };
+  assert.deepEqual(whatIsLeft(play, open("LLL", makeCut({ deliveryNoteEdits })), "sp-2391").notes, deliveryNoteEdits);
+  // Given to someone else, "You gave me this." is a part of its own, and begins with the note as it did
+  const { notes, speakers } = whatIsLeft(play, open("LLL", makeCut({
+    deliveryNoteEdits, speechReassignments: { "sp-2391:sn1": ["#Maria_LLL"] },
   })), "sp-2391");
-  assert.deepEqual(notes, { "sp-2391:sn1": "laughing" });
-  assert.equal(speakers[2392], "#Maria_LLL");
+  assert.deepEqual(notes, { "sp-2391:s2": "laughing" });
+  assert.deepEqual([speakers[2391], speakers[2392]], ["#Rosaline_LLL", "#Maria_LLL"]);
+});
+
+test("a line that a direction followed in version 1, and now follows, keeps the speaker it was given", opts, async () => {
+  // "Thisbe falls." stood before "Adieu, adieu, adieu.", "Moonshine exits." before "Moon, take thy flight!"
+  const play = await loadPlay("MND");
+  const speakersOf = (speechId: string, given: Cut["speechReassignments"], split?: Cut["speechSplits"]) => (
+    whatIsLeft(play, open("MND", makeCut({ speechReassignments: given, speechSplits: split })), speechId).speakers
+  );
+  const thisbe = speakersOf("sp-2119", { "sp-2119:sn20:sn3": ["#Bottom_MND"] });
+  assert.deepEqual([thisbe[2141], thisbe[2142]], ["#Flute_MND", "#Bottom_MND"]);
+  const pyramus = speakersOf("sp-2084-p0", { "sp-2084-p0:sn8:sn6": ["#Starveling_MND"] });
+  assert.deepEqual([pyramus[2098], pyramus[2099], pyramus[2100]], ["#Bottom_MND", "#Starveling_MND", "#Starveling_MND"]);
+  const before = speakersOf("sp-2084-p0", { "sp-2084-p0": ["#Quince_MND"] }, { "sp-2084-p0": { splitAtLineIndex: 2 } });
+  assert.deepEqual([before[2085], before[2087], before[2093], before[2094]], ["#Quince_MND", "#Bottom_MND", "#Bottom_MND", "#Bottom_MND"]);
+
+  // Where no line has joined another part, nothing is split: "[He reads a paper.]" stands inside its line
+  const { speechSplits, speechReassignments } = open("WT", makeCut({ speechReassignments: { "sp-1742": ["#Autolycus_WT"] } }));
+  assert.deepEqual([speechSplits, speechReassignments], [undefined, { "sp-1742": ["#Autolycus_WT"] }]);
 });
 
 test("a speech added after one that ends with a direction now stays after that direction", opts, async () => {

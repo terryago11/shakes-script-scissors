@@ -498,6 +498,8 @@ Fixed afterwards:
 
 - *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, were shown in the opposite order. Both stand beside the name now, in the order of the play. Projects are converted (version 4). "To Longaville." is therefore no longer in Longaville's own cue script, like every other note beside somebody else's name
 - *minor* · Taking the indent off a line that has none in the play any more counted as an edit, and the button that takes it back added an indent first. This could happen to five lines, in projects of 1.2.1: four in *A Midsummer Night's Dream* 5.1 and the King's first line
+- *loses work, only for projects of 1.2.1 and 1.2.2* · Six lines that now stand before a direction instead of after it lost their speaker if they had been given to someone else than the words before that direction: "Where heart doth hop.", "Moon, take thy flight!", "Come, blade, my breast imbrue!" and "Adieu, adieu, adieu." in *A Midsummer Night's Dream* 5.1, "You gave me this." and "Much upon this 'tis." in *Love's Labor's Lost* 5.2. Such a line is a part of its own now, marked "split"
+- *wrong result* · The installed app still asked Google for a spelling dictionary when it looked for a new version, although the README says that it uses the internet for nothing else. Nothing of a project was in the request
 
 ## Not tested
 
