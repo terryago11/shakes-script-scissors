@@ -1,4 +1,4 @@
-import type { ScriptUnit, Speech, Line, StageDirection, Character } from "@/types/play";
+import type { ScriptUnit, Speech, Line, LaterNote, StageDirection, Character } from "@/types/play";
 import type { Cut } from "@/types/project";
 import type { Insertion } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
@@ -9,7 +9,7 @@ import type { InsertedSD } from "@/types/insertedsd";
  * Saved projects refer to the ids made here, so their format must not change:
  *   "X:s2"        the second part of split speech X ("X:s2:s2" for a third part, and so on)
  *   "X:sn3"       what follows the inline stage direction on line 3 of X
- *   "{lineId}:sd" that inline stage direction itself
+ *   "{lineId}:sd" that inline stage direction itself ("{lineId}:sd2" for a second one in the same line)
  *
  * Everything outside this file should call `expandScene`, or `resolveScene` in
  * sceneUnits.ts. Applying the steps separately is how the editor, the exports and the
@@ -43,21 +43,42 @@ function laterPart(speech: Speech, id: string, lines: Line[]): Speech {
   return { ...withLines(speech, id, lines), deliveryNote: undefined };
 }
 
-/** Divide a line in two at a character offset, keeping any inline SD in the half it belongs to. */
+const NO_NOTE = { stageNote: undefined, stageNotePre: undefined, stageNoteType: undefined, stageNoteCharacters: undefined };
+
+/** The later directions of a line whose text now begins `gone` characters further on */
+function moveNotes(notes: LaterNote[] | undefined, gone: number): Pick<Line, "laterNotes"> {
+  return { laterNotes: notes?.length ? notes.map((note) => ({ ...note, at: note.at - gone })) : undefined };
+}
+
+/** Divide a line in two at a character offset, keeping each inline SD in the half it belongs to. */
 function divideLine(line: Line, offset: number, inPre: boolean): [Line, Line] {
-  const plain = { stageNote: undefined, stageNotePre: undefined, stageNoteType: undefined, stageNoteCharacters: undefined };
   const indent = { partIndent: true, partIndentChars: offset };
   if (inPre && line.stageNotePre !== undefined) {
     return [
-      { ...line, ...plain, id: `${line.id}:a`, text: line.stageNotePre.slice(0, offset).trimEnd() },
+      { ...line, ...NO_NOTE, laterNotes: undefined, id: `${line.id}:a`, text: line.stageNotePre.slice(0, offset).trimEnd() },
       { ...line, ...indent, id: `${line.id}:b`, stageNotePre: line.stageNotePre.slice(offset).trimStart() },
     ];
   }
+  const [text, rest] = [line.text.slice(0, offset).trimEnd(), line.text.slice(offset).trimStart()];
+  // One right before the word that begins the second half stays in the first, like any direction inside a line
+  const isInFirst = ({ at }: LaterNote) => at <= line.text.length - rest.length;
+  const inFirst = line.laterNotes?.filter(isInFirst).map((note) => ({ ...note, at: Math.min(note.at, text.length) }));
+  const inSecond = line.laterNotes?.filter((note) => !isInFirst(note));
   return [
-    { ...line, id: `${line.id}:a`, text: line.text.slice(0, offset).trimEnd() },
-    { ...line, ...plain, ...indent, id: `${line.id}:b`, text: line.text.slice(offset).trimStart() },
+    { ...line, id: `${line.id}:a`, text, ...moveNotes(inFirst, 0) },
+    { ...line, ...NO_NOTE, ...indent, id: `${line.id}:b`, text: rest, ...moveNotes(inSecond, line.text.length - rest.length) },
   ];
 }
+
+/** A line of which only a later direction is left, read as a line with one direction and what follows it */
+function withNextNote(line: Line): Line & { noteNumber: number } {
+  const [{ at, number, ...note }, ...others] = line.laterNotes!;
+  return {
+    ...line, ...note, stageNotePre: line.text.slice(0, at).trimEnd(), text: line.text.slice(at), noteNumber: number, ...moveNotes(others, at),
+  };
+}
+
+const hasNote = (line: Line) => Boolean(line.stageNote || line.laterNotes);
 
 function hasText(line: Line): boolean {
   return Boolean(line.text.trim() || line.stageNotePre?.trim());
@@ -116,20 +137,20 @@ export function expandStageNotes(units: ScriptUnit[]): ScriptUnit[] {
  * count that line, because in saved projects it was the first line of this part.
  */
 function expandSpeechStageNotes(speech: Speech, dropped = 0): ScriptUnit[] {
-  const at = speech.lines.findIndex((l) => l.stageNote);
+  const at = speech.lines.findIndex(hasNote);
   if (at === -1) return [speech];
 
-  const noteLine = speech.lines[at];
-  const plain = { stageNote: undefined, stageNotePre: undefined, stageNoteType: undefined, stageNoteCharacters: undefined };
+  const isFirst = Boolean(speech.lines[at].stageNote);
+  const { noteNumber, ...noteLine } = isFirst ? { ...speech.lines[at], noteNumber: "" } : withNextNote(speech.lines[at]);
   const result: ScriptUnit[] = [];
 
   const before = speech.lines.slice(0, at);
-  if (noteLine.stageNotePre) before.push({ ...noteLine, ...plain, text: noteLine.stageNotePre });
+  if (noteLine.stageNotePre) before.push({ ...noteLine, ...NO_NOTE, laterNotes: undefined, text: noteLine.stageNotePre });
   if (before.length > 0) result.push(withLines(speech, speech.id, before));
 
   const direction: StageDirection = {
     type: "stage",
-    id: `${noteLine.id}:sd`,
+    id: `${noteLine.id}:sd${noteNumber}`,
     text: noteLine.stageNote!,
     characters: noteLine.stageNoteCharacters ?? [],
     stageType: noteLine.stageNoteType ?? "delivery",
@@ -137,14 +158,16 @@ function expandSpeechStageNotes(speech: Speech, dropped = 0): ScriptUnit[] {
   };
   result.push(direction);
 
-  // The words after the direction continue the same verse line, so indent them to match
+  // The words after the direction continue the same verse line, so indent them to match. A heading ("Song.") stands above it
+  const isHeading = noteLine.stageNoteType === "business" && !noteLine.stageNotePre;
   const continued: Line = {
     ...noteLine,
-    ...plain,
+    ...NO_NOTE,
     ...(noteLine.stageNotePre && { isSecondHalf: true }),
-    ...(!noteLine.partIndent && { partIndent: true, partIndentChars: noteLine.stageNotePre?.length ?? 6 }),
+    ...(!noteLine.partIndent && !isHeading && { partIndent: true, partIndentChars: noteLine.stageNotePre?.length ?? 6 }),
+    ...(!isFirst && { partIndentChars: (noteLine.partIndentChars ?? 0) + noteLine.stageNotePre!.length }),
   };
-  const after = [continued, ...speech.lines.slice(at + 1)].filter((l) => hasText(l) || l.stageNote);
+  const after = [continued, ...speech.lines.slice(at + 1)].filter((l) => hasText(l) || hasNote(l));
   if (after.length > 0) {
     const id = `${speech.id}:sn${at + dropped}`;
     // Nothing was spoken before the direction, so the delivery note belongs here
@@ -179,13 +202,15 @@ function insertedSDToStage(sd: InsertedSD): StageDirection {
   };
 }
 
+const BEFORE = "before:";
+
 /** What an item inserted at the top of a scene is saved as following. `units` are the scene's own. */
 export function sceneTop(units: ScriptUnit[]): string {
-  return `before:${units[0]?.id}`;
+  return `${BEFORE}${units[0]?.id}`;
 }
 
 export function isSceneTop(anchorId: string): boolean {
-  return anchorId.startsWith("before:");
+  return anchorId.startsWith(BEFORE);
 }
 
 /**
@@ -213,6 +238,8 @@ function placeInserted(units: ScriptUnit[], top: string, cut: Cut, castList: Cha
   };
   const resolveAnchor = (anchor: string): string | null => {
     if (present.has(anchor) || inserted.has(anchor) || anchor === top) return anchor;
+    // Saved when the scene began with another unit
+    if (isSceneTop(anchor)) return lastPart.has(anchor.slice(BEFORE.length)) || present.has(anchor.slice(BEFORE.length)) ? top : null;
     // Its part was merged away, for example: keep the item visible, at the end of what is left
     const fallback = anchorFallbacks(anchor).find((id) => lastPart.has(id));
     return fallback ? lastPart.get(fallback)! : null;

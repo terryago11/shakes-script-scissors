@@ -467,14 +467,21 @@ Found and fixed:
 - *minor* · Word import: "Lord" in "Lord Chief Justice" takes the last word of the speech before it ("My lord."), which then stays
 - *loses work, only for projects of 1.2.2* · *The Two Noble Kinsmen*: a song split before "Strew flowers" loses the cuts of its second half; cutting the stray name "SCHOOLMASTER" cuts "Ladies"; words printed twice go when only the first printing was cut
 
-Still open, because the reader keeps one direction for each printed line:
+- *minor* · Three lines have two directions, and the second stood too early, beside the first: *As You Like It* 2.7 ("To Lords. To Orlando."), *The Taming of the Shrew* 2.1 ("To Hortensio as Litio. To Lucentio as Cambio.") and *The Tempest* 1.2 ("To Miranda. To Ferdinand.")
+- *wrong result* · Four pieces of text have no speaker in the Folger either, so they were in nobody's lines and in no cue script. They have one now, going by the text beside them, and the Speaker tool can change it:
+  - *As You Like It* 4.2, the refrain of the song: "The rest shall bear this burden", so everyone there but the Second Lord, who sings the lines before it
+  - *As You Like It* 5.4, the wedding song: Hymen, who says "Whiles a wedlock hymn we sing"
+  - *Hamlet* 4.5, "Let her come in!" from within: Laertes' Followers, whom he has just sent out to keep the door
+  - *The Tempest* 1.1, "Mercy on us!" and the other cries within: the Mariners, who have just gone off
+- *minor* · *The Two Noble Kinsmen* 4.1: the "others" who join in a shout could not be cast, because they are not in the Folger's list of characters
+- *minor* · The headings above songs ("Song."), "Apemantus’ grace." in *Timon of Athens* 1.2 and "spoken by Prospero" above the epilogue of *The Tempest* were left out
 
-- Three lines have two directions, and the second stands too early, beside the first: *As You Like It* 2.7 ("To Lords. To Orlando."), *The Taming of the Shrew* 2.1 ("To Hortensio as Litio. To Lucentio as Cambio.") and *The Tempest* 1.2 ("To Miranda. To Ferdinand.")
+The printed preface of *Troilus and Cressida* ("A never writer to an ever reader") can be read above Act 1 on the script page. It was a note to people who bought the book and was never spoken, so it is not in the counts, the exports or Find.
 
-Left out on purpose:
+Still open:
 
-- The printed preface of *Troilus and Cressida* ("A never writer to an ever reader"), and the headings above some songs ("Song.")
-- Four pieces of text have no speaker in the Folger either: the refrain in *As You Like It* 4.2, the wedding song in 5.4, "Let her come in!" in *Hamlet* 4.5 and the cries in *The Tempest* 1.1. They count in the play's total and in nobody's lines until you give them to someone
+- *minor* · Word import, *Cymbeline* 5.5: in a document that leaves out the note "reads" beside the Soothsayer's name, the first five words of the prophecy ("Whenas a lion's whelp") can get the highlighting of the same words in 5.4, and the other way round
+- *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, are shown in the opposite order
 
 ## Not tested
 

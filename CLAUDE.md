@@ -73,7 +73,8 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | Path | Purpose |
 |------|---------|
 | `lib/folger/FolgerClient.ts` | Reads the TEI XML from the local files, or from DraCor when one is missing; `PLAYS` array maps `id` → `slug` |
-| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source, and `CORRECTED_WORDS` the few wrong words |
+| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source, `CORRECTED_WORDS` the few wrong words, and `UNNAMED_SPEAKERS` who says the four speeches that have no speaker there |
+| `lib/folger/prefaces.ts` | What was printed in front of a play without being part of it (*Troilus and Cressida*). `PrefaceBlock` on the script page shows it, and nothing else uses it |
 | `lib/folger/PlayCache.ts` | `loadPlay(playId)` — fetches, parses and caches a play (server-side LRU) |
 | `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself. A line left with only punctuation counts as cut. `LineCounter` numbers the lines of a scene; use it wherever a line number is shown |
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names ("ALL" when a speech was given to everyone on stage), "cont.", line numbers, songs, dividers; `marked` has the names where changes are shown (old one struck, new one added). Used by the editor and every script export. `pairViews` lines up two cuts for side by side |
@@ -145,14 +146,16 @@ Both updates should be done together. The normalizer stops if any letter of the 
 
 ### `Play` (parsed from TEI, never stored)
 - `acts[]` → `scenes[]` → `units[]` (`Speech | StageDirection`)
+- `preface?`: a printed preface, only shown, never counted
 - `Act`: `id`, `number`, `title`, `scenes[]`, `divType?` (`"prologue"|"epilogue"|"induction"`)
 - `Scene`: `id`, `number`, `title`, `units[]`, `sceneType?` (`"chorus"|"epilogue"|"prologue"`)
 - `Speech`: `characterId`, `characterName`, `speakerTag` (raw `<speaker>` text), `deliveryNote?`, `lines[]`, `lineCount`
 - `StageDirection`: `id`, `text`, `characters[]`, `stageType?` (`"entrance"|"exit"|"business"|"delivery"`; dumbshow → `"business"` + `isDance: true`), `isSong?`, `isDance?`
-- `Line`: `id`, `ftln`, `text`, `isSong?`, `poemIndent?`, `partIndent?`, `partIndentChars?`, `stageNote?`, `stageNotePre?`
+- `Line`: `id`, `ftln`, `text`, `isSong?`, `poemIndent?`, `partIndent?`, `partIndentChars?`, `stageNote?`, `stageNotePre?`, `laterNotes?`
   - `stageNote`: inline `<stage>` text extracted from a verse/prose line; `expandStageNotes` in `expandUtils.ts` splits the speech around it at render time
   - `stageNotePre`: the words *before* the inline `<stage>`. `text` then holds the words after it, and is empty when the direction ends the line. Code that reads raw `scene.units` must use both; `buildSceneView` already does
   - `stageNoteType`, `stageNoteCharacters`: what that direction does and whom it moves
+  - `laterNotes`: more directions in the same line, each with `at`, the character of `text` it stands before. Three lines have one
 
 ### `Project` (stored in localStorage, exported as `.sss.json`)
 - `name?` — display name distinct from `playTitle`

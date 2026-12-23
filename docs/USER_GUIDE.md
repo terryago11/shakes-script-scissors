@@ -429,7 +429,7 @@ A table of scenes and characters, with the lines, words or time of each characte
 - Click a scene to see only the characters in it.
 - You can choose several of each. Click one again, or **Clear**, to go back.
 
-A dot means that the character has nothing in that scene. ⚠ beside a time means that an entrance or exit is missing there, so the time is not certain. A few speeches in the original texts name no speaker; they stand under "Unattributed".
+A dot means that the character has nothing in that scene. ⚠ beside a time means that an entrance or exit is missing there, so the time is not certain.
 
 ### Tab 3 — Charts
 

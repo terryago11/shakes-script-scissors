@@ -42,11 +42,16 @@ test("every spoken word in every play reaches the parsed script", opts, async ()
       const text = speech.lines.map((l) => (l.stageNotePre ?? "") + l.text).join("");
       parsed.set(spId, (parsed.get(spId) ?? "") + text.replace(/\s+/g, ""));
     }
+    const all = [...parsed.values()];
     for (const [, attrs, body] of xml.matchAll(/<sp\b([^>]*)>([\s\S]*?)<\/sp>/g)) {
       const spId = /xml:id="([^"]+)"/.exec(attrs)?.[1];
-      if (!spId) continue;
       checked++;
       const expected = spokenCharacters(body);
+      if (!spId) {
+        // It gets an id of our own
+        if (!all.includes(expected)) problems.push(`${id}: "${expected.slice(0, 60)}" is missing`);
+        continue;
+      }
       // AWW sp-1243 is only an editorial <gap/>: there is nothing to say
       if (expected === "[…]") continue;
       if (parsed.get(spId) !== expected) problems.push(`${id} ${spId}: expected "${expected.slice(0, 60)}", got "${parsed.get(spId)?.slice(0, 60)}"`);
@@ -54,6 +59,27 @@ test("every spoken word in every play reaches the parsed script", opts, async ()
   }
   assert.ok(checked > 31_000, `only ${checked} speeches checked`);
   assert.deepEqual(problems, []);
+});
+
+test("every speech has a speaker, also where the source names nobody", opts, async () => {
+  for (const { id } of PLAYS) {
+    const play = await loadPlay(id);
+    const cast = new Set(play.castList.map((c) => c.id));
+    for (const speech of allSpeeches(play)) {
+      for (const speaker of speech.characterIds ?? [speech.characterId]) assert.ok(cast.has(speaker), `${id} ${speech.id}: "${speaker}"`);
+      assert.ok(speech.characterName, `${id} ${speech.id} has no name`);
+    }
+  }
+  const whoSays = async (playId: string, words: string) => {
+    const speech = allSpeeches(await loadPlay(playId)).find((s) => s.lines.some((l) => l.text.includes(words)))!;
+    return speech.characterIds ?? [speech.characterId];
+  };
+  // "The rest shall bear this burden": not the Second Lord, who sang what comes before
+  assert.deepEqual(await whoSays("AYL", "What shall he have that killed the deer"), ["#LORDS.SENIOR.0.2_AYL"]);
+  assert.deepEqual(await whoSays("AYL", "The horn, the horn"), ["#LORDS.SENIOR.0.1_AYL", "#LORDS.SENIOR_AYL", "#Jaques_AYL"]);
+  assert.deepEqual(await whoSays("AYL", "Wedding is great Juno"), ["#Hymen_AYL"]);
+  assert.deepEqual(await whoSays("Ham", "Let her come in!"), ["#FOLLOWERS.LAERTES_Ham"]);
+  assert.deepEqual(await whoSays("Tmp", "Mercy on us"), ["#SAILORS_Tmp"]);
 });
 
 test("every entrance and exit in the texts moves the same characters in the script", opts, async () => {
@@ -83,6 +109,43 @@ test("a direction inside a speech is printed after the words it follows", opts, 
   const labors = await script("LLL");
   assert.match(labors, /You gave me this\. \[She shows a token\.\] But take it/);
   assert.match(labors, /did she wear\. \[She points to Rosaline\.\] And Lord Berowne/);
+});
+
+test("two directions in one line stand each before the words they are about", opts, async () => {
+  const scriptOf = async (playId: string, lineId: string) => (
+    expandStageNotes(allSpeeches(await loadPlay(playId)).filter((s) => s.lines.some((l) => l.id === lineId))).flatMap((unit) => (
+      unit.type === "stage" ? [`[${unit.text}]`] : unit.lines.filter((l) => l.id === lineId).map((l) => l.text)
+    )).join(" ")
+  );
+  assert.equal(await scriptOf("AYL", "ftln-1168"), "[To Lords.] Support him by the arm. [To Orlando.] Give me your hand,");
+  assert.equal(await scriptOf("Shr", "ftln-0954"), "[To Hortensio as Litio.] Take you the lute, [To Lucentio as Cambio.] and you the set of books.");
+  assert.match(await scriptOf("Tmp", "ftln-0627"), /\[To Miranda\.\] Speak not you for him\. He’s a traitor\. \[To Ferdinand\.\] Come,/);
+});
+
+test("the headings of songs and the preface that was printed with a play are there, and are not spoken", opts, async () => {
+  let headings = 0;
+  for (const { id } of PLAYS) {
+    const xml = correctSource(await fetchPlayXml(id), id);
+    const play = await loadPlay(id);
+    const directions = expandStageNotes(allUnits(play)).flatMap((unit) => (unit.type === "stage" ? [unit] : []));
+    for (const [, label] of xml.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/g)) {
+      const text = label.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+      assert.ok(directions.some((d) => d.text.includes(text)), `${id}: ${text}`); // "The Vision." begins a long direction
+      headings++;
+    }
+    assert.equal(Boolean(play.preface), id === "Tro", id);
+    // A heading at the top of a scene would move what was inserted there in saved projects
+    for (const scene of play.acts.flatMap((act) => act.scenes)) assert.doesNotMatch(scene.units[0]?.id ?? "", /^lbl-/, scene.id);
+  }
+  assert.ok(headings >= 20, `only ${headings} headings`);
+  const shownBefore = async (playId: string, words: string) => {
+    const units = expandStageNotes(allUnits(await loadPlay(playId)));
+    const before = units[units.findIndex((u) => u.type === "speech" && u.lines[0]?.text.startsWith(words)) - 1];
+    return before.type === "stage" ? before.text : before.id;
+  };
+  assert.equal(await shownBefore("WT", "Will you buy any tape"), "Song.");
+  assert.equal(await shownBefore("Tim", "Immortal gods, I crave no pelf"), "Apemantus’ grace.");
+  assert.equal(await shownBefore("Tmp", "Now my charms are all o’erthrown"), "spoken by Prospero.");
 });
 
 test("a direction has both its brackets, and a space before them", opts, async () => {

@@ -253,3 +253,15 @@ test("whoever speaks after leaving is listed, unless a note says that they are h
   assert.deepEqual(offStage(divided), [], "the second part has no note of its own");
   assert.deepEqual(offStage({ ...divided, speechReassignments: { "s3:s2": ["A", "B"] } }), ["A"], "it is another speech now");
 });
+
+test("a speech that begins with the direction \"A noise within\" is heard from off stage", () => {
+  const noted = (note: string) => {
+    const speech = makeSpeech("s3", "A", "one two|three four");
+    speech.lines[0].stageNote = note;
+    const units = [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "B", 10), makeDirection("out", "exit", ["A"]), speech, makeDirection("end", "exit", ["B"])];
+    return (cut: Partial<Cut> = {}) => findMissingDirections(makePlay([[units]]), makeCut(cut)).get("1.1")?.offStage ?? [];
+  };
+  assert.deepEqual(noted("A noise within:")(), []);
+  assert.deepEqual(noted("A noise within:")({ cutMap: { "s3-l1:sd": "cut" } }), ["A"]);
+  assert.deepEqual(noted("Aside.")(), ["A"]);
+});

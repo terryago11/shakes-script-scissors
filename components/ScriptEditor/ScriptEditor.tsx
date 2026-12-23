@@ -14,6 +14,7 @@ import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/
 import { characterNames } from "@/lib/cuts/directionText";
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
+import PrefaceBlock from "./PrefaceBlock";
 import DiffView from "./DiffView";
 import DraftPickers from "./DraftPickers";
 import { useCutSelection } from "./useCutSelection";
@@ -699,6 +700,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           />
         ) : (
           <div className={`px-4 pb-6 ${hasSceneBar ? "pt-12" : "pt-6"}`}>
+            {play.preface && viewMode === "standard" && !focusedSceneId && filteredCharacterIds.size === 0 && (
+              <PrefaceBlock preface={play.preface} />
+            )}
             {orderedGroups.map((group, i) => (
               <ActBlock
                 key={`${group.act.id}-${group.scenes[0].id}`}

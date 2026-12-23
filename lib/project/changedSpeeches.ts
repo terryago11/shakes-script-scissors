@@ -8,7 +8,7 @@ export interface ChangedSpeech {
   /**
    * The lines then and now, or once when they are the same: "404 413..416". A "*" is a stage direction
    * before a line ("*1174"), after its words ("1492*") or between them, with the number of characters
-   * that follow it ("967*8:967").
+   * that follow it ("967*8:967"). "*1168+24": another one stands before character 24 of what follows the first.
    */
   lines: string | [then: string, now: string];
   /**
@@ -24,7 +24,8 @@ export interface ChangedSpeech {
  * words they follow, left the closing bracket of six directions with the words after them, and kept the
  * line breaks inside the songs of The Two Noble Kinsmen. Of that play it lacked every direction inside
  * a speech and some lines, had page headings among the words, and made two lines of a verse line that
- * is too long for the printed page. Three wrong words of the source are corrected now (CORRECTED_WORDS).
+ * is too long for the printed page. It made one direction of two that stand apart in a line, and left out
+ * the headings of songs. Three wrong words of the source are corrected now (CORRECTED_WORDS).
  *
  * Made by comparing the text of every play as version 1.2.2 read it with the text now.
  */
@@ -41,7 +42,7 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
     },
   },
   AYL: {
-    "sp-1160": { lines: "1160..1167 *1168 1170", words: { 1168: [[0, 1168, 0], [23, 1168, 24]] } },
+    "sp-1160": { lines: ["1160..1167 *1168 1170", "1160..1167 *1168+24 1170"], words: { 1168: [[0, 1168, 0], [23, 1168, 24]] } },
     "sp-2569-p1": {
       lines: "2572..2573*12:2573..2575*28:2575..2576 *2577..2578 *2579",
       words: { 2577: [[0, 2577, 0], [2, 2577, 0]] },
@@ -183,10 +184,10 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
     "sp-2008": { lines: "2008 2010..2015", words: { 2008: [[0, 2008, 0], [5, 2008, 8]] } }, // "Go av"
   },
   Shr: {
-    "sp-0952-p0": { lines: "952..953 *954 956..957", words: { 954: [[0, 954, 0], [18, 954, 19]] } },
+    "sp-0952-p0": { lines: ["952..953 *954 956..957", "952..953 *954+19 956..957"], words: { 954: [[0, 954, 0], [18, 954, 19]] } },
   },
   Tmp: {
-    "sp-0626": { lines: "626 *627 629..632", words: { 627: [[0, 627, 0], [38, 627, 39]] } },
+    "sp-0626": { lines: ["626 *627 629..632", "626 *627+39 629..632"], words: { 627: [[0, 627, 0], [38, 627, 39]] } },
   },
   Tit: {
     "sp-1780": { lines: "1780..1784", words: { 1781: [[0, 1781, 0], [3, 1781, 4]] } },
@@ -232,6 +233,9 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
     },
     "sp-1203-p3": { lines: ["sp-1203-ab-7 1223..1240", "1222..1240"], words: { "sp-1203-ab-7": [[0, 1222, 0]] } },
     "sp-1335-p1": { lines: "1346 *1347..1349 *1350..1351", words: { 1350: [[0, 1350, 0], [19, 1350, 20]] } },
+  },
+  Tim: {
+    "sp-0377-p0": { lines: ["377..393", "377..383 *384..393"] },
   },
   TNK: {
     "sp-0001": { lines: ["1..33", "1..20 22..33"], words: { 18: [[0, 18, 0], [35, 18, 36]], 21: [[0, 20, 45]], 22: [[0, 22, 0], [16, 22, 17]] } },
@@ -765,5 +769,6 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
         ],
       },
     },
+    "sp-2196": { lines: ["2196..2205", "2196 *2197..2205"] },
   },
 };

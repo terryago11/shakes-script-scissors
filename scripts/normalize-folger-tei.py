@@ -235,7 +235,7 @@ def write_units(div):
         if tag == "stage":
             out.append(direction(unit))
         elif tag == "label":
-            out.append(f"<label>{escape(text_of(unit))}</label>")
+            out.append(f"<label{attributes(xml_id=unit.get(XML_ID))}>{escape(text_of(unit))}</label>")
         elif tag == "sp":
             speech = Speech(unit)
             out.append(f"<sp{attributes(who=unit.get('who'), xml_id=unit.get(XML_ID))}>")

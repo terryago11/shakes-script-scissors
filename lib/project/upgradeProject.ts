@@ -150,6 +150,14 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
     unit.type === "stage" && unit.id.replace(":a", "") === id.replace(":a", "")
   ))?.id;
 
+  // Version 1 made one direction of two that stand apart in a line. The second has to go too when that one was cut, or
+  // had other words
+  const laterDirections = after.flatMap((unit) => {
+    const [, lineId] = /^(.*?)(?::[ab])?:sd\d+$/.exec(unit.id) ?? [];
+    const old = before.find(({ id }) => id === `${lineId}:sd` || id === `${lineId}:a:sd`)?.id ?? "";
+    return cut.cutMap[old] === "cut" || cut.sdTextEdits?.[old] !== undefined ? [[unit.id, "cut" as const]] : [];
+  });
+
   const allMoved = linesThen.flatMap(({ id }) => piecesOf(id, words));
 
   /** Where characters `start` to `end` of a line of version 1 are now. Words that are gone give an empty stretch. */
@@ -300,7 +308,7 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
   return {
     ...cut,
     speechSplits: patch(cut.speechSplits, { [speechId]: newSplit }),
-    cutMap: perDirection(cutMap, {}) ?? {},
+    cutMap: { ...perDirection(cutMap, {}), ...Object.fromEntries(laterDirections) },
     lineCutMap: patch(perLine(cut.lineCutMap, () => []), cutLines),
     speechEdits: patch(
       ofOthers(cut.speechEdits),
@@ -391,7 +399,7 @@ function readLines(text: string): Line[] {
     const [start, ...others] = run.split("*");
     const lines = readRun(start);
     for (const other of others) {
-      const [, length, following] = /^(?:(\d+):)?(.*)$/.exec(other)!;
+      const [, length, following, later] = /^(?:(\d+):)?([^+]*)(.*)$/.exec(other)!;
       const before = lines.pop();
       const [after, ...rest] = readRun(following);
       lines.push({
@@ -399,6 +407,7 @@ function readLines(text: string): Line[] {
         stageNote: "*",
         stageNotePre: before && WORDS_BEFORE_DIRECTION,
         text: after ? WORDS.slice(0, +length || undefined) : "",
+        ...(later && { laterNotes: later.slice(1).split("+").map((at, i) => ({ stageNote: "*", at: +at, number: i + 2 })) }),
       }, ...rest);
     }
     return lines;

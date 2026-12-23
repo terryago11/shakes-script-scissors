@@ -3,6 +3,16 @@ export interface Play {
   title: string;
   acts: Act[];
   castList: Character[];
+  /** What was printed in front of the play and is not part of it. Nothing counts, times or exports it. */
+  preface?: Preface;
+}
+
+export interface Preface {
+  /** Its own heading */
+  title: string;
+  paragraphs: string[];
+  /** Where it comes from, for readers */
+  source: string;
 }
 
 export interface Act {
@@ -65,7 +75,7 @@ export interface Line {
    *  Used for proportional ch-based indent so the fragment visually "completes" the line. */
   partIndentChars?: number;
   /** Inline stage direction extracted from a <stage> element inside this verse/prose line.
-   *  `text` is what is spoken after it: empty when the direction ends the line. */
+   *  `text` is everything spoken after it: empty when the direction ends the line. */
   stageNote?: string;
   /** What is spoken before the inline direction. Absent when the direction starts the line. */
   stageNotePre?: string;
@@ -75,6 +85,17 @@ export interface Line {
   stageNoteType?: StageDirection["stageType"];
   /** Character IDs the inline direction names: those it moves, if it is an entrance or exit */
   stageNoteCharacters?: string[];
+  /** The other directions in this line, in order, where words stand between them and the one before */
+  laterNotes?: LaterNote[];
+}
+
+/** A second direction inside a line ("[To Lords.] Support him by the arm. [To Orlando.] Give me your hand") */
+export interface LaterNote extends Pick<Line, "stageNoteType" | "stageNoteCharacters"> {
+  stageNote: string;
+  /** The character of the line's `text` it stands before */
+  at: number;
+  /** 2 for the second direction of the printed line. Its id has this number. */
+  number: number;
 }
 
 export interface StageDirection {

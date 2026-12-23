@@ -86,6 +86,7 @@ test("words cut in a project saved by version 1 stay cut where the text is read 
     ["TN", "sp-1170:sn4", { type: "cut", lineId: "ftln-1174", start: 0, end: 47 }, 1175, "I am above thee, but be not afraid of greatness."],
     ["TN", "sp-1166", { type: "cut", lineId: "ftln-1166", start: 8, end: 17 }, 1166, "And then behind."],
     ["AYL", "sp-1160:sn8", { type: "cut", lineId: "ftln-1168", start: 23, end: 27 }, 1168, "Support him by the arm. me your hand,"],
+    ["AYL", "sp-1160:sn8", { type: "cut", lineId: "ftln-1168", start: 11, end: 31 }, 1168, "Support him your hand,"],
     ["LLL", "sp-2391:sn1", { type: "cut", lineId: "ftln-2392", start: 17, end: 20 }, 2392, "You gave me this. take it, sir, again."],
     ["MND", "sp-2119:sn20:sn3", { type: "cut", lineId: "ftln-2142", start: 0, end: 7 }, 2142, "adieu, adieu."],
     // ") An honest, willing, kind fellow": the bracket belongs to the direction before it, "(Rugby exits.)"
@@ -398,6 +399,26 @@ test("new words for a direction that version 1 printed twice are kept, whichever
   }
 });
 
+test("two directions that version 1 had as one go together when that one was cut or worded anew", opts, async () => {
+  const shown = async (playId: string, lineId: string, cut: Partial<Cut>) => {
+    const scene = (await loadPlay(playId)).acts.flatMap((a) => a.scenes)
+      .find((s) => s.units.some((u) => u.type === "speech" && u.lines.some((l) => l.id === lineId)))!;
+    return buildSceneView(scene, open(playId, makeCut(cut)), []).flatMap((item) => (
+      item.type === "stage" && item.id.startsWith(`${lineId}:`) && item.resolved.status === "kept" ? [item.text] : []
+    ));
+  };
+  for (const [playId, lineId, first, second] of [
+    ["AYL", "ftln-1168", "To Lords.", "To Orlando."],
+    ["Shr", "ftln-0954", "To Hortensio as Litio.", "To Lucentio as Cambio."],
+    ["Tmp", "ftln-0627", "To Miranda.", "To Ferdinand."],
+  ]) {
+    const old = `${lineId}:sd`;
+    assert.deepEqual(await shown(playId, lineId, {}), [first, second]);
+    assert.deepEqual(await shown(playId, lineId, { cutMap: { [old]: "cut" } }), []);
+    assert.deepEqual(await shown(playId, lineId, { sdTextEdits: { [old]: "To both." } }), ["To both."]);
+  }
+});
+
 test("a word added at the end of a part stays there when a later split made the part shorter", opts, async () => {
   const { lines } = whatIsLeft(await loadPlay("Rom"), divideNurse({
     speechEdits: edits({ "sp-1281:sn4": [{ type: "insert", lineId: "ftln-1285:a", offset: 13, text: " alone " }] }),
@@ -494,15 +515,15 @@ test("the speeches with a direction inside are listed for old projects as the pl
     const now: Record<string, string[]> = {};
     for (const unit of play.acts.flatMap((a) => a.scenes).flatMap((s) => s.units)) {
       if (unit.type !== "speech") continue;
-      const directions = unit.lines.filter((line) => line.stageNote).map(({ id, stageNotePre, text }) => (
-        `${id} ${!text ? "after" : stageNotePre ? text.length : "before"}`
+      const directions = unit.lines.filter((line) => line.stageNote).map(({ id, stageNotePre, text, laterNotes = [] }) => (
+        `${[id, ...laterNotes.map(({ at }) => at)].join("+")} ${!text ? "after" : stageNotePre ? text.length : "before"}`
       ));
       if (directions.length > 0) now[unit.id] = directions;
     }
     const listed = Object.entries({ ...SPEECHES_WITH_DIRECTIONS[playId], ...CHANGED_SPEECHES[playId] }).map(([id, speech]) => {
       const lines = typeof speech === "string" ? speech : [speech.lines].flat().at(-1)!;
       const directions = [...lines.matchAll(/([^\s.*]*)\*(?:(\d+):)?([^\s.*]*)/g)].map(([, before, length, after]) => (
-        `ftln-${(before || after).padStart(4, "0")} ${!after ? "after" : length ?? "before"}`
+        `ftln-${(before || after).replace(/^\d+/, (n) => n.padStart(4, "0"))} ${!after ? "after" : length ?? "before"}`
       ));
       return [id, directions] as const;
     });

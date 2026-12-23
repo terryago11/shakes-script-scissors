@@ -165,7 +165,7 @@
 <div type="scene" n="1" xml:id="TNK.1.1">
 <head>Scene 1</head>
 <stage type="entrance" who="#Hymen_TNK #Boy_TNK #NYMPHS_TNK #Theseus_TNK #Hippolyta_TNK #Pirithous_TNK #Emilia_TNK #Artesius_TNK #ATTENDANTS_TNK" xml:id="stg-0033.2">Music. Enter Hymen with a torch burning, a Boy in a white robe before, singing and strewing flowers. After Hymen, a Nymph encompassed in her tresses, bearing a wheaten garland; then Theseus between two other Nymphs with wheaten chaplets on their heads. Then Hippolyta, the bride, led by Pirithous, and another holding a garland over her head, her tresses likewise hanging. After her, Emilia, holding up her train. Then Artesius and Attendants.</stage>
-<label>The Song, sung by the Boy.</label>
+<label xml:id="lbl-0001">The Song, sung by the Boy.</label>
 <sp who="#Boy_TNK" xml:id="sp-0034">
 <speaker></speaker>
 <seg type="song">
@@ -1030,7 +1030,7 @@
 <div type="scene" n="5" xml:id="TNK.1.5">
 <head>Scene 5</head>
 <stage type="entrance" who="#QUEENS.1_TNK #QUEENS.2_TNK #QUEENS.3_TNK" xml:id="stg-0610.2">Music. Enter the Queens with the hearses of their knights, in a funeral solemnity, &amp;c.</stage>
-<label>The dirge.</label>
+<label xml:id="lbl-0002">The dirge.</label>
 <sp who="#QUEENS.1_TNK #QUEENS.2_TNK #QUEENS.3_TNK" xml:id="sp-0611">
 <speaker></speaker>
 <seg type="song">
