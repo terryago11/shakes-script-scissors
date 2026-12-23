@@ -34,7 +34,7 @@ Click **✎ Edit** in the script to see these tools.
 
 | Feature | Details |
 |---------|---------|
-| **Cut** | Drag across any text, from one word to several speeches, or click **✂ cut** beside a name for the whole speech. On a touch screen, select text and tap **✂ Cut selection** |
+| **Cut** | Drag across any text, from one word to several speeches, or click **✂ cut** beside a name for the whole speech. For a long passage, click where it begins and **Shift**+click where it ends. On a touch screen, select text and tap **✂ Cut selection** |
 | **Insert words** | Click in a line and type. Added words are green and underlined |
 | **Insert a speech** | **+ Insert here** between any two speeches, for any character. Marked "inserted" |
 | **Restore** | Bring back a speech, a stage direction or its printed words, or every cut in a scene |
@@ -182,6 +182,8 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 | **Cmd/Ctrl+F** | Script, Cue Scripts | Find |
 | **Enter**, **Shift+Enter** | Find in the script | Next match, previous match |
 | **Esc** | Find, edit mode, any dialog | Close, or leave edit mode |
+| **Shift**+click | Cut tool | Cut from the last click to here |
+| Double click, triple click | Cut tool | Cut the word, cut the line |
 | **Cmd/Ctrl+Z** | Edit mode | Undo |
 | **Cmd/Ctrl+Shift+Z**, **Ctrl+Y** | Edit mode | Redo |
 | **Space**, **→** | Line Buddy | Reveal the next speech |
