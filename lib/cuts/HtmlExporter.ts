@@ -217,7 +217,7 @@ function buildScriptData(
  * Generate a self-contained HTML mini-app of the cut script.
  *
  * Features embedded in the output file (no server required):
- * - Three view modes: Clean (default) / Standard (strikethrough cuts) / Diff (side-by-side)
+ * - Three view modes: Clean (default) / Standard (strikethrough cuts) / Side by side
  * - Character filter sidebar — click to isolate one character's lines
  * - Sticky top bar with title, mode switcher, scene jump select, and print button
  * - Correct project name, character aliases, speech reassignments, scene order, pauses
@@ -269,7 +269,7 @@ body{font-family:Georgia,'Times New Roman',serif;font-size:14px;line-height:1.65
 #mode-group{display:flex;gap:3px;flex-shrink:0}
 .mode-btn{padding:3px 9px;border:1px solid #d6d3d1;border-radius:4px;background:#fff;font-size:12px;cursor:pointer;color:#57534e;font-family:Georgia,serif;transition:all .15s}
 .mode-btn.active{background:#fbbf24;border-color:#f59e0b;color:#1c1917;font-weight:600}
-#scene-jump{padding:3px 6px;border:1px solid #d6d3d1;border-radius:4px;font-size:12px;color:#57534e;background:#fff;font-family:Georgia,serif;cursor:pointer;max-width:140px;flex-shrink:0}
+#scene-jump{padding:3px 6px;border:1px solid #d6d3d1;border-radius:4px;font-size:12px;color:#57534e;background:#fff;font-family:Georgia,serif;cursor:pointer;max-width:140px;min-width:0}
 #print-btn{margin-left:auto;padding:4px 10px;background:#292524;color:#fff;border:none;border-radius:4px;font-size:12px;cursor:pointer;font-family:Georgia,serif;flex-shrink:0}
 #print-btn:hover{background:#1c1917}
 .page-header{text-align:center;margin-bottom:40px;padding-bottom:20px;border-bottom:1px solid #d6d3d1}
@@ -545,7 +545,7 @@ document.addEventListener('DOMContentLoaded',function(){
     <div id="mode-group">
       <button class="mode-btn active" data-mode="clean" onclick="SSS.setMode('clean')">Clean</button>
       <button class="mode-btn" data-mode="standard" onclick="SSS.setMode('standard')">Standard</button>
-      <button class="mode-btn" data-mode="diff" onclick="SSS.setMode('diff')">Diff</button>
+      <button class="mode-btn" data-mode="diff" onclick="SSS.setMode('diff')">Side by side</button>
     </div>
     <select id="scene-jump"><option value="">Jump to scene…</option></select>
     <button id="print-btn" onclick="window.print()">Print</button>

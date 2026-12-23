@@ -65,6 +65,11 @@ test("exports survive awkward names and pasted control characters", async () => 
   assert.ok((await renderScriptDocx(play, cut, "standard")).length > 0);
 });
 
+test("the exported HTML names its three views as the app does", () => {
+  const names = [...generateScriptHtml(play, makeCut()).matchAll(/class="mode-btn.*>(.+)<\/button>/g)].map((m) => m[1]);
+  assert.deepEqual(names, ["Clean", "Standard", "Side by side"]);
+});
+
 test("saving and opening a project keeps everything in it", () => {
   const cut: Required<Omit<Cut, "id" | "name" | "createdAt">> & Cut = {
     id: "c", name: "n", createdAt: "x", cutMap: { s1: "cut" }, lineCutMap: { l1: "cut" },
