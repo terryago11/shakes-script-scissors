@@ -1,23 +1,19 @@
-import type { Play } from "@/types/play";
 import type { Actor } from "@/types/project";
 
 interface Props {
   actor: Actor;
-  counts: { characters: string[]; original: number; afterCut: number };
-  play: Play;
+  counts: { original: number; afterCut: number };
+  /** The characters they play, as this cut calls them */
+  charNames: string;
   isFiltered?: boolean;
   onClick?: () => void;
   /** When true, hide original counts and delta percentage (clean mode) */
   hideOriginal?: boolean;
 }
 
-export default function ActorRow({ actor, counts, play, isFiltered, onClick, hideOriginal }: Props) {
-  const { original, afterCut, characters } = counts;
+export default function ActorRow({ actor, counts, charNames, isFiltered, onClick, hideOriginal }: Props) {
+  const { original, afterCut } = counts;
   const pct = original > 0 ? afterCut / original : 1;
-
-  const charNames = characters
-    .map((cId) => play.castList.find((c) => c.id === cId)?.name || cId)
-    .join(", ");
 
   return (
     <div

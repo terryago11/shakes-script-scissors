@@ -339,8 +339,8 @@ export default function LineCountPanel({
                 <ActorRow
                   key={actor.id}
                   actor={actor}
-                  counts={activeCounts.byActor[actor.id] || { characters: [], original: 0, afterCut: 0 }}
-                  play={play}
+                  counts={activeCounts.byActor[actor.id]}
+                  charNames={activeCounts.byActor[actor.id].characters.map((id) => resolveCharacterName(id, characterAliases, play.castList)).join(", ")}
                   isFiltered={isFiltered}
                   onClick={onFilterActor ? () => handleActorClick(actor.id) : undefined}
                   hideOriginal={isClean}

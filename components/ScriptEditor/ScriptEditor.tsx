@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Play, Act, Scene, ScriptUnit, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
-import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/projectUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEngine";
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
@@ -440,7 +440,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   }
 
   const filterLabel = filter && (filter.type === "character"
-    ? play.castList.find((c) => c.id === filter.id)?.name
+    ? resolveCharacterName(filter.id, activeCut.characterAliases, play.castList)
     : actors.find((a) => a.id === filter.id)?.name) || filter?.id;
 
   // Neighbouring scenes of one act share a heading. A moved scene can give an act two headings.
