@@ -124,8 +124,6 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const leftDiffCut = project.cuts.find((c) => c.id === diffLeftId) ?? activeCut;
   const rightDiffCut = project.cuts.find((c) => c.id === diffRightId) ?? null;
   const shownCut = isDiff ? leftDiffCut : activeCut;
-  // Side by side can show any cut, but edits always go to the active one
-  const canEdit = shownCut.id === activeCut.id;
 
   const views = useMemo(() => buildViews(play, shownCut), [play, shownCut]);
   const rightViews = useMemo(() => (isDiff ? buildViews(play, rightDiffCut ?? ORIGINAL_TEXT) : null), [play, isDiff, rightDiffCut]);
@@ -166,9 +164,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     setWpm(settings?.wordsPerMinute ?? DEFAULT_WPM);
   }, [settings?.wordsPerMinute, setWpm]);
 
-  // Clean view hides cut words, so a selection there cannot say what to cut
+  // The other views are for reading: Clean hides what is cut, and Side by side can show any two drafts
   useEffect(() => {
-    if (viewMode === "clean") setActiveTool("none");
+    if (viewMode !== "standard") setActiveTool("none");
   }, [viewMode, setActiveTool]);
 
   // Esc leaves edit mode; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. While the user
@@ -241,9 +239,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
 
   // Tell the toolbar which units the active tool has changed
   useEffect(() => {
-    const items = canEdit ? sceneOrder.flatMap((sceneId) => views.get(sceneId) ?? []) : [];
+    const items = sceneOrder.flatMap((sceneId) => views.get(sceneId) ?? []);
     setEdits(activeTool, buildEditIndex(items, activeCut, activeTool));
-  }, [views, sceneOrder, canEdit, activeCut, activeTool, setEdits]);
+  }, [views, sceneOrder, activeCut, activeTool, setEdits]);
 
   /** Scroll to something in the script, first opening the act and scene it is in. */
   function reveal(selector: string, sceneId: string | undefined) {
@@ -434,7 +432,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     });
   }
 
-  const { pending: hasPendingCut, cutPending } = useCutSelection(scriptColRef, activeTool === "cut" && canEdit, handleCutSelection);
+  const { pending: hasPendingCut, cutPending } = useCutSelection(scriptColRef, activeTool === "cut", handleCutSelection);
 
   function toggleAct(actId: string) {
     const isCollapsing = !collapsedActs.has(actId);
@@ -707,9 +705,6 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             actors={actors}
             filteredCharacterIds={filteredCharacterIds}
             focusedSceneId={focusedSceneId}
-            onRestoreSpeech={canEdit ? handleRestoreSpeech : null}
-            onRestoreUnits={canEdit ? handleRestoreUnits : null}
-            onCutUnit={canEdit ? handleCutUnit : null}
             cuts={project.cuts}
             activeCutId={activeCut.id}
             onSetDiffLeft={setDiffLeftId}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import type { Act, Character, Play, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { involves, ORIGINAL_TEXT, pairViews, type ScriptItem } from "@/lib/cuts/scriptView";
@@ -9,6 +9,7 @@ import SpeechBlock from "./SpeechBlock";
 import StageDirectionBlock from "./StageDirectionBlock";
 import InsertionBlock from "./InsertionBlock";
 import InsertedSDBlock from "./InsertedSDBlock";
+import PauseIndicator from "./PauseIndicator";
 
 interface Props {
   play: Play;
@@ -24,10 +25,6 @@ interface Props {
   actors: Actor[];
   filteredCharacterIds?: Set<string>;
   focusedSceneId: string | null;
-  /** Null when the left column is not the active cut, so nothing in it can be edited */
-  onCutUnit: ((unitId: string) => void) | null;
-  onRestoreUnits: ((unitIds: string[]) => void) | null;
-  onRestoreSpeech: ((unitId: string) => void) | null;
   /** All cuts in the project, for the pickers */
   cuts: Cut[];
   activeCutId: string;
@@ -35,19 +32,22 @@ interface Props {
   onSetDiffRight: (id: string | null) => void;
 }
 
-/** One side of a row: the parts of a unit as one version has them. */
-function Column({ items, cut, castList, charColor, onCutUnit, onRestoreUnits, onRestoreSpeech }: {
+/** One side of a row: the parts of a unit as one version has them. Without onCut and onRestore, they are read-only. */
+function Column({ items, cut, castList, charColor }: {
   items: ScriptItem[];
   cut: Cut;
   castList: Character[];
   charColor: Record<string, string>;
-} & Partial<Pick<Props, "onCutUnit" | "onRestoreUnits" | "onRestoreSpeech">>) {
+}) {
   return items.map((item) => {
     if (item.type === "divider") {
       return (
-        <div key={item.id} className="text-center text-xs font-bold text-amber-600 dark:text-amber-400 my-2">
-          Part {item.label}
-        </div>
+        <Fragment key={item.id}>
+          {item.pause && <PauseIndicator {...item.pause} />}
+          <div className="text-center text-xs font-bold text-amber-600 dark:text-amber-400 my-2">
+            Part {item.label}
+          </div>
+        </Fragment>
       );
     }
     if (item.type === "speech") {
@@ -69,8 +69,6 @@ function Column({ items, cut, castList, charColor, onCutUnit, onRestoreUnits, on
           castList={castList}
           characterAliases={cut.characterAliases}
           speechReassignedTo={cut.speechReassignments?.[item.id] ?? null}
-          onCut={onCutUnit ? () => onCutUnit(item.id) : undefined}
-          onRestore={onRestoreSpeech ? () => onRestoreSpeech(item.id) : undefined}
         />
       );
     }
@@ -79,15 +77,7 @@ function Column({ items, cut, castList, charColor, onCutUnit, onRestoreUnits, on
     return insertedSD ? (
       <InsertedSDBlock key={item.id} sd={insertedSD} status={status} castList={castList} characterAliases={cut.characterAliases} />
     ) : (
-      <StageDirectionBlock
-        key={item.id}
-        stage={unit}
-        status={status}
-        cut={cut}
-        castList={castList}
-        onCut={onCutUnit ? () => onCutUnit(item.id) : undefined}
-        onRestore={onRestoreUnits && cut.cutMap[item.id] === "cut" ? () => onRestoreUnits([item.id]) : undefined}
-      />
+      <StageDirectionBlock key={item.id} stage={unit} status={status} cut={cut} castList={castList} />
     );
   });
 }
@@ -98,7 +88,6 @@ function isCut(item: ScriptItem): boolean {
 
 export default function DiffView({
   play, orderedGroups, leftCut, rightCut, leftViews, rightViews, assignments, actors, filteredCharacterIds, focusedSceneId,
-  onCutUnit, onRestoreUnits, onRestoreSpeech,
   cuts, activeCutId, onSetDiffLeft, onSetDiffRight,
 }: Props) {
   const right = rightCut ?? ORIGINAL_TEXT;
@@ -202,8 +191,7 @@ export default function DiffView({
                           : row.right.length === 0 ? "border-green-300"
                           : "border-amber-300"
                         }`}>
-                          <Column items={row.left} cut={leftCut} {...shared}
-                            onCutUnit={onCutUnit} onRestoreUnits={onRestoreUnits} onRestoreSpeech={onRestoreSpeech} />
+                          <Column items={row.left} cut={leftCut} {...shared} />
                         </div>
                         <div className="w-px bg-stone-100 dark:bg-stone-800 shrink-0" />
                         <ViewModeProvider forceValue="standard">
@@ -216,6 +204,13 @@ export default function DiffView({
                       </div>
                     );
                   })}
+                </div>
+                <div className="flex">
+                  {[leftCut, right].map(({ pauses }, side) => (
+                    <div key={side} className="flex-1 min-w-0">
+                      {pauses?.[`after:${scene.id}`] && <PauseIndicator {...pauses[`after:${scene.id}`]} />}
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}

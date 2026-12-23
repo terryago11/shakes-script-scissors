@@ -659,13 +659,12 @@ function NavEditModeButton({ onActivated }: { onActivated?: () => void }) {
   return (
     <button
       onClick={() => {
-        // Clean view is read-only; switch to standard before entering edit mode
-        if (viewMode === "clean") setViewMode("standard");
+        setViewMode("standard"); // the other views are read-only
         setActiveTool("cut");
         onActivated?.();
       }}
       className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800 hover:text-amber-700 dark:hover:text-amber-400 transition-colors shrink-0"
-      title={viewMode === "clean" ? "Enter edit mode (will switch to Standard view)" : "Enter edit mode"}
+      title={viewMode === "standard" ? "Enter edit mode" : "Enter edit mode (will switch to Standard view)"}
     >
       ✎ Edit
     </button>

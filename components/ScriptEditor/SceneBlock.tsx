@@ -114,9 +114,9 @@ export default function SceneBlock({
   }
 
   // Insert zones are available when the Insert tool is active
-  const canInsert = activeTool === "insert" && viewMode !== "diff";
+  const canInsert = activeTool === "insert";
   // Insert SD zones are available when the Edit SDs tool is active
-  const canInsertSD = activeTool === "edit-sds" && viewMode !== "diff";
+  const canInsertSD = activeTool === "edit-sds";
 
   // Who is on stage just before each unit in this cut (⟳ sync exits, "ALL" for speakers), and who
   // could come on at each entrance (⟳ sync entrances): the scene has no entrance for them, and they
