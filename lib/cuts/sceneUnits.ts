@@ -20,7 +20,7 @@ export interface KeptLine {
 export interface ResolvedSpeech {
   unit: Speech;
   status: "kept" | "cut";
-  /** Lines with something left to say. Empty when the speech is cut. */
+  /** Lines with something left to say. Empty when the speech is cut, or has no words in the text either. */
   keptLines: KeptLine[];
   keptWords: number;
   originalWords: number;
@@ -105,7 +105,10 @@ export function isReassigned(cut: Cut, speech: Speech): boolean {
 function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): ResolvedSpeech {
   const allOps = cut.speechEdits?.[speech.id]?.ops ?? [];
   const keptLines: KeptLine[] = [];
-  if (savedStatus(cut, speech.id) === "kept") {
+  const isKept = savedStatus(cut, speech.id) === "kept";
+  // "MARINA [sings]" has no words in the text, so none can be missing
+  const hasWords = speech.lines.some((line) => line.text.trim());
+  if (isKept) {
     for (const line of speech.lines) {
       if (cut.lineCutMap?.[line.id] === "cut") continue;
       const ops = allOps.filter((op) => op.lineId === line.id);
@@ -119,7 +122,7 @@ function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): Resol
   }
   return {
     unit: speech,
-    status: keptLines.length > 0 ? "kept" : "cut",
+    status: isKept && (keptLines.length > 0 || !hasWords) ? "kept" : "cut",
     keptLines,
     keptWords: keptLines.reduce((sum, l) => sum + countWords(l.text), 0),
     originalWords: speech.lines.reduce((sum, l) => sum + countWords(l.text), 0),
