@@ -14,6 +14,7 @@ import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
 import DiffView from "./DiffView";
+import DraftPickers from "./DraftPickers";
 import { useCutSelection } from "./useCutSelection";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
@@ -486,9 +487,12 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   };
 
   // The bar that is fixed under the page header, if any, covers the top of both columns
-  const hasSceneBar = !isDiff && Boolean(focusedSceneId || contextLabel);
+  const hasSceneBar = Boolean(focusedSceneId || contextLabel);
   const barHeight = searchOpen ? "3rem" : hasSceneBar ? "1.8rem" : "0rem";
+  const sceneBarBottom = `calc(3.5rem + ${barHeight})`;
+  // Below it: who is shown, or side by side the names of the two drafts
   const hasFilterBar = Boolean(filterLabel) && !isDiff;
+  const secondBarHeight = isDiff ? "2.25rem" : hasFilterBar ? "2.7rem" : "0rem";
 
   const sidebar = (
     <>
@@ -532,7 +536,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   return (
     <>
     {/* Focus mode strip — same shape/size as context strip, fixed below navbar */}
-    {focusedSceneId && !isDiff && !searchOpen && (
+    {focusedSceneId && !searchOpen && (
       <div className="no-print fixed top-14 left-0 right-0 z-30">
         <div className="flex items-center bg-amber-50/95 dark:bg-amber-950/95 backdrop-blur-sm border-b border-amber-200 dark:border-amber-900">
           <button
@@ -550,7 +554,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     )}
 
     {/* Context strip — fixed below navbar, doubles as scene jumper + focus toggle */}
-    {contextLabel && !focusedSceneId && !isDiff && !searchOpen && (
+    {contextLabel && !focusedSceneId && !searchOpen && (
       <div data-scene-picker className="no-print fixed top-14 left-0 right-0 z-30">
         <div className="flex items-center bg-white/95 dark:bg-stone-950/95 backdrop-blur-sm border-b border-stone-100 dark:border-stone-800">
           {/* Focus toggle */}
@@ -608,11 +612,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         ref={scriptColRef}
         className={`flex-1 min-w-0 overflow-x-clip ${activeTool === "cut" ? "cursor-crosshair select-text" : ""}`}
         // A scene that is jumped to stops below the bars
-        style={{ "--bars-bottom": `calc(3.5rem + ${barHeight} + ${hasFilterBar ? "2.7rem" : "0rem"})` } as React.CSSProperties}
+        style={{ "--scene-bar-bottom": sceneBarBottom, "--bars-bottom": `calc(${sceneBarBottom} + ${secondBarHeight})` } as React.CSSProperties}
       >
         {/* Filter badge — shown when filtering by character/actor */}
         {hasFilterBar && (
-          <div className="no-print sticky z-20 bg-white dark:bg-stone-950" style={{ top: `calc(3.5rem + ${barHeight})` }}>
+          <div className="no-print sticky top-(--scene-bar-bottom) z-20 bg-white dark:bg-stone-950">
             <div className="px-4 py-2 border-b border-stone-100 dark:border-stone-800 flex items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 px-2 py-1 rounded">
                 <span>Showing: <strong>{filterLabel}</strong></span>
@@ -620,6 +624,17 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
               </div>
             </div>
           </div>
+        )}
+
+        {isDiff && (
+          <DraftPickers
+            cuts={project.cuts}
+            activeCutId={activeCut.id}
+            leftId={leftDiffCut.id}
+            rightId={rightDiffCut?.id ?? ""}
+            onSetLeft={(id) => keepPlace(() => setDiffLeftId(id))}
+            onSetRight={(id) => keepPlace(() => setDiffRightId(id))}
+          />
         )}
 
         {/* In-script search bar — fixed so it floats over the content regardless of scroll position */}
@@ -678,10 +693,6 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             actors={actors}
             filteredCharacterIds={filteredCharacterIds}
             focusedSceneId={focusedSceneId}
-            cuts={project.cuts}
-            activeCutId={activeCut.id}
-            onSetDiffLeft={setDiffLeftId}
-            onSetDiffRight={setDiffRightId}
           />
         ) : (
           <div className={`px-4 pb-6 ${hasSceneBar ? "pt-12" : "pt-6"}`}>
@@ -708,7 +719,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       {!isDiff && (
         <div
           className="no-print hidden lg:block w-72 shrink-0 border-l border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 sticky self-start overflow-y-auto"
-          style={{ marginTop: barHeight, top: `calc(3.5rem + ${barHeight})`, height: `calc(100vh - 3.5rem - ${barHeight})` }}
+          style={{ marginTop: barHeight, top: sceneBarBottom, height: `calc(100vh - ${sceneBarBottom})` }}
         >
           {sidebar}
         </div>

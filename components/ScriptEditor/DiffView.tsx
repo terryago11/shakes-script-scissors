@@ -25,11 +25,6 @@ interface Props {
   actors: Actor[];
   filteredCharacterIds?: Set<string>;
   focusedSceneId: string | null;
-  /** All cuts in the project, for the pickers */
-  cuts: Cut[];
-  activeCutId: string;
-  onSetDiffLeft: (id: string | null) => void;
-  onSetDiffRight: (id: string | null) => void;
 }
 
 /** One side of a row: the parts of a unit as one version has them. Without onCut and onRestore, they are read-only. */
@@ -88,7 +83,6 @@ function isCut(item: ScriptItem): boolean {
 
 export default function DiffView({
   play, orderedGroups, leftCut, rightCut, leftViews, rightViews, assignments, actors, filteredCharacterIds, focusedSceneId,
-  cuts, activeCutId, onSetDiffLeft, onSetDiffRight,
 }: Props) {
   const right = rightCut ?? ORIGINAL_TEXT;
   const rowsByScene = useMemo(
@@ -104,51 +98,10 @@ export default function DiffView({
   const filter = filteredCharacterIds?.size ? filteredCharacterIds : null;
   const shared = { castList: play.castList, charColor };
 
-  const selectCls = "text-xs bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-amber-400 max-w-[180px] truncate";
   const sameCut = leftCut.id === right.id;
 
   return (
-    <div className="px-4 py-6">
-      {/* Column header strip — shows cut pickers when multiple cuts exist */}
-      <div className="flex items-stretch mb-4 gap-0">
-        <div className="flex-1 min-w-0 flex items-center gap-2 px-1 text-xs font-medium text-stone-400 dark:text-stone-400">
-          <span className="shrink-0">Left:</span>
-          {cuts && cuts.length > 1 && onSetDiffLeft ? (
-            <select
-              value={leftCut.id}
-              onChange={(e) => onSetDiffLeft(e.target.value || null)}
-              className={selectCls}
-            >
-              {cuts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}{c.id === activeCutId ? " ●" : ""}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span>{leftCut.name}</span>
-          )}
-        </div>
-        <div className="w-px bg-stone-100 dark:bg-stone-800 shrink-0" />
-        <div className="flex-1 min-w-0 flex items-center gap-2 px-1 text-xs font-medium text-stone-400 dark:text-stone-400">
-          <span className="shrink-0">Right:</span>
-          {cuts && onSetDiffRight ? (
-            <select
-              value={right.id}
-              onChange={(e) => onSetDiffRight(e.target.value || null)}
-              className={selectCls}
-            >
-              <option value="">Original text</option>
-              {cuts.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          ) : (
-            <span>Original</span>
-          )}
-        </div>
-      </div>
-
+    <div className="px-4 pb-6 pt-12">
       {sameCut && (
         <div className="mb-4 text-xs text-stone-400 dark:text-stone-500 italic px-1">
           Both columns showing the same cut.
