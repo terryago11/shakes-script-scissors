@@ -285,13 +285,17 @@ test("a division after the second part of a speech stays after the speech when i
 
 test("an interval after an added speech that was removed again stays at the end of the scene", opts, async () => {
   const play = await loadPlay("Mac");
-  const cut = open("Mac", makeCut({
-    sceneSubdivisions: { "Mac-a1-s5": [{ id: "d", afterUnitId: "removed" }] },
-    pauses: { "after:Mac-a1-s5:p0": { name: "Interval", minutes: 15 } },
-  }));
-  assert.deepEqual(divisions(play, cut, "Mac-a1-s5"), []);
-  assert.deepEqual(cut.pauses?.["after:Mac-a1-s5"], { name: "Interval", minutes: 15 });
-  assert.equal(computeStageTime(play, cut).pauseMinutes, 15);
+  // Where the scene has a pause at its end already, the longer one stays
+  for (const atEnd of [undefined, { name: "Scene change", minutes: 2 }, { name: "Dinner", minutes: 60 }]) {
+    const cut = open("Mac", makeCut({
+      sceneSubdivisions: { "Mac-a1-s5": [{ id: "d", afterUnitId: "removed" }] },
+      pauses: { "after:Mac-a1-s5:p0": { name: "Interval", minutes: 15 }, ...(atEnd && { "after:Mac-a1-s5": atEnd }) },
+    }));
+    const longer = atEnd?.minutes === 60 ? atEnd : { name: "Interval", minutes: 15 };
+    assert.deepEqual(divisions(play, cut, "Mac-a1-s5"), []);
+    assert.deepEqual(cut.pauses?.["after:Mac-a1-s5"], longer);
+    assert.equal(computeStageTime(play, cut).pauseMinutes, longer.minutes);
+  }
 });
 
 test("the speeches with a direction inside are listed for old projects as the plays have them now", opts, async () => {
