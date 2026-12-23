@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Play, Act, Scene, ScriptUnit, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
@@ -24,6 +24,7 @@ import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useSearch } from "@/lib/ui/SearchContext";
 import { usePlay } from "@/lib/ui/usePlay";
+import { keepPlace, scenesOnPage, topOfScript } from "@/lib/ui/scriptPlace";
 
 const DEFAULT_WPM = 135;
 
@@ -46,15 +47,6 @@ function buildViews(play: Play, cut: Cut): Map<string, ScriptItem[]> {
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("input, textarea, select, [contenteditable]") !== null;
-}
-
-function scenesOnPage(column: HTMLElement): Element[] {
-  return [...column.querySelectorAll("[id^='scene-']")];
-}
-
-/** Where the script begins to show, below the page header and the bars under it */
-function topOfScript(scenes: Element[]): number {
-  return scenes.length > 0 ? parseFloat(getComputedStyle(scenes[0]).scrollMarginTop) : 0;
 }
 
 interface Props {
@@ -178,7 +170,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       if (isTyping(e.target)) return;
       const key = e.key.toLowerCase();
       if (e.key === "Escape") {
-        setActiveTool("none");
+        keepPlace(() => setActiveTool("none"));
       } else if ((e.metaKey || e.ctrlKey) && (key === "z" || key === "y")) {
         e.preventDefault();
         dispatch({ type: key === "y" || e.shiftKey ? "REDO" : "UNDO" });
@@ -276,9 +268,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   /** The scene name and the On Stage panel go with the scene at the top of the screen. */
   const followScript = useCallback(() => {
     if (jumpingRef.current) return;
-    const scenes = scenesOnPage(scriptColRef.current!);
     // A heading just below the bars already names the scene the user is in
-    const scene = scenes.find((element) => element.getBoundingClientRect().bottom > topOfScript(scenes) + 80);
+    const top = topOfScript() + 80;
+    const scene = scenesOnPage().find((element) => element.getBoundingClientRect().bottom > top);
     if (scene) setActiveSceneId(scene.id.replace(/^scene-/, ""));
   }, [setActiveSceneId, jumpingRef]);
 
@@ -294,29 +286,10 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // Scenes can come and go without any scrolling
   useEffect(followScript, [followScript, shownCut.id, viewMode, focusedSceneId, filteredCharacterIds, collapsedActs]);
 
-  /** Make a change that adds or hides parts of the script, and keep what the user is reading on the screen. */
-  function keepPlace(change: () => void) {
-    const column = scriptColRef.current!;
-    const top = topOfScript(scenesOnPage(column));
-    const below = [...column.querySelectorAll("[id^='scene-'], [data-line-id]")]
-      .map((element) => ({ element, top: element.getBoundingClientRect().top }))
-      .filter((place) => place.top >= top);
-    flushSync(change);
-    const next = below.find(({ element }) => element.isConnected);
-    if (next) window.scrollBy(0, next.element.getBoundingClientRect().top - Math.min(next.top, window.innerHeight / 3));
-  }
-
   function focusScene(sceneId: string) {
     flushSync(() => setFocusedSceneId(sceneId));
     jumpToScene(sceneId);
   }
-
-  // Side by side is another page, so go to the same scene in it
-  const wasDiff = useRef(isDiff);
-  useLayoutEffect(() => {
-    if (wasDiff.current !== isDiff) jumpToScene(activeSceneId);
-    wasDiff.current = isDiff;
-  }, [isDiff, activeSceneId, jumpToScene]);
 
   const sceneTitle = (sceneId: string | null): string | null => {
     const act = sceneId ? actOfScene.get(sceneId) : undefined;

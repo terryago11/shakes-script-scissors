@@ -19,6 +19,7 @@ import { ViewModeProvider, useViewMode, type ViewMode } from "@/lib/ui/ViewModeC
 import { SearchProvider, useSearch } from "@/lib/ui/SearchContext";
 import { AuditionModeProvider, useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { fetchPlay } from "@/lib/ui/usePlay";
+import { keepPlace } from "@/lib/ui/scriptPlace";
 
 // ─── Nav icons ────────────────────────────────────────────────────────────────
 
@@ -603,7 +604,7 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
           {modeOptions.map(({ value, icon, label, desc }) => (
             <button
               key={value}
-              onClick={() => { setViewMode(value); router.push(`/projects/${projectId}`); setOpen(false); }}
+              onClick={() => { keepPlace(() => setViewMode(value)); router.push(`/projects/${projectId}`); setOpen(false); }}
               className={`w-full text-left px-3 py-2 text-sm transition-colors flex items-start gap-2 ${
                 viewMode === value ? "text-amber-800 bg-amber-50 dark:text-amber-300 dark:bg-amber-900/30" : "text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-800"
               }`}
@@ -620,7 +621,7 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
           ))}
           <div className="border-t border-stone-100 dark:border-stone-800 my-1" />
           <button
-            onClick={() => setShowLineNumbers(!showLineNumbers)}
+            onClick={() => keepPlace(() => setShowLineNumbers(!showLineNumbers))}
             className={`w-full text-left px-3 py-2 text-sm transition-colors flex items-center gap-2 ${
               showLineNumbers ? "text-amber-800 bg-amber-50 dark:text-amber-300 dark:bg-amber-900/30" : "text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-800"
             }`}
@@ -661,8 +662,10 @@ function NavEditModeButton({ onActivated }: { onActivated?: () => void }) {
   return (
     <button
       onClick={() => {
-        setViewMode("standard"); // the other views are read-only
-        setActiveTool("cut");
+        keepPlace(() => {
+          setViewMode("standard"); // the other views are read-only
+          setActiveTool("cut");
+        });
         onActivated?.();
       }}
       className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800 hover:text-amber-700 dark:hover:text-amber-400 transition-colors shrink-0"
@@ -703,10 +706,6 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
   const tools = Object.entries(TOOL_CONFIG) as [Exclude<EditTool, "none">, typeof TOOL_CONFIG[Exclude<EditTool, "none">]][];
   const activeConfig = activeTool !== "none" ? TOOL_CONFIG[activeTool] : null;
 
-  function handleSetTool(tool: Exclude<EditTool, "none">) {
-    setActiveTool(tool);
-  }
-
   return (
     // overflow-x-auto allows horizontal scroll on narrow viewports so Done button stays accessible
     <div className="absolute inset-0 bg-red-700 dark:bg-red-900 border-t border-red-600 dark:border-red-800 overflow-x-auto z-10">
@@ -716,7 +715,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
           {tools.map(([tool, cfg]) => (
             <button
               key={tool}
-              onClick={() => handleSetTool(tool)}
+              onClick={() => keepPlace(() => setActiveTool(tool))}
               className={`text-xs px-2.5 py-1 rounded transition-colors font-medium ${
                 activeTool === tool
                   ? "bg-white text-red-700 font-semibold"
@@ -796,7 +795,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
 
           {/* Done button */}
           <button
-            onClick={() => setActiveTool("none")}
+            onClick={() => keepPlace(() => setActiveTool("none"))}
             className="text-xs text-red-200 dark:text-red-300 hover:text-white border border-red-500 dark:border-red-700 hover:border-red-300 dark:hover:border-red-500 px-3 py-1 rounded transition-colors"
             title="Exit edit mode (Esc)"
           >
