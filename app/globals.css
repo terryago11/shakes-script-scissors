@@ -130,9 +130,8 @@ html.renaissance textarea {
   border: 2px solid #6b3f1e !important;
 }
 
-/* Text justification: period column setting */
-html.renaissance p,
-html.renaissance .text-sm {
+/* Text justification: period column setting. On the body, so that whatever is centred or at the right stays there. */
+html.renaissance body {
   text-align: justify;
 }
 
