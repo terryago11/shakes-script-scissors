@@ -40,7 +40,7 @@ components/
     SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals; Table/Chart
     PresenceChart.tsx       ← Tableau-style presence chart; play-level FTLN swimlane + scene-level strips; cross-linked filters
-    RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side-by-side)
+    RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
     MissingDirections.tsx   ← notice: who has no written entrance or exit in which scene
     IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters; Removed/Flagged Characters section; Name Diagnostics table
 ```
@@ -99,7 +99,7 @@ What that means in practice:
 - Adding a character to an SD → their cut stage time increases; original unchanged
 - Removing → cut stage time decreases; original unchanged
 
-`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
+`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
 
 ## Count Audit Harness (`scripts/audit-counts.ts`)
 
