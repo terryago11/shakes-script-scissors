@@ -369,7 +369,7 @@ export default function SpeechBlock({
                 isClean ? (
                   `(${displayKept.toLocaleString()}${metricLabel})`
                 ) : (
-                  <><span className="text-amber-600">{displayKept.toLocaleString()}</span><span> / {displayOriginal.toLocaleString()}{metricLabel}</span></>
+                  <><span className="text-red-700 dark:text-red-400">{displayKept.toLocaleString()}</span><span> / {displayOriginal.toLocaleString()}{metricLabel}</span></>
                 )
               ) : (
                 `(${displayOriginal.toLocaleString()}${metricLabel})`

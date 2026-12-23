@@ -6,9 +6,9 @@ import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CountPair, LineCounts } from "@/types/cut";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { involves, type ScriptItem } from "@/lib/cuts/scriptView";
-import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
+import HeadingCount from "./HeadingCount";
 import SceneBlock from "./SceneBlock";
 import PauseIndicator from "./PauseIndicator";
 
@@ -55,7 +55,7 @@ export default function ActBlock({
     }
     prevCollapsedRef.current = collapsed;
   }, [collapsed]);
-  const { metric, wpm } = useMetric();
+  const { metric } = useMetric();
   const { viewMode } = useViewMode();
   const isClean = viewMode === "clean";
 
@@ -70,15 +70,11 @@ export default function ActBlock({
   if (displayScenes.length === 0) return null;
 
   // Only the scenes under this heading, which need not be the whole act
-  const sum = (measure: (sceneId: string) => CountPair) => scenes.map((scene) => measure(scene.id)).reduce(
-    (total, { original, afterCut }) => ({ original: total.original + original, afterCut: total.afterCut + afterCut }),
-    { original: 0, afterCut: 0 }
-  );
-  const counts = metric === "time" ? null : sum((id) => lineCounts.byScene[id][metric]);
-  const timeMins = metric === "time" ? sum((id) => ({ original: sceneTimes[id].originalMinutes, afterCut: sceneTimes[id].minutes })) : null;
-  const pctCut = counts && counts.original > 0
-    ? Math.round((1 - counts.afterCut / counts.original) * 100)
-    : 0;
+  const counts = scenes.map(({ id }): CountPair => {
+    if (metric !== "time") return lineCounts.byScene[id][metric];
+    return { original: sceneTimes[id].originalMinutes, afterCut: sceneTimes[id].minutes };
+  });
+  const sum = (part: keyof CountPair) => counts.reduce((total, pair) => total + pair[part], 0);
 
   return (
     <div className="mb-8">
@@ -96,38 +92,7 @@ export default function ActBlock({
             : act.title}
           {isContinued && <span className="font-normal normal-case text-stone-400"> (continued)</span>}
         </h2>
-        {(counts || timeMins) && (
-          <span className="ml-2 text-xs text-stone-400 dark:text-stone-400 tabular-nums font-normal normal-case tracking-normal flex items-center gap-1">
-            {timeMins ? (
-              <>
-                <span className={timeMins.afterCut < timeMins.original - 0.01 ? "text-amber-600 font-medium" : ""}>
-                  {formatMinutes(timeMins.afterCut, "m")}
-                </span>
-                {!isClean && timeMins.afterCut < timeMins.original - 0.01 && (
-                  <span className="text-stone-300 dark:text-stone-600">/ {formatMinutes(timeMins.original, "m")}</span>
-                )}
-                <span className="text-stone-300 dark:text-stone-600">@ {wpm}wpm</span>
-              </>
-            ) : (
-              <>
-                {counts!.original !== counts!.afterCut ? (
-                  <>
-                    <span className="text-amber-600 font-medium">{counts!.afterCut.toLocaleString()}</span>
-                    {!isClean && (
-                      <span className="text-stone-300 dark:text-stone-600">/ {counts!.original.toLocaleString()}</span>
-                    )}
-                  </>
-                ) : (
-                  <span>{counts!.afterCut.toLocaleString()}</span>
-                )}
-                {!isClean && pctCut > 0 && (
-                  <span className="text-amber-500 font-medium">−{pctCut}%</span>
-                )}
-                <span className="text-stone-300 dark:text-stone-600">{metric}</span>
-              </>
-            )}
-          </span>
-        )}
+        <HeadingCount original={sum("original")} afterCut={sum("afterCut")} className="ml-2" />
       </button>
 
       {!collapsed && (

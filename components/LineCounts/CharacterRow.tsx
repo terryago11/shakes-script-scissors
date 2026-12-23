@@ -1,4 +1,5 @@
 import type { Character } from "@/types/play";
+import CountChange from "./CountChange";
 
 interface Props {
   character: Character;
@@ -7,16 +8,12 @@ interface Props {
   onClick?: () => void;
   /** Overrides character.name for display (e.g. alias) */
   displayName?: string;
-  /** When true, hide original counts and delta percentage (clean mode) */
-  hideOriginal?: boolean;
 }
 
-export default function CharacterRow({ character, counts, isFiltered, onClick, displayName, hideOriginal }: Props) {
+export default function CharacterRow({ character, counts, isFiltered, onClick, displayName }: Props) {
   const { original, afterCut } = counts;
   const hasAdded = afterCut > original + 0.5;
   const hasCut = !hasAdded && afterCut < original;
-  const pctCut = original > 0 ? Math.round((1 - afterCut / original) * 100) : 0;
-  const pctAdd = original > 0 ? Math.round((afterCut / original - 1) * 100) : 0;
   // Bar: cap at 100% for cuts; allow wider bar for additions (relative to original)
   const barMax = hasAdded ? afterCut : original;
   const pctBar = barMax > 0 ? Math.min(afterCut / barMax, 1) * 100 : 100;
@@ -33,19 +30,8 @@ export default function CharacterRow({ character, counts, isFiltered, onClick, d
         <span className={`text-xs leading-snug flex-1 min-w-0 ${isFiltered ? "text-amber-800 dark:text-amber-200 font-medium" : "text-stone-700 dark:text-stone-200"}`}>
           {displayName ?? character.name}
         </span>
-        <span className="text-xs tabular-nums text-right shrink-0">
-          <span className={hasAdded ? "text-green-600 font-medium" : hasCut ? "text-red-500 font-medium" : "text-stone-500"}>
-            {afterCut.toLocaleString()}
-          </span>
-          {!hideOriginal && (hasCut || hasAdded) && (
-            <span className="text-stone-300 dark:text-stone-600"> / {original.toLocaleString()}</span>
-          )}
-          {!hideOriginal && hasCut && pctCut > 0 && (
-            <span className="text-red-400"> −{pctCut}%</span>
-          )}
-          {!hideOriginal && hasAdded && pctAdd > 0 && (
-            <span className="text-green-500"> +{pctAdd}%</span>
-          )}
+        <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums text-right shrink-0">
+          <CountChange {...counts} />
         </span>
       </div>
       {/* Bar — full width below the name row */}

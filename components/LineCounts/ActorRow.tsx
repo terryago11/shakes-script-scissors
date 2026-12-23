@@ -1,4 +1,5 @@
 import type { Actor } from "@/types/project";
+import CountChange from "./CountChange";
 
 interface Props {
   actor: Actor;
@@ -7,15 +8,11 @@ interface Props {
   charNames: string;
   isFiltered?: boolean;
   onClick?: () => void;
-  /** When true, hide original counts and delta percentage (clean mode) */
-  hideOriginal?: boolean;
 }
 
-export default function ActorRow({ actor, counts, charNames, isFiltered, onClick, hideOriginal }: Props) {
+export default function ActorRow({ actor, counts, charNames, isFiltered, onClick }: Props) {
   const { original, afterCut } = counts;
   const pct = original > 0 ? afterCut / original : 1;
-
-  const cutPct = original > 0 ? Math.round((1 - afterCut / original) * 100) : 0;
 
   return (
     <div
@@ -33,13 +30,7 @@ export default function ActorRow({ actor, counts, charNames, isFiltered, onClick
           {actor.name}
         </div>
         <div className="ml-auto text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-          <span className="font-medium">{afterCut.toLocaleString()}</span>
-          {!hideOriginal && (
-            <span className="text-stone-300 dark:text-stone-600"> / {original.toLocaleString()}</span>
-          )}
-          {!hideOriginal && cutPct > 0 && (
-            <span className="text-amber-600 ml-1">−{cutPct}%</span>
-          )}
+          <CountChange {...counts} />
         </div>
       </div>
       <div className="ml-4">

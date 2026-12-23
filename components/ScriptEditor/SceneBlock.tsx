@@ -15,7 +15,7 @@ import { StageTracker } from "@/lib/cuts/onStage";
 import { sceneTop } from "@/lib/cuts/expandUtils";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { involves, type ScriptDirection, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
-import { formatMinutes } from "@/lib/ui/formatMinutes";
+import HeadingCount from "./HeadingCount";
 import SpeechBlock from "./SpeechBlock";
 import StageDirectionBlock from "./StageDirectionBlock";
 import InsertionBlock from "./InsertionBlock";
@@ -86,7 +86,7 @@ export default function SceneBlock({
 
   const [insertionModalState, setInsertionModalState] = useState<InsertionModalState>(null);
   const [insertSDModalState, setInsertSDModalState] = useState<InsertSDModalState>(null);
-  const { metric, wpm } = useMetric();
+  const { metric } = useMetric();
   const { activeTool } = useEditMode();
   const { dispatch: projectDispatch } = useProject();
 
@@ -98,11 +98,10 @@ export default function SceneBlock({
     if (actor) charColor[a.characterId] = actor.color;
   }
 
-  const { original: displayOriginal, afterCut: displayKept } = metric === "words" ? sceneCounts.words : sceneCounts.lines;
-  const pctCut = displayOriginal > 0
-    ? Math.round((1 - displayKept / displayOriginal) * 100)
-    : 0;
-  const isFullyCut = displayOriginal > 0 && displayKept === 0;
+  const counts = metric === "time"
+    ? { original: sceneTime.originalMinutes, afterCut: sceneTime.minutes }
+    : sceneCounts[metric];
+  const isFullyCut = sceneCounts.lines.original > 0 && sceneCounts.lines.afterCut === 0;
 
   const cutUnitIds = buildEditIndex(view, activeCut, "cut");
   const sceneUnits = view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit]));
@@ -239,36 +238,7 @@ export default function SceneBlock({
               fully cut
             </span>
           )}
-          <span className="ml-auto text-xs text-stone-400 tabular-nums flex items-center gap-1.5">
-            {metric === "time" ? (
-              <>
-                <span className={sceneTime.minutes < sceneTime.originalMinutes - 0.01 ? "text-amber-600 font-medium" : ""}>
-                  {formatMinutes(sceneTime.minutes, "m")}
-                </span>
-                {viewMode !== "clean" && sceneTime.minutes < sceneTime.originalMinutes - 0.01 && (
-                  <span className="text-stone-300 dark:text-stone-600">/ {formatMinutes(sceneTime.originalMinutes, "m")}</span>
-                )}
-                <span className="text-stone-300 dark:text-stone-600">@ {wpm}wpm</span>
-              </>
-            ) : (
-              <>
-                {displayKept === displayOriginal ? (
-                  <span>{displayOriginal.toLocaleString()}</span>
-                ) : (
-                  <>
-                    <span className="text-amber-600 font-medium">{displayKept.toLocaleString()}</span>
-                    {viewMode !== "clean" && (
-                      <span className="text-stone-300 dark:text-stone-600">/ {displayOriginal.toLocaleString()}</span>
-                    )}
-                  </>
-                )}
-                {viewMode !== "clean" && pctCut > 0 && (
-                  <span className="text-amber-500 font-medium">−{pctCut}%</span>
-                )}
-                <span className="text-stone-300 dark:text-stone-600">{metric}</span>
-              </>
-            )}
-          </span>
+          <HeadingCount {...counts} className="ml-auto" />
         </button>
 
         {/* Restore all — only in Restore mode; always-visible (not hover-only) */}

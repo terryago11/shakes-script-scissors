@@ -10,6 +10,7 @@ import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import CharacterRow from "./CharacterRow";
 import ActorRow from "./ActorRow";
+import CountChange from "./CountChange";
 
 
 type FilterState = { type: "character"; id: string } | { type: "actor"; id: string } | null;
@@ -110,7 +111,7 @@ export default function LineCountPanel({
       1
     );
     const hasCuts = stageTime.totalMinutes < stageTime.originalTotalMinutes - 0.01;
-    const totalCutPct = hasCuts ? Math.round((1 - stageTime.totalMinutes / stageTime.originalTotalMinutes) * 100) : 0;
+    const cutPercent = Math.round((1 - stageTime.totalMinutes / stageTime.originalTotalMinutes) * 100);
 
     const actorTime = computeActorTime(stageTime, assignments);
     const byActorTimeList = actors
@@ -146,9 +147,9 @@ export default function LineCountPanel({
               </span>
             )}
           </div>
-          {!isClean && totalCutPct > 0 && (
-            <div className="mt-1 text-xs text-red-500 font-medium">
-              −{totalCutPct}% cut
+          {!isClean && cutPercent > 0 && (
+            <div className="mt-1 text-xs text-red-700 dark:text-red-400 font-medium">
+              −{cutPercent}% cut
             </div>
           )}
           {settings?.wordsPerMinute && (
@@ -174,12 +175,6 @@ export default function LineCountPanel({
                   .filter((a) => a.actorId === actor.id && stageTime.byCharacter[a.characterId])
                   .map((a) => resolveCharacterName(a.characterId, characterAliases, play.castList))
                   .join(", ");
-                const cutPct = originalMinutes > 0.01
-                  ? Math.round((1 - minutes / originalMinutes) * 100)
-                  : null;
-                const addPct = originalMinutes > 0.01
-                  ? Math.round((minutes / originalMinutes - 1) * 100)
-                  : null;
                 return (
                   <div key={actor.id}>
                     <div className="flex items-baseline justify-between text-xs mb-0.5">
@@ -191,16 +186,7 @@ export default function LineCountPanel({
                         <span className="text-stone-600 dark:text-stone-300 truncate">{actor.name}</span>
                       </div>
                       <span className="text-stone-400 dark:text-stone-400 shrink-0 tabular-nums">
-                        {formatMinutes(minutes)}
-                        {!isClean && (actorHasCuts || actorHasAdded) && (
-                          <span className="text-stone-300 dark:text-stone-600"> / {formatMinutes(originalMinutes)}</span>
-                        )}
-                        {!isClean && actorHasCuts && cutPct !== null && cutPct > 0 && (
-                          <span className="text-red-500 ml-1">−{cutPct}%</span>
-                        )}
-                        {!isClean && actorHasAdded && addPct !== null && addPct > 0 && (
-                          <span className="text-green-500 ml-1">+{addPct}%</span>
-                        )}
+                        <CountChange original={originalMinutes} afterCut={minutes} format={formatMinutes} />
                       </span>
                     </div>
                     <div className="h-1 bg-stone-100 dark:bg-stone-800 rounded-full overflow-hidden relative">
@@ -237,28 +223,13 @@ export default function LineCountPanel({
               const origPctBar = (originalMinutes / maxMinutesForBar) * 100;
               const charHasCuts = minutes < originalMinutes - 0.01;
               const charHasAdded = minutes > originalMinutes + 0.01;
-              const cutPct = originalMinutes > 0.01
-                ? Math.round((1 - minutes / originalMinutes) * 100)
-                : null;
-              const addPct = originalMinutes > 0.01
-                ? Math.round((minutes / originalMinutes - 1) * 100)
-                : null;
               const barColor = charHasAdded ? "bg-green-500" : charHasCuts ? "bg-red-400" : "bg-amber-400";
               return (
                 <div key={characterId}>
                   <div className="flex items-baseline justify-between text-xs mb-0.5">
                     <span className="text-stone-600 dark:text-stone-300 truncate mr-2">{charName}</span>
                     <span className="text-stone-400 dark:text-stone-400 shrink-0 tabular-nums">
-                      {formatMinutes(minutes)}
-                      {!isClean && (charHasCuts || charHasAdded) && (
-                        <span className="text-stone-300 dark:text-stone-600"> / {formatMinutes(originalMinutes)}</span>
-                      )}
-                      {!isClean && charHasCuts && cutPct !== null && cutPct > 0 && (
-                        <span className="text-red-500 ml-1">−{cutPct}%</span>
-                      )}
-                      {!isClean && charHasAdded && addPct !== null && addPct > 0 && (
-                        <span className="text-green-500 ml-1">+{addPct}%</span>
-                      )}
+                      <CountChange original={originalMinutes} afterCut={minutes} format={formatMinutes} />
                     </span>
                   </div>
                   <div className="h-1 bg-stone-100 dark:bg-stone-800 rounded-full overflow-hidden relative">
@@ -307,7 +278,7 @@ export default function LineCountPanel({
           )}
         </div>
         {!isClean && pct > 0 && (
-          <div className="mt-1 text-xs text-amber-600 font-medium">{pct}% cut</div>
+          <div className="mt-1 text-xs text-red-700 dark:text-red-400 font-medium">{pct}% cut</div>
         )}
         <div className="mt-2 h-1.5 bg-stone-100 dark:bg-stone-800 rounded-full overflow-hidden">
           <div
@@ -344,7 +315,6 @@ export default function LineCountPanel({
                   charNames={activeCounts.byActor[actor.id].characters.map((id) => resolveCharacterName(id, characterAliases, play.castList)).join(", ")}
                   isFiltered={isFiltered}
                   onClick={onFilterActor ? () => handleActorClick(actor.id) : undefined}
-                  hideOriginal={isClean}
                 />
               );
             })}
@@ -378,7 +348,6 @@ export default function LineCountPanel({
                 isFiltered={filter?.type === "character" && filter.id === char.id}
                 onClick={onFilterCharacter ? () => handleCharacterClick(char.id) : undefined}
                 displayName={resolveCharacterName(char.id, characterAliases, play.castList)}
-                hideOriginal={isClean}
               />
             ))}
         </div>
