@@ -12,11 +12,19 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
  */
 function placeAt(script: HTMLElement, x: number, y: number): Caret | null {
   const column = script.getBoundingClientRect();
-  const height = clamp(y, topOfScript(), window.innerHeight - 1);
+  // One pixel below the bars, which can end between two pixels
+  const height = clamp(y, topOfScript() + 1, window.innerHeight - 1);
   if (!script.contains(document.elementFromPoint(clamp(x, column.left + 1, column.right - 1), height))) return null;
 
   const texts = [...script.querySelectorAll("[data-line-text]")];
-  const text = texts.findLast((element) => element.getBoundingClientRect().top <= height);
+  // The last text that begins above the pointer. This runs at every move, so it halves what is left at each step
+  let [from, to] = [0, texts.length];
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (texts[middle].getBoundingClientRect().top <= height) from = middle + 1;
+    else to = middle;
+  }
+  const text = texts[from - 1];
   if (!text) return texts.length > 0 ? { node: texts[0], offset: 0 } : null;
   const box = text.getBoundingClientRect();
   if (height >= box.bottom) return { node: text, offset: text.childNodes.length }; // between two speeches, for example
