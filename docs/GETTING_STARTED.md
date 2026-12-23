@@ -1,6 +1,6 @@
 # Getting Started with ShakesScriptScissors
 
-ShakesScriptScissors is a tool for directors and dramaturgs to cut Shakespeare scripts for production. Your work lives in the app and in files you save to your computer.
+ShakesScriptScissors is a tool for directors and dramaturgs to cut Shakespeare scripts for production. This page takes you from an empty app to your first cut and your first cue script.
 
 > **Haven't installed the app yet?** The easiest option is to [download the desktop app installer](https://github.com/terryago11/shakes-script-scissors/releases/latest) — no terminal required. For browser / self-hosted use, see the [Setup Guide](SETUP.md).
 
@@ -8,109 +8,115 @@ ShakesScriptScissors is a tool for directors and dramaturgs to cut Shakespeare s
 
 ## What you can do
 
-- Load any of the 38 Shakespeare plays (37 from DraCor + *The Two Noble Kinsmen* from the Folger edition)
-- Mark cuts at the word level with strikethrough display
-- Track before/after line counts and estimated running time
-- Manage multiple versions of a cut (e.g. "First pass", "Matinee", "Touring")
-- Assign actors to characters for double-casting
-- Detect simultaneous-stage conflicts and quick-change issues
-- Export individual cue scripts for actors (PDF or HTML)
-- Export the full cut as a self-contained HTML mini-app to share with collaborators
+- Open any of 38 Shakespeare plays
+- Cut anything from one word to whole scenes, with every cut still visible and easy to bring back
+- See line counts and the running time change as you cut
+- Keep several versions of the script, such as "First pass", "Matinee" and "Touring"
+- Cast the play with actors who double, and be warned of clashes and quick changes
+- Give each actor a cue script, or a page to learn lines with
+- Send your version to others as a web page or a Word document
 
 ---
 
 ## Opening a play
 
-1. Open **ShakesScriptScissors** (or, if running from source, go to `http://localhost:3000`)
-2. Click **New Project**
-3. Select a play from the list — it loads automatically from the DraCor API
-4. A new project is created with an empty "Cut 1" ready to edit
+1. Open **ShakesScriptScissors**. (If you run it from source, go to `http://localhost:3000`.)
+2. Under **Start a new project — choose a play**, click a play. To find one quickly, type in **Search plays…**.
+3. Give your project a name, such as "Summer Macbeth", and click **Create project**.
+
+The script opens. Your project has one version of it, called "Draft 1", with nothing cut yet.
 
 ---
 
 ## Making your first cut
 
-1. Click **✎ Edit** in the nav bar to enter edit mode
-2. The toolbar turns red — you are now in **Cut** mode by default
-3. **Click and drag** across any text to cut it — from a single word to a whole speech. The selection turns red with strikethrough.
-4. To restore a cut: switch to **Restore** mode (↺ in the toolbar) and click **↩** on any speech
-5. Click **✕ Done** (or press Esc) to exit edit mode
+1. Click **✎ Edit** at the top right. The bar turns red, and the **✂ Cut** tool is ready.
+2. Drag across some text and let go. It turns red and is struck through: it is cut. You can cut one word, or drag across several speeches.
+3. To cut a whole speech, point at it and click **✂ cut** beside the speaker's name.
+4. To bring something back, choose **↺ Restore** in the red bar and click **↩ restore** beside the speaker's name. For your last step only, **⟲ Undo** is quicker.
+5. Click **✕ Done** when you have finished.
 
-The **?** button in the edit toolbar shows a guide to cutting methodology and tool-specific instructions.
+To read your version without the cut text, open the **Script** menu and choose **Clean**. **Standard** in the same menu shows the cuts again.
+
+**?** in the red bar explains the tool you are using, and has advice on how to cut a play.
 
 ---
 
 ## Understanding line counts
 
-The **Line Count panel** (right sidebar on desktop, tap **≡ Info** on tablet) shows:
-- **Lines** tab — spoken line counts before and after cuts for each character
-- **Words** tab — word counts
-- **Time** tab — estimated on-stage time at your production's words-per-minute setting
+The panel on the right shows what is left. On a small screen, tap **≡ Info** at the bottom left to open it.
 
-Amber = baseline / unchanged · Red = cut · Green = added
+- **Lines** — lines left, and lines in the full text, for the play and for each character
+- **Words** — the same in words
+- **Time** — how long the show runs, and how long each character is on stage
+
+Red means less than in the full text, and green means more.
+
+The running time depends on how fast your company speaks. You set that under **Words per minute** in **⚙** Settings.
 
 ---
 
 ## Saving your work
 
-Your project is **auto-saved in the app** (localStorage) every time you make a change.
+The app saves every change by itself, but **only on this computer and in this browser**. You lose it if you clear your browser's data, close a private window, or change to another computer.
 
-> ⚠️ **App storage — fragile by design.** Your work lives only in the app's localStorage. It will be **permanently lost** if you clear app data, switch to a different device, use a private/incognito window (web), or if storage quotas are enforced. **Do not rely on auto-save alone.**
+So keep a file as well:
 
-To create a portable backup file:
+1. Click **⚙** at the right of the bar.
+2. Click **Save Project (.sss.json)**.
 
-- Click the **⚙ gear** icon → **Save Project** → saves a `.sss.json` file to your computer
+Do this at the end of each session.
 
-**Re-export after every session.** If in doubt, download a fresh `.sss.json` before closing the tab.
-
-To open a saved project: from the home page, click **Open Project** and select your `.sss.json` file.
+To open the file again, on this computer or another, go to the home page (click the scissors) and click **↑ Open Project**. If the project is already in the app and the two are different, you can keep both, or replace the one in the app with the file.
 
 ---
 
 ## Managing cuts
 
-A project can have multiple cuts — different versions of the script:
+A project can hold several versions of the script. Each is a **draft**.
 
-- The **Draft** picker (in the ⚙ settings panel) shows all cuts and lets you switch, rename, duplicate, or delete them
-- Each cut stores its own marks, line counts, actor assignments, and scene order independently
+1. Click **⚙** and look under **Draft**.
+2. Click **+ New** to start another, from the full text or as a copy of one you have.
+3. Pick a draft from the list to change to it. **Rename** and **Delete** are beside the list.
+
+Each draft has its own cuts, order of scenes and pauses. The cast is shared by all drafts. You can keep more than one cast too: see [Auditions](USER_GUIDE.md#auditions--comparing-cast-options).
 
 ---
 
 ## Exporting
 
-From the **⚙ gear** menu:
-- **Export HTML** — downloads a self-contained HTML file of the cut script (Standard / Clean / Diff view) that collaborators can open in any browser without needing the app
-- From the **Export** page (nav → Export): generate **cue scripts** per actor — printable PDF-style pages showing each actor's lines, cues, and stage directions
+Click **⚙** and, under **Export**, choose:
+
+- **HTML** — one file that opens in any browser, without the app. Readers can change between **Clean**, **Standard** and **Side by side**.
+- **Word** — a Word document, with your cuts hidden or struck through.
 
 ---
 
 ## Assigning your first actor
 
-Actors are the people in your company. Characters are the roles they play.
+1. Click **Casting** in the bar.
+2. Type a name in the **Actor name…** box, such as "Jane Smith", and click **Add Actor**.
+3. Find a character's card further down the page. Open the list that says **Unassigned** and pick Jane.
 
-1. Click **Casting** in the nav bar (the person icon)
-2. Click **+ Add actor** and type an actor's name (e.g. "Jane Smith")
-3. Find a character card — it shows the character's name and line count
-4. Use the dropdown on that card to assign Jane to the character
-5. The card now shows Jane's name and colour
+Add the rest of your company in the same way. If one actor has to be two people on stage at the same time, the page says so under **Doubling Conflicts**.
 
-Repeat for your full company. The tool will flag if two characters you've assigned to the same actor are ever on stage simultaneously.
+Want to know how few actors you need? Click **Suggest**.
 
 ---
 
 ## Generating a cue script
 
-A cue script is a personal copy for one actor showing only their lines plus the last few words of each speech before they speak — the "cue" they listen for.
+A cue script has one actor's lines, each with the last few words of the speech before it: the cue they listen for.
 
-1. Click **Export** in the nav bar (or navigate to Cue Scripts)
-2. Select an actor from the dropdown — a preview of their script appears
-3. Click **Print / Save PDF** to save it from the app, or click **Download All as ZIP** to generate PDFs for every actor at once
+1. Click **Cue Scripts** in the bar.
+2. Choose the actor from the list. Their script appears below.
+3. Click **Print / Save PDF**, or **Download All as ZIP** to get a PDF for every actor.
+
+**Export Line Buddy** gives you a page for learning lines: it shows the cues and hides the lines until the actor asks for them.
 
 ---
 
 ## Next steps
 
-- Read the [User Guide](USER_GUIDE.md) for a full feature walkthrough
-- Read the [Features Reference](FEATURES.md) for a complete list of capabilities
-- Use the **?** button in the Edit toolbar for cutting methodology guidance
-- Use the **?** button in the Casting page for doubling methodology guidance
+- The [User Guide](USER_GUIDE.md) covers everything else: stage directions, intervals, rehearsal plans, importing cuts from Word, and more.
+- The [Features Reference](FEATURES.md) is a short list of what the app can do, with all keyboard shortcuts.
