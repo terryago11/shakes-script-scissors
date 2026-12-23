@@ -157,3 +157,5 @@ This bypasses the login gate and is safe when only running on `localhost`. Do **
 See [`CLAUDE.md`](./CLAUDE.md) for architecture overview, data flow, type system, and development conventions.
 
 Play text licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (DraCor / Folger Editions). *The Two Noble Kinsmen* from Folger Digital Texts is licensed under [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/).
+
+The 1602 theme uses the fonts IM Fell English and IM Fell English SC (Igino Marini) and UnifrakturMaguntia (j. 'mach' wust and Peter Wiegel). They come with the app under the [SIL Open Font License 1.1](https://openfontlicense.org/).

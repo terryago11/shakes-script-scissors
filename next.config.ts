@@ -33,6 +33,8 @@ const nextConfig: NextConfig = {
       "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Oblique.ttf",
       "./node_modules/dejavu-fonts-ttf/LICENSE",
     ],
+    // Copies of the fonts in app/layout.tsx must come with their licence.
+    "/login": ["./node_modules/@fontsource/*/LICENSE"],
   },
   async headers() {
     return [
