@@ -175,24 +175,30 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
   const movedLines = new Map(linesThen.map(({ id }): [string, Stretch[]] => [id, []]));
   const opsNow: Record<string, EditOp[]> = {};
   const addOp = (unitId: string, op: EditOp) => (opsNow[unitId] ??= []).push(op);
+  const addedAfterFirstPart = Object.values(cut.insertions ?? {}).findLast(({ afterUnitId }) => afterUnitId === speechId);
   let place = speechId;
   for (const unit of before) {
+    // The second part, and what followed the words and direction repeated in it, came after the speeches added to the first
+    if (addedAfterFirstPart && (unit.id === `${speechId}:s2` || unit.id.endsWith(":b:sd"))) place = addedAfterFirstPart.id;
     if (unit.type === "stage") place = directionNow(unit.id) ?? place;
     for (const piece of readPieces(unit)) {
-      if (isRepeated(piece)) continue;
-      const now = find(piece, 0, Infinity);
+      const now = isRepeated(piece) ? [] : find(piece, 0, Infinity);
       parts.push(...now.map((stretch) => ({ ...stretch, oldPart: unit.id })));
       movedLines.set(piece.lineId, [...movedLines.get(piece.lineId) ?? [], ...now]);
       place = now.at(-1)?.unitId ?? place;
       for (const op of cut.speechEdits?.[unit.id]?.ops ?? []) {
         if (op.lineId !== piece.lineId) continue;
+        // Repeated words are gone, and with them what was cut there. What was added there goes to the words themselves.
+        if (isRepeated(piece) && (op.type === "cut" || cut.cutMap[unit.id] === "cut")) continue;
         if (op.type === "cut") {
           find(piece, op.start, op.end).forEach(({ unitId, lineId, start, end }) => addOp(unitId, { ...op, lineId, start, end }));
           continue;
         }
-        // It stays between the same two words: before the next one, or after the one before if this part ends there
-        const [next] = find(piece, op.offset, op.offset + 1);
-        const [last] = find(piece, op.offset - 1, op.offset);
+        // It stays between the same two words: before the next one, or after the one before if this part ends there.
+        // Version 1 showed one from a longer part at the end of this part.
+        const offset = Math.min(op.offset, piece.end - piece.start);
+        const [next] = find(piece, offset, offset + 1);
+        const [last] = find(piece, offset - 1, offset);
         if (next && (next.start < next.end || !last)) addOp(next.unitId, { ...op, lineId: next.lineId, offset: next.start });
         else if (last) addOp(last.unitId, { ...op, lineId: last.lineId, offset: last.end });
       }
@@ -226,6 +232,7 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
   const cutLines: Record<string, "cut"> = {};
   const speakers: Record<string, string[] | undefined> = {};
   const notes: Record<string, string | undefined> = {};
+  const begun = new Set<string>();
   for (const { id } of after.filter((unit) => unit.type === "speech")) {
     const known = parts.filter(({ unitId }) => unitId === id);
     const cutParts = known.filter(({ oldPart }) => wasCut(oldPart));
@@ -233,9 +240,12 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
     if (savedStatus({ ...cut, cutMap }, id) !== status) cutMap[id] = status;
     if (status === "kept") cutParts.forEach(({ lineId }) => (cutLines[lineId] = "cut"));
 
-    const [first] = known;
-    speakers[id] = cut.speechReassignments?.[first?.oldPart];
-    if (parts.find(({ oldPart }) => oldPart === first?.oldPart) === first) notes[id] = cut.deliveryNoteEdits?.[first?.oldPart];
+    const oldPart = known[0]?.oldPart;
+    speakers[id] = cut.speechReassignments?.[oldPart];
+    // A note goes to the first part that begins with words of its old one, and from repeated words to the part after them
+    const beginning = [oldPart, continuedUnitId(oldPart) ?? ""].filter((part) => places.has(part) && !begun.has(part));
+    notes[id] = beginning.map((part) => cut.deliveryNoteEdits?.[part]).find((note) => note !== undefined);
+    beginning.forEach((part) => begun.add(part));
   }
 
   return {

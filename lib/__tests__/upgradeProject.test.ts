@@ -38,14 +38,16 @@ function whatIsLeft(play: Play, cut: Cut, speechId: string) {
   const units = resolveScene(scene, cut, play.castList);
   const lines: Record<number, string> = {};
   const speakers: Record<number, string> = {};
+  const notes: Record<string, string> = {};
   for (const r of units) {
     if (!isResolvedSpeech(r) || r.unit.id.split(":")[0] !== speechId) continue;
+    if (r.deliveryNote) notes[r.unit.id] = r.deliveryNote;
     for (const { line, text } of r.keptLines) {
       lines[line.ftln] = [lines[line.ftln], text.trim()].filter(Boolean).join(" ");
       speakers[line.ftln] = r.speakers.join();
     }
   }
-  return { lines, speakers, unitIds: units.map((r) => r.unit.id) };
+  return { lines, speakers, notes, unitIds: units.map((r) => r.unit.id) };
 }
 
 /** Parts that version 1 gave some speeches, with their first and last line. Their directions are elsewhere now. */
@@ -246,6 +248,60 @@ test("what was done to words that version 1 printed twice does not reach the wor
     const at = unitIds.indexOf("thunder");
     assert.deepEqual(unitIds.slice(at - 1, at + 2), ["sp-3148:sn0", "thunder", "sp-3148:s2"], afterUnitId);
   }
+});
+
+/** Romeo and Juliet 2.4: "of his skains-mates. (To Peter.) And | thou must stand", with the words before the direction twice */
+const divideNurse = (work: Partial<Cut>, splitAtWordOffset = 4) => open("Rom", makeCut({
+  speechSplits: { "sp-1281": { splitAtLineIndex: 4, splitAtWordOffset } }, ...work,
+}));
+
+test("words and notes added to words that version 1 printed twice are not lost", opts, async () => {
+  const added = (lineId: string, offset: number, text: string) => edits({ "sp-1281:s2": [{ type: "insert", lineId, offset, text }] });
+  const { lines, notes } = whatIsLeft(await loadPlay("Rom"), divideNurse({
+    speechEdits: added("ftln-1285:b", 7, "old "), deliveryNoteEdits: { "sp-1281:s2": "aside" },
+  }), "sp-1281");
+  assert.equal(lines[1285], "of his old skains-mates. And thou must stand");
+  assert.deepEqual(notes, { "sp-1281:s2": "aside" });
+});
+
+test("a word added at the end of a part stays there when a later split made the part shorter", opts, async () => {
+  const { lines } = whatIsLeft(await loadPlay("Rom"), divideNurse({
+    speechEdits: edits({ "sp-1281:sn4": [{ type: "insert", lineId: "ftln-1285:a", offset: 13, text: " alone " }] }),
+  }, 9), "sp-1281");
+  assert.equal(lines[1285], "of his skains-mates. And thou alone must stand");
+});
+
+test("what followed words that version 1 printed twice comes after the speeches added before them", opts, async () => {
+  const play = await loadPlay("Rom");
+  const speech = (id: string) => ({ id, afterUnitId: "sp-1281", characterId: "#Romeo_Rom", lines: [{ id: `${id}_0`, text: "I saw no man." }] });
+  const insertions = { first: speech("first"), second: speech("second") };
+  for (const afterUnitId of ["sp-1281:s2", "ftln-1285:b:sd"]) {
+    const { unitIds } = whatIsLeft(play, divideNurse({ insertions, insertedSDs: thunder(afterUnitId) }), "sp-1281");
+    const at = unitIds.indexOf("sp-1281:sn4");
+    assert.deepEqual(unitIds.slice(at, at + 5), ["sp-1281:sn4", "first", "second", "thunder", "sp-1281:s2"], afterUnitId);
+  }
+  const cut = divideNurse({
+    insertions,
+    sceneSubdivisions: { "Rom-a2-s4": [{ id: "d", afterUnitId: "sp-1281:s2" }] },
+    pauses: { "after:Rom-a2-s4:p0": { name: "Interval", minutes: 15 } },
+  });
+  assert.deepEqual(divisions(play, cut, "Rom-a2-s4"), [["second", 15]]);
+});
+
+test("a delivery note stays on the part after a direction where the words before it changed places", opts, async () => {
+  // "And to confirm it plain, (She shows a token.) You gave me this. But take it": the direction now follows "You gave me this."
+  const { notes, speakers } = whatIsLeft(await loadPlay("LLL"), open("LLL", makeCut({
+    deliveryNoteEdits: { "sp-2391:sn1": "laughing" }, speechReassignments: { "sp-2391:sn1": ["#Maria_LLL"] },
+  })), "sp-2391");
+  assert.deepEqual(notes, { "sp-2391:sn1": "laughing" });
+  assert.equal(speakers[2392], "#Maria_LLL");
+});
+
+test("a speech added after one that ends with a direction now stays after that direction", opts, async () => {
+  const { unitIds } = whatIsLeft(await loadPlay("MND"), open("MND", makeCut({
+    insertions: { reply: { id: "reply", afterUnitId: "sp-2119", characterId: "#Bottom_MND", lines: [{ id: "reply_0", text: "O!" }] } },
+  })), "sp-2119");
+  assert.equal(unitIds[unitIds.indexOf("reply") - 1], "ftln-2142:sd");
 });
 
 test("a split after the last word of a line comes before the next line", opts, async () => {

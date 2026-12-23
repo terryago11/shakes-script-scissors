@@ -199,10 +199,10 @@ function placeInserted(units: ScriptUnit[], top: string, cut: Cut, castList: Cha
 
   const inserted = new Set([...insertions, ...insertedSDs].map((item) => item.id));
   const present = new Set(units.map((u) => u.id));
-  // The last part of each speech that has inline directions, keyed by every id in it
+  // What ends each speech, a part of it or an inline direction, keyed by every id in it
   const lastPart = new Map<string, string>();
   for (const unit of units) {
-    for (let id: string | null = unit.type === "speech" ? unit.id : null; id; id = continuedUnitId(id)) {
+    for (let id = (unit.type === "speech" ? unit.id : unit.inlineSpeechId) ?? null; id; id = continuedUnitId(id)) {
       lastPart.set(id, unit.id);
     }
   }
