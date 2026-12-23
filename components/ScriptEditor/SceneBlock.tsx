@@ -169,7 +169,7 @@ export default function SceneBlock({
           onStageAtSpeech={onStageAtUnit.get(id)}
           onReassign={onReassign}
           characterAliases={characterAliases}
-          splitRole={activeCut.speechSplits?.[id] ? "part1" : id.endsWith(":s2") ? "part2" : undefined}
+          isSplit={activeCut.speechSplits?.[id] !== undefined}
           onSplit={onSplit}
           onMerge={id.endsWith(":s2") ? onMerge : undefined}
         />

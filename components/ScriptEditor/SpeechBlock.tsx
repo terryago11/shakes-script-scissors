@@ -41,11 +41,11 @@ interface Props {
   onReassign?: (unitId: string, characterIds: string[] | null) => void;
   /** Cut-level character display-name aliases */
   characterAliases?: Record<string, string>;
-  /** "part1" = dashed bottom border; "part2" = merge button + "cont." label */
-  splitRole?: "part1" | "part2";
-  /** The second part begins at this line, or at the word that has this character of the line as shown */
+  /** It was split, and the next part comes after it: dashed bottom border */
+  isSplit?: boolean;
+  /** The next part begins at this line, or at the word that has this character of the line as shown */
   onSplit?: (unitId: string, atLineIndex: number, shownAt?: number) => void;
-  /** Called when user merges Part 2 back; receives the Part 2 line IDs for cleanup */
+  /** Joins a later part of a split speech to the part before it. Only later parts have this. */
   onMerge?: (unitId: string) => void;
 }
 
@@ -62,7 +62,7 @@ export default function SpeechBlock({
   onStageAtSpeech,
   onReassign,
   characterAliases,
-  splitRole,
+  isSplit,
   onSplit,
   onMerge,
 }: Props) {
@@ -217,7 +217,7 @@ export default function SpeechBlock({
   }
 
   return (
-    <div data-unit-id={speech.id} className={`group relative py-2 pr-2 pl-6 rounded ${splitRole === "part1" && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
+    <div data-unit-id={speech.id} className={`group relative py-2 pr-2 pl-6 rounded ${isSplit && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
       {/* Actor color bar. In a row with the words, it would draw the highlight away from the line beside it. */}
       <div
         className={`absolute left-2 top-3 bottom-2 w-1 rounded-full ${isCut ? "opacity-30" : ""}`}
@@ -373,8 +373,8 @@ export default function SpeechBlock({
             return null;
           })()}
 
-          {/* Part 2 badge — "split" indicator; hidden in clean view; "cont." only if isContinuation covers it */}
-          {splitRole === "part2" && !isCut && !isContinuation && !isClean && (
+          {/* "split" badge of a later part; hidden in clean view; "cont." only if isContinuation covers it */}
+          {onMerge && !isCut && !isContinuation && !isClean && (
             <span className="text-[10px] text-stone-400 dark:text-stone-500 italic font-normal normal-case tracking-normal shrink-0">
               split
             </span>
@@ -422,12 +422,12 @@ export default function SpeechBlock({
             </button>
           )}
 
-          {/* Part 2 merge button — only shown in Split tool mode */}
-          {splitRole === "part2" && !isCut && !!onMerge && activeTool === "split" && (
+          {/* Merge button — only shown in Split tool mode. A part that is cut can be merged too. */}
+          {onMerge && activeTool === "split" && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onMerge!(speech.id);
+                onMerge(speech.id);
               }}
               className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700 transition-all shrink-0"
               title="Merge Part 2 back into Part 1"
