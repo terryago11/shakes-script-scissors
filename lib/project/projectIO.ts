@@ -3,7 +3,6 @@ import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
 import type { Play } from "@/types/play";
 import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
 import { sanitizeName } from "@/lib/export/fileNames";
-import { loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
 import { exportDateSuffix } from "@/lib/project/projectUtils";
 import { upgradeProject } from "@/lib/project/upgradeProject";
 import { saveFile } from "@/lib/ui/download";
@@ -129,11 +128,11 @@ const ProjectSchema = z.object({
   updatedAt: z.string(),
 });
 
-function download(content: string | Blob, type: string, fileName: string): void {
+export function download(content: string | Blob, type: string, fileName: string): void {
   saveFile(new Blob([content], { type }), fileName);
 }
 
-function projectFile(project: Project): { name: string; text: string } {
+export function projectFile(project: Project): { name: string; text: string } {
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, "0");
   const mm = String(now.getMonth() + 1).padStart(2, "0");
@@ -154,30 +153,17 @@ export function exportProject(project: Project): void {
   download(file.text, "application/json", file.name);
 }
 
-/**
- * Download stored projects: one as its project file, more as a ZIP of them, because browsers
- * drop the downloads after the tenth. A damaged project is saved as the text that is stored.
- */
-export async function exportStoredProjects(projectIds: string[]): Promise<void> {
-  const files = projectIds.map((id) => {
-    const project = loadProjectFromStorage(id);
-    return project ? projectFile(project) : { name: `damaged-project-${id}.txt`, text: readStoredText(id) ?? "" };
-  });
-  if (files.length === 1) return download(files[0].text, "application/json", files[0].name);
-  const { default: JSZip } = await import("jszip");
-  const zip = new JSZip();
-  // Numbered, since projects can share a name
-  files.forEach((file, i) => zip.file(`${i + 1}-${file.name}`, file.text));
-  download(await zip.generateAsync({ type: "blob" }), "application/zip", `shakes-projects-${exportDateSuffix()}.zip`);
-}
-
 /** Parse and validate a project from a JSON string (e.g. from file import) */
 export function importProjectFromJson(json: string): Project {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error("This file is not a project file, or it is damaged.");
+    // "Save all" makes a ZIP, and the names of the files in a ZIP can be read
+    const isZip = json.startsWith("PK") && json.includes(".sss.json");
+    throw new Error(isZip
+      ? "This is a ZIP file. Unzip it, then open one of the projects in it."
+      : "This file is not a project file, or it is damaged.");
   }
   const result = ProjectSchema.safeParse(parsed);
   if (!result.success) {
@@ -185,16 +171,6 @@ export function importProjectFromJson(json: string): Project {
     throw new Error(`This file is not a project file, or it is damaged. (${[...path, message].join(" › ")})`);
   }
   return upgradeProject(result.data as Project);
-}
-
-/** Whether a project file holds the same as what is stored here under its id. */
-export function matchesStored(file: Project): boolean {
-  try {
-    const stored = importProjectFromJson(readStoredText(file.id) ?? "");
-    return JSON.stringify({ ...stored, updatedAt: "" }) === JSON.stringify({ ...file, updatedAt: "" });
-  } catch {
-    return false;
-  }
 }
 
 /** Download the cut script as a self-contained HTML file */

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { importProjectFromJson, matchesStored } from "@/lib/project/projectIO";
+import JSZip from "jszip";
+import { importProjectFromJson } from "@/lib/project/projectIO";
 import { reducer } from "@/lib/project/ProjectStore";
-import { listStoredProjectIds, loadProjectFromStorage, readStoredText, StoredCopy } from "@/lib/project/projectStorage";
+import { exportStoredProjects, listStoredProjectIds, loadProjectFromStorage, matchesStored, readStoredText, StoredCopy } from "@/lib/project/projectStorage";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Cut, Project } from "@/types/project";
 import { makeCut } from "./helpers";
@@ -134,6 +135,35 @@ test("damaged stored data is told apart from a missing project", () => {
   assert.notEqual(readStoredText("p"), null);
   assert.equal(readStoredText("other"), null);
   assert.deepEqual(listStoredProjectIds(), ["p"]);
+});
+
+test("backups have the edits that did not fit in storage, and damaged projects as they are stored", async () => {
+  const saved: Array<{ name: string; blob: Blob }> = [];
+  const link = { href: "", download: "", click: () => saved.push({ name: link.download, blob: blobs.at(-1)! }) };
+  const blobs: Blob[] = [];
+  Object.defineProperty(globalThis, "document", { value: { createElement: () => link }, configurable: true });
+  const { createObjectURL } = URL;
+  URL.createObjectURL = (blob) => { blobs.push(blob as Blob); return "blob:"; };
+  try {
+    store(makeProject());
+    localStorage.setItem("sss_project_bad", "{");
+    const unsaved = makeProject({ name: "Tour", actors: [{ id: "d", name: "Dan", color: "#3b82f6" }] });
+    await exportStoredProjects(["p"], unsaved);
+    assert.deepEqual(importProjectFromJson(await saved[0].blob.text()), unsaved);
+    await exportStoredProjects(["p"]);
+    assert.deepEqual(importProjectFromJson(await saved[1].blob.text()), makeProject());
+    await exportStoredProjects(["p", "bad"], unsaved);
+    const files = Object.values((await JSZip.loadAsync(await saved[2].blob.arrayBuffer())).files);
+    assert.deepEqual(files.map((file) => file.name.replace(/\+.*\.sss/, ".sss")), ["1-Tour.sss.json", "2-damaged-project-bad.txt"]);
+    assert.match(await files[0].async("text"), /Dan/);
+    assert.equal(await files[1].async("text"), "{");
+    const zipAsText = await saved[2].blob.text();
+    assert.throws(() => importProjectFromJson(zipAsText), /ZIP file\. Unzip it/);
+    assert.throws(() => importProjectFromJson("PK, not a project"), /not a project file/);
+  } finally {
+    URL.createObjectURL = createObjectURL;
+    Reflect.deleteProperty(globalThis, "document");
+  }
 });
 
 test("a file is the same as the stored project only when its contents are", () => {

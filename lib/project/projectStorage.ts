@@ -1,4 +1,6 @@
 import type { Project } from "@/types/project";
+import { download, importProjectFromJson, projectFile } from "./projectIO";
+import { exportDateSuffix } from "./projectUtils";
 import { upgradeProject } from "./upgradeProject";
 
 const PREFIX = "sss_project_";
@@ -23,7 +25,7 @@ export function listStoredProjectIds(): string[] {
 }
 
 export function deleteStoredProject(projectId: string): void {
-  localStorage.removeItem(PREFIX + projectId);
+  if (readStoredText(projectId) !== null) localStorage.removeItem(PREFIX + projectId);
 }
 
 /** Null when nothing is stored, and also when it is damaged: `readStoredText` tells which. */
@@ -48,6 +50,34 @@ function parseStored(text: string, projectId: string): Project | null {
   } catch {
     return null;
   }
+}
+
+/** Whether a project file holds the same as what is stored here under its id. */
+export function matchesStored(file: Project): boolean {
+  try {
+    const stored = importProjectFromJson(readStoredText(file.id) ?? "");
+    return JSON.stringify({ ...stored, updatedAt: "" }) === JSON.stringify({ ...file, updatedAt: "" });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Download stored projects: one as its project file, more as a ZIP of them, because browsers
+ * drop the downloads after the tenth. A damaged project is saved as the text that is stored.
+ * @param unsaved the open project, while its last edits are not in storage
+ */
+export async function exportStoredProjects(projectIds: string[], unsaved: Project | null = null): Promise<void> {
+  const files = projectIds.map((id) => {
+    const project = unsaved?.id === id ? unsaved : loadProjectFromStorage(id);
+    return project ? projectFile(project) : { name: `damaged-project-${id}.txt`, text: readStoredText(id) ?? "" };
+  });
+  if (files.length === 1) return download(files[0].text, "application/json", files[0].name);
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  // Numbered, since projects can share a name
+  files.forEach((file, i) => zip.file(`${i + 1}-${file.name}`, file.text));
+  download(await zip.generateAsync({ type: "blob" }), "application/zip", `shakes-projects-${exportDateSuffix()}.zip`);
 }
 
 /**

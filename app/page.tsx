@@ -4,8 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
-import { exportStoredProjects, importProjectFromFile, matchesStored } from "@/lib/project/projectIO";
-import { listStoredProjectIds, loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
+import { importProjectFromFile } from "@/lib/project/projectIO";
+import { exportStoredProjects, listStoredProjectIds, loadProjectFromStorage, matchesStored, readStoredText } from "@/lib/project/projectStorage";
 import { generateId } from "@/lib/project/projectUtils";
 import { fetchJson } from "@/lib/ui/usePlay";
 import type { PlayMeta } from "@/lib/folger/FolgerClient";
@@ -23,7 +23,7 @@ const newerLabel = <strong className="text-stone-800 dark:text-stone-100"> (newe
 
 export default function HomePage() {
   const router = useRouter();
-  const { createProject, loadProject, deleteProjects } = useProject();
+  const { project: openedProject, unsaved, createProject, loadProject, deleteProjects } = useProject();
   const [plays, setPlays] = useState<PlayMeta[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -42,13 +42,20 @@ export default function HomePage() {
   const openButton = useRef<HTMLButtonElement>(null);
   const projectList = useRef<HTMLUListElement>(null);
 
+  // What is stored lacks the last edits to the open project, or all of it, while they cannot be saved
+  const unsavedProject = unsaved ? openedProject : null;
+  const projects = unsavedProject
+    ? [{ id: unsavedProject.id, project: unsavedProject }, ...storedProjects.filter(({ id }) => id !== unsavedProject.id)]
+    : storedProjects;
+
   useEffect(() => {
     fetchJson<PlayMeta[]>("/api/plays")
       .then(setPlays, () => setPlaysError(true))
       .finally(() => setLoading(false));
-
-    refreshProjects();
   }, []);
+
+  // Also when edits that did not fit before have been saved
+  useEffect(refreshProjects, [unsaved]);
 
   function refreshProjects() {
     setStoredProjects(
@@ -102,7 +109,7 @@ export default function HomePage() {
 
   /** Its buttons go away with the question, so the keyboard focus moves to the project that is in its place then. */
   function closeDeleteQuestion(projectIds: string[]) {
-    const place = storedProjects.findIndex(({ id }) => id === confirmDelete);
+    const place = projects.findIndex(({ id }) => id === confirmDelete);
     flushSync(() => {
       deleteProjects(projectIds);
       refreshProjects();
@@ -140,13 +147,13 @@ export default function HomePage() {
         )}
       </div>
 
-      {storedProjects.length > 0 && (
+      {projects.length > 0 && (
         <section className="mb-10">
           <div className="mb-4 flex items-start gap-3 px-3 py-2.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs leading-snug">
             <span className="shrink-0 mt-0.5">⚠</span>
             <span className="flex-1">Projects below are saved in <strong>this app only</strong> — not on disk. Clear app data and they&rsquo;re gone. Save backups regularly.</span>
             <button
-              onClick={() => exportStoredProjects(storedProjects.map((p) => p.id))}
+              onClick={() => exportStoredProjects(projects.map((p) => p.id), unsavedProject)}
               className="shrink-0 px-2.5 py-1 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-medium whitespace-nowrap transition-colors"
             >
               ↓ Save all
@@ -160,7 +167,7 @@ export default function HomePage() {
               <span className="flex items-center gap-2 text-sm">
                 <span className="text-stone-500 dark:text-stone-400">Delete all projects from this app?</span>
                 <button
-                  onClick={() => closeDeleteQuestion(storedProjects.map((p) => p.id))}
+                  onClick={() => closeDeleteQuestion(projects.map((p) => p.id))}
                   className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
                 >
                   Yes, delete
@@ -183,7 +190,7 @@ export default function HomePage() {
             )}
           </div>
           <ul ref={projectList} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {storedProjects.map(({ id, project }) => {
+            {projects.map(({ id, project }) => {
               const title = project ? project.name || project.playTitle : "Damaged project";
               const cardButton = "shrink-0 px-3 border-l border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-xs flex flex-col items-center justify-center gap-0.5";
               return (
@@ -217,11 +224,11 @@ export default function HomePage() {
                           <div className="text-stone-400 dark:text-stone-400 text-xs">{project.playTitle}</div>
                         )}
                         <div className="text-stone-400 dark:text-stone-400 text-xs mt-0.5">
-                          {project ? `Last saved ${new Date(project.updatedAt).toLocaleDateString()}` : "It cannot be read"}
+                          {!project ? "It cannot be read" : id === unsavedProject?.id ? "Latest changes not saved" : `Last saved ${new Date(project.updatedAt).toLocaleDateString()}`}
                         </div>
                       </button>
                       <button
-                        onClick={() => exportStoredProjects([id])}
+                        onClick={() => exportStoredProjects([id], unsavedProject)}
                         className={`${cardButton} hover:text-stone-600 dark:hover:text-stone-300`}
                         title="Save project file"
                       >
