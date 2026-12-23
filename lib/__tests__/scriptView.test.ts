@@ -34,6 +34,18 @@ test("a heading names whoever speaks now", () => {
   assert.equal(speech(cut, "s3").isContinuation, true);
 });
 
+test("a speech given to everyone on stage is for ALL, and no other", () => {
+  const given = (to: string[], more: Partial<Cut> = {}) => makeCut({ speechReassignments: { s3: to }, ...more });
+  const heading = (cut: Cut) => [speech(cut, "s3").speaker, speech(cut, "s3").originalSpeaker];
+  assert.deepEqual(heading(given(["B", "A"])), ["ALL", "B"]);
+  assert.deepEqual(heading(given(["__ALL__"])), ["ALL", "B"], "as old projects saved it");
+  assert.deepEqual(heading(given(["A", "B"], { stageDirectionEdits: { in: ["A", "B", "C"] } })), ["ALL", "B"], "C is not in the cast list");
+  assert.deepEqual(heading(given(["A", "B"], { stageDirectionEdits: { in: ["A"] } })), ["A & B", "B"]);
+  assert.deepEqual(heading(given(["A"], { stageDirectionEdits: { in: ["A"] } })), ["A", "B"]);
+  assert.equal(speech(makeCut(), "s2").speaker, "A & B", "the text's own heading stays");
+  assert.match(exportedPage(play, given(["A", "B"]), "clean"), /ALL<\/div>/);
+});
+
 test("a note beside the name of a group is printed once, and is no part of the name", { skip: skipWithoutTexts }, async () => {
   const macbeth = await loadPlay("Mac");
   const witches = buildSceneView(macbeth.acts[0].scenes[2], ORIGINAL_TEXT, macbeth.castList)

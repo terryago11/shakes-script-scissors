@@ -3,6 +3,7 @@ import type { Cut } from "@/types/project";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { applyEditsToLine, type Segment } from "./applyEdits";
 import { continuedUnitId } from "./expandUtils";
+import { StageTracker } from "./onStage";
 import { getSplitUnitIds, getSubSceneId, PART_LABELS } from "./SceneSubdivisionUtils";
 import {
   effectiveDeliveryNote, isReassigned, isResolvedSpeech, LineCounter, resolveScene,
@@ -38,6 +39,8 @@ export interface ScriptSpeech {
   resolved: ResolvedSpeech;
   /** The name to print above it, for whoever speaks it in this cut */
   speaker: string;
+  /** The heading is a group name such as "ALL", not the names of the speakers */
+  isGroup: boolean;
   /** The name in the uncut play */
   originalSpeaker: string;
   isReassigned: boolean;
@@ -82,18 +85,27 @@ export function involves(item: ScriptItem, characterIds: Set<string>): boolean {
 /** Indent used when the director marks a line as shared but the text gives no width. */
 const DEFAULT_INDENT_CHARS = 10;
 
-/** "ALL" and other group names are printed as the text has them, until the speech is reassigned. */
+/** "ALL" and other group names, as the text has them. */
 function groupName(speakerTag: string): string | null {
   return /\bALL\b/i.test(speakerTag) ? speakerTag.trim() : null;
 }
 
-export function speakerLabel(speech: ResolvedSpeech, cut: Cut, castList: Character[]): string {
-  const group = isReassigned(cut, speech.unit) ? null : groupName(speech.unit.speakerTag);
-  return group ?? speech.speakers.map((id) => resolveCharacterName(id, cut.characterAliases, castList)).join(" & ");
+/** The group name to head a speech with. One that the director gave to everyone on stage is for "ALL". */
+function groupLabel(speech: ResolvedSpeech, onStage: Set<string>, cut: Cut, castList: Character[]): string | null {
+  if (cut.speechReassignments?.[speech.unit.id]?.[0] === "__ALL__") return "ALL"; // from old projects
+  if (!isReassigned(cut, speech.unit)) return groupName(speech.unit.speakerTag);
+  const everyone = castList.filter((c) => onStage.has(c.id));
+  const isEveryone = everyone.length > 1 && everyone.length === speech.speakers.length &&
+    everyone.every((c) => speech.speakers.includes(c.id));
+  return isEveryone ? "ALL" : null;
+}
+
+function speakerNames(speech: ResolvedSpeech, cut: Cut, castList: Character[]): string {
+  return speech.speakers.map((id) => resolveCharacterName(id, cut.characterAliases, castList)).join(" & ");
 }
 
 /** The speaker as the uncut play names them: no reassignment and no renaming. */
-export function originalSpeakerLabel(speech: ResolvedSpeech, castList: Character[]): string {
+function originalSpeakerLabel(speech: ResolvedSpeech, castList: Character[]): string {
   return groupName(speech.unit.speakerTag) ??
     speech.originalSpeakers.map((id) => resolveCharacterName(id, undefined, castList)).join(" & ");
 }
@@ -105,6 +117,7 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
   let previous: ResolvedSpeech | null = null;
   const originalLines = new LineCounter();
   const keptLines = new LineCounter();
+  const stage = new StageTracker();
 
   for (const resolved of resolveScene(scene, cut, castList)) {
     const { id } = resolved.unit;
@@ -130,11 +143,13 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
         };
       });
       const deliveryNote = effectiveDeliveryNote(cut, unit);
+      const group = groupLabel(resolved, stage.onStage, cut, castList);
       items.push({
         type: "speech",
         id,
         resolved,
-        speaker: speakerLabel(resolved, cut, castList),
+        speaker: group ?? speakerNames(resolved, cut, castList),
+        isGroup: group !== null,
         originalSpeaker: originalSpeakerLabel(resolved, castList),
         isReassigned: isReassigned(cut, unit),
         // A note such as "[aside]" stands beside a name
@@ -145,6 +160,7 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
       });
       if (status === "kept") previous = resolved;
     } else {
+      stage.step(resolved);
       const flags = cut.sdFlagOverrides?.[id];
       const edited = cut.sdTextEdits?.[id];
       items.push({
@@ -228,9 +244,11 @@ function readsAs(items: ScriptItem[]): string {
     if (item.type === "divider") return [];
     if (item.type === "stage") return [item.resolved.status, item.text, ...item.resolved.characters];
     const kept = item.lines.map((l) => l.text).join(" ");
-    const heading = item.speaker === speaker ? [] : [item.speaker, item.deliveryNote ?? ""];
-    speaker = item.speaker;
-    return [...heading, kept];
+    // "ALL" can stand for other people on each side
+    const speakers = [item.speaker, ...item.resolved.speakers].join(" ");
+    const heading = speakers === speaker ? "" : speakers;
+    speaker = speakers;
+    return [heading, item.deliveryNote ?? "", kept];
   }).join(" ").replace(/\s+/g, " ").trim();
 }
 

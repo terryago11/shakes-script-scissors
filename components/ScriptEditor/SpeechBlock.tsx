@@ -116,7 +116,7 @@ export default function SpeechBlock({
     );
   const effectiveSpeakers: string[] = hasReassignment ? speechReassignedTo! : originalSpeakers;
 
-  // "ALL" display: tag-based (original TEI says ALL) OR director-set __ALL__ sentinel (legacy)
+  // The chip editor opens as one "ALL" chip: the text says ALL, or the __ALL__ sentinel (legacy)
   const isAllByTag = /\bALL\b/i.test(speech.speakerTag);
   const isAllSpeech = isAllByTag ? !hasReassignment : isAllOverride;
 
@@ -124,20 +124,6 @@ export default function SpeechBlock({
   const resolvedEffectiveNames = effectiveSpeakers.map((id) =>
     resolveCharacterName(id, characterAliases, castList ?? [])
   );
-
-  // Auto-ALL: if the effective speaker list exactly matches all on-stage cast members,
-  // display as ALL regardless of how speakers were set (→ ALL button or manual adds).
-  // On-stage set is filtered to castList members so non-speaking extras are excluded.
-  const onStageFiltered = onStageAtSpeech
-    ? [...onStageAtSpeech].filter((id) => (castList ?? []).some((c) => c.id === id))
-    : [];
-  const isAutoAll =
-    onStageFiltered.length > 1 &&
-    effectiveSpeakers.length === onStageFiltered.length &&
-    effectiveSpeakers.every((id) => onStageAtSpeech!.has(id));
-
-  // isDisplayAll: show violet ALL badge — tag-based, legacy sentinel, or auto-detected
-  const isDisplayAll = isAllSpeech || isAutoAll;
 
   // Song speech: at least one line is a sung line (from a non-poem <lg> stanza)
   const isSongSpeech = item.hasSong;
@@ -262,8 +248,8 @@ export default function SpeechBlock({
                   originalSpeakers={originalSpeakers}
                   effectiveSpeakers={effectiveSpeakers}
                   hasReassignment={hasReassignment}
-                  isDisplayAll={isDisplayAll}
-                  isAllByTag={isAllByTag}
+                  groupName={item.isGroup ? item.speaker : null}
+                  originalGroupName={isAllByTag ? item.originalSpeaker : null}
                   actorColor={actorColor}
                   castList={castList ?? []}
                   characterAliases={characterAliases}
@@ -283,8 +269,8 @@ export default function SpeechBlock({
                 originalSpeakers={originalSpeakers}
                 effectiveSpeakers={effectiveSpeakers}
                 hasReassignment={hasReassignment}
-                isDisplayAll={isDisplayAll}
-                isAllByTag={isAllByTag}
+                groupName={item.isGroup ? item.speaker : null}
+                originalGroupName={isAllByTag ? item.originalSpeaker : null}
                 actorColor={actorColor}
                 castList={castList ?? []}
                 characterAliases={characterAliases}
@@ -923,7 +909,7 @@ function SpeakerChipEditor({
 // Renders the speaker header for a speech in all modes:
 // - No reassignment: single or multi-speaker with actor color
 // - With reassignment: ALL original speakers in red strikethrough + new speakers in green
-// - ALL speech (TEI-tagged): violet ALL badge
+// - A group name such as "ALL": violet badge
 // ─────────────────────────────────────────────────────────────────────────────
 /** Comma-separated list with Oxford comma: "A", "A & B", "A, B, & C" */
 function speakerSep(index: number, total: number): string {
@@ -937,8 +923,8 @@ function SpeakerLabel({
   originalSpeakers,
   effectiveSpeakers,
   hasReassignment,
-  isDisplayAll,
-  isAllByTag,
+  groupName,
+  originalGroupName,
   actorColor,
   castList,
   characterAliases,
@@ -952,9 +938,10 @@ function SpeakerLabel({
   originalSpeakers: string[];
   effectiveSpeakers: string[];
   hasReassignment: boolean;
-  isDisplayAll: boolean;
-  /** Whether the TEI source tags this speech as ALL — crossed-out origin shows "ALL" not individual names */
-  isAllByTag: boolean;
+  /** Heads the speech instead of the speakers' own names */
+  groupName: string | null;
+  /** Crossed out instead of the original speakers' own names */
+  originalGroupName: string | null;
   actorColor?: string;
   castList: Character[];
   characterAliases?: Record<string, string>;
@@ -967,14 +954,12 @@ function SpeakerLabel({
 }) {
   if (hasReassignment && !isCut && !isClean) {
     // Show original crossed out in red + new speakers in green.
-    // If the original was TEI-tagged ALL, show the ALL badge struck through rather than
-    // expanding to individual character names (which may not be meaningful).
     return (
       <span className="flex items-center flex-wrap gap-y-0.5">
         {/* Original speakers — red strikethrough */}
-        {isAllByTag ? (
+        {originalGroupName ? (
           <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-red-50 dark:bg-red-950/30 text-red-400 border border-red-200 dark:border-red-800 line-through opacity-70">
-            ALL
+            {originalGroupName}
           </span>
         ) : originalSpeakers.map((id, i) => (
           <Fragment key={`orig-${id}`}>
@@ -988,10 +973,10 @@ function SpeakerLabel({
             )}
           </Fragment>
         ))}
-        {/* New speakers — green, or violet ALL badge */}
-        {isDisplayAll ? (
+        {/* New speakers — green, or violet group badge */}
+        {groupName ? (
           <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
-            ALL
+            {groupName}
           </span>
         ) : (
           effectiveSpeakers.map((id, i) => (
@@ -1012,10 +997,10 @@ function SpeakerLabel({
   }
 
   // No reassignment — standard display
-  if (isDisplayAll) {
+  if (groupName) {
     return (
       <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
-        ALL
+        {groupName}
       </span>
     );
   }
