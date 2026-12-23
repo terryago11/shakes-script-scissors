@@ -17,9 +17,10 @@ export function ViewModeProvider({
   forceValue,
 }: {
   children: React.ReactNode;
-  /** When set, this value is used instead of internal state — useful for nested diff columns */
+  /** A column of Side by side: this view, with everything else as on the page around it */
   forceValue?: ViewMode;
 }) {
+  const outer = useContext(ViewModeContext);
   const [viewMode, setViewMode] = useState<ViewMode>("standard");
   const [showLineNumbers, setShowLineNumbersState] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -32,8 +33,8 @@ export function ViewModeProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ viewMode: forceValue ?? viewMode, setViewMode, showLineNumbers, setShowLineNumbers }),
-    [forceValue, viewMode, showLineNumbers, setViewMode, setShowLineNumbers]
+    () => (forceValue ? { ...outer, viewMode: forceValue } : { viewMode, setViewMode, showLineNumbers, setShowLineNumbers }),
+    [outer, forceValue, viewMode, showLineNumbers, setViewMode, setShowLineNumbers]
   );
 
   return (
