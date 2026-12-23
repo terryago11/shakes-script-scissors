@@ -99,9 +99,9 @@ export default function RehearsalGroupings({
     const entries: ActorSceneEntry[] = [];
     for (const sceneId of effectiveSceneOrder) {
       const cell = actorSceneMatrix.get(actor.id)?.get(sceneId);
-      const isUncertain = metric === "time" && Boolean(cell?.isUncertain);
-      const value = cell?.[metric === "time" ? "minutes" : metric] ?? 0;
-      if (value > 0 || cell?.lines) entries.push({ sceneId, value, isUncertain });
+      if (!cell) continue;
+      const isUncertain = metric === "time" && Boolean(cell.isUncertain);
+      entries.push({ sceneId, value: cell[metric === "time" ? "minutes" : metric], isUncertain });
     }
     actorScenes.set(actor.id, entries);
     actorTotals.set(actor.id, entries.reduce((s, e) => s + e.value, 0));
@@ -221,7 +221,7 @@ export default function RehearsalGroupings({
                                   style={{ backgroundColor: actor.color + "20", color: actor.color }}
                                   title={isUncertain ? `${actor.name}: ${UNCERTAIN_TIME}` : undefined}
                                 >
-                                  {metric !== "time" ? value.toLocaleString() : value > 0 ? formatMinutes(value) : "off stage"}
+                                  {value === 0 ? (metric === "time" ? "off stage" : "no lines") : metric === "time" ? formatMinutes(value) : value.toLocaleString()}
                                   {isUncertain && " ⚠"}
                                 </span>
                               </div>

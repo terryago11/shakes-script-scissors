@@ -395,10 +395,9 @@ export default function SceneList({
         const pauseKey = `after:${sceneId}`;
         const pause = pauses?.[pauseKey];
 
-        // Actor presence strip: actors who are on stage or speak in this scene
-        const actorPresence = actors.filter((a) => {
-          const cell = actorSceneMatrix.get(a.id)?.get(sceneId);
-          return cell && (cell.minutes > 0 || cell.originalMinutes > 0 || cell.lines > 0);
+        const actorPresence = actors.flatMap((actor) => {
+          const cell = actorSceneMatrix.get(actor.id)?.get(sceneId);
+          return cell ? [{ actor, cell }] : [];
         });
 
         const isDragOver = dropTarget?.sceneId === sceneId;
@@ -641,29 +640,26 @@ export default function SceneList({
               {/* Actor presence strip */}
               {actorPresence.length > 0 && (
                 <div className="flex gap-1 flex-wrap">
-                  {actorPresence.map((actor) => {
-                    const cell = actorSceneMatrix.get(actor.id)?.get(sceneId);
-                    return (
-                      <div
-                        key={actor.id}
-                        className="flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full border"
-                        style={{
-                          borderColor: actor.color + "60",
-                          backgroundColor: actor.color + "18",
-                          color: actor.color,
-                        }}
-                        title={`${actor.name}: ${cell ? formatMinutesSeconds(cell.minutes) : "0"} on stage${cell?.isUncertain ? `, ${UNCERTAIN_TIME}` : ""}`}
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: actor.color }}
-                        />
-                        <span className="text-stone-600" style={{ color: actor.color + "cc" }}>
-                          {actor.name}{cell?.isUncertain && " ⚠"}
-                        </span>
-                      </div>
-                    );
-                  })}
+                  {actorPresence.map(({ actor, cell }) => (
+                    <div
+                      key={actor.id}
+                      className="flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full border"
+                      style={{
+                        borderColor: actor.color + "60",
+                        backgroundColor: actor.color + "18",
+                        color: actor.color,
+                      }}
+                      title={`${actor.name}: ${formatMinutesSeconds(cell.minutes)} on stage${cell.isUncertain ? `, ${UNCERTAIN_TIME}` : ""}`}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: actor.color }}
+                      />
+                      <span className="text-stone-600" style={{ color: actor.color + "cc" }}>
+                        {actor.name}{cell.isUncertain && " ⚠"}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

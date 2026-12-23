@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
+import { buildActorSceneMatrix } from "@/components/Dashboard/SceneDashboard";
+import { computeCuts } from "@/lib/cuts/CutEngine";
 import { characterActivity } from "@/lib/cuts/characterActivity";
 import { expandScene } from "@/lib/cuts/expandUtils";
 import { scanProps } from "@/lib/cuts/PropsEngine";
@@ -67,6 +69,20 @@ test("a pause belongs to its division, also where an older project saved the div
   assert.deepEqual(pausesBySpeech(divide(saved, "middle", "s2")), ["s3"]);
   assert.deepEqual(pausesBySpeech(removeSceneSplit(saved, "1.1", units(saved), "early")), ["s3"]);
   assert.deepEqual(pausesBySpeech(removeSceneSplit(saved, "1.1", units(saved), "late")), []);
+});
+
+test("an actor is listed for the scenes they are in after the cuts, also without a line", () => {
+  const actors = ["Ann", "Bob"].map((name) => ({ id: name, name, color: "#3b82f6" }));
+  const assignments = [{ characterId: "A", actorId: "Ann" }, { characterId: "B", actorId: "Bob" }];
+  const scenesOf = (cut: Cut) => {
+    const parts = play.acts.flatMap((act) => act.scenes.flatMap((s) => buildSceneEntries(s, cut, play)));
+    const { lineCounts } = computeCuts(play, cut, assignments, actors);
+    const matrix = buildActorSceneMatrix(lineCounts.byUnit, parts, computeStageTime(play, cut, settings), findMissingDirections(play, cut), actors, assignments);
+    return Object.fromEntries([...matrix].map(([actorId, scenes]) => [actorId, [...scenes].map(([id, { lines, minutes }]) => [id, lines, minutes])]));
+  };
+  assert.deepEqual(scenesOf(makeCut()), { Ann: [["1.1", 1, 2], ["2.1", 1, 1]], Bob: [["1.1", 1, 4]] });
+  assert.deepEqual(scenesOf(divide(makeCut({ cutMap: { s2: "cut", s5: "cut" } }), "split", "s3")), { Ann: [["1.1", 1, 1]], Bob: [["1.1", 0, 3]] });
+  assert.deepEqual(scenesOf(makeCut({ cutMap: { s2: "cut" }, stageDirectionEdits: { in: ["A"] } })).Bob, [], "out of the directions and without a line");
 });
 
 test("scene times add up to the running time, with dances and divided scenes", () => {

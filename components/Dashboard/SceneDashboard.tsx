@@ -39,7 +39,6 @@ export interface ActorSceneTotals {
   lines: number;
   words: number;
   minutes: number;
-  originalMinutes: number;
   /** One of them has no written entrance or exit there, so the time is not certain */
   isUncertain?: boolean;
 }
@@ -91,8 +90,11 @@ function buildCharSceneMatrix(
   return matrix;
 }
 
-/** Build actor × scene matrix, by real scene ID even when the scene is subdivided */
-function buildActorSceneMatrix(
+/**
+ * The scenes each actor is in after the cuts, by real scene ID even when the scene is subdivided.
+ * Being on stage without a line counts too.
+ */
+export function buildActorSceneMatrix(
   byUnit: LineCounts["byUnit"],
   columnEntries: EffectiveSceneEntry[],
   stageTime: StageTimeResult,
@@ -105,7 +107,7 @@ function buildActorSceneMatrix(
 
   function ensureCell(actorId: string, sceneId: string): ActorSceneTotals {
     const actorMap = matrix.get(actorId)!;
-    if (!actorMap.has(sceneId)) actorMap.set(sceneId, { lines: 0, words: 0, minutes: 0, originalMinutes: 0 });
+    if (!actorMap.has(sceneId)) actorMap.set(sceneId, { lines: 0, words: 0, minutes: 0 });
     return actorMap.get(sceneId)!;
   }
   const actorsOf = (charIds: Iterable<string>) =>
@@ -113,7 +115,8 @@ function buildActorSceneMatrix(
 
   for (const entry of columnEntries) {
     for (const { id } of entry.units) {
-      for (const actorId of actorsOf(byUnit[id]?.effectiveSpeakers ?? [])) {
+      if (!byUnit[id]?.lines.afterCut) continue;
+      for (const actorId of actorsOf(byUnit[id].effectiveSpeakers)) {
         const cell = ensureCell(actorId, entry.realSceneId);
         cell.lines += byUnit[id].lines.afterCut;
         cell.words += byUnit[id].words.afterCut;
@@ -122,14 +125,15 @@ function buildActorSceneMatrix(
   }
   const actorTime = computeActorTime(stageTime, assignments);
   for (const { id: actorId } of actors) {
-    for (const scene of actorTime[actorId]?.scenes ?? []) {
-      const cell = ensureCell(actorId, parseSubSceneId(scene.sceneId)?.realSceneId ?? scene.sceneId);
-      cell.minutes += scene.minutes;
-      cell.originalMinutes += scene.originalMinutes;
+    for (const { sceneId, minutes } of actorTime[actorId]?.scenes ?? []) {
+      if (minutes > 0) ensureCell(actorId, parseSubSceneId(sceneId)?.realSceneId ?? sceneId).minutes += minutes;
     }
   }
   for (const [sceneId, missing] of missingDirections) {
-    for (const actorId of actorsOf(Object.values(missing).flat())) ensureCell(actorId, sceneId).isUncertain = true;
+    for (const actorId of actorsOf(Object.values(missing).flat())) {
+      const cell = matrix.get(actorId)!.get(sceneId);
+      if (cell) cell.isUncertain = true;
+    }
   }
   return matrix;
 }
