@@ -4,7 +4,7 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
-- **Code review (December 2026)**: a full review of the app, with fixes in every part. The parts that each worked out "what is cut and who speaks" for themselves now share one answer (`lib/cuts/sceneUnits.ts`, `lib/cuts/scriptView.ts`), so the script, counts, cue scripts, exports and dashboard agree.
+- **Code review (December 2026)**: a full review of the app, with fixes in every part. The parts that each worked out "what is cut and who speaks" for themselves now share one answer (`lib/cuts/sceneUnits.ts`, `lib/cuts/scriptView.ts`), so the script, counts, cue scripts, exports and dashboard agree. Everything the review found is listed in [code-review-2026-12.md](./code-review-2026-12.md).
   - **Changes you will notice in your numbers**
     - Running times count the words that are really spoken, so they are shorter: uncut Hamlet goes from about 4h 1m to 3h 40m.
     - Entrances and exits decide who is on stage. Someone in a scene with no entrance counts as there from its start, and with no exit until its end. The app says where it had to assume that, on the Dashboard and on the Casting page, so that you can add the direction. People who speak after leaving are listed too, and people who enter or leave twice. When only some of a group leave, those who go on speaking stay.
