@@ -402,9 +402,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     dispatch({ type: "REASSIGN_SPEECH", sceneUnits: sceneUnitsAround([unitId]), unitId, characterIds });
   }
 
-  function handleSplit(unitId: string, atLineIndex: number, atWordOffset?: number) {
+  function handleSplit(unitId: string, atLineIndex: number, shownAt?: number) {
     const speech = wholeSpeech(unitId);
-    if (speech) dispatch({ type: "SPLIT_SPEECH", speech, unitId, lineIndex: atLineIndex, wordOffset: atWordOffset });
+    if (speech) dispatch({ type: "SPLIT_SPEECH", speech, unitId, lineIndex: atLineIndex, wordOffset: shownAt });
   }
 
   function handleMerge(unitId: string) {

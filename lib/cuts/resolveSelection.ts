@@ -24,12 +24,12 @@ export function resolveSelectionToOps(range: Range, scriptContainer: HTMLElement
 }
 
 /** How many characters of a line come before a point: none, all or some, wherever the point is. */
-export function textBefore(lineEl: HTMLElement, container: Node, offset: number): number {
+export function textBefore(lineEl: HTMLElement, container: Node, offset: number, withAdded = false): number {
   const point = document.createRange();
   point.setStart(container, offset);
 
   const walker = document.createTreeWalker(lineEl.querySelector("[data-line-text]")!, NodeFilter.SHOW_TEXT, (node) =>
-    node.parentElement!.closest("[data-inserted]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    !withAdded && node.parentElement!.closest("[data-inserted]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
   );
   let count = 0;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {

@@ -22,6 +22,11 @@ const isCutAt = (ops: EditOp[], at: number) => ops.some((op) => op.type === "cut
 /** Older versions saved added words with the spaces around them. Those read as they were saved. */
 const hasOwnSpaces = (op: AddedWords) => op.text !== op.text.trim() || !op.text;
 
+/** The words added to a line in the order they are read: by their place, and at one place as they were typed. */
+export function addedWords(lineId: string, ops: EditOp[]): AddedWords[] {
+  return ops.filter((op): op is AddedWords => op.type === "insert" && op.lineId === lineId).sort((a, b) => a.offset - b.offset);
+}
+
 export function applyEditsToLine(lineId: string, text: string, ops: EditOp[]): Segment[] {
   const edits = ops.filter((op) => op.lineId === lineId);
   if (edits.length === 0) return [{ type: "kept", text, start: 0 }];
@@ -36,9 +41,8 @@ export function applyEditsToLine(lineId: string, text: string, ops: EditOp[]): S
       segments.push({ type: isCut ? "cut" : "kept", text: text.slice(start, next), start });
     }
   };
-  const added = edits.filter((op) => op.type === "insert").map((op) => ({ op, at: standsAt(op, text, edits) }));
-  for (const { op, at } of added.sort((a, b) => a.at - b.at)) {
-    addTextUntil(at);
+  for (const op of addedWords(lineId, edits)) {
+    addTextUntil(standsAt(op, text, edits));
     segments.push({ type: "insert", text: op.text, op });
   }
   addTextUntil(text.length);
@@ -47,8 +51,8 @@ export function applyEditsToLine(lineId: string, text: string, ops: EditOp[]): S
 
 /** Words that took the place of a part of a word come after that word when it is whole again. */
 function standsAt(op: AddedWords, text: string, edits: EditOp[]): number {
-  const at = op.offset;
-  const isInWord = /\S\S/.test(text.slice(Math.max(at - 1, 0), at + 1)) && !isCutAt(edits, at - 1) && !isCutAt(edits, at);
+  const at = Math.ceil(op.offset);
+  const isInWord = /[^\s—]{2}/.test(text.slice(Math.max(at - 1, 0), at + 1)) && !isCutAt(edits, at - 1) && !isCutAt(edits, at);
   return isInWord && !hasOwnSpaces(op) ? at + text.slice(at).search(/\s|—|$/) : at;
 }
 
@@ -74,12 +78,12 @@ function withSpaces(segments: Segment[], text: string, edits: EditOp[]): Segment
     if (right.type === "insert") {
       if (FOLLOWS.test(right.text)) return false;
       if (left.type === "insert") return true;
-      const end = left.start + left.text.length;
-      return !isCutAt(edits, end) || /^\s/.test(text.slice(end)) || FOLLOWS.test(text.slice(end));
+      const rest = text.slice(left.start + left.text.length);
+      return /^(?:\s|$)/.test(rest) || FOLLOWS.test(rest);
     }
     const before = text.charAt(right.start - 1);
     if (!before.trim()) return true;
-    return !FOLLOWS.test(right.text) && !(isCutAt(edits, right.start - 1) && /[\p{L}\p{N}’'-]/u.test(before));
+    return !FOLLOWS.test(right.text) && !left.text.endsWith("—") && !(isCutAt(edits, right.start - 1) && /[\p{L}\p{N}’'-]/u.test(before));
   };
   return segments.map((segment) => {
     if (segment.type !== "insert" || hasOwnSpaces(segment.op)) return segment;
@@ -90,17 +94,46 @@ function withSpaces(segments: Segment[], text: string, edits: EditOp[]): Segment
   });
 }
 
-/** The cut that a click at `at` was on ends here: what is typed there comes in its place. */
-export function afterCut(ops: EditOp[], at: number): number {
+/** Words typed on a struck character go to the end of that cut, but not past words that stand further on in it. */
+export function endOfCut(ops: EditOp[], words: AddedWords[], at: number): number {
   const cut = ops.find((op) => op.type === "cut" && op.start <= at && at < op.end);
-  return cut?.type === "cut" ? cut.end : at;
+  if (cut?.type !== "cut" || Number.isInteger(at)) return at;
+  const next = words.find((other) => other.offset > at);
+  return Math.min(cut.end, Math.ceil(next?.offset ?? cut.end)) - 0.5;
 }
 
-/** Where words typed at `at` go: there, but a comma and the like go right after the words before. */
-export function placeWords(text: string, ops: EditOp[], at: number, words: string): number {
+/** Where words typed at `at` go: there, but a comma and the like go right after the words before, added or not. */
+export function placeWords(text: string, ops: EditOp[], at: number, before: AddedWords | undefined, words: string): number {
   if (!FOLLOWS.test(words)) return at;
-  const wordEnd = text.slice(0, at).split("").findLastIndex((char, i) => /\S/.test(char) && !isCutAt(ops, i)) + 1;
-  return Math.max(wordEnd, ...ops.map((op) => (op.type === "insert" && op.offset <= at ? op.offset : 0)));
+  const wordEnd = text.slice(0, Math.ceil(at)).split("").findLastIndex((char, i) => /\S/.test(char) && !isCutAt(ops, i)) + 1;
+  return Math.min(Math.max(wordEnd, Math.ceil(before?.offset ?? 0)), at);
+}
+
+/**
+ * Where to divide a line so that its second part begins with the word at a character of the line as shown, with its
+ * cut and added words. After a space, that is the next word. `start` is a word of the play, or the end of the line.
+ * `added`: the second part begins with these, in the place of cut words or before that word.
+ */
+export function wordAt(text: string, segments: Segment[], shownAt: number): { start: number; added?: AddedWords } | null {
+  let textEnd = 0;
+  const chars = segments.flatMap((segment) =>
+    segment.text.split("").map((char) => ({ char, segment, at: segment.type === "insert" ? textEnd : textEnd++ })));
+  const clicked = chars.slice(shownAt).find(({ char }) => char.trim());
+  if (!clicked) return null;
+  // A struck letter belongs to a word of the play, and any other to a word that is left
+  const hidden = clicked.segment.type === "cut" ? "insert" : "cut";
+  const read = chars.filter(({ segment }) => segment.type !== hidden);
+  const { segment, at } = read.slice(0, read.indexOf(clicked) + 1).findLast((_, i, word) => !word[i - 1]?.char.trim())!;
+
+  const wordStart = (place: number) => text.slice(0, place).search(/\S*$/);
+  const skipSpaces = (place: number) => place + text.slice(place).search(/\S|$/);
+  if (segment.type !== "insert") return { start: wordStart(at) };
+  const before = segments[segments.indexOf(segment) - 1];
+  const isInItsPlace = before?.type === "cut" && !Number.isInteger(segment.op.offset);
+  let start = isInItsPlace ? skipSpaces(before.start) : at;
+  // In the middle of a word that is not all cut
+  if (wordStart(start) !== start) start = skipSpaces(at);
+  return { start: start < text.length ? wordStart(start) : start, added: segment.op };
 }
 
 /** The line as it will be spoken: cut words removed, added words included. */

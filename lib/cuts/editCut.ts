@@ -3,7 +3,7 @@ import type { Cut } from "@/types/project";
 import type { AddedWords, EditOp } from "@/types/edit";
 import type { Insertion } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
-import { afterCut, placeWords } from "./applyEdits";
+import { addedWords, applyEditsToLine, endOfCut, placeWords, wordAt } from "./applyEdits";
 import { expandScene, expandSplits, expandStageNotes } from "./expandUtils";
 import { moveSceneSplits } from "./SceneSubdivisionUtils";
 import { effectiveSpeakers, originalSpeakers, savedStatus } from "./sceneUnits";
@@ -122,17 +122,24 @@ export function restoreSpeech(cut: Cut, sceneUnits: ScriptUnit[], unitId: string
 // Words added to a line
 // ---------------------------------------------------------------------------
 
-/** Add words to a line at a character, or change words added before. Changed words stay where they are. */
+/**
+ * Add words to a line, or change words added before. Changed words stay where they are. `at`: the words to
+ * change, the character to add words before, or a struck character and a half, such as 3.5, to replace what is cut.
+ */
 export function setWords(cut: Cut, unitId: string, line: Line, at: number | AddedWords, typed: string): Cut {
   const text = typed.trim();
   const ops = cut.speechEdits?.[unitId]?.ops ?? [];
+  const inLine = ops.filter((op) => op.lineId === line.id);
+  const words = addedWords(line.id, inLine);
   const old = typeof at === "object" ? at : null;
-  if (!text || (old && (!ops.includes(old) || old.text.trim() === text))) return cut;
+  if (!text || (old && (!words.includes(old) || old.text.trim() === text))) return cut;
 
-  const others = ops.filter((op) => op.lineId === line.id && op !== old);
-  const offset = placeWords(line.text, others, typeof at === "object" ? at.offset : afterCut(others, at), text);
+  const place = typeof at === "object" ? at.offset : endOfCut(inLine, words, at);
+  const index = old ? words.indexOf(old) : words.filter((other) => other.offset <= place).length;
+  const offset = placeWords(line.text, inLine, place, words[index - 1], text);
   const added: AddedWords = { type: "insert", lineId: line.id, offset, text };
-  const next = old ? ops.map((op) => (op === old ? added : op)) : [...ops, added];
+  const others = ops.filter((op) => op.type === "cut" || op.lineId !== line.id);
+  const next = [...others, ...words.toSpliced(index, old ? 1 : 0, added)];
   return { ...cut, speechEdits: { ...cut.speechEdits, [unitId]: { unitId, ops: next } } };
 }
 
@@ -304,8 +311,11 @@ function encodeSplits(speech: Speech, boundaries: Place[]): NonNullable<Cut["spe
 /**
  * Divide a speech differently and carry everything saved against its old parts over to the
  * new ones: cuts, added words, speakers, song marks, and whatever was inserted after them.
+ *
+ * Words added where one part ends and the next begins belong to the first, except `opening`: those begin the
+ * part that starts at character `at`.
  */
-function redivide(cut: Cut, speech: Speech, newBoundaries: Place[]): Cut {
+function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: AddedWords[] = [], at = 0): Cut {
   const before = layOut(speech, cut.speechSplits);
   const newSplits = encodeSplits(speech, newBoundaries);
   const after = layOut(speech, newSplits);
@@ -319,7 +329,7 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[]): Cut {
 
   // --- Words cut or added, as ranges of the uncut speech ---
   const cutRanges: Array<{ start: Place; end: number }> = [];
-  const additions: Array<{ place: Place; text: string; hidden: boolean }> = [];
+  const additions: Array<{ op: AddedWords; place: Place; hidden: boolean }> = [];
   const rawIndex = new Map(speech.lines.map((l, i) => [l.id, i]));
   for (const unit of before.speeches) {
     for (const op of cut.speechEdits?.[unit.id]?.ops ?? []) {
@@ -330,8 +340,8 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[]): Cut {
       const base: Place = piece?.start ?? { line: line!, pre: false, offset: 0 };
       if (op.type === "cut") cutRanges.push({ start: { ...base, offset: base.offset + op.start }, end: base.offset + op.end });
       else additions.push({
+        op,
         place: { ...base, offset: base.offset + op.offset },
-        text: op.text,
         hidden: savedStatus(cut, unit.id) === "cut" || cut.lineCutMap?.[op.lineId] === "cut",
       });
     }
@@ -379,15 +389,20 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[]): Cut {
       }
     });
   }
-  for (const { place, text, hidden } of additions) {
+  // In the order they are read, because words that stood apart can come to the same place at the end of a part
+  for (const { op, place, hidden } of additions.sort((a, b) => a.place.offset - b.place.offset)) {
     const inRun = after.pieces.filter((p) => p.start.line === place.line && p.start.pre === place.pre);
-    // The end of a piece belongs to it too; the space between two halves goes to the first
-    const piece = inRun.find((p) => place.offset <= p.start.offset + p.length) ?? inRun[inRun.length - 1];
+    const isOpening = opening.includes(op);
+    const from = isOpening ? Math.max(place.offset, at) : place.offset;
+    // Words at the start of a part stay there. Others at that place belong to the part before.
+    const piece = inRun.findLast(({ start }) => start.offset < from || (start.offset === from && (isOpening || op.offset === 0))) ?? inRun[0];
     if (!piece) continue;
     // A word added to text that was then cut must not reappear when that text joins kept text
     const stillHidden = lineCuts[piece.lineId] === "cut" || savedStatus({ ...cut, cutMap }, piece.unit.id) === "cut";
     if (hidden && !stillHidden) continue;
-    const offset = Math.min(Math.max(place.offset - piece.start.offset, 0), piece.length);
+    const offset = Math.min(Math.max(from - piece.start.offset, 0), piece.length);
+    // The spaces that older versions saved with them fit the old place only
+    const text = piece.start.offset + offset === place.offset ? op.text : op.text.trim();
     editsByUnit[piece.unit.id].push({ type: "insert", lineId: piece.lineId, offset, text });
   }
 
@@ -478,26 +493,30 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[]): Cut {
 }
 
 /**
- * Split a speech at a line, or at a character within a line. `unitId` and the position are
- * as shown on screen, so any part of a speech can be split again.
+ * Split a speech so that its second part begins with a word: a word of the play, or added words with the cut
+ * words they replace. `unitId` and the position are as shown on screen, so any part of a speech can be split again.
  *
  * @param speech the speech as it is in the play, before any splits
+ * @param shownAt any character of that word, in the line with its cut and added words
  */
-export function splitSpeech(cut: Cut, speech: Speech, unitId: string, lineIndex: number, wordOffset?: number): Cut {
+export function splitSpeech(cut: Cut, speech: Speech, unitId: string, lineIndex: number, shownAt = 0): Cut {
   const { speeches, pieces, boundaries } = layOut(speech, cut.speechSplits);
   const lineId = speeches.find((u) => u.id === unitId)?.lines[lineIndex]?.id;
   const piece = pieces.find((p) => p.unit.id === unitId && p.lineId === lineId);
   if (!piece) return cut;
 
   const line = speech.lines[piece.start.line];
-  const text = piece.start.pre ? line.stageNotePre! : line.text;
-  let offset = piece.start.offset + (wordOffset ?? 0);
-  while (offset < text.length && /\s/.test(text[offset])) offset++;
-  const at: Place = { ...piece.start, offset };
-
-  if (offset >= text.length || !boundaries.some((b) => isBefore(b, at))) return cut;
+  const text = (piece.start.pre ? line.stageNotePre! : line.text).slice(piece.start.offset, piece.start.offset + piece.length);
+  const ops = cut.speechEdits?.[unitId]?.ops ?? [];
+  const word = wordAt(text, applyEditsToLine(piece.lineId, text, ops), shownAt);
+  // Each part needs a word of the play
+  if (!word || word.start === text.length) return cut;
+  const at: Place = { ...piece.start, offset: piece.start.offset + word.start };
+  if (!boundaries.some((b) => isBefore(b, at))) return cut;
   if (boundaries.some((b) => !isBefore(b, at) && !isBefore(at, b))) return cut;
-  return redivide(cut, speech, [...boundaries, at].sort((a, b) => (isBefore(a, b) ? -1 : 1)));
+  const words = addedWords(piece.lineId, ops);
+  const opening = word.added ? words.slice(words.indexOf(word.added)) : [];
+  return redivide(cut, speech, [...boundaries, at].sort((a, b) => (isBefore(a, b) ? -1 : 1)), opening, at.offset);
 }
 
 /** Join a split-off part ("X:s2") back to the part before it. */

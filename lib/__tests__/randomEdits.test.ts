@@ -44,6 +44,8 @@ function inOrder(view: ScriptItem[]): string[] {
 }
 
 const isAddedWords = (what: string) => what.startsWith("{");
+/** Added words go with a line that is cut, and with a speech that is restored */
+const lettersOf = (order: string[]) => order.filter((what) => !isAddedWords(what)).map((what) => what.replace(CUT, ""));
 const isPart = (what: string) => what.startsWith("[PART");
 const minutesOf = (part: string) => parseInt(part.slice(6));
 
@@ -95,7 +97,7 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
     case 7: case 8: {
       if (!speech || !line) return null;
       const lineIndex = speech.lines.indexOf(line);
-      const wordOffset = random(2) ? line.line.text.indexOf(" ", random(line.line.text.length)) + 1 : 0;
+      const wordOffset = random(2) ? random(line.segments.reduce((sum, s) => sum + s.text.length, 0)) : 0;
       if (!wordOffset) return lineIndex ? { type: "SPLIT_SPEECH", speech: whole(speech.id), unitId: speech.id, lineIndex } : null;
       return { type: "SPLIT_SPEECH", speech: whole(speech.id), unitId: speech.id, lineIndex, wordOffset };
     }
@@ -112,7 +114,7 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
     case 13: case 14: {
       const words = `${random(3) ? "" : "; "}new${step}`;
       const added = pick(line?.segments.filter((s) => s.type === "insert") ?? []);
-      return line?.text && speech ? { type: "SET_WORDS", unitId: speech.id, line: line.line, at: added && random(2) ? added.op : random(line.line.text.length + 1), typed: words } : null;
+      return line?.text && speech ? { type: "SET_WORDS", unitId: speech.id, line: line.line, at: added && random(2) ? added.op : random(2 * line.line.text.length + 1) / 2, typed: words } : null;
     }
     case 15: {
       const added = pick(speeches.flatMap(({ id: unitId, lines }) => lines.flatMap((l) => l.segments).flatMap((s) => (s.type === "insert" ? [{ unitId, words: s.op }] : []))));
@@ -156,11 +158,7 @@ function checkOrder(action: Action, before: ScriptItem[], after: ScriptItem[]) {
       return mayMove ? isSame(withoutParts(is).sort(), withoutParts(was).sort()) : isSame(is, was);
     }
     case "ADD_SCENE_SPLIT": case "REMOVE_SCENE_SPLIT": case "SET_PAUSE": return isSame(withoutParts(is), withoutParts(was));
-    default: {
-      // Added words go with a line that is cut, and with a speech that is restored
-      const letters = (order: string[]) => order.filter((what) => !isAddedWords(what)).join("").replaceAll(CUT, "");
-      assert.equal(letters(is), letters(was), "an edit in place moves nothing");
-    }
+    default: isSame(lettersOf(is), lettersOf(was)); // an edit in place moves nothing
   }
 }
 

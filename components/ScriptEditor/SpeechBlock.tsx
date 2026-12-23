@@ -41,8 +41,8 @@ interface Props {
   characterAliases?: Record<string, string>;
   /** "part1" = dashed bottom border; "part2" = merge button + "cont." label */
   splitRole?: "part1" | "part2";
-  /** Called when user clicks a split zone between lines or within a line */
-  onSplit?: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
+  /** The second part begins at this line, or at the word that has this character of the line as shown */
+  onSplit?: (unitId: string, atLineIndex: number, shownAt?: number) => void;
   /** Called when user merges Part 2 back; receives the Part 2 line IDs for cleanup */
   onMerge?: (unitId: string) => void;
 }
@@ -79,7 +79,7 @@ export default function SpeechBlock({
   const isClean = viewMode === "clean";
   const canInsertWords = !readonly && activeTool === "insert";
 
-  // The box to type words in, where the click was. `at`: a character of the line, or the words to change.
+  // The box to type words in, where the click was. `at`: as `setWords` takes it.
   const [wordBox, setWordBox] = useState<{ lineId: string; at: number | AddedWords; text: string; x: number; y: number } | null>(null);
   if (wordBox) {
     // It closes when what it was opened for is gone: after Undo, for example, or with another tool
@@ -197,6 +197,13 @@ export default function SpeechBlock({
     const clicked = clickedCharacter(e);
     return getWordGaps(text).reduce((best, { offset }) =>
       Math.abs(offset - clicked) < Math.abs(best - clicked) ? offset : best, 0);
+  }
+  /** The start of the word that was clicked, as an offset into the line as shown: with its cut and added words. */
+  function clickedWord(e: React.MouseEvent): number {
+    const caret = caretAt(e.clientX, e.clientY);
+    const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
+    if (!caret || !lineEl) return 0;
+    return textBefore(lineEl, caret.node, caret.node.textContent!.slice(0, caret.offset).search(/\S*$/), true);
   }
 
   return (
@@ -449,16 +456,15 @@ export default function SpeechBlock({
 
             const lineNum = lineNumberOf(scriptLine);
             const lineContent = isCut || isLineCut ? line.text : scriptLine.segments.map((segment, i) => {
-              if (segment.type === "kept") return segment.text;
+              if (segment.type === "kept") return <span key={i}>{segment.text}</span>;
               if (segment.type === "cut") {
                 if (isClean) return null;
-                // Words typed on cut words come in their place
-                const end = segment.start + segment.text.length - 1;
+                const last = segment.start + segment.text.length - 1;
                 return (
                   <del
                     key={i}
                     className={viewMode === "diff" ? "text-red-500 bg-red-50 dark:bg-red-950/50 rounded" : "text-red-400 opacity-60"}
-                    onClick={canInsertWords ? (e) => openWordBox(e, line.id, Math.min(Math.max(clickedCharacter(e), segment.start), end)) : undefined}
+                    onClick={canInsertWords ? (e) => openWordBox(e, line.id, Math.min(Math.max(clickedCharacter(e), segment.start), last) + 0.5) : undefined}
                   >{segment.text}</del>
                 );
               }
@@ -507,10 +513,10 @@ export default function SpeechBlock({
             const canClickWord = !isCut && !isLineCut && (canInsertWords || canSplit);
             const lineClickHandler = canClickWord
               ? (e: React.MouseEvent<HTMLSpanElement>) => {
-                  const offset = clickedWordStart(e, line.text);
-                  if (canInsertWords) return openWordBox(e, line.id, offset);
+                  if (canInsertWords) return openWordBox(e, line.id, clickedWordStart(e, line.text));
                   e.stopPropagation();
-                  if (offset > 0 && offset < line.text.length) onSplit!(speech.id, lineIndex, offset);
+                  const isBesideWords = e.target === e.currentTarget;
+                  if (!isBesideWords) onSplit!(speech.id, lineIndex, clickedWord(e));
                 }
               : undefined;
 
