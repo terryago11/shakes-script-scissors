@@ -78,17 +78,28 @@ The DraCor TEI format uses:
 
 ## Stage Time Engine (`lib/cuts/StageTimeEngine.ts`)
 
-On-stage tracking uses **entrance/exit SDs only** — no fallback from speech presence.
+Who is on stage is worked out for each scene on its own, always by `StageTracker` in `lib/cuts/onStage.ts`:
 
-- `onStageOrig`: driven by `sd.characters` (raw TEI, unaffected by edits)
-- `onStage`: driven by `getEffectiveCharacters(sd, edits)` (applies `stageDirectionEdits`)
+1. **Entrance and exit directions** bring people on and take them off.
+2. **No entrance: on from the start.** Whoever is in a scene that has no entrance for them is assumed to be on stage when it starts, such as Brutus and Cassius in *Julius Caesar* 4.3, or Juliet in the tomb.
+3. **No exit: on until the end.** Whoever has no exit is assumed to stay until the scene ends. Nobody is carried over to the next scene.
+
+What that means in practice:
+
+- "In a scene" means that they speak there, or that their first direction is an exit. Being named in another direction is not enough.
+- Whoever has an entrance is on stage from there, also when they call out before it (Macbeth in 2.2).
+- A speech marked "[within]" is spoken off stage and puts nobody on.
+- Members move with their group: "Enter Watch" brings on the First Watchman, unless a direction names him. The ids of the texts say who belongs to which group (`#WATCHMEN.0.1_Rom` to `#WATCHMEN_Rom`).
+- The rules apply to the script after the cut. If a speaker's entrance is cut, they are on from the start. A silent character whose entrance is cut is not there, unless an exit of theirs is left.
+- The original time follows the same rules in the uncut text, without the director's edits.
+
+`findMissingEntrances` lists who is assumed to be there from the start. If one of them should come on later, the director adds them to a direction, and rule 1 applies. `speakersOffStage` lists who speaks from off stage.
+
 - Time accumulates for **all characters on stage** per speech, not just the speaker
 - Adding a character to an SD → their cut stage time increases; original unchanged
 - Removing → cut stage time decreases; original unchanged
 
 `StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"no-exit"|"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`.
-
-Speaking puts nobody on stage, so a character who speaks without an entrance has no stage time in that scene. `findMissingEntrances` lists them for each scene; the dashboard and the Casting page show the list, and the director adds them to a direction.
 
 ## Count Audit Harness (`scripts/audit-counts.ts`)
 
@@ -115,8 +126,8 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 | Reason | Meaning |
 |--------|---------|
-| `together` | The entrance/exit SDs put them on stage at the same time |
-| `unplaced` | Both speak in a scene where one of them is off stage by the SDs (`speakersOffStage`), so the text does not say whether they meet |
+| `together` | They are on stage at the same time, by the rules under [Stage Time Engine](#stage-time-engine-libcutsstagetimeenginets) |
+| `unplaced` | Both speak in a scene where one of them speaks from off stage (`speakersOffStage`), so the text does not say whether they meet |
 | `quickChange` | One enters less than the quick-change threshold after the other exits |
 
 ### Quick-change warnings (`lib/cuts/QuickChangeEngine.ts`)

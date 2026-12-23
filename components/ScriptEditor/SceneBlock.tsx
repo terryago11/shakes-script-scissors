@@ -120,9 +120,9 @@ export default function SceneBlock({
 
   // Who is on stage just before each unit in this cut (Auto-fill on exits, "ALL" for speakers)
   const onStageAtUnit = new Map<string, Set<string>>();
-  const stage = new StageTracker();
-  for (const item of view) {
-    if (item.type === "divider") continue;
+  const items = view.filter((item) => item.type !== "divider");
+  const stage = new StageTracker(items.map((item) => item.resolved));
+  for (const item of items) {
     onStageAtUnit.set(item.id, new Set(stage.onStage));
     stage.step(item.resolved);
   }

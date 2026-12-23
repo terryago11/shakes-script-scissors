@@ -8,9 +8,9 @@ import { computePairwiseSharedMinutes, getSharedMinutes } from "./StageTimeEngin
 /** Why two characters should not share an actor */
 export interface DoublingLimit {
   /**
-   * together: the directions put them on stage at the same time.
-   * unplaced: both speak in a scene where one of them is off stage by the directions, so the
-   * text does not say whether they meet.
+   * together: they are on stage at the same time.
+   * unplaced: both speak in a scene where one of them speaks from off stage, so the text does
+   * not say whether they meet.
    * quickChange: too little time to change from one into the other.
    */
   reason: "together" | "unplaced" | "quickChange";
@@ -89,17 +89,20 @@ function quickChangePairs(play: Play, cut: Cut, settings?: ProjectSettings): Arr
   return pairs;
 }
 
-/** For each character, who is on stage when they enter. */
+/** For each character, who is on stage with them. */
 function simultaneousPairs(play: Play, cut: Cut): Map<string, Set<string>> {
   const together = new Map<string, Set<string>>();
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
-    const stage = new StageTracker();
-    for (const resolved of resolveScene(scene, cut, play.castList)) {
-      for (const charId of stage.step(resolved).entered) {
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    const meet = (arrivals: Iterable<string>) => {
+      for (const charId of arrivals) {
         if (!together.has(charId)) together.set(charId, new Set());
         for (const other of stage.onStage) if (other !== charId) together.get(charId)!.add(other);
       }
-    }
+    };
+    meet(stage.onStage);
+    for (const resolved of units) meet(stage.step(resolved).entered);
   }
   return together;
 }

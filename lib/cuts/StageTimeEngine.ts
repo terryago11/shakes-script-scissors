@@ -2,7 +2,7 @@ import type { Play, StageDirection, ScriptUnit } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
 import { buildSceneEntries, parseSubSceneId } from "./SceneSubdivisionUtils";
 import { isResolvedSpeech, resolveScene } from "./sceneUnits";
-import { cutMinutes, DEFAULT_WPM, lineSongMinutes, speakersOffStage, StageTracker } from "./onStage";
+import { assumedOnStage, cutMinutes, DEFAULT_WPM, lineSongMinutes, StageTracker } from "./onStage";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 
 export interface SceneStageTime {
@@ -164,11 +164,11 @@ export function computeStageTime(
     if (!scene) continue;
     pauseSlots.add(sceneId);
 
-    // Who is on stage carries across the parts of a subdivided scene, and starts empty in
-    // the next scene
-    const stage = new StageTracker();
-    const originalStage = new StageTracker("original");
-    const resolvedById = new Map(resolveScene(scene, cut, play.castList).map((r) => [r.unit.id, r]));
+    // Who is on stage carries across the parts of a subdivided scene, not to the next scene
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    const originalStage = new StageTracker(units, "original");
+    const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
 
     for (const part of buildSceneEntries(scene, cut, play)) {
       allSceneKeys.push(part.id);
@@ -261,20 +261,12 @@ export function computeStageTime(
   };
 }
 
-/**
- * Characters who speak in a scene but have no stage time there, because no entrance brings them
- * on first. By scene id. Someone who calls from off stage before entering is not one of them.
- */
-export function findMissingEntrances(play: Play, cut: Cut, stageTime: StageTimeResult): Map<string, Set<string>> {
-  const result = new Map<string, Set<string>>();
-  for (const [sceneId, speakers] of speakersOffStage(play, cut)) {
-    const hasTime = (charId: string) => stageTime.byCharacter[charId]?.scenes.some(
-      (s) => s.minutes > 0 && (parseSubSceneId(s.sceneId)?.realSceneId ?? s.sceneId) === sceneId
-    );
-    const missing = [...speakers].filter((charId) => charId && !hasTime(charId));
-    if (missing.length > 0) result.set(sceneId, new Set(missing));
-  }
-  return result;
+/** Who counts as on stage from the start of a scene because no entrance brings them on, by scene id. */
+export function findMissingEntrances(play: Play, cut: Cut): Map<string, Set<string>> {
+  const scenes = play.acts.flatMap((act) => act.scenes);
+  return new Map(scenes
+    .map((scene) => [scene.id, assumedOnStage(resolveScene(scene, cut, play.castList))] as const)
+    .filter(([, characters]) => characters.size > 0));
 }
 
 /**
@@ -300,8 +292,9 @@ export function computePairwiseSharedMinutes(
   }
 
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
-    const stage = new StageTracker();
-    for (const resolved of resolveScene(scene, cut, play.castList)) {
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    for (const resolved of units) {
       stage.step(resolved);
       if (!isResolvedSpeech(resolved) || resolved.status === "cut") continue;
       const minutes = resolved.keptWords / wpm;
@@ -324,26 +317,21 @@ export function getSharedMinutes(
   return map.get(lo)?.get(hi) ?? 0;
 }
 
-/**
- * For each scene, and each part of a subdivided scene, the characters who are on stage at
- * any point in it. For this panel, unlike the timing, people stay on from one scene to the
- * next until they exit or the act ends.
- */
+/** For each scene, and each part of a divided scene, the characters who are on stage at any point in it. */
 export function computeOnStageByScene(play: Play, cut: Cut): Map<string, Set<string>> {
   const result = new Map<string, Set<string>>();
-  for (const act of play.acts) {
-    const stage = new StageTracker();
-    for (const scene of act.scenes) {
-      const inScene = new Set<string>();
-      const resolvedById = new Map(resolveScene(scene, cut, play.castList).map((r) => [r.unit.id, r]));
-      for (const part of buildSceneEntries(scene, cut, play)) {
-        const present = new Set(stage.onStage);
-        for (const { id } of part.units) stage.step(resolvedById.get(id)!).entered.forEach((c) => present.add(c));
-        result.set(part.id, present);
-        present.forEach((c) => inScene.add(c));
-      }
-      result.set(scene.id, inScene);
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    const inScene = new Set<string>();
+    const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
+    for (const part of buildSceneEntries(scene, cut, play)) {
+      const present = new Set(stage.onStage);
+      for (const { id } of part.units) stage.step(resolvedById.get(id)!).entered.forEach((c) => present.add(c));
+      result.set(part.id, present);
+      present.forEach((c) => inScene.add(c));
     }
+    result.set(scene.id, inScene);
   }
   return result;
 }

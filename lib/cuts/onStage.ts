@@ -6,36 +6,97 @@ import { isResolvedSpeech, resolveScene, type ResolvedUnit } from "./sceneUnits"
 
 export const DEFAULT_WPM = 135;
 
+type Version = "cut" | "original";
+
 /**
- * Who is on stage, in one version of the script.
- *
- * Only entrance and exit directions decide this; speaking does not put anyone on stage (see
- * "Stage Time Engine" in docs/architecture.md). Where the text leaves an entrance out, the
- * director adds the character to a direction.
+ * Who is on stage during one scene, in one version of the script. The rules, which
+ * "Stage Time Engine" in docs/architecture.md explains:
+ *   - entrance and exit directions bring people on and take them off;
+ *   - whoever is in the scene with no entrance has been on since it started;
+ *   - whoever has no exit stays until it ends.
  */
 export class StageTracker {
-  readonly onStage = new Set<string>();
+  readonly onStage: Set<string>;
+  private readonly membersOf: Map<string, string[]>;
 
   /** "cut" follows the director's edits; "original" follows the uncut text */
-  constructor(private readonly version: "cut" | "original" = "cut") {}
+  constructor(scene: ResolvedUnit[], private readonly version: Version = "cut") {
+    const { assumed, membersOf } = withoutEntrance(scene, version);
+    this.onStage = new Set(assumed);
+    this.membersOf = membersOf;
+  }
 
   /** Apply the next unit of the script. Returns who came on and who left because of it. */
   step(resolved: ResolvedUnit): { entered: string[]; left: string[] } {
-    const original = this.version === "original";
-    if (isResolvedSpeech(resolved)) return { entered: [], left: [] };
-    if (original ? resolved.isInsertion : resolved.status === "cut") return { entered: [], left: [] };
-
-    const characters = original ? resolved.unit.characters : resolved.characters;
-    if (resolved.unit.stageType === "entrance") {
-      const entered = characters.filter((c) => !this.onStage.has(c));
-      entered.forEach((c) => this.onStage.add(c));
-      return { entered, left: [] };
-    }
-    if (resolved.unit.stageType === "exit") {
-      return { entered: [], left: characters.filter((c) => this.onStage.delete(c)) };
-    }
-    return { entered: [], left: [] };
+    const move = moveOf(resolved, this.version);
+    const characters = move?.characters.flatMap((id) => [id, ...(this.membersOf.get(id) ?? [])]) ?? [];
+    if (move?.type === "exit") return { entered: [], left: characters.filter((id) => this.onStage.delete(id)) };
+    const entered = [...new Set(characters)].filter((id) => !this.onStage.has(id));
+    entered.forEach((id) => this.onStage.add(id));
+    return { entered, left: [] };
   }
+}
+
+function isIn(resolved: ResolvedUnit, version: Version): boolean {
+  return version === "original" ? !resolved.isInsertion : resolved.status === "kept";
+}
+
+function moveOf(resolved: ResolvedUnit, version: Version) {
+  if (isResolvedSpeech(resolved) || !isIn(resolved, version)) return null;
+  const { stageType: type, characters } = resolved.unit;
+  if (type !== "entrance" && type !== "exit") return null;
+  return { type, characters: version === "original" ? characters : resolved.characters };
+}
+
+/** The groups the texts put a character in: "#PLEBEIANS.0.1_JC" is one of "#PLEBEIANS.0_JC" and of "#PLEBEIANS_JC" */
+function groupsOf(id: string): string[] {
+  const play = id.slice(id.lastIndexOf("_"));
+  const names = id.slice(0, id.lastIndexOf("_")).split(".");
+  return names.slice(1).map((_, i) => names.slice(0, i + 1).join(".") + play);
+}
+
+/**
+ * The people in a scene whom no direction brings on by name: they speak and never move, or
+ * their first move is an exit. If their group came on before that ("Enter Watch", and then the
+ * First Watchman speaks), they move with the group. The others are assumed to be on stage when
+ * the scene starts. A voice "[within]" is off stage, and whoever calls out before coming on
+ * (Macbeth in 2.2) is off until their entrance.
+ */
+function withoutEntrance(scene: ResolvedUnit[], version: Version) {
+  const entrances = new Set<string>();
+  const assumed = new Set<string>();
+  const membersOf = new Map<string, string[]>();
+  const settled = new Set<string>();
+  const enterLater = new Set(scene.flatMap((resolved) => {
+    const move = moveOf(resolved, version);
+    return move?.type === "entrance" ? move.characters : [];
+  }));
+
+  const settle = (id: string) => {
+    if (!id || settled.has(id)) return; // a speech that names no speaker has an empty id
+    settled.add(id);
+    const groups = groupsOf(id);
+    if (!groups.some((group) => entrances.has(group))) assumed.add(id);
+    for (const group of groups) membersOf.set(group, [...(membersOf.get(group) ?? []), id]);
+  };
+
+  for (const resolved of scene) {
+    if (isResolvedSpeech(resolved)) {
+      if (!isIn(resolved, version) || /\bwithin\b/i.test(resolved.unit.deliveryNote ?? "")) continue;
+      const speakers = version === "original" ? resolved.originalSpeakers : resolved.speakers;
+      speakers.filter((id) => !enterLater.has(id)).forEach(settle);
+      continue;
+    }
+    const move = moveOf(resolved, version);
+    if (move?.type === "exit") move.characters.forEach(settle);
+    if (move?.type === "entrance") move.characters.forEach((id) => { entrances.add(id); settled.add(id); });
+  }
+  return { assumed, membersOf };
+}
+
+/** Who counts as on stage from the start of a scene because no entrance brings them on. */
+export function assumedOnStage(scene: ResolvedUnit[]): Set<string> {
+  return withoutEntrance(scene, "cut").assumed;
 }
 
 /** Minutes a unit adds to the cut's running time: its words, plus any time added for song or dance. */
@@ -79,13 +140,15 @@ export function stageMovements(play: Play, cut: Cut, settings?: ProjectSettings)
   for (const sceneId of getEffectiveSceneOrder(play, cut)) {
     const scene = sceneById.get(sceneId);
     if (!scene) continue;
-    const tracker = new StageTracker();
+    const units = resolveScene(scene, cut, play.castList);
+    const tracker = new StageTracker(units);
     let approxLine = 0;
     const record = (type: StageMovement["type"], charIds: Iterable<string>) => {
       for (const charId of charIds) movements.push({ type, charId, sceneId, at, approxLine });
     };
 
-    const resolvedById = new Map(resolveScene(scene, cut, play.castList).map((r) => [r.unit.id, r]));
+    record("enter", tracker.onStage);
+    const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
     const parts = buildSceneEntries(scene, cut, play);
     for (const part of parts) {
       for (const { id } of part.units) {
@@ -106,24 +169,19 @@ export function stageMovements(play: Play, cut: Cut, settings?: ProjectSettings)
   return movements;
 }
 
-/**
- * Scenes in which a character speaks without being on stage, by scene id. The source texts leave
- * some entrances out (Brutus and Cassius in Julius Caesar 4.3), and by the rules above these
- * characters then have no stage time there. Say so wherever stage time or clashes are shown,
- * instead of reporting that all is well.
- */
+/** Scenes in which somebody speaks from off stage, by scene id: nobody can tell from the text whom they meet. */
 export function speakersOffStage(play: Play, cut: Cut): Map<string, Set<string>> {
   const result = new Map<string, Set<string>>();
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
-    const tracker = new StageTracker();
-    const missing = new Set<string>();
-    for (const resolved of resolveScene(scene, cut, play.castList)) {
+    const units = resolveScene(scene, cut, play.castList);
+    const tracker = new StageTracker(units);
+    const offStage = new Set<string>();
+    for (const resolved of units) {
       tracker.step(resolved);
       if (!isResolvedSpeech(resolved) || resolved.status === "cut") continue;
-      // A speech that names no speaker has an empty id
-      resolved.speakers.filter((id) => id && !tracker.onStage.has(id)).forEach((id) => missing.add(id));
+      resolved.speakers.filter((id) => id && !tracker.onStage.has(id)).forEach((id) => offStage.add(id));
     }
-    if (missing.size > 0) result.set(scene.id, missing);
+    if (offStage.size > 0) result.set(scene.id, offStage);
   }
   return result;
 }

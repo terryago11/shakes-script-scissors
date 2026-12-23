@@ -54,20 +54,25 @@ test("below the minimum, every pair that meets on stage is listed", { skip: skip
   assert.deepEqual(conflicts.map((c) => [c.charA, c.charB].sort().join()).sort(), clashes.sort());
 });
 
-test("people who answer each other are not doubled, though the text gives them no entrance", { skip: skipWithoutTexts }, async () => {
+test("people who answer each other are not doubled, though the text only names their group", { skip: skipWithoutTexts }, async () => {
   const { groups, chars, limits } = suggestFor(await loadPlay("JC"));
   const [first, second] = ["First Plebeian", "Second Plebeian"].map((name) => chars.find((c) => c.name === name)!.id);
-  assert.equal(limits.get(first)!.get(second)!.reason, "unplaced");
+  assert.equal(limits.get(first)!.get(second)!.reason, "together");
   assert.notEqual(groups.findIndex((g) => g.includes(first)), groups.findIndex((g) => g.includes(second)));
 });
 
-test("adding the missing person to an entrance settles whether two speakers meet", () => {
+test("whoever has no entrance meets everyone in the scene, until the director adds them to one", () => {
   const play = makePlay([[[enter("in", "A"), makeSpeech("s1", "A", 300), exit("out", "A"), enter("in2", "C"), makeSpeech("s2", "B", 300)]]]);
-  assert.equal(computeDoublingLimits(play, makeCut()).get("A")!.get("B")!.reason, "unplaced");
   const limitWith = (stageDirectionEdits: Record<string, string[]>) =>
     computeDoublingLimits(play, makeCut({ stageDirectionEdits }), { ...settings, quickChangeThresholdMinutes: 0 }).get("A")?.get("B")?.reason;
+  assert.equal(limitWith({}), "together");
   assert.equal(limitWith({ in: ["A", "B"] }), "together");
   assert.equal(limitWith({ in2: ["C", "B"] }), undefined);
+});
+
+test("someone who calls from off stage may meet the others who speak in the scene", () => {
+  const play = makePlay([[[enter("in", "A"), makeSpeech("s1", "B", 10), makeSpeech("s2", "A", 300), exit("out", "A"), enter("in2", "B"), makeSpeech("s3", "B", 10)]]]);
+  assert.equal(computeDoublingLimits(play, makeCut(), { ...settings, quickChangeThresholdMinutes: 0 }).get("A")!.get("B")!.reason, "unplaced");
 });
 
 test("scenes that are cut do not stop anyone from doubling", () => {

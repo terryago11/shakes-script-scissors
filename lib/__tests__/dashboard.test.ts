@@ -75,7 +75,7 @@ test("speakers with no entrance are named, scene by scene; voices from off stage
     [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 5)],
     [makeSpeech("s2", "A", 5), makeSpeech("s3", "B", 5), makeDirection("in2", "entrance", ["B"]), makeSpeech("s4", "B", 5)],
   ]]);
-  const missing = (cut: Cut) => [...findMissingEntrances(forgotten, cut, computeStageTime(forgotten, cut))].map(([id, chars]) => [id, ...chars]);
+  const missing = (cut: Cut) => [...findMissingEntrances(forgotten, cut)].map(([id, chars]) => [id, ...chars]);
   assert.deepEqual(missing(makeCut()), [["1.2", "A"]]);
   assert.deepEqual(missing(makeCut({ sceneSubdivisions: { "1.2": [{ id: "x", afterUnitId: "s2" }] } })), [["1.2", "A"]]);
   assert.deepEqual(missing(makeCut({ cutMap: { s2: "cut" } })), []);
@@ -88,9 +88,9 @@ test("rehearsal parts call everyone on stage or speaking, and nobody who was cut
   assert.deepEqual(called(divide(makeCut(), "x", "s2"), "splits"), ["AB", "BCD"], "B stays on, asleep");
   assert.deepEqual(called(divide(makeCut(), "x", "s3"), "none"), ["ABCD"]);
   assert.deepEqual(called(makeCut({ cutMap: { s4: "cut" }, stageDirectionEdits: { in2: ["C"] } })), ["ABC"], "D has nothing left");
-  assert.deepEqual(called(makeCut({ insertions: { n: { id: "n", afterUnitId: "s4", characterId: "E", lines: [{ id: "l", text: "hey" }] } } })), ["AB", "BCDE"]);
+  assert.deepEqual(called(makeCut({ insertions: { n: { id: "n", afterUnitId: "s4", characterId: "E", lines: [{ id: "l", text: "hey" }] } } })), ["ABE", "BCDE"], "E has no entrance");
   const half = makeCut({ speechSplits: { s1: { splitAtLineIndex: 0, splitAtWordOffset: 50, newCharacterId: "F" } } });
-  assert.deepEqual(called(half), ["ABF", "BCD"]);
+  assert.deepEqual(called(half), ["ABF", "BCDF"]);
 });
 
 test("suggested divisions never fall inside a speech", { skip: skipWithoutTexts }, async () => {

@@ -31,12 +31,13 @@ export function buildSubScenes(
   divideAt: "entrances" | "splits" | "none" = "entrances",
 ): SubScene[] {
   const splits = divideAt === "splits" ? getSplitUnitIds(scene, cut, castList) : [];
-  const stage = new StageTracker();
+  const units = resolveScene(scene, cut, castList);
+  const stage = new StageTracker(units);
   const parts: Array<{ charSet: Set<string>; minutes: number; lastUnitId?: string }> = [];
   const startPart = () => parts[parts.push({ charSet: new Set(), minutes: 0 }) - 1];
 
   let part = startPart();
-  for (const resolved of resolveScene(scene, cut, castList)) {
+  for (const resolved of units) {
     const minutes = cutMinutes(resolved, cut, wpm);
     const { entered } = stage.step(resolved);
     const isMajorEntrance = !isResolvedSpeech(resolved) && resolved.status === "kept" &&

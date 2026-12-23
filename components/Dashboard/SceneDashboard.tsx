@@ -192,7 +192,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   }
   const stageTime = computeStageTime(play, activeCut, project.settings);
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
-  const missingEntrances = findMissingEntrances(play, activeCut, stageTime);
+  const missingEntrances = findMissingEntrances(play, activeCut);
   const charsMissingEntrance = new Set([...missingEntrances.values()].flatMap((charIds) => [...charIds]));
   const actorSceneMatrix = buildActorSceneMatrix(stageTime, missingEntrances, project.actors, project.assignments);
 

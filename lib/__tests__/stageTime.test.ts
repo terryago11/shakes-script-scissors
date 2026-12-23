@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeCuts } from "@/lib/cuts/CutEngine";
-import { computeOnStageByScene, computeStageTime } from "@/lib/cuts/StageTimeEngine";
-import { speakersOffStage } from "@/lib/cuts/onStage";
+import { computeDoublingLimits } from "@/lib/cuts/CastingUtils";
+import { computeOnStageByScene, computeStageTime, findMissingEntrances } from "@/lib/cuts/StageTimeEngine";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 // The rules these tests hold the engine to are in docs/architecture.md, "Stage Time Engine".
@@ -12,7 +12,7 @@ const minutes = (play: Parameters<typeof computeStageTime>[0], cut = makeCut()) 
   return { total: result.totalMinutes, ...Object.fromEntries(Object.values(result.byCharacter).map((c) => [c.characterId, c.minutes])) } as Record<string, number>;
 };
 
-test("only entrances and exits put people on stage", () => {
+test("entrances and exits decide who is on stage; without them people are there for the whole scene", () => {
   const play = makePlay([[[
     makeDirection("in", "entrance", ["A", "B"]),
     makeSpeech("s1", "A", 100),
@@ -24,13 +24,51 @@ test("only entrances and exits put people on stage", () => {
   assert.equal(time.total, 4);
   assert.equal(time.A, 4);
   assert.equal(time.B, 1);
-  assert.equal(time.C ?? 0, 0, "speaking alone does not put C on stage");
+  assert.equal(time.C, 4, "C has no entrance, so C is there from the start");
 });
 
-test("cutting an entrance takes the character off", () => {
-  const play = makePlay([[[makeDirection("a", "entrance", ["A"]), makeDirection("b", "entrance", ["B"]), makeSpeech("s1", "A", 100)]]]);
-  assert.equal(minutes(play).B, 1);
-  assert.equal(minutes(play, makeCut({ cutMap: { b: "cut" } })).B ?? 0, 0);
+test("who is on stage at the start of a scene", () => {
+  const scene = (...units: Parameters<typeof makePlay>[0][0][0]) => [...computeOnStageByScene(makePlay([[units]]), makeCut()).get("1.1")!].sort().join("");
+  const timeOf = (id: string, ...units: Parameters<typeof makePlay>[0][0][0]) => minutes(makePlay([[units]]))[id] ?? 0;
+  const [s1, s2] = [makeSpeech("s1", "A", 100), makeSpeech("s2", "B", 100)];
+
+  assert.equal(timeOf("B", s1, makeDirection("in", "entrance", ["B"]), s2), 1, "an entrance counts from where it stands");
+  assert.equal(timeOf("B", s2, makeDirection("in", "entrance", ["B"]), s1), 1, "also for whoever calls out before it");
+  assert.equal(timeOf("B", s1, makeDirection("out", "exit", ["B"]), s1), 1, "whoever leaves was there, speaking or not");
+  assert.equal(timeOf("B", s2, makeDirection("out", "exit", ["B"]), s1, makeDirection("in", "entrance", ["B"])), 1, "also when they come back later");
+  assert.equal(scene(s1, { ...s2, deliveryNote: "[within]" }), "A", "a voice from within is off stage");
+  assert.equal(scene(s1, makeDirection("x", "business", ["C"])), "A", "being named in another direction is not enough");
+});
+
+test("people move with their group unless a direction names them", () => {
+  const [first, group, some] = ["#WATCH.0.1_X", "#WATCH_X", "#WATCH.0_X"];
+  const time = (...units: Parameters<typeof makePlay>[0][0][0]) => minutes(makePlay([[units]]))[first] ?? 0;
+  const [other, speaks] = [makeSpeech("s1", "A", 100), makeSpeech("s2", first, 100)];
+  const on = (...ids: string[]) => makeDirection(`in-${ids}`, "entrance", ids), off = (...ids: string[]) => makeDirection(`out-${ids}`, "exit", ids);
+
+  assert.equal(time(other, on(group), speaks, off(group), other), 1);
+  assert.equal(time(other, on(some), speaks, other), 2);
+  assert.equal(time(on(group), other, off(first), other), 1, "sent off alone");
+  assert.equal(time(on(group), other, on(first), speaks), 1, "comes on alone");
+  assert.equal(time(other, speaks, off(group), other), 2, "nobody is brought on, so they were there");
+});
+
+test("the rule starts again in every scene, also for quick changes and doubling", () => {
+  const play = makePlay([[
+    [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 100), makeSpeech("s2", "B", 100)],
+    [makeSpeech("s3", "A", 100), makeSpeech("s4", "C", 100)],
+  ]]);
+  assert.deepEqual([...computeOnStageByScene(play, makeCut()).get("1.2")!].sort(), ["A", "C"], "B left when the first scene ended");
+  const limits = computeDoublingLimits(play, makeCut());
+  assert.equal(limits.get("A")?.get("C")?.reason, "together");
+  assert.equal(limits.get("B")?.get("C")?.reason, "quickChange");
+});
+
+test("cutting an entrance takes a silent character off, and leaves a speaker on from the start", () => {
+  const play = makePlay([[[makeDirection("a", "entrance", ["A"]), makeSpeech("s1", "A", 100), makeDirection("b", "entrance", ["B", "C"]), makeSpeech("s2", "B", 100)]]]);
+  assert.deepEqual([minutes(play).B, minutes(play).C], [1, 1]);
+  const time = minutes(play, makeCut({ cutMap: { b: "cut" } }));
+  assert.deepEqual([time.B, time.C ?? 0], [2, 0]);
 });
 
 test("song and dance minutes count towards the show, not the characters", () => {
@@ -40,21 +78,11 @@ test("song and dance minutes count towards the show, not the characters", () => 
   assert.equal(time.A, 1);
 });
 
-test("the On Stage panel carries people across scenes within an act, not between acts", () => {
-  const play = makePlay([
-    [[makeDirection("in", "entrance", ["A"]), makeSpeech("s1", "A", 10)], [makeDirection("in2", "entrance", ["B"]), makeSpeech("s2", "B", 10)]],
-    [[makeDirection("in3", "entrance", ["B"]), makeSpeech("s3", "B", 10)]],
-  ]);
-  const onStage = computeOnStageByScene(play, makeCut());
-  assert.deepEqual([...onStage.get("1.2")!].sort(), ["A", "B"]);
-  assert.deepEqual([...onStage.get("2.1")!], ["B"]);
-});
-
 test("an entrance the director adds counts like one in the text", () => {
   const play = makePlay([[[makeSpeech("s1", "A", 100), makeSpeech("s2", "A", 200)]]]);
   const cut = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: "s1", text: "Enter A", characters: ["A"], stageType: "entrance" } } });
-  assert.equal(minutes(play).A ?? 0, 0);
-  assert.equal(minutes(play, cut).A, 2);
+  assert.equal(minutes(play).A, 3, "from the start of the scene");
+  assert.equal(minutes(play, cut).A, 2, "from the entrance");
   assert.deepEqual([...computeOnStageByScene(play, cut).get("1.1")!], ["A"]);
 });
 
@@ -97,13 +125,16 @@ test("counts use the words that are left, and credit every speaker of a shared s
   assert.equal(lineCounts.byCharacter.A.afterCut, 2);
 });
 
-test("speakers with no entrance in a scene are reported, until the director adds them", { skip: skipWithoutTexts }, async () => {
+test("Brutus and Cassius are on stage for all of Julius Caesar 4.3, until the director says otherwise", { skip: skipWithoutTexts }, async () => {
   const caesar = await loadPlay("JC");
   const scene = caesar.acts[3].scenes[2];
-  const names = (cut = makeCut()) => [...speakersOffStage(caesar, cut).get(scene.id) ?? []].map((id) => caesar.castList.find((c) => c.id === id)!.name);
-  assert.match(names().sort().join(), /Cassius,Marcus Brutus/);
-  const entrance = scene.units.find((u) => u.type === "speech")!;
-  const ids = [...speakersOffStage(caesar, makeCut()).get(scene.id)!];
-  const added = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: entrance.id, text: "They enter.", characters: ids, stageType: "entrance" } } });
-  assert.ok(names(added).length <= 1, "at most whoever speaks before the added entrance");
+  const assumed = (cut = makeCut()) => [...findMissingEntrances(caesar, cut).get(scene.id) ?? []].sort();
+  assert.deepEqual(assumed(), ["#Brutus_JC", "#Cassius_JC"]);
+  const { byCharacter, byScene } = computeStageTime(caesar, makeCut());
+  const brutus = byCharacter["#Brutus_JC"].scenes.find((s) => s.sceneId === scene.id)!;
+  assert.ok(Math.abs(brutus.minutes - byScene[scene.id].minutes) < 1e-9);
+
+  const first = scene.units.find((u) => u.type === "speech")!;
+  const cut = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: first.id, text: "They enter.", characters: assumed(), stageType: "entrance" } } });
+  assert.deepEqual(assumed(cut), []);
 });
