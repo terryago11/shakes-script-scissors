@@ -40,7 +40,7 @@ export function computeQuickChanges(
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
 
   const labels = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, sceneLabel(act, scene)])));
-  const location = (move: StageMovement) => `${labels.get(move.sceneId)}: ~l.${move.approxLine}`;
+  const location = (move: StageMovement) => `${labels.get(move.sceneId)}: ${move.approxLine === 0 ? "at the start" : `~l.${move.approxLine}`}`;
 
   const warnings: QuickChangeWarning[] = [];
   // By actor: the characters they have on stage, and the exit that took them all off it

@@ -56,7 +56,7 @@ test("below the minimum, every pair that meets on stage is listed", { skip: skip
 });
 
 test("the minimum is as many actors as there are parts that all clash with one another", { skip: skipWithoutTexts }, async () => {
-  for (const [id, minimum] of Object.entries({ Ham: 12, Mac: 13, H5: 15, R3: 14, Per: 12 })) {
+  for (const [id, minimum] of Object.entries({ Ham: 12, Mac: 13, H5: 15, R3: 14, Per: 12, Tro: 17, WT: 12 })) {
     const { naturalMinimum, groups, limits } = suggestFor(await loadPlay(id));
     const clash = (a: string, b: string) => limits.get(a)?.has(b) ?? false;
     // Any cast needs at least this many: the largest set of characters no two of whom can double
@@ -149,7 +149,7 @@ test("quick changes name the scene as the text does", { skip: skipWithoutTexts }
   const play = await loadPlay("Rom");
   const [romeo, capulet] = ["Romeo", "Capulet"].map((name) => play.castList.find((c) => c.name === name)!.id);
   const { warnings } = computeQuickChanges(play, makeCut(), cast({ [romeo]: "ann", [capulet]: "ann" }));
-  assert.ok(warnings.some((w) => w.exitLocation.startsWith("Act 1, scene 1: ") && w.enterLocation === "Act 1, scene 2: ~l.0"));
+  assert.ok(warnings.some((w) => w.exitLocation.startsWith("Act 1, scene 1: ") && w.enterLocation === "Act 1, scene 2: at the start"));
 });
 
 test("a quick change is one the actor makes: from the last character they left", () => {

@@ -138,10 +138,14 @@ interface Part {
   lines: number;
 }
 
+/** How many placements to try when looking for a cast with one actor fewer */
+const MAX_PLACEMENTS = 1000;
+
 /**
- * Greedy graph colouring (DSATUR): the part that clashes with most of the actors so far is placed
+ * Graph colouring (DSATUR): the part that can go to the fewest of the actors so far is placed
  * next, with the actor who has the fewest lines among those it can be doubled with, or with a new
- * actor. In all 38 uncut plays no smaller cast is possible.
+ * actor. While there may be a cast with one actor fewer, it is looked for by stepping back and
+ * trying the other actors.
  */
 export function suggestMinimumCast(
   chars: Array<{ id: string; name: string }>,
@@ -163,40 +167,66 @@ export function suggestMinimumCast(
   const firstPart: Record<string, string> = {};
   for (const [charId, actorId] of Object.entries(alreadyCast)) link((firstPart[actorId] ??= charId), charId);
   for (const [a, b] of links) link(a, b);
+  const mustDouble = new Map(linked);
   // The source lists some characters more than once under one name, such as a messenger in two
-  // acts. They go to one actor too, but only where that breaks no limit.
+  // acts. They go to one actor too, but only where that breaks no limit and costs no extra actor.
   chars.forEach(({ id, name }, i) => {
     const twin = chars.slice(0, i).find((other) =>
       other.name === name && limitsBetween(groupOf(other.id), groupOf(id)).length === 0);
     if (twin) link(twin.id, id);
   });
 
+  const partOf = (charIds: string[]): Part =>
+    ({ charIds, lines: charIds.reduce((sum, id) => sum + (lineCounts[id] ?? 0), 0) });
   const parts: Part[] = [];
   const joins: SuggestResult["joins"] = [];
   for (const group of new Set(chars.map(({ id }) => linked.get(id) ?? id))) {
     const members = typeof group === "string" ? [group] : chars.map((c) => c.id).filter((id) => group.has(id));
     const castMember = typeof group === "string" ? undefined : [...group].find((id) => alreadyCast[id]);
     if (castMember) joins.push(...members.map((charId) => ({ charId, actorId: alreadyCast[castMember] })));
-    else parts.push({ charIds: members, lines: members.reduce((sum, id) => sum + (lineCounts[id] ?? 0), 0) });
+    else parts.push(partOf(members));
   }
   const byLines = (a: Part, b: Part) => b.lines - a.lines;
-  parts.sort(byLines);
+  const separateNames = parts.flatMap(({ charIds }) =>
+    [...new Set(charIds.map((id) => mustDouble.get(id) ?? id))]
+      .map((group) => partOf(typeof group === "string" ? [group] : charIds.filter((id) => group.has(id)))));
 
   const linesOf = (group: Part[]) => group.reduce((sum, part) => sum + part.lines, 0);
   const charsOf = (group: Part[]) => group.flatMap((part) => part.charIds);
 
-  const groups: Part[][] = [];
-  const closedTo = new Map(parts.map((part) => [part, new Set<Part[]>()]));
-  const waiting = [...parts];
-  while (waiting.length > 0) {
-    const next = waiting.reduce((a, b) => (closedTo.get(b)!.size > closedTo.get(a)!.size ? b : a));
-    waiting.splice(waiting.indexOf(next), 1);
-    let [group] = groups.filter((g) => !closedTo.get(next)!.has(g)).sort((a, b) => linesOf(a) - linesOf(b));
-    if (!group) groups.push((group = []));
-    group.push(next);
-    for (const part of waiting) {
-      if (limitsBetween(next.charIds, part.charIds).length > 0) closedTo.get(part)!.add(group);
-    }
+  const shareOut = (parts: Part[], mostActors: number): Part[][] | null => {
+    const clashes = new Map(parts.map((part) =>
+      [part, new Set(parts.filter((other) => limitsBetween(part.charIds, other.charIds).length > 0))]));
+    const groups: Part[][] = [];
+    let placements = 0;
+    const place = (waiting: Part[]): boolean => {
+      if (waiting.length === 0) return true;
+      if (placements++ > MAX_PLACEMENTS) return false;
+      const [next] = waiting
+        .map((part) => ({ part, open: groups.filter((group) => !group.some((other) => clashes.get(part)!.has(other))) }))
+        .sort((a, b) => a.open.length - b.open.length || clashes.get(b.part)!.size - clashes.get(a.part)!.size);
+      const rest = waiting.filter((part) => part !== next.part);
+      const tryWith = (group: Part[]) => {
+        group.push(next.part);
+        if (place(rest)) return true;
+        group.pop();
+        return false;
+      };
+      if (next.open.sort((a, b) => linesOf(a) - linesOf(b)).some(tryWith)) return true;
+      if (groups.length >= mostActors) return false;
+      const newActor: Part[] = [];
+      groups.push(newActor);
+      if (tryWith(newActor)) return true;
+      groups.pop();
+      return false;
+    };
+    return place(parts) ? groups : null;
+  };
+  let groups = shareOut(parts, Infinity)!;
+  while (groups.length > 1) {
+    const fewer = shareOut(parts, groups.length - 1) ?? shareOut(separateNames, groups.length - 1);
+    if (!fewer) break;
+    groups = fewer;
   }
   const naturalMinimum = groups.length;
 
