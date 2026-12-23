@@ -147,6 +147,7 @@ export default function SceneBlock({
         return (
           <InsertionBlock
             insertion={insertion}
+            lines={item.lines}
             castList={castList}
             characterAliases={characterAliases}
             isContinuation={item.isContinuation}

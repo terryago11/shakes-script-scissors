@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, Fragment } from "react";
 import type { AddedWords, EditOp } from "@/types/edit";
 import type { Character, ScriptUnit, Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
-import type { ScriptLine, ScriptSpeech } from "@/lib/cuts/scriptView";
+import type { ScriptSpeech } from "@/lib/cuts/scriptView";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
@@ -13,6 +13,7 @@ import { useProject } from "@/lib/project/ProjectStore";
 import { caretAt } from "@/lib/ui/caret";
 import { textBefore } from "@/lib/cuts/resolveSelection";
 import { getWordGaps } from "@/lib/ui/textUtils";
+import LineNumber from "./LineNumber";
 
 interface Props {
   /** The speech as this cut has it: speaker, lines, numbering */
@@ -66,7 +67,7 @@ export default function SpeechBlock({
   onSplit,
   onMerge,
 }: Props) {
-  const { viewMode, showLineNumbers } = useViewMode();
+  const { viewMode } = useViewMode();
   const { activeTool } = useEditMode();
   const { dispatch } = useProject();
   const { metric } = useMetric();
@@ -155,12 +156,6 @@ export default function SpeechBlock({
   const nameContent = (isContinuation && !isCut && !isClean)
     ? <span className="font-normal italic normal-case tracking-normal text-stone-300 dark:text-stone-600">{effectiveSpeakerName.toLowerCase()} cont.</span>
     : <>{effectiveSpeakerName}</>;
-
-  // Standard view numbers every line, to match the uncut text. Other views number what is left.
-  const lineNumberOf = (line: ScriptLine) => {
-    const number = viewMode === "standard" ? line.originalNumber : line.keptNumber;
-    return number !== null && number % 5 === 0 ? number : null;
-  };
 
   // Split tool: ✂ between lines, and a click in a line splits at that word
   const canSplit = !readonly && activeTool === "split" && !isCut && !!onSplit;
@@ -461,7 +456,6 @@ export default function SpeechBlock({
             // In clean mode, skip cut lines entirely
             if (isLineCut && viewMode === "clean") return [];
 
-            const lineNum = lineNumberOf(scriptLine);
             const lineContent = isCut || isLineCut ? line.text : scriptLine.segments.map((segment, i) => {
               if (segment.type === "kept") return <span key={i}>{segment.text}</span>;
               if (segment.type === "cut") {
@@ -603,11 +597,7 @@ export default function SpeechBlock({
                   </span>
                 )}
 
-                {lineNum != null && showLineNumbers && (
-                  <span className="text-sm text-stone-700 dark:text-stone-300 tabular-nums select-none shrink-0 font-normal not-italic leading-none">
-                    {lineNum}
-                  </span>
-                )}
+                <LineNumber line={scriptLine} />
               </div>
             );
 

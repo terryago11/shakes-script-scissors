@@ -51,6 +51,7 @@ function Column({ items, cut, castList, charColor }: {
         <InsertionBlock
           key={item.id}
           insertion={insertion}
+          lines={item.lines}
           castList={castList}
           characterAliases={cut.characterAliases}
           isContinuation={item.isContinuation}

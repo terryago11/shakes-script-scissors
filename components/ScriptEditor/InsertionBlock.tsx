@@ -2,12 +2,16 @@
 
 import type { Character } from "@/types/play";
 import type { Insertion } from "@/types/insertion";
+import type { ScriptLine } from "@/lib/cuts/scriptView";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import LineNumber from "./LineNumber";
 
 interface Props {
   insertion: Insertion;
+  /** Its lines as the scene has them, with their numbers */
+  lines: ScriptLine[];
   castList: Character[];
   characterAliases?: Record<string, string>;
   /** When true, this insertion continues from the same character as the preceding speech */
@@ -20,6 +24,7 @@ interface Props {
 
 export default function InsertionBlock({
   insertion,
+  lines,
   castList,
   characterAliases,
   isContinuation,
@@ -30,6 +35,12 @@ export default function InsertionBlock({
   const { activeTool } = useEditMode();
   const { viewMode } = useViewMode();
   const isClean = viewMode === "clean";
+  const shownLines = lines.map((scriptLine) => (
+    <div key={scriptLine.line.id} className="flex items-baseline gap-1">
+      <span className="flex-1">{scriptLine.line.text}</span>
+      <LineNumber line={scriptLine} />
+    </div>
+  ));
 
   // In clean view: render as a normal speech block (no green styling, no badge, no cont. label).
   // When continuing the same character, hide the name header entirely.
@@ -46,9 +57,7 @@ export default function InsertionBlock({
           </div>
           )}
           <div className="font-serif text-sm leading-relaxed text-stone-800 dark:text-stone-100">
-            {insertion.lines.map((line) => (
-              <div key={line.id}><span>{line.text}</span></div>
-            ))}
+            {shownLines}
           </div>
         </div>
       </div>
@@ -98,11 +107,7 @@ export default function InsertionBlock({
 
         {/* Lines */}
         <div className="font-serif text-sm leading-relaxed text-stone-800 dark:text-stone-100">
-          {insertion.lines.map((line) => (
-            <div key={line.id} className="flex items-baseline gap-1">
-              <span className="flex-1">{line.text}</span>
-            </div>
-          ))}
+          {shownLines}
         </div>
       </div>
     </div>
