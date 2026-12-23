@@ -234,8 +234,8 @@ export async function renderScriptDocx(
     }
   }
 
-  const headerParts = [projectName, play.title, cut.name, exportDateSuffix()].filter(Boolean) as string[];
-  const headerText = headerParts.join(" | ");
+  const name = projectName === play.title ? undefined : projectName;
+  const headerText = [name, play.title, cut.name, exportDateSuffix()].filter(Boolean).join(" | ");
 
   const doc = new Document({
     sections: [{

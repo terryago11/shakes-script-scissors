@@ -277,7 +277,7 @@ function ProjectNav({
     setExportMessage(null);
     try {
       await downloadExport("script-docx", {
-        playId: project.playId, cut: activeCut, viewMode, projectName: project.name || project.playTitle, showLineNumbers,
+        playId: project.playId, cut: activeCut, viewMode, projectName: project.name, showLineNumbers,
       });
     } catch (e) {
       setExportMessage(`The Word script was not exported. ${(e as Error).message}`);

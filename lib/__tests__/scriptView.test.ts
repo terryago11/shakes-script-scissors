@@ -152,6 +152,16 @@ test("the standard exports show who a speech was taken from, and a cut speech un
   }
 });
 
+test("the header of a Word script has the play's title once, also when the project is called the same", async () => {
+  const header = async (projectName?: string) => {
+    const file = await JSZip.loadAsync(await renderScriptDocx(play, makeCut(), "clean", projectName));
+    return (await file.file(/word\/header\d\.xml/)[0].async("string")).replace(/<[^>]+>/g, "").split(" | ").slice(0, -1);
+  };
+  assert.deepEqual(await header(), ["Test Play", "Test cut"]);
+  assert.deepEqual(await header("Test Play"), ["Test Play", "Test cut"]);
+  assert.deepEqual(await header("Winter Tour"), ["Winter Tour", "Test Play", "Test cut"]);
+});
+
 test("exports survive awkward names and pasted control characters", async () => {
   const cut = makeCut({
     name: `</script><script>alert(1)</script>`,
