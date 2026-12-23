@@ -172,8 +172,10 @@ export default function SettingsModal({
 
         {/* Project name — top of panel */}
         <div>
-          <label className={sectionLabel}>Project name</label>
+          <label htmlFor="settings-name" className={sectionLabel}>Project name</label>
           <input
+            id="settings-name"
+            form="settings-form" // so that Enter saves
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -384,7 +386,7 @@ export default function SettingsModal({
         <div className="border-t border-stone-100 dark:border-stone-800" />
 
         {/* Project settings */}
-        <form ref={formRef} onSubmit={(e) => { e.preventDefault(); saveAndClose(); }} className="space-y-4">
+        <form id="settings-form" ref={formRef} onSubmit={(e) => { e.preventDefault(); saveAndClose(); }} className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className={sectionLabel}>Words per minute</label>
