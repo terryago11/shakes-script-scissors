@@ -189,6 +189,28 @@ test("an insertion from an older version stays after the whole speech", opts, as
   assert.equal(ids[ids.indexOf(speech.id) + 1], "i1");
 });
 
+test("what version 1 saved without showing it does not come back when a speech is joined or divided again", () => {
+  const speech = makeSpeech("s", "#A", "one two three|four five six|seven eight nine");
+  // Divided "four | five six". Version 1 left what is saved for lines 2 and 3 where it was,
+  // and "s-l2:a" is from an earlier split, "four five | six".
+  const divided = makeCut({
+    speechSplits: { s: { splitAtLineIndex: 1, splitAtWordOffset: 5 } },
+    speechEdits: { s: { unitId: "s", ops: [
+      { type: "cut", lineId: "s-l3", start: 0, end: 5 }, { type: "cut", lineId: "s-l2:a", start: 0, end: 9 },
+      { type: "insert", lineId: "s-l2:a", offset: 9, text: "and" },
+    ] } },
+    lineCutMap: { "s-l2": "cut" }, lineSongOverrides: { "s-l2:a": true, "s-l2": true }, stageDurations: { "s-l2": 3 },
+  });
+  const joined = mergeSpeech(divided, speech, "s:s2");
+  assert.equal(heard(speech, divided), "#A\nonetwothreeandfivesixseveneightnine");
+  assert.equal(heard(speech, joined), heard(speech, divided));
+  assert.equal(joined.stageDurations, undefined);
+
+  // The note of a second part that was joined to the first again
+  const note = makeCut({ deliveryNoteEdits: { "s:s2": "aside" } });
+  assert.equal(splitSpeech(note, speech, "s", 2).deliveryNoteEdits, undefined);
+});
+
 test("each part around an inline direction can be cut and restored on its own", opts, async () => {
   const speech = (await Promise.all(PLAYS.map(({ id }) => loadPlay(id)))).flatMap(allSpeeches)
     .find((s) => s.lines.filter((l) => l.stageNote).length > 1 && !s.lines[0].stageNote)!;

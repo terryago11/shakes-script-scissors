@@ -353,18 +353,16 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
   // --- Words cut or added, as ranges of the uncut speech ---
   const cutRanges: Array<{ start: Place; end: number }> = [];
   const additions: Array<{ op: AddedWords; place: Place; hidden: boolean }> = [];
-  const rawIndex = new Map(speech.lines.map((l, i) => [l.id, i]));
   for (const unit of before.speeches) {
     for (const op of cut.speechEdits?.[unit.id]?.ops ?? []) {
       const piece = before.pieces.find((p) => p.unit === unit && p.lineId === op.lineId);
-      // Older versions left edits behind on lines that had moved to another part
-      const line = piece ? undefined : rawIndex.get(op.lineId);
-      if (!piece && line === undefined) continue;
-      const base: Place = piece?.start ?? { line: line!, pre: false, offset: 0 };
-      if (op.type === "cut") cutRanges.push({ start: { ...base, offset: base.offset + op.start }, end: base.offset + op.end });
+      // Version 1 left edits behind on lines that had moved to another part, or past the end of a shorter one
+      if (!piece) continue;
+      const placeAt = (offset: number): Place => ({ ...piece.start, offset: piece.start.offset + Math.min(offset, piece.length) });
+      if (op.type === "cut") cutRanges.push({ start: placeAt(op.start), end: placeAt(op.end).offset });
       else additions.push({
         op,
-        place: { ...base, offset: base.offset + op.offset },
+        place: placeAt(op.offset),
         hidden: savedStatus(cut, unit.id) === "cut" || cut.lineCutMap?.[op.lineId] === "cut",
       });
     }
@@ -383,7 +381,7 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
   // if everything that now has its id was cut
   for (const { lineId } of after.pieces) {
     const sources = after.pieces.filter((p) => p.lineId === lineId).flatMap(sourcesOf);
-    if (sources.length > 0 && sources.every(oldLineIsCut)) lineCuts[lineId] = "cut";
+    lineCuts[lineId] = sources.length > 0 && sources.every(oldLineIsCut) ? "cut" : undefined;
   }
 
   for (const unit of after.speeches) {
@@ -452,12 +450,14 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
 
   // Added minutes and notes belong to one place, so they move once instead of being copied
   const durations: Record<string, number | undefined> = Object.fromEntries(
-    [...before.speeches.map((u) => u.id), ...before.pieces.map((p) => p.lineId)].map((id) => [id, undefined])
+    [...before.speeches, ...after.speeches].flatMap((u) => [u.id, ...u.lines.map((l) => l.id)]).map((id) => [id, undefined])
   );
   const addMinutes = (id: string | undefined, minutes: number | undefined) => {
     if (id && minutes) durations[id] = (durations[id] ?? 0) + minutes;
   };
-  const notes: Record<string, string | undefined> = Object.fromEntries(before.speeches.map((u) => [u.id, undefined]));
+  const notes: Record<string, string | undefined> = Object.fromEntries(
+    [...before.speeches, ...after.speeches].map((u) => [u.id, undefined])
+  );
   for (const unit of before.speeches) {
     const start = firstPlace(before.pieces.find((p) => p.unit === unit)!);
     const now = newPieceAt(start)?.unit;
