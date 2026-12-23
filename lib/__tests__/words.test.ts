@@ -182,6 +182,30 @@ test("words of older versions keep a space on each side when they come to the en
   assert.deepEqual(partsOf(speech, splitSpeech(saved, speech, "s", 0, "So foul ".length)), ["So foul", "very and fair"]);
 });
 
+test("words typed on a speech or a line that is cut as a whole take its place", () => {
+  const speech = makeSpeech("s", "A", "one two|three four|five");
+  speech.lines[1].stageNote = "To B";
+  speech.lines[1].stageNotePre = "two and a half";
+  const other = makeSpeech("t", "B", "six");
+  const units = (cut: Cut) => expandScene([speech, other], cut, []);
+  const heard = (cut: Cut) => resolveUnits(units(cut), cut).filter(isResolvedSpeech).map((r) => `${r.unit.id}: ${r.keptLines.map((l) => l.text).join(" | ")}`);
+  const type = (cut: Cut, unitId: string, lineId: string, text: string) =>
+    applyCuts(cut, units(cut), [], [{ unitId, op: { type: "insert", lineId, offset: 4.5, text } }]);
+
+  const whole = applyCuts(setWords(makeCut(), "s", speech.lines[0], 0, "zero"), units(makeCut()), ["s", "s:sn1", "t"]);
+  assert.deepEqual(heard(whole), ["s: ", "s:sn1: ", "t: "]);
+  assert.deepEqual(heard(type(whole, "s", "s-l1", "ten")), ["s: ten", "s:sn1: ", "t: "]);
+  assert.deepEqual(heard(type(whole, "s:sn1", "s-l3", "ten")), ["s: ", "s:sn1: ten", "t: "]);
+  assert.deepEqual(heard(type(makeCut({ cutMap: { s: "cut" } }), "s", "s-l2", "ten")), ["s: ten", "s:sn1: ", "t: six"]);
+
+  // Cut line by line in an older version, on both sides of the direction
+  const byLine = makeCut({ lineCutMap: { "s-l2": "cut" } });
+  assert.deepEqual(heard(byLine), ["s: one two", "s:sn1: five", "t: six"]);
+  assert.deepEqual(heard(type(byLine, "s", "s-l2", "ten")), ["s: one two | ten", "s:sn1: five", "t: six"]);
+  const restored = restoreUnits(type(whole, "s", "s-l1", "ten"), units(makeCut()), ["s", "s:sn1", "t"]);
+  assert.deepEqual(heard(restored), ["s: one two ten | two and a half", "s:sn1: three four | five", "t: six"]);
+});
+
 test("changed words stay where they are", () => {
   const line = "So foul and fair";
   assert.equal(read(line, { type: "most", at: "foul" }, { cut: "foul" }, { type: "bright", at: "foul" }, { change: "most", to: "very" }), "So very bright and fair");

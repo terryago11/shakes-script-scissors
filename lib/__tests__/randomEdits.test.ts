@@ -112,6 +112,11 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
     }
     case 12: return { type: "SET_PAUSE", afterSceneId: pick([scene.id, ...parts.slice(0, -1).map((p) => p.id)])!, name: "Interval", minutes: 1 + random(20) };
     case 13: case 14: {
+      const struck = pick(speeches.filter((s) => s.resolved.status === "cut"));
+      if (struck && random(3) === 0) {
+        const { id: lineId, text } = pick(struck.lines)!.line;
+        return { type: "APPLY_CUTS", sceneUnits, unitIds: [], ops: [{ unitId: struck.id, op: { type: "insert", lineId, offset: text.length - 0.5, text: `new${step}` } }] };
+      }
       const words = `${random(3) ? "" : "; "}new${step}`;
       const added = pick(line?.segments.filter((s) => s.type === "insert") ?? []);
       return line?.text && speech ? { type: "SET_WORDS", unitId: speech.id, line: line.line, at: added && random(2) ? added.op : random(2 * line.line.text.length + 1) / 2, typed: words } : null;
@@ -147,6 +152,15 @@ function checkOrder(action: Action, before: ScriptItem[], after: ScriptItem[]) {
       // A semicolon goes to the last word that is not cut
       const read = (order: string[]) => order.filter((what) => !typed.startsWith(";") || !what.endsWith(CUT));
       return isSame(read(is.map((what) => (what === `{${typed}}` ? old : what))), read(was));
+    }
+    case "APPLY_CUTS": {
+      const [typed] = action.ops.flatMap(({ op }) => (op.type === "insert" ? [`{${op.text}}`] : []));
+      const left = (order: string[]) => order.filter((what) => !isAddedWords(what) && !what.endsWith(CUT));
+      if (typed) {
+        assert.ok(is.includes(typed), "words typed on a cut speech are there");
+        isSame(left(is), left(was));
+      }
+      return isSame(lettersOf(is), lettersOf(was));
     }
     case "REMOVE_WORDS": return isSame(is, was.filter((what) => what !== `{${action.words.text}}`));
     case "REMOVE_INSERTED": return isSame(is, without(was, action.itemId));

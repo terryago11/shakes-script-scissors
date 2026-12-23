@@ -50,7 +50,10 @@ function setStatuses(cut: Cut, sceneUnits: ScriptUnit[], changes: Map<string, St
   return cutMap;
 }
 
-/** Cut whole units and parts of lines in one step. */
+/**
+ * Cut whole units and parts of lines in one step. Words added to a speech or line that is cut as a whole take
+ * its place.
+ */
 export function applyCuts(
   cut: Cut,
   sceneUnits: ScriptUnit[],
@@ -58,6 +61,7 @@ export function applyCuts(
   ops: Array<{ unitId: string; op: EditOp }> = [],
 ): Cut {
   if (unitIds.length === 0 && ops.length === 0) return cut;
+  for (const { unitId, op } of ops) if (op.type === "insert") cut = cutByWords(cut, sceneUnits, unitId);
   const speechEdits = { ...cut.speechEdits };
   for (const { unitId, op } of ops) {
     speechEdits[unitId] = { unitId, ops: [...(speechEdits[unitId]?.ops ?? []), op] };
@@ -67,6 +71,25 @@ export function applyCuts(
     cutMap: setStatuses(cut, sceneUnits, new Map(unitIds.map((id) => [id, "cut"]))),
     speechEdits: ops.length > 0 ? speechEdits : cut.speechEdits,
   };
+}
+
+/**
+ * Where a speech or lines of it are cut as a whole, cut the words instead. It reads the same, but words can be
+ * added to it. Those that were added before it was cut stay out.
+ */
+function cutByWords(cut: Cut, sceneUnits: ScriptUnit[], unitId: string): Cut {
+  const speeches = sceneUnits.filter((u): u is Speech => u.type === "speech");
+  // The words before and after an inline direction share a line id
+  const lineIds = speeches.find((u) => u.id === unitId)?.lines.map((l) => l.id).filter((id) => cut.lineCutMap?.[id] === "cut") ?? [];
+  const isWhole = (u: Speech, l: Line) => lineIds.includes(l.id) || (u.id === unitId && savedStatus(cut, unitId) === "cut");
+  const edits = speeches.filter((u) => u.lines.some((l) => isWhole(u, l))).map((u) => [u.id, {
+    unitId: u.id,
+    ops: u.lines.flatMap((l): EditOp[] => isWhole(u, l)
+      ? [{ type: "cut", lineId: l.id, start: 0, end: l.text.length }]
+      : (cut.speechEdits?.[u.id]?.ops ?? []).filter((op) => op.lineId === l.id)),
+  }]);
+  if (edits.length === 0) return cut;
+  return { ...restoreUnits(cut, sceneUnits, [unitId]), speechEdits: { ...cut.speechEdits, ...Object.fromEntries(edits) } };
 }
 
 /** Undo every cut in these units: whole units, lines, and words. Words the director added stay. */

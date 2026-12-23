@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, Fragment } from "react";
 import type { AddedWords } from "@/types/edit";
-import type { Character, Speech } from "@/types/play";
+import type { Character, ScriptUnit, Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
 import type { ScriptLine, ScriptSpeech } from "@/lib/cuts/scriptView";
 import { useMetric } from "@/lib/ui/MetricContext";
@@ -12,6 +12,7 @@ import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
 import { caretAt } from "@/lib/ui/caret";
 import { textBefore } from "@/lib/cuts/resolveSelection";
+import { savedStatus } from "@/lib/cuts/sceneUnits";
 import { getWordGaps } from "@/lib/ui/textUtils";
 
 interface Props {
@@ -24,6 +25,8 @@ interface Props {
   onCut?: () => void;
   /** Undo everything changed in this speech. Leave out to make the block read-only. */
   onRestore?: () => void;
+  /** The expanded units of the scene, which editing needs as context */
+  sceneUnits?: ScriptUnit[];
   /** Cast list for the reassign dropdown */
   castList?: Character[];
   /**
@@ -53,6 +56,7 @@ export default function SpeechBlock({
   actorColor,
   onCut,
   onRestore,
+  sceneUnits = [],
   castList,
   speechReassignedTo,
   charsWithEntrance,
@@ -84,7 +88,7 @@ export default function SpeechBlock({
   if (wordBox) {
     // It closes when what it was opened for is gone: after Undo, for example, or with another tool
     const { lineId, at } = wordBox;
-    const isThere = item.lines.some((l) => l.line.id === lineId && l.text) && (typeof at === "number" || speechEdit?.ops.includes(at));
+    const isThere = item.lines.some((l) => l.line.id === lineId) && (typeof at === "number" || speechEdit?.ops.includes(at));
     if (!canInsertWords || !isThere) setWordBox(null);
   }
 
@@ -181,8 +185,12 @@ export default function SpeechBlock({
   }
   function saveWordBox() {
     const line = speech.lines.find((l) => l.id === wordBox?.lineId);
-    if (!wordBox || !line || !wordBox.text.trim()) return;
-    dispatch({ type: "SET_WORDS", unitId: speech.id, line, at: wordBox.at, typed: wordBox.text });
+    const typed = wordBox?.text.trim();
+    if (!wordBox || !line || !typed) return;
+    if (savedStatus(cut, speech.id) === "cut" || cut.lineCutMap?.[line.id] === "cut") {
+      const op = { type: "insert" as const, lineId: line.id, offset: line.text.length - 0.5, text: typed };
+      dispatch({ type: "APPLY_CUTS", sceneUnits, unitIds: [], ops: [{ unitId: speech.id, op }] });
+    } else dispatch({ type: "SET_WORDS", unitId: speech.id, line, at: wordBox.at, typed });
     setWordBox(null);
   }
 
@@ -510,10 +518,14 @@ export default function SpeechBlock({
               : undefined;
 
             // Insert: a click on the line opens the word box. Split: it splits at that word.
-            const canClickWord = !isCut && !isLineCut && (canInsertWords || canSplit);
+            const canClickWord = canInsertWords || (canSplit && !isLineCut);
             const lineClickHandler = canClickWord
               ? (e: React.MouseEvent<HTMLSpanElement>) => {
-                  if (canInsertWords) return openWordBox(e, line.id, clickedWordStart(e, line.text));
+                  if (canInsertWords) {
+                    if (!isCut && !isLineCut) return openWordBox(e, line.id, clickedWordStart(e, line.text));
+                    // No words are left, so typed words go in the place of the last one. Its full stop may not be cut.
+                    return openWordBox(e, line.id, Math.max(line.text.search(/[^\p{L}\p{N}]*$/u), 1) - 0.5);
+                  }
                   e.stopPropagation();
                   const isBesideWords = e.target === e.currentTarget;
                   if (!isBesideWords) onSplit!(speech.id, lineIndex, clickedWord(e));

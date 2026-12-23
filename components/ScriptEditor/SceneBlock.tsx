@@ -160,6 +160,7 @@ export default function SceneBlock({
           actorColor={charColor[item.resolved.speakers[0]]}
           onCut={() => onCutUnit(id)}
           onRestore={() => onRestoreSpeech(id)}
+          sceneUnits={sceneUnits}
           castList={castList}
           speechReassignedTo={activeCut.speechReassignments?.[id] ?? null}
           charsWithEntrance={charsWithEntrance}
