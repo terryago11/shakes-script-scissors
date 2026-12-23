@@ -136,13 +136,13 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 ## Minimum Cast Suggestion (`lib/cuts/CastingUtils.ts`)
 
-`suggestMinimumCast(charIds, limits, options)`, a greedy graph colouring:
+`suggestMinimumCast(chars, limits, options)`, a greedy graph colouring (DSATUR):
 
-1. Characters who must share an actor (`sameActorPairs`: character links, and characters the cast list names twice) become one part, whatever the limits say
+1. Characters who must share an actor (`links`) become one part, whatever the limits say. Characters of the same name, such as a messenger in two acts, become one part too, but only where that breaks no limit
 2. A part linked to someone already cast goes to that actor (`joins`)
-3. The other parts, from most lines to fewest: each goes to the actor with the fewest lines among those it has no limit with, or else to a new actor. This gives `naturalMinimum`
+3. The other parts: next is always the one that has a limit with most of the actors so far (between equals, the one with most lines). It goes to the actor with the fewest lines among those it has no limit with, or else to a new actor. This gives `naturalMinimum`. In every uncut play no smaller cast is possible; after heavy cuts it can now and then be one too many
 4. Fewer actors wanted: merge the two groups with the least shared time, again and again. More wanted: the actor with most parts gives up their second largest
-5. `conflicts` lists every doubled pair who meet, or may
+5. `conflicts` lists every doubled pair who meet, or may. For the costume changes, `SuggestPanel` runs `computeQuickChanges` on the suggested cast, so its preview lists what the page will show after Apply
 
 ## Cast and Cast Options (`lib/project/castOptions.ts`)
 

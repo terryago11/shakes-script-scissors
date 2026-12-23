@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeDoublingLimits, fullyCutCharacters, sameNamePairs, suggestMinimumCast } from "@/lib/cuts/CastingUtils";
+import { computeDoublingLimits, fullyCutCharacters, suggestMinimumCast, type SuggestOptions } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
 import { computePairwiseSharedMinutes, getSharedMinutes } from "@/lib/cuts/StageTimeEngine";
@@ -18,23 +18,24 @@ const exit = (id: string, ...chars: string[]) => makeDirection(id, "exit", chars
 
 // ─── Suggest ────────────────────────────────────────────────────────────────
 
-function suggestFor(play: Play, desiredActorCount?: number, cut = makeCut()) {
+function suggestFor(play: Play, desiredActorCount?: number, cut = makeCut(), options: SuggestOptions = {}) {
   const { lineCounts } = computeCuts(play, cut, [], []);
   const chars = play.castList.filter((c) => lineCounts.byCharacter[c.id].afterCut > 0);
   const limits = computeDoublingLimits(play, cut);
-  const result = suggestMinimumCast(chars.map((c) => c.id), limits, {
+  const result = suggestMinimumCast(chars, limits, {
     lineCounts: Object.fromEntries(chars.map((c) => [c.id, lineCounts.byCharacter[c.id].afterCut])),
-    sameActorPairs: sameNamePairs(chars, limits),
     desiredActorCount,
+    ...options,
   });
-  return { ...result, chars, limits };
+  const assignments = result.groups.flatMap((group, i) => group.map((characterId) => ({ characterId, actorId: `${i}` })));
+  return { ...result, chars, limits, quickChanges: computeQuickChanges(play, cut, assignments).warnings };
 }
 
 test("Suggest casts everyone once, with the number of actors asked for", { skip: skipWithoutTexts }, async () => {
   for (const { id } of PLAYS.slice(0, 12)) {
     const play = await loadPlay(id);
-    const { naturalMinimum, conflicts } = suggestFor(play);
-    assert.deepEqual(conflicts, [], `${id}: no clashes at the minimum`);
+    const { naturalMinimum, conflicts, quickChanges } = suggestFor(play);
+    assert.deepEqual([...conflicts, ...quickChanges], [], `${id}: no clashes at the minimum`);
     for (const wanted of [naturalMinimum - 3, naturalMinimum - 1, naturalMinimum + 3]) {
       const { groups, chars } = suggestFor(play, wanted);
       assert.equal(groups.length, wanted, `${id}: ${wanted} actors`);
@@ -52,6 +53,47 @@ test("below the minimum, every pair that meets on stage is listed", { skip: skip
     .map((b) => [a, b].sort().join())));
   assert.ok(clashes.length > 0);
   assert.deepEqual(conflicts.map((c) => [c.charA, c.charB].sort().join()).sort(), clashes.sort());
+});
+
+test("the minimum is as many actors as there are parts that all clash with one another", { skip: skipWithoutTexts }, async () => {
+  for (const [id, minimum] of Object.entries({ Ham: 12, Mac: 13, H5: 15, R3: 14, Per: 12 })) {
+    const { naturalMinimum, groups, limits } = suggestFor(await loadPlay(id));
+    const clash = (a: string, b: string) => limits.get(a)?.has(b) ?? false;
+    // Any cast needs at least this many: the largest set of characters no two of whom can double
+    const largest = (size: number, from: string[]): number =>
+      from.reduce((most, a, i) => (size + from.length - i <= most ? most
+        : Math.max(most, largest(size + 1, from.slice(i + 1).filter((b) => clash(a, b))))), size);
+    assert.deepEqual([naturalMinimum, largest(0, groups.flat())], [minimum, minimum], id);
+  }
+});
+
+test("one actor fewer than the minimum always shows what it costs", { skip: skipWithoutTexts }, async () => {
+  for (const id of ["R3", "Mac", "Ham", "TN"]) {
+    const play = await loadPlay(id);
+    const { conflicts, quickChanges } = suggestFor(play, suggestFor(play).naturalMinimum - 1);
+    assert.ok(conflicts.length + quickChanges.length > 0, id);
+  }
+});
+
+test("characters with one name share an actor only where nobody then clashes", { skip: skipWithoutTexts }, async () => {
+  // The First Murderer of 3.3 kills Banquo; another First Murderer comes on in 4.2
+  const [inBanquosScene, later] = ["#MURDERERS.1_Mac", "#MURDERERS.0.1_Mac"];
+  const macbeth = await loadPlay("Mac");
+  const actorOf = (groups: string[][], charId: string) => groups.findIndex((group) => group.includes(charId));
+  const free = suggestFor(macbeth);
+  assert.equal(actorOf(free.groups, later), actorOf(free.groups, inBanquosScene));
+
+  const linked = suggestFor(macbeth, undefined, makeCut(), { links: [["#Banquo_Mac", later]] });
+  assert.equal(actorOf(linked.groups, later), actorOf(linked.groups, "#Banquo_Mac"));
+  assert.notEqual(actorOf(linked.groups, later), actorOf(linked.groups, inBanquosScene));
+  assert.deepEqual(linked.conflicts, []);
+
+  // The same when Banquo's actor is already cast, also through another of that actor's parts
+  const twins = [{ id: "A1", name: "A" }, { id: "A2", name: "A" }];
+  const meet = { reason: "together" as const, sceneIds: [], minutes: 1 };
+  const limits = new Map([["A2", new Map([["X", meet]])], ["X", new Map([["A2", meet]])]]);
+  const { joins, groups } = suggestMinimumCast(twins, limits, { links: [["A1", "Y"]], alreadyCast: { X: "ann", Y: "ann" } });
+  assert.deepEqual([joins, groups], [[{ charId: "A1", actorId: "ann" }], [["A2"]]]);
 });
 
 test("people who answer each other are not doubled, though the text only names their group", { skip: skipWithoutTexts }, async () => {
@@ -88,8 +130,8 @@ test("scenes that are cut do not stop anyone from doubling", () => {
 });
 
 test("someone who must double with a character already cast goes to that actor", () => {
-  const { groups, joins } = suggestMinimumCast(["B", "C"], new Map(), {
-    sameActorPairs: [["A", "B"]],
+  const { groups, joins } = suggestMinimumCast(["B", "C"].map((id) => ({ id, name: id })), new Map(), {
+    links: [["A", "B"]],
     alreadyCast: { A: "ann" },
   });
   assert.deepEqual(joins, [{ charId: "B", actorId: "ann" }]);

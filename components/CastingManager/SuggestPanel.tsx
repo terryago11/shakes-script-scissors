@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
-import { sameNamePairs, suggestMinimumCast, type DoublingLimits, type SuggestResult } from "@/lib/cuts/CastingUtils";
+import { useMemo, useState, type ReactNode } from "react";
+import { suggestMinimumCast, type DoublingLimits, type SuggestResult } from "@/lib/cuts/CastingUtils";
+import type { QuickChangeWarning } from "@/lib/cuts/QuickChangeEngine";
 import { newActors } from "@/lib/project/castOptions";
+import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import type { Actor, ActorAssignment } from "@/types/project";
 
 type Mode = "replace" | "extend";
@@ -18,10 +20,22 @@ interface Props {
   onDesiredCountChange: (count: number | null) => void;
   /** Where Replace leaves the cast there is now */
   replaceHint: string;
+  /** The warnings the page would show for a cast */
+  quickChangesOf: (assignments: ActorAssignment[]) => QuickChangeWarning[];
   onApply: (mode: Mode, actors: Actor[], assignments: ActorAssignment[]) => void;
   onClose: () => void;
   nameOf: (charId: string) => string;
   sceneLabels: Map<string, string>;
+}
+
+/** What a suggestion asks of the actors */
+function Costs({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-800 rounded bg-amber-50 dark:bg-amber-950/40 px-2 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <p className="font-medium text-amber-800 dark:text-amber-300 mb-1">{heading}</p>
+      <ul className="space-y-0.5">{children}</ul>
+    </div>
+  );
 }
 
 interface Preview {
@@ -31,11 +45,15 @@ interface Preview {
   result: SuggestResult;
   /** Who gets each group of `result`: actors without a part first, then new ones */
   performers: Actor[];
+  /** The whole cast with the suggestion in it */
+  assignments: ActorAssignment[];
+  /** Those the suggestion brings with it */
+  quickChanges: QuickChangeWarning[];
 }
 
 export default function SuggestPanel({
   chars, actors, assignments, limits, lineCounts, links, desiredCount, onDesiredCountChange,
-  replaceHint, onApply, onClose, nameOf, sceneLabels,
+  replaceHint, quickChangesOf, onApply, onClose, nameOf, sceneLabels,
 }: Props) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const basis = [actors, assignments, limits, links];
@@ -50,9 +68,9 @@ export default function SuggestPanel({
   function suggest(mode: Mode, desired: number | null): SuggestResult {
     const toCast = mode === "replace" ? chars : unassigned;
     const ownLinks = links.filter(([a, b]) => charIds.has(a) && charIds.has(b));
-    return suggestMinimumCast(toCast.map((c) => c.id), limits, {
+    return suggestMinimumCast(toCast, limits, {
       lineCounts,
-      sameActorPairs: [...sameNamePairs(toCast, limits), ...ownLinks],
+      links: ownLinks,
       desiredActorCount: desired === null ? undefined : desired - (mode === "extend" ? busyIds.size : 0),
       alreadyCast: mode === "extend" ? alreadyCast : {},
     });
@@ -71,20 +89,24 @@ export default function SuggestPanel({
     const result = suggest(mode, desiredCount);
     const free = mode === "replace" ? actors : actors.filter((a) => !busyIds.has(a.id));
     const reused = free.slice(0, result.groups.length);
-    setPreview({ mode, basis, result, performers: [...reused, ...newActors(result.groups.length - reused.length, actors)] });
-  }
-
-  function apply({ mode, result, performers }: Preview) {
+    const performers = [...reused, ...newActors(result.groups.length - reused.length, actors)];
     const suggested = [
       ...result.joins.map(({ charId, actorId }) => ({ characterId: charId, actorId })),
       ...result.groups.flatMap((group, i) => group.map((characterId) => ({ characterId, actorId: performers[i].id }))),
     ];
+    const isNew = new Set(suggested.map((a) => a.characterId));
+    const nextAssignments = mode === "replace" ? suggested : [...assignments, ...suggested];
+    setPreview({
+      mode, basis, result, performers,
+      assignments: nextAssignments,
+      quickChanges: quickChangesOf(nextAssignments)
+        .filter((w) => isNew.has(w.exitCharacterId) || isNew.has(w.enterCharacterId)),
+    });
+  }
+
+  function apply({ mode, performers, assignments }: Preview) {
     const known = new Set(actors.map((a) => a.id));
-    onApply(
-      mode,
-      [...actors, ...performers.filter((a) => !known.has(a.id))],
-      mode === "replace" ? suggested : [...assignments, ...suggested]
-    );
+    onApply(mode, [...actors, ...performers.filter((a) => !known.has(a.id))], assignments);
     onClose();
   }
 
@@ -159,7 +181,7 @@ export default function SuggestPanel({
     );
   }
 
-  const { mode, result, performers } = preview;
+  const { mode, result, performers, quickChanges } = preview;
   const castBefore = mode === "extend" ? busyIds.size : 0;
   const total = castBefore + result.groups.length;
   const minimum = castBefore + result.naturalMinimum;
@@ -181,7 +203,7 @@ export default function SuggestPanel({
           {total === minimum
             ? " (minimum)"
             : total < minimum
-              ? ` (minimum is ${minimum} — forced conflicts below)`
+              ? ` (minimum is ${minimum} — see below what that costs)`
               : ` (minimum is ${minimum})`}
         </span>
         <div className="ml-auto flex gap-2">
@@ -217,21 +239,25 @@ export default function SuggestPanel({
         ))}
       </div>
       {result.conflicts.length > 0 && (
-        <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-800 rounded bg-amber-50 dark:bg-amber-950/40 px-2 py-1.5">
-          <p className="text-xs font-medium text-amber-800 dark:text-amber-300 mb-1">
-            ⚠ These pairs share an actor although they are, or may be, on stage together:
-          </p>
-          <div className="space-y-0.5">
-            {result.conflicts.map(({ charA, charB, limit }) => (
-              <p key={`${charA}|${charB}`} className="text-xs text-amber-700 dark:text-amber-400">
-                {nameOf(charA)} / {nameOf(charB)} —{" "}
-                {limit.reason === "together"
-                  ? `${limit.minutes.toFixed(1)} min shared`
-                  : `both speak in ${limit.sceneIds.map((id) => sceneLabels.get(id)).join("; ")}, where one has no entrance`}
-              </p>
-            ))}
-          </div>
-        </div>
+        <Costs heading="🚫 These pairs share an actor although they are, or may be, on stage together:">
+          {result.conflicts.map(({ charA, charB, limit }) => (
+            <li key={`${charA}|${charB}`}>
+              {nameOf(charA)} / {nameOf(charB)} —{" "}
+              {limit.reason === "together"
+                ? `${formatMinutesSeconds(limit.minutes)} together`
+                : `both speak in ${limit.sceneIds.map((id) => sceneLabels.get(id)).join("; ")}, one of them while off stage`}
+            </li>
+          ))}
+        </Costs>
+      )}
+      {quickChanges.length > 0 && (
+        <Costs heading="⚡ There is too little time for these costume changes:">
+          {quickChanges.map((w, i) => (
+            <li key={i}>
+              {nameOf(w.exitCharacterId)} → {nameOf(w.enterCharacterId)} — {formatMinutesSeconds(w.gapMinutes)}, {w.enterLocation}
+            </li>
+          ))}
+        </Costs>
       )}
     </div>
   );

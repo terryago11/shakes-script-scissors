@@ -107,28 +107,11 @@ function simultaneousPairs(play: Play, cut: Cut): Map<string, Set<string>> {
   return together;
 }
 
-/**
- * Characters the source lists more than once under one name and who never meet, such as a
- * messenger in two acts. Suggest gives them to one actor.
- */
-export function sameNamePairs(chars: Array<{ id: string; name: string }>, limits: DoublingLimits): Array<[string, string]> {
-  const pairs: Array<[string, string]> = [];
-  const idsByName = new Map<string, string[]>();
-  for (const { id, name } of chars) {
-    const ids = idsByName.get(name) ?? [];
-    const meets = ids.some((other) => (limits.get(id)?.get(other)?.reason ?? "quickChange") !== "quickChange");
-    if (meets) continue;
-    if (ids.length > 0) pairs.push([ids[0], id]);
-    idsByName.set(name, [...ids, id]);
-  }
-  return pairs;
-}
-
 export interface SuggestOptions {
-  /** Lines per character in the cut. Large parts are placed first, so they get an actor to themselves. */
+  /** Lines per character in the cut, to share the work out evenly */
   lineCounts?: Record<string, number>;
   /** Characters who must share an actor, whatever the limits say */
-  sameActorPairs?: Array<[string, string]>;
+  links?: Array<[string, string]>;
   /**
    * How many new actors to use. Below the minimum, the parts that share least time are doubled
    * anyway; above it, the actors with most parts give some up.
@@ -156,46 +139,64 @@ interface Part {
 }
 
 /**
- * Greedy graph colouring: place the parts from large to small, each with the actor who has the
- * fewest lines among those it can be doubled with, or with a new actor.
+ * Greedy graph colouring (DSATUR): the part that clashes with most of the actors so far is placed
+ * next, with the actor who has the fewest lines among those it can be doubled with, or with a new
+ * actor. In all 38 uncut plays no smaller cast is possible.
  */
 export function suggestMinimumCast(
-  charIds: string[],
+  chars: Array<{ id: string; name: string }>,
   limits: DoublingLimits,
-  { lineCounts = {}, sameActorPairs = [], desiredActorCount, alreadyCast = {} }: SuggestOptions = {},
+  { lineCounts = {}, links = [], desiredActorCount, alreadyCast = {} }: SuggestOptions = {},
 ): SuggestResult {
+  const limitsBetween = (a: Iterable<string>, b: Iterable<string>) =>
+    [...a].flatMap((charA) => {
+      const others = limits.get(charA);
+      return others ? [...b].flatMap((charB) => others.get(charB) ?? []) : [];
+    });
+
   const linked = new Map<string, Set<string>>();
   const groupOf = (charId: string) => linked.get(charId) ?? new Set([charId]);
-  for (const [a, b] of sameActorPairs) {
+  const link = (a: string, b: string) => {
     const group = new Set([...groupOf(a), ...groupOf(b)]);
     for (const charId of group) linked.set(charId, group);
-  }
+  };
+  const firstPart: Record<string, string> = {};
+  for (const [charId, actorId] of Object.entries(alreadyCast)) link((firstPart[actorId] ??= charId), charId);
+  for (const [a, b] of links) link(a, b);
+  // The source lists some characters more than once under one name, such as a messenger in two
+  // acts. They go to one actor too, but only where that breaks no limit.
+  chars.forEach(({ id, name }, i) => {
+    const twin = chars.slice(0, i).find((other) =>
+      other.name === name && limitsBetween(groupOf(other.id), groupOf(id)).length === 0);
+    if (twin) link(twin.id, id);
+  });
 
   const parts: Part[] = [];
   const joins: SuggestResult["joins"] = [];
-  for (const group of new Set(charIds.map((id) => linked.get(id) ?? id))) {
-    const members = typeof group === "string" ? [group] : charIds.filter((id) => group.has(id));
+  for (const group of new Set(chars.map(({ id }) => linked.get(id) ?? id))) {
+    const members = typeof group === "string" ? [group] : chars.map((c) => c.id).filter((id) => group.has(id));
     const castMember = typeof group === "string" ? undefined : [...group].find((id) => alreadyCast[id]);
     if (castMember) joins.push(...members.map((charId) => ({ charId, actorId: alreadyCast[castMember] })));
     else parts.push({ charIds: members, lines: members.reduce((sum, id) => sum + (lineCounts[id] ?? 0), 0) });
   }
-  parts.sort((a, b) => b.lines - a.lines);
+  const byLines = (a: Part, b: Part) => b.lines - a.lines;
+  parts.sort(byLines);
 
   const linesOf = (group: Part[]) => group.reduce((sum, part) => sum + part.lines, 0);
-  const limitsBetween = (a: Part[], b: Part[]) =>
-    a.flatMap((p) => p.charIds).flatMap((charA) => {
-      const others = limits.get(charA);
-      if (!others) return [];
-      return b.flatMap((p) => p.charIds).flatMap((charB) => others.get(charB) ?? []);
-    });
+  const charsOf = (group: Part[]) => group.flatMap((part) => part.charIds);
 
   const groups: Part[][] = [];
-  for (const part of parts) {
-    const [lightest] = groups
-      .filter((group) => limitsBetween(group, [part]).length === 0)
-      .sort((a, b) => linesOf(a) - linesOf(b));
-    if (lightest) lightest.push(part);
-    else groups.push([part]);
+  const closedTo = new Map(parts.map((part) => [part, new Set<Part[]>()]));
+  const waiting = [...parts];
+  while (waiting.length > 0) {
+    const next = waiting.reduce((a, b) => (closedTo.get(b)!.size > closedTo.get(a)!.size ? b : a));
+    waiting.splice(waiting.indexOf(next), 1);
+    let [group] = groups.filter((g) => !closedTo.get(next)!.has(g)).sort((a, b) => linesOf(a) - linesOf(b));
+    if (!group) groups.push((group = []));
+    group.push(next);
+    for (const part of waiting) {
+      if (limitsBetween(next.charIds, part.charIds).length > 0) closedTo.get(part)!.add(group);
+    }
   }
   const naturalMinimum = groups.length;
 
@@ -203,7 +204,7 @@ export function suggestMinimumCast(
   while (groups.length > target) {
     let best = { i: 0, j: 1, minutes: Infinity, count: Infinity };
     groups.forEach((a, i) => groups.slice(i + 1).forEach((b, offset) => {
-      const between = limitsBetween(a, b);
+      const between = limitsBetween(charsOf(a), charsOf(b));
       const minutes = between.reduce((sum, limit) => sum + limit.minutes, 0);
       if (minutes < best.minutes || (minutes === best.minutes && between.length < best.count)) {
         best = { i, j: i + 1 + offset, minutes, count: between.length };
@@ -215,12 +216,12 @@ export function suggestMinimumCast(
   while (groups.length < target) {
     const [busiest] = [...groups].sort((a, b) => b.length - a.length || linesOf(b) - linesOf(a));
     if (!busiest || busiest.length < 2) break; // everyone has one part
-    groups.push(busiest.splice(1, 1)); // their second largest part
+    groups.push(busiest.sort(byLines).splice(1, 1)); // their second largest part
   }
   groups.sort((a, b) => linesOf(b) - linesOf(a));
 
   const conflicts: SuggestResult["conflicts"] = [];
-  const result = groups.map((group) => group.flatMap((part) => part.charIds));
+  const result = groups.map((group) => charsOf(group.sort(byLines)));
   const addConflicts = (charIdsOfActor: string[], isNew: (charId: string) => boolean) => {
     charIdsOfActor.forEach((charA, i) => {
       for (const charB of charIdsOfActor.slice(i + 1)) {

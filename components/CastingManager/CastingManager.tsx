@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
@@ -410,10 +411,11 @@ export default function CastingManager({ playId }: Props) {
               <strong className="text-stone-600 dark:text-stone-300">How the suggestion works:</strong>{" "}
               Characters are treated as nodes in a graph. Two characters share an edge — and
               therefore <em>cannot</em> be doubled — if they are ever on stage simultaneously,
-              if both speak in a scene where the script gives one of them no entrance, or if the gap
+              if both speak in a scene and one of them does so while off stage, or if the gap
               between one&apos;s exit and the other&apos;s entrance is below the quick-change threshold (currently <strong className="text-stone-700 dark:text-stone-200">{threshold} min</strong>).
-              The algorithm fills the largest parts first, then clusters smaller parts onto
-              actors with the fewest accumulated lines, minimising the total actor count.
+              The part with the fewest actors left to choose from is always cast next, with the actor
+              who has the fewest lines among them, or with a new actor if there is none.
+              Characters with the same name share an actor where they can.
             </p>
             <p>
               <strong className="text-stone-600 dark:text-stone-300">Must-double links</strong> (the{" "}
@@ -469,6 +471,7 @@ export default function CastingManager({ playId }: Props) {
             onDesiredCountChange={(count) =>
               draft ? audition.change({ desiredActorCount: count ?? undefined }) : setLocalDesiredCount(count)
             }
+            quickChangesOf={quickChangesOf}
             replaceHint={draft
               ? "Cast every part again in this draft"
               : "Cast every part again. The cast you have now stays available in Auditions."}
