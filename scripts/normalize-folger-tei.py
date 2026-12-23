@@ -71,6 +71,16 @@ def get_text_of_element(el):
             parts.append(child.tail)
     return "".join(parts).strip()
 
+def type_and_who(stage):
+    """Type and characters of a direction. One of type "mixed" has them on the parts inside it; the part that
+    brings people on or takes them off counts, because it decides who is on stage."""
+    if stage.get("type") == "mixed":
+        for part in stage.iter():
+            if part is not stage and strip_ns(part.tag) == "stage" and part.get("type") in ("entrance", "exit"):
+                return part.get("type"), part.get("who", "")
+    return stage.get("type", ""), stage.get("who", "")
+
+
 def get_speaker_text(sp_el):
     """Get speaker tag text from <speaker> child."""
     speaker = sp_el.find(ns("speaker"))
@@ -257,8 +267,7 @@ def normalize(input_path, output_path):
                     utag = strip_ns(unit.tag)
 
                     if utag == "stage":
-                        stage_type = unit.get("type", "")
-                        stage_who = unit.get("who", "")
+                        stage_type, stage_who = type_and_who(unit)
                         stage_text = get_text_of_element(unit)
                         attrs = f' type="{xml_escape(stage_type)}"' if stage_type else ""
                         if stage_who:

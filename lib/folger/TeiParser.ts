@@ -25,6 +25,26 @@ type XmlNode = Record<string, unknown>;
  *             <l xml:id="ftln-..." n="1.1.1">line text</l>
  *             <p xml:id="p-..."><lb xml:id="ftln-..."/>prose text</p>
  */
+/**
+ * Speeches and directions of the source that name the wrong people, by play and xml:id. The text
+ * itself contradicts each of them. "+" adds names, anything else replaces them.
+ */
+const CORRECTED_WHO: Record<string, Record<string, string>> = {
+  // 3.1 and 4.2: the servants who speak have other ids than the servants who enter and leave
+  "1H6": { "stg-1190.1": "+#SERVANTS.1_1H6 #SERVANTS.2_1H6 #SERVANTS.3_1H6", "stg-1257.1": "+#SERVANTS.1_1H6 #SERVANTS.2_1H6 #SERVANTS.3_1H6" },
+  Ant: { "stg-2423.1": "+#SERVANTS_Ant", "stg-2469.1": "+#SERVANTS_Ant" },
+  Cor: { "stg-1956.1a": "" }, // 3.1 "In this mutiny," moves nobody; the exit is in the next part
+  Cym: { "stg-2889.1": "#Lucius_Cym #Iachimo_Cym #Imogen_Cym #SOLDIERS.ROMAN_Cym" }, // 5.2: the Britons have left
+  Oth: { "sp-3468": "#Montano_Oth #Gratiano_Oth" }, // 5.2 "O heavens forfend!": not Cassio and Bianca
+  Rom: { "stg-2311.1": "#Juliet_Rom" }, // 3.5 "She exits": the Nurse has left
+};
+
+export function correctWho(xml: string, playId: string): string {
+  return Object.entries(CORRECTED_WHO[playId] ?? {}).reduce(
+    (text, [id, who]) => text.replace(new RegExp(`(xml:id="${id}"[^>]* who=")([^"]*)`), (_, start, old) =>
+      start + (who.startsWith("+") ? `${old} ${who.slice(1)}` : who)), xml);
+}
+
 export function parseTei(xml: string, playId: string): Play {
   const parser = new XMLParser({
     ignoreAttributes: false,
@@ -39,7 +59,7 @@ export function parseTei(xml: string, playId: string): Play {
     parseTagValue: false,
   });
 
-  const doc = parser.parse(xml);
+  const doc = parser.parse(correctWho(xml, playId));
   // doc is an array; find the TEI node, then get its children
   const teiNode = findFirst(doc, "TEI");
   if (!teiNode) throw new Error("No <TEI> root element found");
