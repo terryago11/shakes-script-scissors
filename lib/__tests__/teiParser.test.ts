@@ -142,20 +142,25 @@ test("what is sung is marked as sung, and rhymes that are spoken are not", opts,
 });
 
 test("characters without a name in the cast list get a readable one", opts, async () => {
-  const names = (ids: string[]) => ids.map((id) => characterIdToName(id));
+  const names = (ids: string[]) => ids.map((id) => characterIdToName(id, []));
   assert.deepEqual(names(["#LadyMortimer_1H4", "#MayorOfCoventry_3H6", "#HenryVI_1H6"]), ["Lady Mortimer", "Mayor of Coventry", "Henry VI"]);
   assert.deepEqual(names(["#SPIRITS.Juno_Tmp", "#PLAYERS.King_Ham", "#Marina.Infant_Per"]), ["Juno", "Player King", "Infant Marina"]);
   assert.deepEqual(names(["#LORDS.FREDERICK_AYL", "#FOLLOWERS.LAERTES_Ham", "#SENATORS.VOLSCIAN_Cor", "#ATTENDANTS.GUARDS_Ham"]),
     ["Frederick's Lords", "Laertes' Followers", "Volscian Senators", "Attendant Guards"]);
   assert.deepEqual(names(["#WITCHES.1_Mac", "#CITIZENS.ROMAN.2_Cor", "#SERVANTS.BAPTISTA.0.1_Shr", "#GENTLEMEN.X_H8"]),
     ["First Witch", "Second Roman Citizen", "Baptista's First Servant", "A Gentleman"]);
+  assert.deepEqual(names(["#SERVANTS.X.1_Mac"]), ["First Servant"]);
 
   for (const { id } of PLAYS) {
     const play = await loadPlay(id);
     const inDirections = allUnits(play).flatMap((u) => (u.type === "stage" ? u.characters : []));
-    for (const charId of new Set([...play.castList.map((c) => c.id), ...inDirections])) {
-      // Neither ids ("Attendants_1h4", "Queens.1") nor "Frederick' Lord"
-      assert.doesNotMatch(resolveCharacterName(charId, undefined, play.castList), /[_\d]|[^s]' /, id);
+    const nameOf = new Map([...play.castList.map((c) => c.id), ...inDirections].map((charId) => (
+      [charId, resolveCharacterName(charId, undefined, play.castList)]
+    )));
+    for (const [charId, name] of nameOf) {
+      // Neither ids ("Attendants_1h4", "Queens.1") nor "Frederick' Lord" nor "First Servant X"
+      assert.doesNotMatch(name.replace(/ \(2\)$/, ""), /[_\d]|[^s]' | X$/, id);
+      if (charId.includes(".X.")) assert.equal([...nameOf.values()].filter((other) => other === name).length, 1, `${id} ${name}`);
     }
   }
 });

@@ -602,7 +602,7 @@ function extractCastList(teiChildren: unknown[], playId: string): Character[] {
       : roleNode
         ? extractAllText(getChildren(roleNode)).trim().replace(/\s+/g, " ")
         : null;
-    const name = teiName ?? characterIdToName(id);
+    const name = teiName ?? characterIdToName(id, []);
 
     if (!chars.find((c) => c.id === id)) {
       chars.push({ id, name });
@@ -610,8 +610,11 @@ function extractCastList(teiChildren: unknown[], playId: string): Character[] {
   }
 
   void playId;
-  return chars;
+  return chars.map((c) => (isUnidentified(c.id) ? { ...c, name: characterIdToName(c.id, chars) } : c));
 }
+
+/** The source numbers some members of a group apart: "#MESSENGERS.X.1_R3" beside "#MESSENGERS.1_R3". */
+const isUnidentified = (id: string) => id.includes(".X.");
 
 const ORDINALS = ["First", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth"];
 
@@ -637,8 +640,9 @@ const KINDS = new Set(["GUARDS", "CARRIERS", "GENTLEMEN", "KINGS", "NYMPHS", "RE
  *   #FOLLOWERS.LAERTES_Ham      Laertes' Followers
  *   #LORDS.COURT.2_AWW          Second Court Lord
  *   #SERVANTS.BAPTISTA.0.1_Shr  Baptista's First Servant
+ *   #MESSENGERS.X.1_R3          First Messenger (2), as the cast list has another First Messenger
  */
-export function characterIdToName(id: string): string {
+export function characterIdToName(id: string, castList: Character[]): string {
   const parts = id.replace(/^#|_[^_]*$/g, "").split(".");
   const [group, ...qualifiers] = parts.filter((p) => !/^\d+$/.test(p));
   const last = parts[parts.length - 1];
@@ -656,14 +660,15 @@ export function characterIdToName(id: string): string {
 
   const isNumbered = /^\d+$/.test(last);
   const kinds = qualifiers.filter((q) => KINDS.has(q));
-  return [
+  const name = [
     ...qualifiers.filter((q) => q !== "X" && !ADJECTIVES.has(q) && !KINDS.has(q)).map((q) => q + (q.endsWith("S") ? "'" : "'S")),
     ...(isNumbered ? [ORDINALS[Number(last)] ?? `${last}th`] : []),
     ...qualifiers.filter((q) => ADJECTIVES.has(q)),
     isNumbered || kinds.length > 0 ? singular(group) : group,
     ...(isNumbered ? kinds.map(singular) : kinds),
-    ...qualifiers.filter((q) => q === "X"),
   ].map(toTitleCase).join(" ");
+  const isTaken = castList.some((c) => c.name === name && c.id !== id && [c.id, id].some(isUnidentified));
+  return isTaken ? `${name} (2)` : name;
 }
 
 function toTitleCase(word: string): string {

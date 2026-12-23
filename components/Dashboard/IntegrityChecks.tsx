@@ -475,7 +475,7 @@ function NameDiagnosticsTable({
 
   const rows = allIds.map((id) => {
     const castName = play.castList.find((c) => c.id === id)?.name ?? null;
-    const idNorm = characterIdToName(id);
+    const idNorm = characterIdToName(id, play.castList);
     const resolved = resolveCharacterName(id, characterAliases, play.castList);
     const sdEntries = sdEntriesMap.get(id);
     return {

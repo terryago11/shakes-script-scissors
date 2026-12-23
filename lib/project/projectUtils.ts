@@ -32,7 +32,7 @@ export function resolveCharacterName(
   castList: { id: string; name: string }[]
 ): string {
   if (aliases?.[charId]) return aliases[charId];
-  return castList.find((c) => c.id === charId)?.name ?? characterIdToName(charId);
+  return castList.find((c) => c.id === charId)?.name ?? characterIdToName(charId, castList);
 }
 
 /**

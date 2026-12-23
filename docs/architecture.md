@@ -187,7 +187,7 @@ Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: coun
 
 ## Character ID Normalization
 
-`characterIdToName(id)` in `TeiParser.ts` — fallback for characters in SDs with no `<castItem>` entry (e.g. `#PLAYERS_Ham` → readable name).
+`characterIdToName(id, castList)` in `TeiParser.ts` — fallback for characters in SDs with no `<castItem>` entry (e.g. `#PLAYERS_Ham` → readable name).
 
 ---
 
