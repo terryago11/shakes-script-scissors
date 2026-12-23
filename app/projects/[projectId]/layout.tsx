@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
 import { exportScriptHtml } from "@/lib/project/projectIO";
-import { exportStoredProjects, loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
+import { damagedProjectTitle, exportStoredProjects, loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
 import type { Cut, Project } from "@/types/project";
 import SettingsModal from "@/components/SettingsModal/SettingsModal";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
@@ -103,7 +103,7 @@ export default function ProjectLayout({
       return (
         <div className="max-w-md mx-auto px-6 py-24 text-center text-sm text-stone-500 dark:text-stone-400">
           <h1 className="mb-2 text-lg font-semibold text-stone-800 dark:text-stone-100">
-            {problem === "missing" ? "This project is not in this app" : "This project is damaged"}
+            {problem === "missing" ? "This project is not in this app" : damagedProjectTitle(projectId)}
           </h1>
           <p className="mb-6">
             {problem === "missing"

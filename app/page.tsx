@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
 import { importProjectFromFile } from "@/lib/project/projectIO";
-import { exportStoredProjects, listStoredProjectIds, loadProjectFromStorage, matchesStored, readStoredText } from "@/lib/project/projectStorage";
+import { damagedProjectTitle, exportStoredProjects, listStoredProjectIds, loadProjectFromStorage, matchesStored, readStoredText } from "@/lib/project/projectStorage";
 import { generateId } from "@/lib/project/projectUtils";
 import { fetchJson } from "@/lib/ui/usePlay";
 import type { PlayMeta } from "@/lib/folger/FolgerClient";
@@ -97,7 +97,9 @@ export default function HomePage() {
     setImportError(null);
     try {
       const file = await importProjectFromFile();
-      if (readStoredText(file.id) === null) openProject(file);
+      const isUnsaved = unsavedProject?.id === file.id;
+      if (isUnsaved) setConflict({ file, stored: unsavedProject });
+      else if (readStoredText(file.id) === null) openProject(file);
       else if (matchesStored(file)) router.push(`/projects/${file.id}`);
       else setConflict({ file, stored: loadProjectFromStorage(file.id) });
     } catch (e) {
@@ -191,7 +193,7 @@ export default function HomePage() {
           </div>
           <ul ref={projectList} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {projects.map(({ id, project }) => {
-              const title = project ? project.name || project.playTitle : "Damaged project";
+              const title = project ? project.name || project.playTitle : damagedProjectTitle(id);
               const cardButton = "shrink-0 px-3 border-l border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-xs flex flex-col items-center justify-center gap-0.5";
               return (
                 <li key={id} className="flex rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 overflow-hidden hover:border-amber-300 dark:hover:border-amber-700 transition-colors">

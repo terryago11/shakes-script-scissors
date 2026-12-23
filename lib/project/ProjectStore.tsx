@@ -469,14 +469,15 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       return withUndo(state, (c) => updateInsertion(c, action.insertionId, action.characterId, action.lines));
 
     case "SET_STAGE_DURATION": {
-      return withUndo(state, (c) => ({
+      return withUndo(state, (c) => c.stageDurations?.[action.stageId] === action.minutes ? c : {
         ...c,
         stageDurations: { ...(c.stageDurations ?? {}), [action.stageId]: action.minutes },
-      }));
+      });
     }
 
     case "CLEAR_STAGE_DURATION": {
       return withUndo(state, (c) => {
+        if (c.stageDurations?.[action.stageId] === undefined) return c;
         const newDurations = { ...(c.stageDurations ?? {}) };
         delete newDurations[action.stageId];
         return {

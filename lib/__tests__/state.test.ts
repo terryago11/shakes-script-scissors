@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 import JSZip from "jszip";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { reducer } from "@/lib/project/ProjectStore";
-import { exportStoredProjects, listStoredProjectIds, loadProjectFromStorage, matchesStored, readStoredText, StoredCopy } from "@/lib/project/projectStorage";
+import { damagedProjectTitle, exportStoredProjects, listStoredProjectIds, loadProjectFromStorage, matchesStored, readStoredText, StoredCopy } from "@/lib/project/projectStorage";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Cut, Project } from "@/types/project";
 import { makeCut } from "./helpers";
@@ -160,6 +160,7 @@ test("damaged stored data is told apart from a missing project", () => {
     localStorage.setItem("sss_project_p", text);
     assert.equal(loadProjectFromStorage("p"), null, text);
     assert.equal(readStoredText("p"), text, "it is still there to download");
+    assert.equal(damagedProjectTitle("p"), damaged.indexOf(text) < 2 ? "Damaged project" : "Hamlet (damaged)");
   }
   assert.equal(readStoredText("other"), null);
   assert.deepEqual(listStoredProjectIds(), ["p"]);

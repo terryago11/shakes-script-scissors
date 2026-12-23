@@ -90,7 +90,7 @@ export default function RehearsalGroupings({
   }
 
   // ── By Actor section ─────────────────────────────────────────────────────────
-  interface ActorSceneEntry { sceneId: string; value: number; isUncertain: boolean }
+  interface ActorSceneEntry { sceneId: string; value: number; ifNone: string; isUncertain: boolean }
 
   const actorScenes = new Map<string, ActorSceneEntry[]>();
   const actorTotals = new Map<string, number>();
@@ -101,7 +101,8 @@ export default function RehearsalGroupings({
       const cell = actorSceneMatrix.get(actor.id)?.get(sceneId);
       if (!cell) continue;
       const isUncertain = metric === "time" && Boolean(cell.isUncertain);
-      entries.push({ sceneId, value: cell[metric === "time" ? "minutes" : metric], isUncertain });
+      const ifNone = metric !== "time" ? "no lines" : cell.lines > 0 ? "off stage" : "briefly";
+      entries.push({ sceneId, value: cell[metric === "time" ? "minutes" : metric], ifNone, isUncertain });
     }
     actorScenes.set(actor.id, entries);
     actorTotals.set(actor.id, entries.reduce((s, e) => s + e.value, 0));
@@ -207,7 +208,7 @@ export default function RehearsalGroupings({
                         {charIds.map((cid) => resolveCharacterName(cid, characterAliases, play.castList)).join(" / ")}
                       </div>
                       <div className="pl-5 space-y-1">
-                        {entries.map(({ sceneId, value, isUncertain }) => {
+                        {entries.map(({ sceneId, value, ifNone, isUncertain }) => {
                           const scene = sceneById.get(sceneId);
                           const act = sceneActMap.get(sceneId);
                           if (!scene || !act) return null;
@@ -221,7 +222,7 @@ export default function RehearsalGroupings({
                                   style={{ backgroundColor: actor.color + "20", color: actor.color }}
                                   title={isUncertain ? `${actor.name}: ${UNCERTAIN_TIME}` : undefined}
                                 >
-                                  {value === 0 ? (metric === "time" ? "off stage" : "no lines") : metric === "time" ? formatMinutes(value) : value.toLocaleString()}
+                                  {value === 0 ? ifNone : metric === "time" ? formatMinutes(value) : value.toLocaleString()}
                                   {isUncertain && " ⚠"}
                                 </span>
                               </div>

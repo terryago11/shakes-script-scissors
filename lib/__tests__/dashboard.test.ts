@@ -77,12 +77,14 @@ test("an actor is listed for the scenes they are in after the cuts, also without
   const scenesOf = (cut: Cut) => {
     const parts = play.acts.flatMap((act) => act.scenes.flatMap((s) => buildSceneEntries(s, cut, play)));
     const { lineCounts } = computeCuts(play, cut, assignments, actors);
-    const matrix = buildActorSceneMatrix(lineCounts.byUnit, parts, computeStageTime(play, cut, settings), findMissingDirections(play, cut), actors, assignments);
+    const matrix = buildActorSceneMatrix(lineCounts.byUnit, parts, computeStageTime(play, cut, settings), findMissingDirections(play, cut), actors, assignments,
+      new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, buildSubScenes(s, cut, 100, play.castList, "none")[0]?.charSet ?? new Set()]))));
     return Object.fromEntries([...matrix].map(([actorId, scenes]) => [actorId, [...scenes].map(([id, { lines, minutes }]) => [id, lines, minutes])]));
   };
   assert.deepEqual(scenesOf(makeCut()), { Ann: [["1.1", 1, 2], ["2.1", 1, 1]], Bob: [["1.1", 1, 4]] });
   assert.deepEqual(scenesOf(divide(makeCut({ cutMap: { s2: "cut", s5: "cut" } }), "split", "s3")), { Ann: [["1.1", 1, 1]], Bob: [["1.1", 0, 3]] });
   assert.deepEqual(scenesOf(makeCut({ cutMap: { s2: "cut" }, stageDirectionEdits: { in: ["A"] } })).Bob, [], "out of the directions and without a line");
+  assert.deepEqual(scenesOf(makeCut({ cutMap: { s1: "cut", s2: "cut", s5: "cut" } })).Ann, [["1.1", 0, 0]], "comes on, but nobody speaks before the exit");
 });
 
 test("scene times add up to the running time, with dances and divided scenes", () => {

@@ -34,6 +34,18 @@ export function loadProjectFromStorage(projectId: string): Project | null {
   return text === null ? null : parseStored(text, projectId);
 }
 
+/** What to call a project that is damaged: often its name can still be read. */
+export function damagedProjectTitle(projectId: string): string {
+  try {
+    const { name, playTitle } = JSON.parse(readStoredText(projectId) ?? "");
+    const title = [name, playTitle].find((text) => typeof text === "string" && text.trim());
+    if (title) return `${title} (damaged)`;
+  } catch {
+    // Not even that
+  }
+  return "Damaged project";
+}
+
 /** Null when it is damaged. Only what a file may hold is opened, because anything else can stop the pages from working. */
 function parseStored(text: string, projectId: string): Project | null {
   try {

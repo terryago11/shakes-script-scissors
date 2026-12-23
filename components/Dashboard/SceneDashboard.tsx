@@ -92,7 +92,7 @@ function buildCharSceneMatrix(
 
 /**
  * The scenes each actor is in after the cuts, by real scene ID even when the scene is subdivided.
- * Being on stage without a line counts too.
+ * Being on stage without a line counts too, also if nobody speaks meanwhile.
  */
 export function buildActorSceneMatrix(
   byUnit: LineCounts["byUnit"],
@@ -101,6 +101,8 @@ export function buildActorSceneMatrix(
   missingDirections: Map<string, Missing>,
   actors: Actor[],
   assignments: ActorAssignment[],
+  /** Whom each scene needs, by scene ID */
+  needed: Map<string, Set<string>>,
 ): Map<string, Map<string, ActorSceneTotals>> {
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
   const matrix = new Map(actors.map((actor) => [actor.id, new Map<string, ActorSceneTotals>()]));
@@ -113,6 +115,7 @@ export function buildActorSceneMatrix(
   const actorsOf = (charIds: Iterable<string>) =>
     [...new Set([...charIds].map((id) => charToActor.get(id) ?? ""))].filter((actorId) => matrix.has(actorId));
 
+  for (const [sceneId, charIds] of needed) actorsOf(charIds).forEach((actorId) => ensureCell(actorId, sceneId));
   for (const entry of columnEntries) {
     for (const { id } of entry.units) {
       if (!byUnit[id]?.lines.afterCut) continue;
@@ -214,7 +217,12 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const stageTime = computeStageTime(play, activeCut, project.settings);
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
   const missingDirections = findMissingDirections(play, activeCut);
-  const actorSceneMatrix = buildActorSceneMatrix(lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments);
+  const needed = new Map([...sceneById].map(([sceneId, scene]) => (
+    [sceneId, buildSubScenes(scene, activeCut, project.settings?.wordsPerMinute ?? DEFAULT_WPM, play.castList, "none")[0]?.charSet ?? new Set<string>()]
+  )));
+  const actorSceneMatrix = buildActorSceneMatrix(
+    lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments, needed
+  );
 
   // Scene totals — include virtual sub-scene IDs when subdivided
   const sceneTimings = new Map<string, number>();
@@ -324,7 +332,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
                   <span className="relative group/linetip" onClick={(e) => e.stopPropagation()}>
                     <span className="text-[9px] opacity-40 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
                     <span className="absolute bottom-full right-0 mb-1 hidden group-hover/linetip:block w-52 max-w-[min(13rem,calc(100vw-1rem))] bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none text-left font-normal normal-case tracking-normal">
-                      Each kept line counts as 1. Partial lines (e.g. half-lines shared between characters) each count as 1 full line.
+                      Each kept line counts as 1. When two characters share a line, it counts once for each. A line that a stage direction interrupts, or that you split, still counts as 1.
                     </span>
                   </span>
                 </span>

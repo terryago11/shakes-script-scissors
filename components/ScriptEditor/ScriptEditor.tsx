@@ -393,6 +393,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       );
     };
     const wholeUnits = new Set(unitIds.filter(isWhole));
+    // A speech without words, such as "MARINA [sings]", cannot be selected, but goes with what is cut around it
+    const isSelected = (unit: ScriptUnit) => unitIds.includes(unit.id);
+    sceneUnits.slice(sceneUnits.findIndex(isSelected), sceneUnits.findLastIndex(isSelected))
+      .filter((unit) => unit.type === "speech" && !unit.lines.some((line) => line.text.trim()))
+      .forEach((unit) => wholeUnits.add(unit.id));
     // One gesture is one edit, so that one Undo takes it all back
     dispatch({
       type: "APPLY_CUTS",
@@ -491,8 +496,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const barHeight = searchOpen ? "3rem" : hasSceneBar ? "1.8rem" : "0rem";
   const sceneBarBottom = `calc(3.5rem + ${barHeight})`;
   // Below it: who is shown, or side by side the names of the two drafts
-  const hasFilterBar = Boolean(filterLabel) && !isDiff;
-  const secondBarHeight = isDiff ? "2.25rem" : hasFilterBar ? "2.7rem" : "0rem";
+  const secondBarHeight = `${(filterLabel ? 2.7 : 0) + (isDiff ? 2.25 : 0)}rem`;
 
   const sidebar = (
     <>
@@ -614,28 +618,27 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         // A scene that is jumped to stops below the bars
         style={{ "--scene-bar-bottom": sceneBarBottom, "--bars-bottom": `calc(${sceneBarBottom} + ${secondBarHeight})` } as React.CSSProperties}
       >
-        {/* Filter badge — shown when filtering by character/actor */}
-        {hasFilterBar && (
-          <div className="no-print sticky top-(--scene-bar-bottom) z-20 bg-white dark:bg-stone-950">
-            <div className="px-4 py-2 border-b border-stone-100 dark:border-stone-800 flex items-center gap-2">
+        <div className="sticky print:static top-(--scene-bar-bottom) z-20 bg-white dark:bg-stone-950">
+          {/* Filter badge — shown when filtering by character/actor */}
+          {filterLabel && (
+            <div className="no-print h-[2.7rem] px-4 border-b border-stone-100 dark:border-stone-800 flex items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 px-2 py-1 rounded">
                 <span>Showing: <strong>{filterLabel}</strong></span>
                 <button onClick={() => keepPlace(() => setFilter(null))} className="text-amber-500 hover:text-amber-700 font-medium ml-1">✕</button>
               </div>
             </div>
-          </div>
-        )}
-
-        {isDiff && (
-          <DraftPickers
-            cuts={project.cuts}
-            activeCutId={activeCut.id}
-            leftId={leftDiffCut.id}
-            rightId={rightDiffCut?.id ?? ""}
-            onSetLeft={(id) => keepPlace(() => setDiffLeftId(id))}
-            onSetRight={(id) => keepPlace(() => setDiffRightId(id))}
-          />
-        )}
+          )}
+          {isDiff && (
+            <DraftPickers
+              cuts={project.cuts}
+              activeCutId={activeCut.id}
+              leftId={leftDiffCut.id}
+              rightId={rightDiffCut?.id ?? ""}
+              onSetLeft={(id) => keepPlace(() => setDiffLeftId(id))}
+              onSetRight={(id) => keepPlace(() => setDiffRightId(id))}
+            />
+          )}
+        </div>
 
         {/* In-script search bar — fixed so it floats over the content regardless of scroll position */}
         {searchOpen && (

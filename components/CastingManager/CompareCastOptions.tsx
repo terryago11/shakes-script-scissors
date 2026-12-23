@@ -138,7 +138,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
                   <span className="relative group/tip ml-0.5">
                     <span className="text-[9px] opacity-60 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
                     <span className="absolute bottom-full right-0 mb-1 hidden group-hover/tip:block w-52 bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none font-normal normal-case tracking-normal">
-                      Each kept line counts as 1. Partial lines (e.g. half-lines shared between characters) each count as 1 full line.
+                      Each kept line counts as 1. When two characters share a line, it counts once for each. A line that a stage direction interrupts, or that you split, still counts as 1.
                     </span>
                   </span>
                 )}

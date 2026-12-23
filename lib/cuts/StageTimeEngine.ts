@@ -132,7 +132,7 @@ export function computeStageTime(
           for (const charId of resolved.speakers) {
             if (!charId) continue; // some speeches in the source name no speaker
             speakingKeptChars.add(charId);
-            keptLinesByChar.set(charId, (keptLinesByChar.get(charId) ?? 0) + resolved.keptLines.length);
+            keptLinesByChar.set(charId, (keptLinesByChar.get(charId) ?? 0) + resolved.lineCounts.afterCut);
           }
         }
         if (!resolved.isInsertion) {
