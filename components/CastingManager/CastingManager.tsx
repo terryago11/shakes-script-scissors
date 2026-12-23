@@ -132,11 +132,8 @@ export default function CastingManager({ playId }: Props) {
   const nameOf = (charId: string) => resolveCharacterName(charId, activeCut.characterAliases, play.castList);
   const sceneLabels = new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, sceneLabel(act, s)])));
 
-  const charToActor: Record<string, string> = Object.fromEntries(assignments.map((a) => [a.characterId, a.actorId]));
-
   const { lineCounts } = computeCuts(play, activeCut, assignments, actors);
   const stageTime = computeStageTime(play, activeCut, settings);
-  const quickChanges = computeQuickChanges(play, activeCut, assignments, settings).warnings;
 
   // Everyone with something to say, in the text or in this cut
   const speakingChars = play.castList.filter((c) => {
@@ -149,6 +146,13 @@ export default function CastingManager({ playId }: Props) {
   const activeChars = speakingChars
     .filter((c) => !effectivelyExcludedIds.has(c.id))
     .map((c) => ({ id: c.id, name: nameOf(c.id) }));
+
+  // A removed character needs no actor, so whoever is down for the part has no clash with it
+  const withoutExcluded = (list: ActorAssignment[]) => list.filter((a) => !effectivelyExcludedIds.has(a.characterId));
+  const activeAssignments = withoutExcluded(assignments);
+  const charToActor: Record<string, string> = Object.fromEntries(activeAssignments.map((a) => [a.characterId, a.actorId]));
+  const quickChangesOf = (list: ActorAssignment[]) => computeQuickChanges(play, activeCut, withoutExcluded(list), settings).warnings;
+  const quickChanges = quickChangesOf(assignments);
 
   // How many kept directions name each character, and in what order the actors first speak
   const directionCounts = new Map<string, number>();
@@ -197,7 +201,7 @@ export default function CastingManager({ playId }: Props) {
   for (const char of activeChars) {
     const actorId = charToActor[char.id];
     if (!actorId) continue;
-    const actorCharIds = assignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
+    const actorCharIds = activeAssignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
     compatibilityMap.set(char.id, activeChars.filter((other) => other.id !== char.id).map((other) => {
       const entry = { charId: other.id, charName: other.name };
       if (charToActor[other.id] === actorId) return { ...entry, status: "ok", assigned: true };
@@ -796,7 +800,7 @@ export default function CastingManager({ playId }: Props) {
             <CharacterCard
               key={char.id}
               character={char}
-              assignedActorId={charToActor[char.id] || null}
+              assignedActorId={assignments.find((a) => a.characterId === char.id)?.actorId ?? null}
               actors={actors}
               onAssign={(actorId) => applyAssignCharacter(char.id, actorId)}
               conflictCount={conflictsPerChar.get(char.id) ?? 0}

@@ -12,6 +12,7 @@ import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { pdfToBuffer } from "./cueScriptPdf";
 import { PdfText, type TextStyle } from "./pdfText";
 
@@ -29,12 +30,6 @@ const STAT_LABEL_W = 60;
 const STAT_ROW_H = 13;
 const WRITING_ROW_H = 18;
 const BLANK_ROLES = 4;
-
-function fmtMins(m: number): string {
-  const seconds = Math.round(m * 60);
-  if (seconds <= 0) return "—";
-  return [[Math.floor(seconds / 60), "m"], [seconds % 60, "s"]].filter(([n]) => n).map((part) => part.join("")).join(" ");
-}
 
 export interface CastingSheetCharacter {
   id: string;
@@ -55,6 +50,7 @@ export function castingSheetCharacters(
   const { lineCounts } = computeCuts(play, cut, [], []);
   const stageTime = computeStageTime(play, cut, wordsPerMinute ? { wordsPerMinute } : undefined);
   const fullyCut = fullyCutCharacters(play, cut, lineCounts.byCharacter);
+  const isCast = (id: string) => !cut.markedForRemoval?.includes(id) && !fullyCut.has(id);
   const nameOf = (id: string) => resolveCharacterName(id, cut.characterAliases, play.castList);
   const toCharacter = ({ id }: Character) => ({
     id,
@@ -62,10 +58,10 @@ export function castingSheetCharacters(
     lines: lineCounts.byCharacter[id].afterCut,
     words: lineCounts.words.byCharacter[id].afterCut,
     minutes: stageTime.byCharacter[id]?.minutes ?? 0,
-    mustDouble: characterLinks.filter((pair) => pair.includes(id)).map(([a, b]) => nameOf(a === id ? b : a)),
+    mustDouble: characterLinks.filter((pair) => pair.includes(id)).map(([a, b]) => (a === id ? b : a)).filter(isCast).map(nameOf),
   });
   return play.castList
-    .filter(({ id }) => !cut.markedForRemoval?.includes(id) && !fullyCut.has(id))
+    .filter(({ id }) => isCast(id))
     .map(toCharacter)
     .filter((c) => c.lines > 0 || lineCounts.byCharacter[c.id].original > 0);
 }
@@ -116,7 +112,7 @@ export async function exportCastingGridPdf(params: {
     const rows = [
       ["Lines", String(character.lines)],
       ["Words", String(character.words)],
-      ["Stage time", fmtMins(character.minutes)],
+      ["Stage time", character.minutes > 0 ? formatMinutesSeconds(character.minutes) : "—"],
       ...(character.mustDouble.length > 0 ? [["Must double", character.mustDouble.join(", ")]] : []),
     ].map(([label, value]) => {
       const lines = text.wrap(value, valueStyle);

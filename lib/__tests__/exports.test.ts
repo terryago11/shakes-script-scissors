@@ -73,7 +73,7 @@ test("the casting sheet lists the roles this cut needs", () => {
     markedForRemoval: ["Flagged"],
   });
   // Silenced still enters, Given has another role's speech, and Chorus only speaks with others
-  const characters = castingSheetCharacters(play, cut, [["Given", "Lead"]]);
+  const characters = castingSheetCharacters(play, cut, [["Flagged", "Lead"], ["Given", "Lead"], ["Gone", "Lead"]]);
   assert.deepEqual(characters.map((c) => [c.name, c.lines]), [["Lead", 3], ["Silenced", 0], ["Given", 1], ["Chorus", 1]]);
   assert.deepEqual(characters[0].mustDouble, ["Given"]);
 });
