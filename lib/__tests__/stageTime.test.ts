@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeDoublingLimits } from "@/lib/cuts/CastingUtils";
-import { computeOnStageByScene, computeStageTime, findMissingEntrances } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, computeOnStageByScene, computeStageTime, findMissingEntrances } from "@/lib/cuts/StageTimeEngine";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 // The rules these tests hold the engine to are in docs/architecture.md, "Stage Time Engine".
@@ -76,6 +76,23 @@ test("song and dance minutes count towards the show, not the characters", () => 
   const time = minutes(play, makeCut({ stageDurations: { jig: 3 } }));
   assert.equal(time.total, 4);
   assert.equal(time.A, 1);
+});
+
+test("an actor's time counts each moment once, whoever they are playing", () => {
+  const play = makePlay([[
+    [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", ["A", "B"], 100), makeDirection("out", "exit", ["A"]), makeSpeech("s2", "B", 200)],
+    [makeDirection("in2", "entrance", ["A", "C"]), makeSpeech("s3", "C", 400)],
+  ]]);
+  const assignments = [{ characterId: "A", actorId: "ann" }, { characterId: "B", actorId: "ann" }, { characterId: "C", actorId: "ben" }];
+  const time = (cut = {}) => computeActorTime(computeStageTime(play, makeCut(cut), settings), assignments);
+  assert.deepEqual(time(), {
+    ann: { minutes: 7, originalMinutes: 7, scenes: [{ sceneId: "1.1", minutes: 3, originalMinutes: 3 }, { sceneId: "1.2", minutes: 4, originalMinutes: 4 }] },
+    ben: { minutes: 4, originalMinutes: 4, scenes: [{ sceneId: "1.2", minutes: 4, originalMinutes: 4 }] },
+  });
+  // Without A's exit the time stays the same
+  assert.equal(time({ cutMap: { out: "cut" } }).ann.minutes, 7);
+  const { minutes: left, originalMinutes } = time({ cutMap: { s2: "cut" } }).ann;
+  assert.deepEqual([left, originalMinutes], [5, 7]);
 });
 
 test("an entrance the director adds counts like one in the text", () => {

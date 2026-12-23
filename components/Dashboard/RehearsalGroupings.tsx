@@ -5,7 +5,7 @@ import type { Act, Play, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import type { LineCounts } from "@/types/cut";
-import type { ActorSceneTime } from "./SceneDashboard";
+import type { ActorSceneTotals } from "./SceneDashboard";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildRehearsalBlocks, buildSubScenes, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
@@ -18,8 +18,8 @@ interface Props {
   sceneActMap: Map<string, Act>;
   actors: Actor[];
   assignments: ActorAssignment[];
-  /** Actor ID → real scene ID → stage time */
-  actorSceneMatrix: Map<string, Map<string, ActorSceneTime>>;
+  /** Actor ID → real scene ID → lines, words and stage time */
+  actorSceneMatrix: Map<string, Map<string, ActorSceneTotals>>;
   lineCounts: LineCounts;
   metric: "lines" | "words" | "time";
   wpm: number;
@@ -95,13 +95,10 @@ export default function RehearsalGroupings({
 
   for (const actor of actors) {
     const entries: ActorSceneEntry[] = [];
-    const charIds = actorToChars.get(actor.id) ?? [];
     for (const sceneId of effectiveSceneOrder) {
-      const time = actorSceneMatrix.get(actor.id)?.get(sceneId);
-      const isMissingEntrance = metric === "time" && Boolean(time?.isMissingEntrance);
-      const value = metric === "time"
-        ? time?.minutes ?? 0
-        : charIds.reduce((sum, charId) => sum + (lineCounts.byCharacterByScene[charId]?.[sceneId]?.[metric].afterCut ?? 0), 0);
+      const cell = actorSceneMatrix.get(actor.id)?.get(sceneId);
+      const isMissingEntrance = metric === "time" && Boolean(cell?.isMissingEntrance);
+      const value = cell?.[metric === "time" ? "minutes" : metric] ?? 0;
       if (value > 0 || isMissingEntrance) entries.push({ sceneId, value, isMissingEntrance });
     }
     actorScenes.set(actor.id, entries);

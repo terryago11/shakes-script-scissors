@@ -6,8 +6,9 @@ import type { Project, CastOption } from "@/types/project";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { computeCuts } from "@/lib/cuts/CutEngine";
-import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 
 type Metric = "words" | "lines" | "time";
 
@@ -29,8 +30,7 @@ interface ActorRow {
 }
 
 function formatValue(v: number, metric: Metric): string {
-  if (metric === "time") return `${v.toFixed(1)} min`;
-  return v.toLocaleString();
+  return metric === "time" ? formatMinutes(v) : v.toLocaleString();
 }
 
 const NONE = "__none__";
@@ -61,6 +61,10 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
     () => new Map(project.castOptions?.map((o) => [o.id, computeCuts(play, activeCut, o.assignments, project.actors).lineCounts])),
     [project.castOptions, play, activeCut, project.actors]
   );
+  const timeByOption = useMemo(
+    () => new Map(project.castOptions?.map((o) => [o.id, computeActorTime(stageTime, o.assignments)])),
+    [project.castOptions, stageTime]
+  );
 
   function actorStats(option: CastOption, actorId: string): { chars: string[]; value: number } | null {
     const charIds = option.assignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
@@ -70,7 +74,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
       chars: [...new Set(charIds.map((id) => resolveCharacterName(id, activeCut.characterAliases, play.castList)))],
       value: metric === "words" ? counts.words.byActor[actorId].afterCut
         : metric === "lines" ? counts.byActor[actorId].afterCut
-        : charIds.reduce((sum, id) => sum + (stageTime.byCharacter[id]?.minutes ?? 0), 0),
+        : timeByOption.get(option.id)![actorId]?.minutes ?? 0,
     };
   }
 

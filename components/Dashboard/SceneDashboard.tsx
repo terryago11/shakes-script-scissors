@@ -13,7 +13,7 @@ import { DEFAULT_WPM } from "@/lib/cuts/onStage";
 import { buildSubScenes, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { buildSceneEntries, parseSubSceneId, type EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView } from "@/lib/cuts/scriptView";
-import { computeStageTime, findMissingEntrances, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, computeStageTime, findMissingEntrances, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { useProject } from "@/lib/project/ProjectStore";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { useMetric } from "@/lib/ui/MetricContext";
@@ -34,8 +34,10 @@ export interface SongDanceItem {
   isDance: boolean;
 }
 
-/** An actor's stage time in one scene, over all the characters they play */
-export interface ActorSceneTime {
+/** What an actor has in one scene. A speech or a moment that two of their characters share counts once. */
+export interface ActorSceneTotals {
+  lines: number;
+  words: number;
   minutes: number;
   originalMinutes: number;
   /** One of them speaks there but no entrance brings them on, so the time is too short */
@@ -89,35 +91,45 @@ function buildCharSceneMatrix(
   return matrix;
 }
 
-/** Build actor × scene time matrix, by real scene ID even when the scene is subdivided */
+/** Build actor × scene matrix, by real scene ID even when the scene is subdivided */
 function buildActorSceneMatrix(
+  byUnit: LineCounts["byUnit"],
+  columnEntries: EffectiveSceneEntry[],
   stageTime: StageTimeResult,
   missingEntrances: Map<string, Set<string>>,
   actors: Actor[],
   assignments: ActorAssignment[],
-): Map<string, Map<string, ActorSceneTime>> {
+): Map<string, Map<string, ActorSceneTotals>> {
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
-  const matrix = new Map(actors.map((actor) => [actor.id, new Map<string, ActorSceneTime>()]));
+  const matrix = new Map(actors.map((actor) => [actor.id, new Map<string, ActorSceneTotals>()]));
 
-  function cellFor(charId: string, sceneId: string): ActorSceneTime | undefined {
-    const actorMap = matrix.get(charToActor.get(charId) ?? "");
-    if (actorMap && !actorMap.has(sceneId)) actorMap.set(sceneId, { minutes: 0, originalMinutes: 0 });
-    return actorMap?.get(sceneId);
+  function ensureCell(actorId: string, sceneId: string): ActorSceneTotals {
+    const actorMap = matrix.get(actorId)!;
+    if (!actorMap.has(sceneId)) actorMap.set(sceneId, { lines: 0, words: 0, minutes: 0, originalMinutes: 0 });
+    return actorMap.get(sceneId)!;
   }
+  const actorsOf = (charIds: Iterable<string>) =>
+    [...new Set([...charIds].map((id) => charToActor.get(id) ?? ""))].filter((actorId) => matrix.has(actorId));
 
-  for (const charTime of Object.values(stageTime.byCharacter)) {
-    for (const scene of charTime.scenes) {
-      const cell = cellFor(charTime.characterId, parseSubSceneId(scene.sceneId)?.realSceneId ?? scene.sceneId);
-      if (!cell) continue;
+  for (const entry of columnEntries) {
+    for (const { id } of entry.units) {
+      for (const actorId of actorsOf(byUnit[id]?.effectiveSpeakers ?? [])) {
+        const cell = ensureCell(actorId, entry.realSceneId);
+        cell.lines += byUnit[id].lines.afterCut;
+        cell.words += byUnit[id].words.afterCut;
+      }
+    }
+  }
+  const actorTime = computeActorTime(stageTime, assignments);
+  for (const { id: actorId } of actors) {
+    for (const scene of actorTime[actorId]?.scenes ?? []) {
+      const cell = ensureCell(actorId, parseSubSceneId(scene.sceneId)?.realSceneId ?? scene.sceneId);
       cell.minutes += scene.minutes;
       cell.originalMinutes += scene.originalMinutes;
     }
   }
   for (const [sceneId, charIds] of missingEntrances) {
-    for (const charId of charIds) {
-      const cell = cellFor(charId, sceneId);
-      if (cell) cell.isMissingEntrance = true;
-    }
+    for (const actorId of actorsOf(charIds)) ensureCell(actorId, sceneId).isMissingEntrance = true;
   }
   return matrix;
 }
@@ -194,7 +206,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
   const missingEntrances = findMissingEntrances(play, activeCut);
   const charsMissingEntrance = new Set([...missingEntrances.values()].flatMap((charIds) => [...charIds]));
-  const actorSceneMatrix = buildActorSceneMatrix(stageTime, missingEntrances, project.actors, project.assignments);
+  const actorSceneMatrix = buildActorSceneMatrix(lineCounts.byUnit, columnEntries, stageTime, missingEntrances, project.actors, project.assignments);
 
   // Scene totals — include virtual sub-scene IDs when subdivided
   const sceneTimings = new Map<string, number>();

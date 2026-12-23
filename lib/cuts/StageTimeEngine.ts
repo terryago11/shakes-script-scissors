@@ -1,6 +1,6 @@
 import type { Play, StageDirection, ScriptUnit } from "@/types/play";
-import type { Cut, ProjectSettings } from "@/types/project";
-import { buildSceneEntries, parseSubSceneId } from "./SceneSubdivisionUtils";
+import type { ActorAssignment, Cut, ProjectSettings } from "@/types/project";
+import { buildSceneEntries } from "./SceneSubdivisionUtils";
 import { isResolvedSpeech, resolveScene } from "./sceneUnits";
 import { assumedOnStage, cutMinutes, DEFAULT_WPM, lineSongMinutes, StageTracker } from "./onStage";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
@@ -13,8 +13,7 @@ export interface SceneStageTime {
   originalMinutes: number;
 }
 
-export interface CharacterStageTime {
-  characterId: string;
+export interface StageTime {
   /** On-stage minutes in the cut script */
   minutes: number;
   /** On-stage minutes in the uncut script */
@@ -23,13 +22,26 @@ export interface CharacterStageTime {
   scenes: SceneStageTime[];
 }
 
+export interface CharacterStageTime extends StageTime {
+  characterId: string;
+}
+
 export interface RunningTime {
   minutes: number;
   originalMinutes: number;
 }
 
+/** One speech, in the cut or in the uncut script, and everyone on stage during it */
+interface Moment extends RunningTime {
+  /** The scene, or the part of a subdivided scene */
+  sceneId: string;
+  characters: string[];
+}
+
 export interface StageTimeResult {
   byCharacter: Record<string, CharacterStageTime>;
+  /** What `byCharacter` is added up from, in playing order. For actors use `computeActorTime`. */
+  moments: Moment[];
   /** Running time of each scene, and of each part of a subdivided scene. Leaves out pauses. */
   byScene: Record<string, RunningTime>;
   totalMinutes: number;
@@ -114,11 +126,21 @@ export function getExpectedEntrantsAtUnit(
   return suggestions;
 }
 
-function ensureChar(byChar: Record<string, CharacterStageTime>, charId: string): CharacterStageTime {
-  if (!byChar[charId]) {
-    byChar[charId] = { characterId: charId, minutes: 0, originalMinutes: 0, scenes: [] };
+/** Adds the moments up for each id. A moment counts once, however many of its characters share the id. */
+function timeOnStage(moments: Moment[], idOf: (charId: string) => string | undefined): Record<string, StageTime> {
+  const result: Record<string, StageTime> = {};
+  for (const { sceneId, characters, minutes, originalMinutes } of moments) {
+    for (const id of new Set(characters.map(idOf))) {
+      if (id === undefined) continue;
+      const total = (result[id] ??= { minutes: 0, originalMinutes: 0, scenes: [] });
+      if (total.scenes.at(-1)?.sceneId !== sceneId) total.scenes.push({ sceneId, minutes: 0, originalMinutes: 0 });
+      for (const time of [total, total.scenes.at(-1)!]) {
+        time.minutes += minutes;
+        time.originalMinutes += originalMinutes;
+      }
+    }
   }
-  return byChar[charId];
+  return result;
 }
 
 export function computeStageTime(
@@ -128,25 +150,9 @@ export function computeStageTime(
 ): StageTimeResult {
   const wpm = settings?.wordsPerMinute ?? DEFAULT_WPM;
 
-  const byCharacter: Record<string, CharacterStageTime> = {};
+  const moments: Moment[] = [];
   const show: RunningTime = { minutes: 0, originalMinutes: 0 };
   const byScene: Record<string, RunningTime> = {};
-
-  // Per-scene minute accumulators: scene key → charId → minutes. The key is the real scene
-  // id, or the part id ("{sceneId}:p0") when the scene is subdivided.
-  const cutByScene: Record<string, Record<string, number>> = {};
-  const originalByScene: Record<string, Record<string, number>> = {};
-
-  function credit(sceneKey: string, chars: Set<string>, minutes: number, version: "cut" | "original") {
-    const sceneTotals = version === "cut" ? cutByScene : originalByScene;
-    sceneTotals[sceneKey] ??= {};
-    for (const charId of chars) {
-      const entry = ensureChar(byCharacter, charId);
-      if (version === "cut") entry.minutes += minutes;
-      else entry.originalMinutes += minutes;
-      sceneTotals[sceneKey][charId] = (sceneTotals[sceneKey][charId] ?? 0) + minutes;
-    }
-  }
 
   // For the warnings: who enters, exits and speaks anywhere in the cut
   const exitedAnywhereChars = new Set<string>();
@@ -155,7 +161,6 @@ export function computeStageTime(
   const keptLinesByChar = new Map<string, number>();
 
   const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, scene])));
-  const allSceneKeys: string[] = [];
   // Pauses can follow a whole scene or one of its parts
   const pauseSlots = new Set<string>();
 
@@ -171,7 +176,6 @@ export function computeStageTime(
     const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
 
     for (const part of buildSceneEntries(scene, cut, play)) {
-      allSceneKeys.push(part.id);
       pauseSlots.add(part.id);
       for (const id of [sceneId, part.id]) byScene[id] ??= { minutes: 0, originalMinutes: 0 };
       const running = new Set([show, byScene[sceneId], byScene[part.id]]);
@@ -194,7 +198,7 @@ export function computeStageTime(
 
         // Minutes added for songs and dances count towards the show, not towards characters
         if (kept) {
-          credit(part.id, stage.onStage, resolved.keptWords / wpm, "cut");
+          moments.push({ sceneId: part.id, characters: [...stage.onStage], minutes: resolved.keptWords / wpm, originalMinutes: 0 });
           for (const charId of resolved.speakers) {
             if (!charId) continue; // some speeches in the source name no speaker
             speakingKeptChars.add(charId);
@@ -205,21 +209,11 @@ export function computeStageTime(
           const spoken = resolved.originalWords / wpm;
           const songMinutes = resolved.unit.lines.reduce((sum, line) => sum + lineSongMinutes(line, cut), 0);
           running.forEach((time) => { time.originalMinutes += spoken + extra + songMinutes; });
-          credit(part.id, originalStage.onStage, spoken, "original");
+          moments.push({ sceneId: part.id, characters: [...originalStage.onStage], minutes: 0, originalMinutes: spoken });
         }
       }
     }
     // Anyone still on stage is assumed to leave when the scene ends
-  }
-
-  for (const [charId, entry] of Object.entries(byCharacter)) {
-    entry.scenes = allSceneKeys
-      .map((key) => ({
-        sceneId: key,
-        minutes: cutByScene[key]?.[charId] ?? 0,
-        originalMinutes: originalByScene[key]?.[charId] ?? 0,
-      }))
-      .filter((s) => s.minutes > 0 || s.originalMinutes > 0);
   }
 
   // Pauses add to the cut's running time only
@@ -251,14 +245,25 @@ export function computeStageTime(
     }
   }
 
+  const byCharacter = Object.fromEntries(
+    Object.entries(timeOnStage(moments, (charId) => charId)).map(([characterId, time]) => [characterId, { characterId, ...time }])
+  );
+
   return {
     byCharacter,
+    moments,
     byScene,
     totalMinutes: show.minutes + pauseMinutes,
     originalTotalMinutes: show.originalMinutes,
     pauseMinutes,
     warnings,
   };
+}
+
+/** Stage time of each actor, by actor id. While two of their characters are on stage together, it counts once. */
+export function computeActorTime(stageTime: StageTimeResult, assignments: ActorAssignment[]): Record<string, StageTime> {
+  const actorOf = new Map(assignments.map((a) => [a.characterId, a.actorId]));
+  return timeOnStage(stageTime.moments, (charId) => actorOf.get(charId));
 }
 
 /** Who counts as on stage from the start of a scene because no entrance brings them on, by scene id. */

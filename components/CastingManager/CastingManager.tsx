@@ -8,12 +8,13 @@ import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { usePlay } from "@/lib/ui/usePlay";
 import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
-import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { computeDoublingLimits, fullyCutCharacters, type DoublingLimit } from "@/lib/cuts/CastingUtils";
 import { speakersOffStage } from "@/lib/cuts/onStage";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { chosenOption, sameAssignments } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 import type { Actor, ActorAssignment } from "@/types/project";
 import AuditionBar from "./AuditionBar";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
@@ -237,13 +238,12 @@ export default function CastingManager({ playId }: Props) {
 
   // #17 Per-actor stats (from effective casting)
   const actorStatsMap = new Map<string, { lines: number; words: number; time: number }>();
+  const actorTime = computeActorTime(stageTime, assignments);
   for (const actor of actors) {
-    const charIds = assignments.filter((a) => a.actorId === actor.id).map((a) => a.characterId);
-    const time = charIds.reduce((s, id) => s + (stageTime.byCharacter[id]?.minutes ?? 0), 0);
     actorStatsMap.set(actor.id, {
       lines: lineCounts.byActor[actor.id].afterCut,
       words: lineCounts.words.byActor[actor.id].afterCut,
-      time,
+      time: actorTime[actor.id]?.minutes ?? 0,
     });
   }
 
@@ -621,7 +621,7 @@ export default function CastingManager({ playId }: Props) {
                         {stats.lines > 0 && stats.words > 0 && " · "}
                         {stats.words > 0 && `${stats.words.toLocaleString()} words`}
                         {(stats.lines > 0 || stats.words > 0) && stats.time > 0 && " · "}
-                        {stats.time > 0 && `${Math.round(stats.time)} min`}
+                        {stats.time > 0 && formatMinutes(stats.time)}
                       </div>
                     )}
                   </div>

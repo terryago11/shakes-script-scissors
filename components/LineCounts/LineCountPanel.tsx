@@ -3,7 +3,7 @@
 import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, ProjectSettings } from "@/types/project";
 import type { LineCounts } from "@/types/cut";
-import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
@@ -111,23 +111,9 @@ export default function LineCountPanel({
     );
     const hasCuts = stageTime.totalMinutes < stageTime.originalTotalMinutes - 0.01;
 
-    // ── Build by-actor time totals ──────────────────────────────────────────
-    type ActorTime = { actorId: string; minutes: number; originalMinutes: number; charIds: string[] };
-    const actorTimeMap = new Map<string, ActorTime>();
-    for (const actor of actors) {
-      actorTimeMap.set(actor.id, { actorId: actor.id, minutes: 0, originalMinutes: 0, charIds: [] });
-    }
-    for (const asgn of assignments) {
-      const actorEntry = actorTimeMap.get(asgn.actorId);
-      const charTime = stageTime.byCharacter[asgn.characterId];
-      if (actorEntry && charTime) {
-        actorEntry.minutes += charTime.minutes;
-        actorEntry.originalMinutes += charTime.originalMinutes;
-        actorEntry.charIds.push(asgn.characterId);
-      }
-    }
-    const byActorTimeList = Array.from(actorTimeMap.values())
-      .filter((a) => a.minutes > 0 || a.originalMinutes > 0)
+    const actorTime = computeActorTime(stageTime, assignments);
+    const byActorTimeList = actors
+      .flatMap((actor) => actorTime[actor.id] ? [{ actor, ...actorTime[actor.id] }] : [])
       .sort((a, b) => b.minutes - a.minutes);
     const maxActorMinutes = Math.max(
       byActorTimeList[0]?.minutes ?? 0,
@@ -178,14 +164,14 @@ export default function LineCountPanel({
               On Stage By Actor
             </div>
             <div className="space-y-2">
-              {byActorTimeList.map(({ actorId, minutes, originalMinutes, charIds }) => {
-                const actor = actors.find((a) => a.id === actorId);
+              {byActorTimeList.map(({ actor, minutes, originalMinutes }) => {
                 const pctBar = (minutes / maxActorMinutes) * 100;
                 const origPctBar = (originalMinutes / maxActorMinutes) * 100;
                 const actorHasCuts = minutes < originalMinutes - 0.01;
                 const actorHasAdded = minutes > originalMinutes + 0.01;
-                const charNames = charIds
-                  .map((id) => resolveCharacterName(id, characterAliases, play.castList))
+                const charNames = assignments
+                  .filter((a) => a.actorId === actor.id && stageTime.byCharacter[a.characterId])
+                  .map((a) => resolveCharacterName(a.characterId, characterAliases, play.castList))
                   .join(", ");
                 const cutPct = originalMinutes > 0.01
                   ? Math.round((1 - minutes / originalMinutes) * 100)
@@ -194,14 +180,14 @@ export default function LineCountPanel({
                   ? Math.round((minutes / originalMinutes - 1) * 100)
                   : null;
                 return (
-                  <div key={actorId}>
+                  <div key={actor.id}>
                     <div className="flex items-baseline justify-between text-xs mb-0.5">
                       <div className="flex items-center gap-1.5 min-w-0 mr-2">
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: actor?.color ?? "#d1d5db" }}
+                          style={{ backgroundColor: actor.color }}
                         />
-                        <span className="text-stone-600 dark:text-stone-300 truncate">{actor?.name ?? actorId}</span>
+                        <span className="text-stone-600 dark:text-stone-300 truncate">{actor.name}</span>
                       </div>
                       <span className="text-stone-400 dark:text-stone-400 shrink-0 tabular-nums">
                         {formatMinutes(minutes)}
@@ -225,7 +211,7 @@ export default function LineCountPanel({
                       )}
                       <div
                         className="absolute h-full rounded-full transition-all"
-                        style={{ width: `${pctBar}%`, backgroundColor: actor?.color ?? "#f59e0b" }}
+                        style={{ width: `${pctBar}%`, backgroundColor: actor.color }}
                       />
                     </div>
                     {charNames && (

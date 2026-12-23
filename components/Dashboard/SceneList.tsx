@@ -5,7 +5,7 @@ import type { Act, Play, Scene } from "@/types/play";
 import type { LineCounts } from "@/types/cut";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import type { Actor, Cut } from "@/types/project";
-import type { ActorSceneTime, SongDanceItem } from "./SceneDashboard";
+import type { ActorSceneTotals, SongDanceItem } from "./SceneDashboard";
 import type { SubScene } from "@/lib/cuts/rehearsalBlocks";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { addSceneSplit, findUnitAtLine, getSplitUnitIds, PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
@@ -28,7 +28,7 @@ interface Props {
   sceneById: Map<string, Scene>;
   sceneActMap: Map<string, Act>;
   actors: Actor[];
-  actorSceneMatrix: Map<string, Map<string, ActorSceneTime>>;
+  actorSceneMatrix: Map<string, Map<string, ActorSceneTotals>>;
   lineCounts: LineCounts;
   stageTime: StageTimeResult;
   pauses?: Record<string, { name: string; minutes: number }>;
