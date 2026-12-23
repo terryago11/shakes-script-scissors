@@ -496,7 +496,8 @@ The printed preface of *Troilus and Cressida* ("A never writer to an ever reader
 
 Fixed afterwards:
 
-- *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, were shown in the opposite order. Both stand beside the name now, in the order of the play. Projects are converted (version 4)
+- *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, were shown in the opposite order. Both stand beside the name now, in the order of the play. Projects are converted (version 4). "To Longaville." is therefore no longer in Longaville's own cue script, like every other note beside somebody else's name
+- *minor* · Taking the indent off a line that has none in the play any more counted as an edit, and the button that takes it back added an indent first. This could happen to five lines, in projects of 1.2.1: four in *A Midsummer Night's Dream* 5.1 and the King's first line
 
 ## Not tested
 

@@ -201,6 +201,17 @@ test("a file is the same as the stored project only when its contents are", () =
   assert.equal(matchesStored(makeProject({ actors: [{ id: "a", name: "Alice", color: "#3b82f6" }] })), false);
 });
 
+test("a file of an older version is recognised when it is opened again", () => {
+  const saved = [
+    {}, { cutMap: { "ftln-1496:sd": "cut" as const } }, { characterAliases: { "#King_LLL": "Navarre" }, speechReassignments: { "sp-1496": ["#Boyet_LLL"] } },
+  ];
+  for (const playId of ["Ham", "LLL"]) for (const version of [1, 2, 3]) for (const cut of saved) {
+    const text = JSON.stringify(makeProject({ version, playId, cuts: [makeCut(cut)] }));
+    store(importProjectFromJson(text));
+    assert.equal(matchesStored(importProjectFromJson(text)), true, `${playId}, version ${version}, ${JSON.stringify(cut)}`);
+  }
+});
+
 test("a file with damaged word edits is refused, and says where", () => {
   for (const edit of [null, "x", { unitId: "s1", ops: null }, { unitId: "s1", ops: [{ type: "cut", lineId: "l1" }] }]) {
     const file = makeProject({ cuts: [makeCut({ speechEdits: { s1: edit as never } })] });

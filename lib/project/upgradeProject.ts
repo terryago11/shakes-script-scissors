@@ -16,8 +16,9 @@ export const PROJECT_VERSION = 4;
 /** Bring a project saved by an older version up to date with how the plays are read now. */
 export function upgradeProject(project: Project): Project {
   if (project.version >= PROJECT_VERSION) return project;
-  const { cuts, ...rest } = project.version >= 3 ? project : toVersion3(project);
-  return { ...rest, version: PROJECT_VERSION, cuts: project.playId === "LLL" ? cuts.map(joinNotesOfKing) : cuts };
+  const upgraded = project.version >= 3 ? project : toVersion3(project);
+  const cuts = project.playId === "LLL" ? upgraded.cuts.map(joinNotesOfKing) : upgraded.cuts;
+  return { ...upgraded, version: PROJECT_VERSION, cuts };
 }
 
 function toVersion3(project: Project): Project {
@@ -129,7 +130,7 @@ function moveAdded(cut: Cut, placeOf: (unitId: string) => string): Cut {
 /**
  * Love's Labor's Lost 4.3. Up to version 3 "[To Longaville.]" stood above the King's name and "[coming forward]" beside
  * it. Now both stand beside it (see `expandStageNotes`). If the first one was cut or had other words, the note has to
- * say so. What was added after it stays above the name.
+ * say so. Minutes it had as a song or a dance go to his words, and what was added after it stays above the name.
  */
 function joinNotesOfKing(cut: Cut): Cut {
   const isDirection = (id: string) => /^ftln-1496(?::a)*:sd$/.test(id);
@@ -141,6 +142,7 @@ function joinNotesOfKing(cut: Cut): Cut {
   const isGone = savedFor(cut.cutMap) === "cut";
   const joined = [note ?? "[coming forward]", isGone ? "" : `[${words ?? "To Longaville."}]`].filter(Boolean).join(" ");
   const isChanged = isGone || note !== undefined || words !== undefined;
+  const minutes = isGone ? undefined : savedFor(cut.stageDurations);
 
   // The last thing before the King's name: Longaville's speech, or what was added after it
   let last = "sp-1492";
@@ -154,7 +156,10 @@ function joinNotesOfKing(cut: Cut): Cut {
     sdTextEdits: others(cut.sdTextEdits),
     sdFlagOverrides: others(cut.sdFlagOverrides),
     stageDirectionEdits: others(cut.stageDirectionEdits),
-    stageDurations: others(cut.stageDurations),
+    stageDurations: patch(
+      others(cut.stageDurations),
+      minutes ? { [speechId]: (cut.stageDurations?.[speechId] ?? 0) + minutes } : {}
+    ),
   }, (id) => (isDirection(id) ? last : id));
 }
 

@@ -3,6 +3,7 @@ import test from "node:test";
 import { findSongsAndDances } from "@/components/Dashboard/SceneDashboard";
 import { continuedUnitId } from "@/lib/cuts/expandUtils";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
+import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { PLAYS } from "@/lib/folger/FolgerClient";
@@ -557,6 +558,20 @@ test("the two notes at the start of a speech of the King become one, with what w
   const kept = { cutMap: { "sp-1496:sn0:sn12": "cut" }, speechReassignments: { [king]: ["#Berowne_LLL"] } } as const;
   const same = openProject("LLL", makeCut({ ...kept, speechReassignments: { [king]: ["#Berowne_LLL"] } }), { version: 3 }).cuts[0];
   assert.deepEqual([same.cutMap, same.speechReassignments, same.deliveryNoteEdits], [kept.cutMap, kept.speechReassignments, undefined]);
+
+  // Minutes of the direction still count, unless it was cut
+  const minutesOf = (saved: Partial<Cut>, version: number) => (
+    openProject("LLL", makeCut({ sdFlagOverrides: { [direction]: { isDance: true } }, ...saved }), { version }).cuts[0].stageDurations
+  );
+  for (const version of [1, 2, 3]) {
+    assert.deepEqual(minutesOf({ stageDurations: { [direction]: 5 } }, version), { [king]: 5 });
+    assert.equal(minutesOf({ stageDurations: { [direction]: 5 }, cutMap: { [direction]: "cut" } }, version), undefined);
+  }
+  assert.deepEqual(minutesOf({ stageDurations: { [direction]: 5, [king]: 2 } }, 3), { [king]: 7 });
+
+  // His first line had an indent because of the direction. One that was taken off is no edit any more.
+  const noIndent = openProject("LLL", makeCut({ partIndentOverrides: { "ftln-1496": false } }), { version: 1 }).cuts[0];
+  assert.deepEqual(buildEditIndex(buildSceneView(scene, noIndent, play.castList), noIndent, "split"), []);
 
   // What was added after the direction, and a division there, stay above the name and in their order
   const bell = { id: "bell", afterUnitId: direction, text: "Bell.", characters: [], stageType: "business" as const };
