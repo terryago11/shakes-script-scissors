@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeDoublingLimits, fullyCutCharacters, suggestMinimumCast, type SuggestOptions } from "@/lib/cuts/CastingUtils";
+import { computeDoublingLimits, fullyCutCharacters, suggestMinimumCast, type DoublingLimit, type DoublingLimits, type SuggestOptions } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
 import { computePairwiseSharedMinutes, getSharedMinutes } from "@/lib/cuts/StageTimeEngine";
@@ -20,23 +20,40 @@ const exit = (id: string, ...chars: string[]) => makeDirection(id, "exit", chars
 
 function suggestFor(play: Play, desiredActorCount?: number, cut = makeCut(), options: SuggestOptions = {}) {
   const { lineCounts } = computeCuts(play, cut, [], []);
-  const chars = play.castList.filter((c) => lineCounts.byCharacter[c.id].afterCut > 0);
+  const gone = fullyCutCharacters(play, cut, lineCounts.byCharacter);
+  const chars = play.castList.filter((c) => lineCounts.byCharacter[c.id].original > 0 && !gone.has(c.id));
   const limits = computeDoublingLimits(play, cut);
+  const { alreadyCast = {} } = options;
   const result = suggestMinimumCast(chars, limits, {
     lineCounts: Object.fromEntries(chars.map((c) => [c.id, lineCounts.byCharacter[c.id].afterCut])),
     desiredActorCount,
     ...options,
   });
-  const assignments = result.groups.flatMap((group, i) => group.map((characterId) => ({ characterId, actorId: `${i}` })));
-  return { ...result, chars, limits, quickChanges: computeQuickChanges(play, cut, assignments).warnings };
+  const assignments = [
+    ...cast(alreadyCast),
+    ...result.joins.map(({ charId, actorId }) => ({ characterId: charId, actorId })),
+    ...result.groups.flatMap((group, i) => group.map((characterId) => ({ characterId, actorId: `new ${i}` }))),
+  ];
+  return { ...result, chars, limits, assignments, quickChanges: computeQuickChanges(play, cut, assignments).warnings };
 }
+
+const named = (...ids: string[]) => ids.map((id) => ({ id, name: id }));
+const meet: DoublingLimit = { reason: "together", sceneIds: [], minutes: 1 };
+/** Limits between characters with names of one letter, such as "AC" for A and C */
+const meetings = (...pairs: string[]): DoublingLimits => {
+  const limits: DoublingLimits = new Map();
+  for (const [a, b] of pairs.flatMap((pair) => [[pair[0], pair[1]], [pair[1], pair[0]]])) {
+    limits.set(a, new Map(limits.get(a)).set(b, meet));
+  }
+  return limits;
+};
 
 test("Suggest casts everyone once, with the number of actors asked for", { skip: skipWithoutTexts }, async () => {
   for (const { id } of PLAYS.slice(0, 12)) {
     const play = await loadPlay(id);
-    const { naturalMinimum, conflicts, quickChanges } = suggestFor(play);
+    const { fewestActors, conflicts, quickChanges } = suggestFor(play);
     assert.deepEqual([...conflicts, ...quickChanges], [], `${id}: no clashes at the minimum`);
-    for (const wanted of [naturalMinimum - 3, naturalMinimum - 1, naturalMinimum + 3]) {
+    for (const wanted of [fewestActors - 3, fewestActors - 1, fewestActors + 3]) {
       const { groups, chars } = suggestFor(play, wanted);
       assert.equal(groups.length, wanted, `${id}: ${wanted} actors`);
       assert.deepEqual(groups.flat().sort(), chars.map((c) => c.id).sort());
@@ -46,8 +63,8 @@ test("Suggest casts everyone once, with the number of actors asked for", { skip:
 
 test("below the minimum, every pair that meets on stage is listed", { skip: skipWithoutTexts }, async () => {
   const play = await loadPlay("AWW");
-  const { naturalMinimum } = suggestFor(play);
-  const { groups, conflicts, limits } = suggestFor(play, naturalMinimum - 3);
+  const { fewestActors } = suggestFor(play);
+  const { groups, conflicts, limits } = suggestFor(play, fewestActors - 3);
   const clashes = groups.flatMap((group) => group.flatMap((a, i) => group.slice(i + 1)
     .filter((b) => ["together", "unplaced"].includes(limits.get(a)?.get(b)?.reason ?? ""))
     .map((b) => [a, b].sort().join())));
@@ -55,22 +72,63 @@ test("below the minimum, every pair that meets on stage is listed", { skip: skip
   assert.deepEqual(conflicts.map((c) => [c.charA, c.charB].sort().join()).sort(), clashes.sort());
 });
 
-test("the minimum is as many actors as there are parts that all clash with one another", { skip: skipWithoutTexts }, async () => {
+/** Any cast needs at least this many actors: the largest set of characters no two of whom can double. */
+function largestClash({ chars, limits }: { chars: Array<{ id: string }>; limits: DoublingLimits }): number {
+  const largest = (size: number, from: string[]): number =>
+    from.reduce((most, a, i) => (size + from.length - i <= most ? most
+      : Math.max(most, largest(size + 1, from.slice(i + 1).filter((b) => limits.get(a)?.has(b))))), size);
+  return largest(0, chars.map((c) => c.id));
+}
+
+test("the smallest cast has as many actors as there are parts that all clash with one another", { skip: skipWithoutTexts }, async () => {
   for (const [id, minimum] of Object.entries({ Ham: 12, Mac: 13, H5: 15, R3: 14, Per: 12, Tro: 17, WT: 12 })) {
-    const { naturalMinimum, groups, limits } = suggestFor(await loadPlay(id));
-    const clash = (a: string, b: string) => limits.get(a)?.has(b) ?? false;
-    // Any cast needs at least this many: the largest set of characters no two of whom can double
-    const largest = (size: number, from: string[]): number =>
-      from.reduce((most, a, i) => (size + from.length - i <= most ? most
-        : Math.max(most, largest(size + 1, from.slice(i + 1).filter((b) => clash(a, b))))), size);
-    assert.deepEqual([naturalMinimum, largest(0, groups.flat())], [minimum, minimum], id);
+    const suggestion = suggestFor(await loadPlay(id));
+    assert.deepEqual([suggestion.fewestActors, largestClash(suggestion)], [minimum, minimum], id);
   }
+});
+
+test("the smallest cast is found for a script with scenes cut", { skip: skipWithoutTexts }, async () => {
+  const play = await loadPlay("Mac");
+  const gone = ["1.6", "2.1", "2.3", "2.4", "3.1", "3.3", "3.5", "4.3", "5.3", "5.8"];
+  const units = play.acts.flatMap((act) => act.scenes.flatMap((s) => (gone.includes(`${act.number}.${s.number}`) ? s.units : [])));
+  const macbeth = suggestFor(play, undefined, makeCut({ cutMap: Object.fromEntries(units.map((u) => [u.id, "cut"])) }));
+  assert.equal(macbeth.fewestActors, largestClash(macbeth));
+  assert.deepEqual([...macbeth.conflicts, ...macbeth.quickChanges], []);
+});
+
+test("Extend keeps every part where it is, and adds actors only for what nobody in the cast can play", { skip: skipWithoutTexts }, async () => {
+  for (const id of ["Mac", "Ham", "R3"]) {
+    const play = await loadPlay(id);
+    const all = suggestFor(play);
+    const leads = Object.fromEntries(all.groups.map((group, i) => [group[0], `actor ${i}`]));
+    const extended = suggestFor(play, undefined, makeCut(), { alreadyCast: leads });
+    assert.equal(extended.fewestActors, all.fewestActors, `${id}: the actors of the leads can play the rest too`);
+    assert.deepEqual([extended.groups, extended.conflicts, extended.quickChanges], [[], [], []]);
+    assert.deepEqual(extended.assignments.map((a) => a.characterId).sort(), extended.chars.map((c) => c.id).sort());
+    const more = suggestFor(play, all.fewestActors + 2, makeCut(), { alreadyCast: leads });
+    assert.equal(more.groups.length, 2);
+    assert.deepEqual([more.conflicts, more.quickChanges], [[], []]);
+  }
+  const { groups, joins, fewestActors, conflicts } = suggestMinimumCast(named("A", "B", "C", "D"), meetings("AC", "BC", "CD"), { alreadyCast: { A: "ann", B: "bob" } });
+  assert.deepEqual([groups, joins.map((j) => j.charId), fewestActors, conflicts], [[["C"]], ["D"], 3, []]);
+  // No new actor allowed: whoever meets the others least plays C too, and that is listed
+  const crowded = suggestMinimumCast(named("A", "B", "C", "D"), meetings("AC", "BC", "CD"), { alreadyCast: { A: "ann", B: "bob" }, desiredActorCount: 1 });
+  assert.deepEqual([crowded.groups, crowded.joins.length, crowded.conflicts.length], [[], 2, 1]);
+});
+
+test("with an actor for everyone, characters with one name go to different actors", { skip: skipWithoutTexts }, async () => {
+  const macbeth = await loadPlay("Mac");
+  const { chars } = suggestFor(macbeth);
+  assert.equal(new Set(chars.map((c) => c.name)).size, chars.length - 1);
+  assert.equal(suggestFor(macbeth, chars.length).groups.length, chars.length);
+  const links: Array<[string, string]> = [["#Macbeth_Mac", "#Porter_Mac"]];
+  assert.equal(suggestFor(macbeth, chars.length, makeCut(), { links }).groups.length, chars.length - 1, "must-double pairs stay together");
 });
 
 test("one actor fewer than the minimum always shows what it costs", { skip: skipWithoutTexts }, async () => {
   for (const id of ["R3", "Mac", "Ham", "TN"]) {
     const play = await loadPlay(id);
-    const { conflicts, quickChanges } = suggestFor(play, suggestFor(play).naturalMinimum - 1);
+    const { conflicts, quickChanges } = suggestFor(play, suggestFor(play).fewestActors - 1);
     assert.ok(conflicts.length + quickChanges.length > 0, id);
   }
 });
@@ -89,9 +147,8 @@ test("characters with one name share an actor only where nobody then clashes", {
   assert.deepEqual(linked.conflicts, []);
 
   // The same when Banquo's actor is already cast, also through another of that actor's parts
-  const twins = [{ id: "A1", name: "A" }, { id: "A2", name: "A" }];
-  const meet = { reason: "together" as const, sceneIds: [], minutes: 1 };
-  const limits = new Map([["A2", new Map([["X", meet]])], ["X", new Map([["A2", meet]])]]);
+  const twins = [{ id: "A1", name: "A" }, { id: "A2", name: "A" }, ...named("X", "Y")];
+  const limits: DoublingLimits = new Map([["A2", new Map([["X", meet]])], ["X", new Map([["A2", meet]])]]);
   const { joins, groups } = suggestMinimumCast(twins, limits, { links: [["A1", "Y"]], alreadyCast: { X: "ann", Y: "ann" } });
   assert.deepEqual([joins, groups], [[{ charId: "A1", actorId: "ann" }], [["A2"]]]);
 });
@@ -130,12 +187,13 @@ test("scenes that are cut do not stop anyone from doubling", () => {
 });
 
 test("someone who must double with a character already cast goes to that actor", () => {
-  const { groups, joins } = suggestMinimumCast(["B", "C"].map((id) => ({ id, name: id })), new Map(), {
-    links: [["A", "B"]],
-    alreadyCast: { A: "ann" },
-  });
-  assert.deepEqual(joins, [{ charId: "B", actorId: "ann" }]);
-  assert.deepEqual(groups, [["C"]]);
+  const suggest = (links: Array<[string, string]>, alreadyCast: Record<string, string>) =>
+    suggestMinimumCast(named("A", "B", "C"), meetings("AB", "AC"), { links, alreadyCast });
+  const { groups, joins, conflicts } = suggest([["A", "B"]], { A: "ann" });
+  assert.deepEqual([joins, groups], [[{ charId: "B", actorId: "ann" }], [["C"]]]);
+  assert.deepEqual(conflicts.map(({ charA, charB }) => charA + charB), ["AB"]);
+  // A and B are cast apart, which Extend does not change
+  assert.deepEqual(suggest([["A", "B"], ["B", "C"]], { A: "ann", B: "bob" }).joins, [{ charId: "C", actorId: "bob" }]);
 });
 
 test("new actors never get a name that is taken", () => {

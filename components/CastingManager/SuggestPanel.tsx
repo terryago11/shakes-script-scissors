@@ -58,29 +58,21 @@ export default function SuggestPanel({
   const [preview, setPreview] = useState<Preview | null>(null);
   const basis = [actors, assignments, limits, links];
 
-  const charIds = new Set(chars.map((c) => c.id));
-  const alreadyCast = Object.fromEntries(
-    assignments.filter((a) => charIds.has(a.characterId)).map((a) => [a.characterId, a.actorId])
-  );
+  const alreadyCast = Object.fromEntries(assignments.map((a) => [a.characterId, a.actorId]));
   const unassigned = chars.filter((c) => !alreadyCast[c.id]);
-  const busyIds = new Set(Object.values(alreadyCast));
+  const busyIds = new Set(chars.flatMap((c) => alreadyCast[c.id] ?? []));
 
   function suggest(mode: Mode, desired: number | null): SuggestResult {
-    const toCast = mode === "replace" ? chars : unassigned;
-    const ownLinks = links.filter(([a, b]) => charIds.has(a) && charIds.has(b));
-    return suggestMinimumCast(toCast, limits, {
+    return suggestMinimumCast(chars, limits, {
       lineCounts,
-      links: ownLinks,
-      desiredActorCount: desired === null ? undefined : desired - (mode === "extend" ? busyIds.size : 0),
+      links,
+      desiredActorCount: desired ?? undefined,
       alreadyCast: mode === "extend" ? alreadyCast : {},
     });
   }
 
-  const minimums = useMemo(
-    () => ({
-      replace: suggest("replace", null).naturalMinimum,
-      extend: busyIds.size + suggest("extend", null).naturalMinimum,
-    }),
+  const fewest = useMemo(
+    () => ({ replace: suggest("replace", null).fewestActors, extend: suggest("extend", null).fewestActors }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     basis
   );
@@ -125,7 +117,7 @@ export default function SuggestPanel({
             type="number"
             min={1}
             value={desiredCount ?? ""}
-            placeholder={String(minimums.replace)}
+            placeholder={String(fewest.replace)}
             onChange={(e) => {
               const count = parseInt(e.target.value, 10);
               onDesiredCountChange(count >= 1 ? count : null);
@@ -133,8 +125,8 @@ export default function SuggestPanel({
             className="w-20 border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white dark:bg-stone-800 dark:text-stone-200"
           />
           <span className="text-xs text-stone-400 dark:text-stone-500">
-            algorithm minimum: {minimums.replace}
-            {busyIds.size > 0 && unassigned.length > 0 && ` with Replace, ${minimums.extend} with Extend`}
+            fewest found: {fewest.replace}
+            {busyIds.size > 0 && unassigned.length > 0 && ` with Replace, ${fewest.extend} with Extend`}
           </span>
         </div>
         {actors.length > 0 && (
@@ -166,7 +158,7 @@ export default function SuggestPanel({
                 className="flex-1 text-sm px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span className="font-medium">Extend</span>
-                <span className="block text-xs opacity-70 font-normal mt-0.5">Keep the cast and fill the parts nobody plays yet</span>
+                <span className="block text-xs opacity-70 font-normal mt-0.5">Keep the cast. The parts nobody plays yet go to your actors where they fit, then to new ones.</span>
               </button>
             </>
           )}
@@ -184,13 +176,13 @@ export default function SuggestPanel({
   const { mode, result, performers, quickChanges } = preview;
   const castBefore = mode === "extend" ? busyIds.size : 0;
   const total = castBefore + result.groups.length;
-  const minimum = castBefore + result.naturalMinimum;
+  const hasCosts = result.conflicts.length > 0 || quickChanges.length > 0;
   const rows = [
-    ...[...new Set(result.joins.map((j) => j.actorId))].map((actorId) => ({
-      actor: actors.find((a) => a.id === actorId),
+    ...actors.map((actor) => ({
+      actor,
       verb: " also plays",
-      charIds: result.joins.filter((j) => j.actorId === actorId).map((j) => j.charId),
-    })),
+      charIds: result.joins.filter((j) => j.actorId === actor.id).map((j) => j.charId),
+    })).filter((row) => row.charIds.length > 0),
     ...result.groups.map((group, i) => ({ actor: performers[i], verb: "", charIds: group })),
   ];
 
@@ -200,11 +192,11 @@ export default function SuggestPanel({
         <span className="text-sm font-medium text-stone-700 dark:text-stone-200">
           Suggested: {total} actor{total !== 1 ? "s" : ""}
           {mode === "extend" && ` in all, ${castBefore} already cast`}
-          {total === minimum
-            ? " (minimum)"
-            : total < minimum
-              ? ` (minimum is ${minimum} — see below what that costs)`
-              : ` (minimum is ${minimum})`}
+          {total === result.fewestActors
+            ? " (the fewest found)"
+            : total > result.fewestActors
+              ? ` (${result.fewestActors} would be enough)`
+              : ` (the fewest found without clashes: ${result.fewestActors}${hasCosts ? " — see below what this costs" : ""})`}
         </span>
         <div className="ml-auto flex gap-2">
           <button
@@ -232,8 +224,8 @@ export default function SuggestPanel({
       <div className="space-y-1 mb-2">
         {rows.map(({ actor, verb, charIds }, i) => (
           <div key={i} className="flex items-start gap-2 text-xs">
-            <span className="w-3 h-3 rounded-full mt-0.5 shrink-0" style={{ backgroundColor: actor?.color }} />
-            <span className="text-stone-500 dark:text-stone-400 shrink-0">{actor?.name}{verb}:</span>
+            <span className="w-3 h-3 rounded-full mt-0.5 shrink-0" style={{ backgroundColor: actor.color }} />
+            <span className="text-stone-500 dark:text-stone-400 shrink-0">{actor.name}{verb}:</span>
             <span className="text-stone-700 dark:text-stone-200">{[...new Set(charIds.map(nameOf))].join(", ")}</span>
           </div>
         ))}

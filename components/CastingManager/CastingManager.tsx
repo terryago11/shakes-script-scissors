@@ -351,7 +351,7 @@ export default function CastingManager({ playId }: Props) {
           <button
             onClick={() => setSuggestOpen(true)}
             className="px-4 py-2 text-sm border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
-            title="Suggest the minimum number of actors needed (greedy doubling algorithm)"
+            title="Suggest who plays what, with few actors"
           >
             Suggest
           </button>
@@ -414,7 +414,9 @@ export default function CastingManager({ playId }: Props) {
               if both speak in a scene and one of them does so while off stage, or if the gap
               between one&apos;s exit and the other&apos;s entrance is below the quick-change threshold (currently <strong className="text-stone-700 dark:text-stone-200">{threshold} min</strong>).
               The part with the fewest actors left to choose from is always cast next, with the actor
-              who has the fewest lines among them, or with a new actor if there is none.
+              who has the fewest lines among them, or with a new actor if there is none. Then the
+              app looks for a way with one actor fewer, until it finds none. Very rarely a smaller
+              cast exists that it does not find.
               Characters with the same name share an actor where they can.
             </p>
             <p>

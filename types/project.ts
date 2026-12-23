@@ -18,7 +18,7 @@ export interface CastOption {
   order: number;
   /** Actors live in project.actors (global pool). Cast options only vary assignments. */
   assignments: ActorAssignment[];
-  /** Per-option desired actor count for Suggest. Absent = use naturalMinimum. */
+  /** Per-option desired actor count for Suggest. Absent = as few as possible. */
   desiredActorCount?: number;
   /** Must-double pairs of this option (IDs in lexicographic order). Absent = the cut's pairs apply. */
   characterLinks?: Array<[string, string]>;
