@@ -4,7 +4,8 @@ import { wordsIn } from "@/lib/import/alignWords";
 
 /** What a stage direction does, going by its words: "Enter Brutus", "Re-enter Ghost", "They exit", "Exeunt" */
 export function stageTypeInText(text: string): NonNullable<InsertedSD["stageType"]> {
-  const verb = /(?<!\bto )\b(?:re-?)?(enter|exit|exeunt)s?\b/i.exec(text)?.[1].toLowerCase(); // not "begins to exit"
+  // Not "begins to exit" or "blocks the exit"
+  const verb = /(?<!\b(?:to|an|the|his|her|their) )\b(?:re-?)?(enter|exit|exeunt)s?\b/i.exec(text)?.[1].toLowerCase();
   if (!verb) return "business";
   return verb === "enter" ? "entrance" : "exit";
 }

@@ -7,10 +7,10 @@ test("the words of a new direction say whether it is an entrance or an exit", ()
   for (const text of ["Enter Brutus and Cassius", "enter ghost", "Re-enter Ghost", "Reenter Ghost", "Thunder. Enter three Witches.", "They enter."]) {
     assert.equal(stageTypeInText(text), "entrance", text);
   }
-  for (const text of ["Exit", "Exeunt.", "They exit", "He exits, weeping.", "Exeunt all but Hamlet"]) {
+  for (const text of ["Exit", "Exeunt.", "They exit", "He exits, weeping.", "One exits with the Clerk.", "Exeunt all but Hamlet"]) {
     assert.equal(stageTypeInText(text), "exit", text);
   }
-  for (const text of ["", "Ent", "They dance together.", "She begins to exit.", "He is about to enter.", "An entertainment"]) {
+  for (const text of ["", "Ent", "They dance together.", "She begins to exit.", "Brutus blocks the exit.", "Cassius turns at his exit.", "Two doors: an exit and a window.", "He is about to enter.", "An entertainment"]) {
     assert.equal(stageTypeInText(text), "business", text);
   }
 });
