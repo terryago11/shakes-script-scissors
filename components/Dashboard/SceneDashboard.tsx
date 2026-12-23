@@ -294,7 +294,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         <div className="shrink-0">
           <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100 mb-1">Production Dashboard</h1>
           <p className="text-stone-500 dark:text-stone-400 text-sm">
-            {play.acts.length} acts · {effectiveSceneOrder.length} scenes · {play.castList.length} characters · {project.actors.length} actors
+            {play.acts.filter((act) => !act.divType).length} acts · {effectiveSceneOrder.length} scenes · {play.castList.length} characters · {project.actors.length} actors
           </p>
         </div>
 
