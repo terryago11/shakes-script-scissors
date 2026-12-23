@@ -72,6 +72,7 @@ export default function HomePage() {
     if (!pendingPlay) return;
     const name = projectName.trim() || pendingPlay.title;
     const project = createProject(pendingPlay.id, pendingPlay.title, name);
+    handleCancelCreate(); // the next page takes a moment, and a second press would make a second project
     router.push(`/projects/${project.id}`);
   }
 

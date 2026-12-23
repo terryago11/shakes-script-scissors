@@ -501,6 +501,7 @@ function ProjectNav({
                 Yes, exit
               </button>
               <button
+                key="stay" // so that the button just pressed becomes Cancel, and a second press loses nothing
                 onClick={audition.leaveQuestion.cancel}
                 className="text-xs px-2.5 py-1 rounded border border-blue-300 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
               >
@@ -513,6 +514,7 @@ function ProjectNav({
                 Use &ldquo;Update Option&rdquo; to save casting changes to this option.
               </span>
               <button
+                key="stay"
                 onClick={() => audition.requestLeave()}
                 className="text-xs px-2.5 py-1 rounded border border-blue-400 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
               >

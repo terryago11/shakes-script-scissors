@@ -34,6 +34,8 @@ export default function Dialog({ label, onClose, className, children }: Props) {
       // React also passes on the closing of a dialog nested in this one, so check that this one closed
       onClose={() => { if (ref.current && !ref.current.open) onClose(); }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      // Holding Enter down must not send a form again and again
+      onKeyDown={(e) => { if (e.repeat && e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault(); }}
       className={`m-auto w-[calc(100%-2rem)] text-inherit bg-white dark:bg-stone-900 rounded-xl shadow-xl backdrop:bg-black/30 ${className}`}
     >
       {children}
