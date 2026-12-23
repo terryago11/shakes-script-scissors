@@ -24,7 +24,7 @@ export function resolveSelectionToOps(range: Range, scriptContainer: HTMLElement
 }
 
 /** How many characters of a line come before a point: none, all or some, wherever the point is. */
-function textBefore(lineEl: HTMLElement, container: Node, offset: number): number {
+export function textBefore(lineEl: HTMLElement, container: Node, offset: number): number {
   const point = document.createRange();
   point.setStart(container, offset);
 

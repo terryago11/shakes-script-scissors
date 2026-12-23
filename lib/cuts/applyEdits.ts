@@ -126,6 +126,26 @@ export function applyEditsToLine(
 }
 
 /**
+ * The edit that adds words to a line at `offset`. Before a cut or inside it, they go right after it, in
+ * its place. They get a space on each side that needs one. `ops`: the other edits of this line.
+ */
+export function addWords(lineId: string, text: string, ops: EditOp[], offset: number, words: string): EditOp & { type: "insert" } {
+  const cutAt = (at: number) => ops.find((op) => op.type === "cut" && op.start <= at && at < op.end);
+  const cut = cutAt(offset);
+  const at = cut?.type === "cut" ? cut.end : offset;
+
+  const added = ops.filter((op) => op.type === "insert" && op.offset === at).at(-1);
+  const kept = text.split("").map((char, i) => (cutAt(i) ? "" : char));
+  const before = kept.slice(0, at).join("") + (added?.type === "insert" ? added.text : "");
+  const after = kept.slice(at).join("");
+  const space = (isApart: boolean) => (isApart ? "" : " ");
+  return {
+    type: "insert", lineId, offset: at,
+    text: space(!before || /[\s([“‘—]$/.test(before)) + words.trim() + space(!after || /^[\s.,;:!?)\]”—]/.test(after)),
+  };
+}
+
+/**
  * Given a line's segments, produce the "replacement" text (cuts removed, inserts included).
  * Used for cue script generation and line count estimation.
  */

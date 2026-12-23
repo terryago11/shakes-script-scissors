@@ -10,6 +10,8 @@ import { useEditMode } from "@/lib/ui/EditModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
 import { caretAt } from "@/lib/ui/caret";
+import { addWords } from "@/lib/cuts/applyEdits";
+import { textBefore } from "@/lib/cuts/resolveSelection";
 import { getWordGaps } from "@/lib/ui/textUtils";
 
 interface Props {
@@ -173,20 +175,20 @@ export default function SpeechBlock({
   }
 
   function confirmWordInsert(lineId: string, offset: number) {
-    if (!wordInsertText.trim()) return;
-    // Add a leading space when the character before the insert offset is not already a space
-    // (e.g. inserting after the last word, where there is no trailing space in the kept segment).
-    const lineText = speech.lines.find((l) => l.id === lineId)?.text ?? "";
-    const needsLeadingSpace = offset > 0 && lineText[offset - 1] !== " ";
-    const text = (needsLeadingSpace ? " " : "") + wordInsertText.trim() + " ";
-    dispatch({ type: "SET_WORD_INSERT", unitId: speech.id, op: { type: "insert", lineId, offset, text }, opIndex: wordInsertState?.editOpIndex });
+    const line = speech.lines.find((l) => l.id === lineId);
+    if (!line || !wordInsertText.trim()) return;
+    const opIndex = wordInsertState?.editOpIndex;
+    const others = (speechEdit?.ops ?? []).filter((op, i) => op.lineId === lineId && i !== opIndex);
+    dispatch({ type: "SET_WORD_INSERT", unitId: speech.id, op: addWords(lineId, line.text, others, offset, wordInsertText), opIndex });
     setWordInsertText("");
     setWordInsertState(null);
   }
 
-  /** The word boundary nearest to a click on a line that has no edits, as an offset into its text. */
+  /** The word boundary nearest to a click on a line, as an offset into its text. */
   function getLineClickOffset(e: React.MouseEvent, text: string): number {
-    const charOffset = caretAt(e.clientX, e.clientY)?.offset ?? 0;
+    const caret = caretAt(e.clientX, e.clientY);
+    const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
+    const charOffset = caret && lineEl ? textBefore(lineEl, caret.node, caret.offset) : 0;
     // Snap to nearest word boundary
     const gaps = getWordGaps(text);
     return gaps.reduce((best, g) =>
@@ -520,8 +522,10 @@ export default function SpeechBlock({
               : undefined;
 
             // Click handler for line text — insert mode: open word-insert popover;
-            // split mode: split at clicked word boundary (clean lines without existing ops only)
-            const canInteractWithLine = showWordGapsInMode && !isLineCut && !hasOpsOnLine;
+            // split mode: split at clicked word boundary (clean lines without existing ops only).
+            // The clean view leaves out cut words, so there a click cannot say on which side of them it is.
+            const hidesCutWords = isClean && ops.some((op) => op.type === "cut" && op.lineId === line.id);
+            const canInteractWithLine = showWordGapsInMode && !isLineCut && (activeTool === "insert" ? !hidesCutWords : !hasOpsOnLine);
             const lineClickHandler = canInteractWithLine
               ? (e: React.MouseEvent<HTMLSpanElement>) => {
                   e.stopPropagation();
