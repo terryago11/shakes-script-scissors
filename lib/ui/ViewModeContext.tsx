@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { readSetting, saveSetting } from "./browserSetting";
 
 export type ViewMode = "standard" | "clean" | "diff";
 
@@ -22,11 +23,11 @@ export function ViewModeProvider({
   const [viewMode, setViewMode] = useState<ViewMode>("standard");
   const [showLineNumbers, setShowLineNumbersState] = useState(() => {
     if (typeof window === "undefined") return true;
-    return localStorage.getItem("showLineNumbers") !== "false";
+    return readSetting("showLineNumbers") !== "false";
   });
 
   const setShowLineNumbers = useCallback((v: boolean) => {
-    localStorage.setItem("showLineNumbers", String(v));
+    saveSetting("showLineNumbers", String(v));
     setShowLineNumbersState(v);
   }, []);
 
