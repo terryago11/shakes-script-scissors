@@ -1,6 +1,7 @@
 export class LoginExpiredError extends Error {
   constructor() {
-    super("Your login has expired. Reload the page to log in again.");
+    // Not by reloading this page: that would drop a cast on trial in Auditions
+    super("Your login has expired. Open this app in another tab and log in there, then try again here.");
   }
 }
 

@@ -46,6 +46,8 @@ if (isDev) app.setPath("userData", `${app.getPath("userData")}-dev`);
 
 let mainWindow: BrowserWindow | null = null;
 let nextProcess: ChildProcess | null = null;
+/** "Restart now" was chosen for an update: install it as soon as the window has closed */
+let installOnClose = false;
 
 function setupAutoUpdater() {
   const isMac = process.platform === "darwin";
@@ -110,7 +112,9 @@ function setupAutoUpdater() {
           cancelId: 1,
         })
         .then(({ response }) => {
-          if (response === 0) autoUpdater.quitAndInstall();
+          if (response !== 0) return;
+          installOnClose = true;
+          mainWindow?.close();
         });
     });
   }
@@ -189,9 +193,25 @@ function createWindow() {
     return { action: "deny" };
   });
 
+  // The page asks before it goes while something in it is not saved. A browser shows that question
+  // by itself; Electron does not, and the window would just stay open.
+  mainWindow.webContents.on("will-prevent-unload", (event) => {
+    const response = dialog.showMessageBoxSync(mainWindow!, {
+      type: "warning",
+      message: "Leave without saving?",
+      detail: "Your latest changes are not saved yet. If you leave now, they will be lost.",
+      buttons: ["Stay", "Leave"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response === 1) event.preventDefault(); // let the page go
+    else installOnClose = false;
+  });
+
   mainWindow.loadURL(APP_URL);
   mainWindow.on("closed", () => {
     mainWindow = null;
+    if (installOnClose) autoUpdater.quitAndInstall();
   });
 }
 
@@ -238,7 +258,8 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
+// Not "before-quit": the window can still ask to stay open then.
+app.on("will-quit", () => {
   if (nextProcess) nextProcess.kill();
 });
 

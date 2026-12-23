@@ -13,6 +13,7 @@ import { SceneJumpProvider, useSceneJump } from "@/lib/ui/SceneJumpContext";
 import { EditModeProvider, useEditMode, type EditTool } from "@/lib/ui/EditModeContext";
 import { EditNavProvider, useEditNav } from "@/lib/ui/EditNavContext";
 import { downloadExport } from "@/lib/ui/download";
+import { useAskBeforeUnload } from "@/lib/ui/useAskBeforeUnload";
 import { MetricProvider } from "@/lib/ui/MetricContext";
 import { ViewModeProvider, useViewMode, type ViewMode } from "@/lib/ui/ViewModeContext";
 import { SearchProvider, useSearch } from "@/lib/ui/SearchContext";
@@ -194,8 +195,9 @@ function ProjectNav({
   const audition = useAuditionMode();
   const isDashboard = pathname.startsWith(`/projects/${projectId}/dashboard`);
 
-  // Auditions: ask before a link, or the browser's Back button, drops unsaved changes
+  // Auditions: ask before closing the page, a link, or the browser's Back button drops unsaved changes
   const hasUnsavedDraft = audition.draft !== null && audition.dirty;
+  useAskBeforeUnload(hasUnsavedDraft);
   const askToLeave = useEffectEvent(audition.requestLeave);
   useEffect(() => {
     if (!hasUnsavedDraft) return;

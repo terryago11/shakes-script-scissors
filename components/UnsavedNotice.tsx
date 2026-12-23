@@ -2,10 +2,12 @@
 
 import { useProject } from "@/lib/project/ProjectStore";
 import { exportProject } from "@/lib/project/projectIO";
+import { useAskBeforeUnload } from "@/lib/ui/useAskBeforeUnload";
 
 /** Stays on every page for as long as the open project has edits that could not be saved. */
 export default function UnsavedNotice() {
   const { project, unsaved } = useProject();
+  useAskBeforeUnload(unsaved);
   if (!project || !unsaved) return null;
 
   return (

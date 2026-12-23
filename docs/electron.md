@@ -24,6 +24,7 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 - Only one copy of the app runs at a time (`requestSingleInstanceLock`). Opening it again brings the first window to the front.
 - The spelling checker has no languages on Windows and Linux, because it would download its dictionaries from Google. macOS has its own.
 - If the server cannot start (for example because the port is taken), the app shows an error box and quits.
+- While something in the window is not saved, the page objects to being closed (`useAskBeforeUnload`). Electron would then keep the window open without a word, so `will-prevent-unload` in `main.ts` puts the question: Stay or Leave. "Restart now" closes the window first and installs only when it has closed.
 - `electron:dev` keeps its projects in a separate folder (`…-dev`), so it does not open those of the installed app.
 - `.sss.json` is not registered as a file type. Windows looks only at the last part of a file name (`.json`), so registering it had no effect.
 - Icons live in `electron/assets/` — `icon.icns` (macOS), `icon.png` (Linux), `icon.ico` (Windows). Regenerate from `icon.svg` via `bash scripts/generate-icons.sh` (uses macOS built-ins; `brew install imagemagick` for `.ico`).
@@ -40,7 +41,8 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 3. Check auto-update: `log stream --predicate 'process == "ShakesScriptScissors"'` — expect `[updater] checkForUpdates` succeeding or a non-fatal 404 (no release yet). Both are fine.
 4. Click the Dock icon several times while the app starts — only one window should open. Minimise it and open the app again — the same window should come back.
 5. Projects saved in the previous version should still be listed on the first page.
-6. Cmd+Q should exit cleanly (Next.js server terminated by `before-quit` handler).
+6. In Auditions, change an actor and close the window — the app should ask "Leave without saving?". Stay keeps the window and the change; Leave closes it.
+7. Cmd+Q should exit cleanly (in `electron:dev`, the `will-quit` handler ends the Next.js server).
 
 **Linux:** `npm run electron:build -- --linux` → `chmod +x dist-electron/ShakesScriptScissors-<version>.AppImage` → run it. Ubuntu 22.04+ needs `libfuse2` (`sudo apt install libfuse2`) to run AppImages. As of v1.2.1 this was verified headless (build succeeds, bundled Next.js server starts) but not on a real desktop; do the manual check before announcing Linux support.
 
