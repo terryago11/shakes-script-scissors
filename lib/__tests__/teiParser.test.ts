@@ -192,3 +192,12 @@ test("words are not glued together or spread over lines", opts, async () => {
     }
   }
 });
+
+test("nobody is listed twice as the speaker of one speech", opts, async () => {
+  // The source names Montgomery twice for "Long live Edward the Fourth!"
+  for (const { id } of PLAYS) {
+    for (const unit of allUnits(await loadPlay(id))) {
+      if (unit.type === "speech" && unit.characterIds) assert.equal(new Set(unit.characterIds).size, unit.characterIds.length, unit.id);
+    }
+  }
+});

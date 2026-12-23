@@ -322,7 +322,7 @@ function parseSpeech(
   const id = getAttr(spNode, "@_xml:id") || `${playId}-sp-${index}`;
   const whoRaw = getAttr(spNode, "@_who") || "";
   // Collect all character IDs from the who="" attribute (may be space-separated list)
-  const allCharacterIds = whoRaw.split(/\s+/).filter((w) => w.startsWith("#"));
+  const allCharacterIds = [...new Set(whoRaw.split(/\s+/).filter((w) => w.startsWith("#")))];
   const characterId = allCharacterIds[0] || whoRaw;
   // Only set characterIds when multiple speakers are listed
   const characterIds = allCharacterIds.length > 1 ? allCharacterIds : undefined;
