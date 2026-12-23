@@ -148,7 +148,7 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 - The cast is `project.assignments`. The chosen option (`activeCastOptionId`) is its saved copy: `setCast` writes every change on the Casting page to both
 - Audition Mode works on a draft, held in memory by `AuditionModeContext`: a saved option plus the unsaved changes. The draft reaches its option with Update Option, a new option with + New Option, and the cast only with Choose. Leaving drops it
-- Update Option on the chosen option leaves the cast alone and marks the option `aheadOfCast` until it is chosen again. If the cast is changed in the meantime, it is no longer that option, and is saved as "Working cast" when Auditions next opens
+- Update Option on the chosen option leaves the cast alone and marks the option `aheadOfCast` until it is chosen again or the two are the same again (`checkAhead`). If the cast is changed in the meantime, it is no longer that option, and is saved as "Working cast" when Auditions next opens
 - An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to the cut
 
 ## Word Import (`lib/import/`)
@@ -161,7 +161,7 @@ Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Pl
 
 ## Character Links
 
-Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). `TOGGLE_CHARACTER_LINK` store action. Links feed into `suggestMinimumCast` as `sameActorPairs` and override every doubling limit (encodes dramaturgical decision).
+Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). `TOGGLE_CHARACTER_LINK` store action. Links feed into `suggestMinimumCast` as `links` and override every doubling limit (encodes dramaturgical decision). Links and `markedForRemoval` are part of the cut, but Undo and Redo leave them alone (`notUndone` in `ProjectStore.tsx`): those are on the Script page, which shows neither.
 
 ## Scene Dashboard Tabs
 

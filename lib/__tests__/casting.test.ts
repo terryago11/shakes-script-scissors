@@ -8,7 +8,7 @@ import { newActors } from "@/lib/project/castOptions";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { reducer } from "@/lib/project/ProjectStore";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
-import type { Actor, ActorAssignment, Cut, Project } from "@/types/project";
+import type { Actor, ActorAssignment, CastOption, Cut, Project } from "@/types/project";
 import type { Play } from "@/types/play";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
 
@@ -201,6 +201,22 @@ test("removing an actor removes them from every option", () => {
   assert.deepEqual(optionParts(project), { Default: { Romeo: "ann" }, Lean: {} });
 });
 
+test("the chosen option is ahead of the cast only while the two differ", () => {
+  const link: Action = { type: "TOGGLE_CHARACTER_LINK", charIdA: "A", charIdB: "B" };
+  const update = (changes: Partial<CastOption>): Action => ({ type: "UPDATE_CAST_OPTION", optionId: "default", changes });
+  const option = (...actions: Action[]) => {
+    const { aheadOfCast, characterLinks } = run(makeProject(), enterAuditions, ...actions).castOptions![0];
+    return [aheadOfCast ?? false, characterLinks];
+  };
+  assert.deepEqual(option(update({ characterLinks: [] })), [false, undefined], "a pair added and taken away again");
+  assert.deepEqual(option(link, update({ characterLinks: [["A", "B"]] })), [false, undefined], "the pair the cut has");
+  assert.deepEqual(option(update({ characterLinks: [["A", "B"]] })), [true, [["A", "B"]]]);
+  assert.deepEqual(option(update({ characterLinks: [["A", "B"]] }), link), [false, undefined], "added on the Casting page too");
+  const withCal = update({ assignments: cast({ Romeo: "ann", Juliet: "cal" }) });
+  assert.deepEqual(option(withCal), [true, undefined]);
+  assert.deepEqual(option(withCal, { type: "DELETE_ACTOR", actorId: "cal" }), [false, undefined]);
+});
+
 test("must-double pairs come with the option that is chosen, and go back with the one before", () => {
   const links = (project: Project) => project.cuts[0].characterLinks ?? [];
   const project = run(makeProject({ cuts: [makeCut({ characterLinks: [["A", "B"]] })] }), enterAuditions, saveLean,
@@ -208,6 +224,40 @@ test("must-double pairs come with the option that is chosen, and go back with th
     { type: "APPLY_CAST_OPTION", optionId: "lean" });
   assert.deepEqual(links(project), [["C", "D"]]);
   assert.deepEqual(links(run(project, { type: "APPLY_CAST_OPTION", optionId: "default" })), [["A", "B"]]);
+});
+
+test("Undo and Redo take back script edits and leave casting alone", () => {
+  const edit = (name: string): Action => ({ type: "SET_PAUSE", afterSceneId: "1.1", name, minutes: 10 });
+  const link = (charIdB: string): Action => ({ type: "TOGGLE_CHARACTER_LINK", charIdA: "A", charIdB });
+  const start = reducer({ project: null, activeCutId: null, undoStack: [], redoStack: [] }, { type: "LOAD", project: makeProject() });
+  const after = (...actions: Action[]) => {
+    const state = actions.reduce(reducer, start);
+    const { pauses, characterLinks, markedForRemoval } = state.project!.cuts[0];
+    return {
+      pause: pauses?.["after:1.1"]?.name, links: characterLinks?.join(" "), marked: markedForRemoval?.join(" "),
+      undo: state.undoStack.length, redo: state.redoStack.length,
+    };
+  };
+  const choose: Action[] = [enterAuditions, saveLean,
+    { type: "UPDATE_CAST_OPTION", optionId: "lean", changes: { characterLinks: [["C", "D"]] } },
+    { type: "APPLY_CAST_OPTION", optionId: "lean" }];
+
+  assert.deepEqual(after(link("B"), ...choose, { type: "TOGGLE_MARK_FOR_REMOVAL", characterId: "E" }, { type: "UNDO" }),
+    { pause: undefined, links: "C,D", marked: "E", undo: 0, redo: 0 });
+  const steps = [link("B"), edit("one"), ...choose, edit("two"), link("E")];
+  const casting = { links: "C,D A,E", marked: undefined };
+  assert.deepEqual(after(...steps), { pause: "two", ...casting, undo: 2, redo: 0 });
+  assert.deepEqual(after(...steps, { type: "UNDO" }), { pause: "one", ...casting, undo: 1, redo: 1 });
+  assert.deepEqual(after(...steps, { type: "UNDO" }, { type: "UNDO" }), { pause: undefined, ...casting, undo: 0, redo: 2 });
+  assert.deepEqual(after(...steps, { type: "UNDO" }, link("E"), { type: "REDO" }),
+    { pause: "two", links: "C,D", marked: undefined, undo: 2, redo: 0 });
+});
+
+test("a character renamed to the name they have adds no undo step", () => {
+  const rename = (alias: string | null): Action => ({ type: "SET_CHARACTER_ALIAS", characterId: "A", alias });
+  const start = reducer({ project: null, activeCutId: null, undoStack: [], redoStack: [] }, { type: "LOAD", project: makeProject() });
+  const steps = (...actions: Action[]) => actions.reduce(reducer, start).undoStack.length;
+  assert.deepEqual([steps(rename(null)), steps(rename("X"), rename("X")), steps(rename("X"), rename(null))], [0, 1, 2]);
 });
 
 test("a project saved with 0 as the desired number of actors still opens", () => {

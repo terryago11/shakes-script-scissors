@@ -72,14 +72,15 @@ test("undo in one tab does not undo what another tab did to the draft", () => {
   store(makeProject());
   const here = openTab();
   const other = openTab();
-  here.edit(removal("Osric"));
+  const rewrite = (stageId: string): Action => ({ type: "SET_SD_TEXT", stageId, text: "Storm." });
+  here.edit(rewrite("d1"));
   other.edit({ type: "ADD_ACTOR", name: "Alice" });
   here.edit({ type: "UNDO" });
-  assert.equal(stored().cuts[0].markedForRemoval, undefined, "another tab's casting leaves the undo history alone");
-  here.edit(removal("Osric"));
-  other.edit(removal("Francisco"));
+  assert.equal(stored().cuts[0].sdTextEdits, undefined, "another tab's casting leaves the undo history alone");
+  here.edit(rewrite("d1"));
+  other.edit(rewrite("d2"));
   here.edit({ type: "UNDO" });
-  assert.deepEqual(stored().cuts[0].markedForRemoval, ["Osric", "Francisco"]);
+  assert.deepEqual(stored().cuts[0].sdTextEdits, { d1: "Storm.", d2: "Storm." });
 });
 
 test("a tab stays on its own draft when another tab switches", () => {

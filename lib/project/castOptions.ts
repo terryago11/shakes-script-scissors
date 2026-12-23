@@ -8,12 +8,21 @@ import { defaultColors, generateId } from "./projectUtils";
  * (`activeCastOptionId`) is its saved copy, so changes on the Casting page go to both.
  * Auditions work on a draft of a saved option. A draft reaches its option with Update Option,
  * and the cast only with Choose; leaving drops it. After Update Option on the chosen option,
- * that option is ahead of the cast until it is chosen again.
+ * that option is ahead of the cast until it is chosen again, or until the two are the same.
+ *
+ * The must-double pairs of the cast are those of the cut.
  */
+
+type Links = Array<[string, string]>;
 
 export function sameAssignments(a: ActorAssignment[], b: ActorAssignment[]): boolean {
   const actorOf = new Map(a.map((x) => [x.characterId, x.actorId]));
   return a.length === b.length && b.every((x) => actorOf.get(x.characterId) === x.actorId);
+}
+
+export function sameLinks(a: Links = [], b: Links = []): boolean {
+  const keys = (links: Links) => links.map((pair) => pair.join()).sort().join("|");
+  return keys(a) === keys(b);
 }
 
 /** The option the cast was chosen from, or null when the cast is not saved as an option. */
@@ -38,6 +47,26 @@ export function markChosen(project: Project, optionId: string | undefined): Proj
     ...project,
     activeCastOptionId: optionId,
     castOptions: project.castOptions?.map((o) => (o.aheadOfCast ? { ...o, aheadOfCast: undefined } : o)),
+  };
+}
+
+/** Change a saved option. The chosen one is then ahead of the cast, unless the two are still the same. */
+export function updateCastOption(project: Project, optionId: string, changes: Partial<CastOption>, cutLinks?: Links): Project {
+  const isChosen = optionId === project.activeCastOptionId;
+  return checkAhead({
+    ...project,
+    castOptions: project.castOptions?.map((o) => (o.id === optionId ? { ...o, ...changes, aheadOfCast: isChosen || undefined } : o)),
+  }, cutLinks);
+}
+
+/** After a change to the cast or to the option ahead of it: when both are the same, the option is no longer ahead. */
+export function checkAhead(project: Project, cutLinks?: Links): Project {
+  const isSame = (o: CastOption) =>
+    sameAssignments(o.assignments, project.assignments) && (!o.characterLinks || sameLinks(o.characterLinks, cutLinks));
+  return {
+    ...project,
+    castOptions: project.castOptions?.map((o) =>
+      o.aheadOfCast && isSame(o) ? { ...o, aheadOfCast: undefined, characterLinks: undefined } : o),
   };
 }
 
