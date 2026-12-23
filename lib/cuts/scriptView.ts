@@ -129,6 +129,7 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
             : 0,
         };
       });
+      const deliveryNote = effectiveDeliveryNote(cut, unit);
       items.push({
         type: "speech",
         id,
@@ -136,8 +137,9 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
         speaker: speakerLabel(resolved, cut, castList),
         originalSpeaker: originalSpeakerLabel(resolved, castList),
         isReassigned: isReassigned(cut, unit),
-        isContinuation: status === "kept" && previous !== null && continues(previous, resolved),
-        deliveryNote: effectiveDeliveryNote(cut, unit),
+        // A note such as "[aside]" stands beside a name
+        isContinuation: status === "kept" && !deliveryNote && previous !== null && continues(previous, resolved),
+        deliveryNote,
         hasSong: lines.some((l) => l.isSong && (l.text || status === "cut")),
         lines,
       });

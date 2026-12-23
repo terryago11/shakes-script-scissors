@@ -4,6 +4,7 @@ import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
 import { buildSceneView, ORIGINAL_TEXT, pairViews, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
 import { importProjectFromJson } from "@/lib/project/projectIO";
+import type { Play } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
 
@@ -60,6 +61,24 @@ test("an untouched play lines up with itself, row by row", { skip: skipWithoutTe
       assert.equal(rows.flatMap((r) => r.left).length, items.length, `${id} ${scene.id}`);
     }
   }
+});
+
+/** The page that the HTML export makes, as its script fills it in after a click on one of the views. */
+function exportedPage(source: Play, cut: Cut, mode: "clean" | "standard" | "diff"): string {
+  const scripts = [...generateScriptHtml(source, cut).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const script = { innerHTML: "" };
+  const window: { SSS?: { setMode: (mode: string) => void } } = {};
+  new Function("window", "document", scripts.join("\n"))(window, { addEventListener() {}, querySelectorAll: () => [], getElementById: () => script });
+  window.SSS!.setMode(mode);
+  return script.innerHTML;
+}
+
+test("the exported comparison heads both sides alike where nothing changed", () => {
+  const twice = makePlay([[[makeSpeech("s1", "A", "one"), makeSpeech("s2", "A", "two"), makeSpeech("s3", "B", "three"), makeSpeech("s4", "A", "four")]]]);
+  const headings = (cut: Cut) => [...exportedPage(twice, cut, "diff").matchAll(/<div class="char-name[^>]*>(.*?)<\/div>/g)].map((m) => m[1]);
+  assert.deepEqual(headings(makeCut()), ["A", "A", "(cont.)", "(cont.)", "B", "B", "A", "A"]);
+  assert.deepEqual(headings(makeCut({ cutMap: { s3: "cut" } })), ["A", "A", "(cont.)", "(cont.)", "B", "(cont.)", "A"]);
+  assert.deepEqual(headings(makeCut({ deliveryNoteEdits: { s2: "[aside]" } })).slice(2, 4), [`A <span class="name-note">[aside]</span>`, "(cont.)"]);
 });
 
 test("exports survive awkward names and pasted control characters", async () => {

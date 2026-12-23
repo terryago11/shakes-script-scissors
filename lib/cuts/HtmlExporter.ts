@@ -2,7 +2,7 @@ import type { Play } from "@/types/play";
 import type { Cut, Actor, ActorAssignment } from "@/types/project";
 import type { Segment } from "./applyEdits";
 import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/projectUtils";
-import { buildSceneView, type ScriptItem } from "./scriptView";
+import { buildSceneView, ORIGINAL_TEXT, type ScriptItem } from "./scriptView";
 
 // ---------------------------------------------------------------------------
 // Pre-rendered data types (serialised into window.__SCRIPT__ in the HTML file)
@@ -40,6 +40,8 @@ type UnitData =
       isReassigned: boolean;
       /** Same speaker as the speech before: no name needed */
       isContinuation: boolean;
+      /** The same in the uncut text */
+      originalIsContinuation: boolean;
       note: string;
       originalNote: string;
       hasSong: boolean;
@@ -108,7 +110,8 @@ function segmentsToHtml(segments: Segment[]): string {
 
 const everyFifth = (n: number | null) => (n !== null && n % 5 === 0 ? n : null);
 
-function toUnitData(item: ScriptItem): UnitData {
+/** @param headed the speeches that have their speaker's name above them in the uncut text */
+function toUnitData(item: ScriptItem, headed: Set<string>): UnitData {
   if (item.type === "divider") {
     return { type: "divider", label: item.label, followsKept: item.followsKept, pause: item.pause ?? null };
   }
@@ -137,6 +140,7 @@ function toUnitData(item: ScriptItem): UnitData {
     isInserted,
     isReassigned: item.isReassigned,
     isContinuation: item.isContinuation,
+    originalIsContinuation: !headed.has(item.id),
     note: item.deliveryNote ?? "",
     originalNote: item.resolved.unit.deliveryNote ?? "",
     hasSong: item.hasSong,
@@ -169,6 +173,8 @@ function buildScriptData(
     if (!found) continue;
     const { act, scene } = found;
     const items = buildSceneView(scene, cut, play.castList);
+    const headed = new Set(buildSceneView(scene, ORIGINAL_TEXT, play.castList)
+      .flatMap((item) => (item.type === "speech" && !item.isContinuation ? [item.id] : [])));
     for (const item of items) {
       if (item.type !== "speech") continue;
       for (const id of item.resolved.originalSpeakers) lineCounts.set(id, lineCounts.get(id) ?? 0);
@@ -181,7 +187,7 @@ function buildScriptData(
       actId: act.id,
       actTitle: act.title || `Act ${act.number}`,
       sceneTitle: scene.title || `Scene ${scene.number}`,
-      units: items.map(toUnitData),
+      units: items.map((item) => toUnitData(item, headed)),
     });
   }
 
@@ -401,7 +407,8 @@ function renderNow(u){
 
 function renderBefore(u){
   if(u.type==='stage')return '<div class="stage-dir">['+esc(u.originalText)+']</div>';
-  return '<div class="speech">'+heading(esc(u.originalSpeaker),u.originalNote)+u.lines.map(function(l){
+  var name=u.originalIsContinuation&&!filterChar?continued:heading(esc(u.originalSpeaker),u.originalNote);
+  return '<div class="speech">'+name+u.lines.map(function(l){
     return lineHtml(esc(l.original),l.originalNumber,l,'');
   }).join('')+'</div>';
 }
@@ -412,6 +419,8 @@ function renderDirection(u){
   return '<div class="stage-dir'+(change?' stage-dir-edited':'')+(u.isCut?' cut':'')+'"'+(change?' data-change="'+change+'"':'')+'>'
     +marks+'['+esc(u.text)+']</div>';
 }
+
+var continued='<div class="char-name name-note">(cont.)</div>';
 
 function heading(name,note){
   return '<div class="char-name">'+name+(note?' <span class="name-note">'+esc(note)+'</span>':'')+'</div>';
@@ -426,7 +435,7 @@ function renderSpeech(u){
   var name='';
   // When only one character is shown, the speech before is out of sight, so name every speech
   if(u.isContinuation&&!filterChar){
-    if(mode!=='clean')name='<div class="char-name name-note">(cont.)</div>';
+    if(mode!=='clean')name=continued;
   }else{
     var speaker=esc(u.speaker);
     if(mode==='standard'&&u.isInserted)speaker='<span class="added">'+speaker+'</span>';
