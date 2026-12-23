@@ -24,7 +24,8 @@ const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">
 
 /** The spoken characters of an <sp>, read straight from the XML without using the parser. */
 function spokenCharacters(spBody: string): string {
-  let body = spBody.replace(/<gap\b[^>]*\/>/g, "[…]");
+  let body = spBody.replace(/<gap\b[^>]*\/>/g, "[…]")
+    .replace(/(<stage\b[^>]*>\s*\([^()<]*)<\/stage>\)/g, "$1)</stage>"); // a bracket that belongs to the direction
   // Headings such as "Song." or "Apemantus' grace." label the text; nobody speaks them
   for (const tag of ["speaker", "stage", "head"]) body = dropElement(body, tag);
   return body.replace(/<[^>]*>/g, "").replace(/&\w+;/g, (e) => ENTITIES[e] ?? e).replace(/\s+/g, "");
@@ -82,6 +83,15 @@ test("a direction inside a speech is printed after the words it follows", opts, 
   const labors = await script("LLL");
   assert.match(labors, /You gave me this\. \[She shows a token\.\] But take it/);
   assert.match(labors, /did she wear\. \[She points to Rosaline\.\] And Lord Berowne/);
+});
+
+test("a direction has both its brackets, and a space before them", opts, async () => {
+  for (const { id } of PLAYS) {
+    for (const unit of expandStageNotes(allUnits(await loadPlay(id)))) {
+      if (unit.type === "speech") assert.doesNotMatch(unit.lines.map((l) => l.text).join("\n"), /^\)|\($/m, `${id} ${unit.id}`);
+      else assert.doesNotMatch(unit.text, /^\([^)]*$|[^\s([]\(/, `${id} ${unit.id}`);
+    }
+  }
 });
 
 test("letters read aloud keep one line per printed line", opts, async () => {

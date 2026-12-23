@@ -21,7 +21,8 @@ export interface ChangedSpeech {
 /**
  * Speeches (by play id, then speech id) that version 1 read differently. It left out many letters
  * and songs or ran them together into one line, joined some words, printed some directions before the
- * words they follow, and kept the line breaks inside the songs of The Two Noble Kinsmen.
+ * words they follow, left the closing bracket of six directions with the words after them, and kept the
+ * line breaks inside the songs of The Two Noble Kinsmen.
  *
  * Made by comparing the text of every play as version 1.2.2 read it with the text now.
  */
@@ -31,6 +32,7 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
     "sp-1454-p1": { lines: ["1460", "sp-1454-t-1 1456..1460"] },
     "sp-2221": { lines: ["2223", "2221..2223"] },
     "sp-2252": { lines: ["2252 2254", "2252..2254"], words: { 2252: [[0, 2252, 0], [16, 2253, 0]] } },
+    "sp-2267": { lines: "2267 *2268..2269", words: { 2268: [[0, 2268, 0], [2, 2268, 0]] } },
     "sp-2270-p1": {
       lines: ["2271 2277", "2271..2277"],
       words: { 2271: [[0, 2271, 0], [31, 2272, 0], [79, 2273, 0], [132, 2274, 0], [178, 2275, 0], [229, 2276, 0]] },
@@ -38,6 +40,10 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
   },
   AYL: {
     "sp-1160": { lines: "1160..1167 *1168 1170", words: { 1168: [[0, 1168, 0], [23, 1168, 24]] } },
+    "sp-2569-p1": {
+      lines: "2572..2573*12:2573..2575*28:2575..2576 *2577..2578 *2579",
+      words: { 2577: [[0, 2577, 0], [2, 2577, 0]] },
+    },
   },
   Cym: {
     "sp-0617": { lines: ["621..626", "617..626"] },
@@ -142,7 +148,9 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
     "sp-2059-p2": { lines: ["2077", "2062..2077"] },
   },
   Wiv: {
+    "sp-0435": { lines: ["435..437*33:437..443", "435..437*31:437..443"], words: { 437: [[0, 437, 0], [2, 437, 0]] } },
     "sp-0600-p1": { lines: ["613..617 619..630", "603..630"] },
+    "sp-1338": { lines: ["1338..1341*23:1341..1342", "1338..1341*21:1341..1342"], words: { 1341: [[0, 1341, 0], [2, 1341, 0]] } },
   },
   MND: {
     "sp-1488": { lines: ["1488..1503", "1488..1492* 1493..1503"], words: { 1492: [[0, 1492, 0, true]] } },
@@ -252,6 +260,13 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
     "sp-2904": { lines: "2904..2908", words: { 2908: "91" } },
     "sp-2910": { lines: "2910..2912", words: { 2911: "u15251" } },
     "sp-2983": { lines: "2983..2984", words: { 2983: "11" } },
+  },
+  Tro: {
+    "sp-1684-p1": {
+      lines: ["1693..1695*12:1695..1699", "1693..1695*10:1695..1699"],
+      words: { 1695: [[0, 1695, 0], [2, 1695, 0]] },
+    },
+    "sp-1701": { lines: ["1701..1703*15:1703..1705", "1701..1703*13:1703..1705"], words: { 1703: [[0, 1703, 0], [2, 1703, 0]] } },
   },
   WT: {
     "sp-1706": {

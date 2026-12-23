@@ -88,6 +88,9 @@ test("words cut in a project saved by version 1 stay cut where the text is read 
     ["AYL", "sp-1160:sn8", { type: "cut", lineId: "ftln-1168", start: 23, end: 27 }, 1168, "Support him by the arm. me your hand,"],
     ["LLL", "sp-2391:sn1", { type: "cut", lineId: "ftln-2392", start: 17, end: 20 }, 2392, "You gave me this. take it, sir, again."],
     ["MND", "sp-2119:sn20:sn3", { type: "cut", lineId: "ftln-2142", start: 0, end: 7 }, 2142, "adieu, adieu."],
+    // ") An honest, willing, kind fellow": the bracket belongs to the direction before it, "(Rugby exits.)"
+    ["Wiv", "sp-0435:sn2", { type: "cut", lineId: "ftln-0437", start: 0, end: 13 }, 437, "fire. willing, kind fellow"],
+    ["Wiv", "sp-0435:sn2", { type: "cut", lineId: "ftln-0437", start: 5, end: 13 }, 437, "fire. An willing, kind fellow"],
     // The line breaks inside this song were part of the line
     ["TNK", "sp-0034", { type: "cut", lineId: "sp-0034-lb-0", start: 0, end: 747 }, 0, "The crow, the sland’rous cuckoo, nor The boding raven, nor chough hoar, Nor chatt’ring pie, May on our bridehouse perch or sing, Or with them any discord bring, But from it fly."],
   ];

@@ -869,8 +869,8 @@ function extractAllTextSkippingStages(nodes: unknown[]): string {
 
 /** All text inside the nodes, skipping <lb> line-break markers and <speaker> tags. */
 function extractAllText(nodes: unknown[]): string {
-  // Drop the source's spaces just inside parentheses: "( reads)" → "(reads)"
-  return collapseWhitespace(rawText(nodes, ["lb", "speaker"])).replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+  // The source has spaces just inside parentheses: "( reads)" → "(reads)", "the sons( Lucius" → "the sons (Lucius"
+  return collapseWhitespace(rawText(nodes, ["lb", "speaker"])).replace(/([^\s(])\(\s+/g, "$1 (").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
 }
 
 function rawText(nodes: unknown[], skip: string[]): string {
@@ -903,7 +903,10 @@ function addToNote(note: StageNote, stage: unknown): StageNote {
 /** Put a direction in a line, between the words spoken before it and those after. */
 function placeStageNote(line: Line, note: StageNote, before: string, after: string) {
   if (!note.stageNote) return;
-  Object.assign(line, note, { text: after });
+  // Some closing brackets stand outside their direction: "<stage>( They kiss.</stage>) How now?"
+  const isBracketOutside = /^\([^)]*$/.test(note.stageNote) && after.startsWith(")");
+  Object.assign(line, note, { text: isBracketOutside ? after.slice(1).trimStart() : after });
+  if (isBracketOutside) line.stageNote += ")";
   if (before) line.stageNotePre = before;
 }
 
