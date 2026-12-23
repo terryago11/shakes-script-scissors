@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import type { Act, Character, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
-import type { LineCounts } from "@/types/cut";
+import type { CountPair, LineCounts } from "@/types/cut";
+import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { involves, type ScriptItem } from "@/lib/cuts/scriptView";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { useMetric } from "@/lib/ui/MetricContext";
@@ -23,6 +24,7 @@ interface Props {
   castList: Character[];
   activeCut: Cut;
   lineCounts: LineCounts;
+  sceneTimes: StageTimeResult["byScene"];
   filteredCharacterIds: Set<string>;
   focusedSceneId: string | null;
   /** Characters with a kept entrance somewhere in the play */
@@ -41,7 +43,7 @@ interface Props {
 }
 
 export default function ActBlock({
-  act, scenes, isContinued, views, lineCounts, filteredCharacterIds, focusedSceneId, activeCut,
+  act, scenes, isContinued, views, lineCounts, sceneTimes, filteredCharacterIds, focusedSceneId, activeCut,
   collapsed, onToggleCollapsed, collapsedScenes, onToggleScene, ...sceneProps
 }: Props) {
   // Increment generation each time act transitions to collapsed → SceneBlocks remount fresh (uncollapsed)
@@ -68,16 +70,12 @@ export default function ActBlock({
   if (displayScenes.length === 0) return null;
 
   // Only the scenes under this heading, which need not be the whole act
-  const sum = (metricCounts: "lines" | "words") => scenes.reduce(
-    (total, scene) => {
-      const { original, afterCut } = lineCounts.byScene[scene.id][metricCounts];
-      return { original: total.original + original, afterCut: total.afterCut + afterCut };
-    },
+  const sum = (measure: (sceneId: string) => CountPair) => scenes.map((scene) => measure(scene.id)).reduce(
+    (total, { original, afterCut }) => ({ original: total.original + original, afterCut: total.afterCut + afterCut }),
     { original: 0, afterCut: 0 }
   );
-  const words = sum("words");
-  const counts = metric === "lines" ? sum("lines") : metric === "words" ? words : null;
-  const timeMins = metric === "time" ? { afterCut: words.afterCut / wpm, original: words.original / wpm } : null;
+  const counts = metric === "time" ? null : sum((id) => lineCounts.byScene[id][metric]);
+  const timeMins = metric === "time" ? sum((id) => ({ original: sceneTimes[id].originalMinutes, afterCut: sceneTimes[id].minutes })) : null;
   const pctCut = counts && counts.original > 0
     ? Math.round((1 - counts.afterCut / counts.original) * 100)
     : 0;
@@ -145,6 +143,7 @@ export default function ActBlock({
                   activeCut={activeCut}
                   filteredCharacterIds={filteredCharacterIds}
                   sceneCounts={lineCounts.byScene[scene.id]}
+                  sceneTime={sceneTimes[scene.id]}
                   collapsed={collapsedScenes.has(scene.id)}
                   onToggleCollapsed={() => onToggleScene(scene.id)}
                 />

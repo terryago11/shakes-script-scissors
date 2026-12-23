@@ -693,6 +693,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
                 collapsedScenes={collapsedScenes}
                 onToggleScene={toggleScene}
                 lineCounts={lineCounts}
+                sceneTimes={stageTime.byScene}
                 {...sharedActBlockProps}
               />
             ))}

@@ -10,7 +10,7 @@ import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useProject } from "@/lib/project/ProjectStore";
-import { getExpectedEntrantsAtUnit } from "@/lib/cuts/StageTimeEngine";
+import { getExpectedEntrantsAtUnit, type RunningTime } from "@/lib/cuts/StageTimeEngine";
 import { StageTracker } from "@/lib/cuts/onStage";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { involves, type ScriptDirection, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
@@ -32,6 +32,7 @@ interface Props {
   castList: Character[];
   activeCut: Cut;
   sceneCounts: SceneCounts;
+  sceneTime: RunningTime;
   /** Show only these characters. Empty shows everyone. */
   filteredCharacterIds: Set<string>;
   /** Characters with a kept entrance somewhere in the play */
@@ -66,7 +67,7 @@ function InsertZone({ label, tone, onClick }: { label: string; tone: "green" | "
 }
 
 export default function SceneBlock({
-  scene, view, assignments, actors, castList, activeCut, sceneCounts, filteredCharacterIds, charsWithEntrance,
+  scene, view, assignments, actors, castList, activeCut, sceneCounts, sceneTime, filteredCharacterIds, charsWithEntrance,
   collapsed, onToggleCollapsed,
   onCutUnit, onRestoreUnits, onRestoreSpeech, onReassign, onSplit, onMerge, onRestoreScene,
 }: Props) {
@@ -96,9 +97,6 @@ export default function SceneBlock({
     if (actor) charColor[a.characterId] = actor.color;
   }
 
-  const timeMins = metric === "time"
-    ? { afterCut: sceneCounts.words.afterCut / wpm, original: sceneCounts.words.original / wpm }
-    : null;
   const { original: displayOriginal, afterCut: displayKept } = metric === "words" ? sceneCounts.words : sceneCounts.lines;
   const pctCut = displayOriginal > 0
     ? Math.round((1 - displayKept / displayOriginal) * 100)
@@ -238,13 +236,13 @@ export default function SceneBlock({
             </span>
           )}
           <span className="ml-auto text-xs text-stone-400 tabular-nums flex items-center gap-1.5">
-            {timeMins ? (
+            {metric === "time" ? (
               <>
-                <span className={timeMins.afterCut < timeMins.original - 0.01 ? "text-amber-600 font-medium" : ""}>
-                  {formatMinutes(timeMins.afterCut, "m")}
+                <span className={sceneTime.minutes < sceneTime.originalMinutes - 0.01 ? "text-amber-600 font-medium" : ""}>
+                  {formatMinutes(sceneTime.minutes, "m")}
                 </span>
-                {viewMode !== "clean" && timeMins.afterCut < timeMins.original - 0.01 && (
-                  <span className="text-stone-300 dark:text-stone-600">/ {formatMinutes(timeMins.original, "m")}</span>
+                {viewMode !== "clean" && sceneTime.minutes < sceneTime.originalMinutes - 0.01 && (
+                  <span className="text-stone-300 dark:text-stone-600">/ {formatMinutes(sceneTime.originalMinutes, "m")}</span>
                 )}
                 <span className="text-stone-300 dark:text-stone-600">@ {wpm}wpm</span>
               </>
