@@ -30,7 +30,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
   const [compareOpen, setCompareOpen] = useState(false);
   const [showNewOptionInput, setShowNewOptionInput] = useState(false);
   const [newOptionName, setNewOptionName] = useState("");
-  const [pendingConfirm, setPendingConfirm] = useState<{ message: string; onConfirm: () => void } | null>(null);
+  const [asking, setAsking] = useState<{ to: "open" | "delete"; optionId: string } | null>(null);
   const [castingSheetDownloading, setCastingSheetDownloading] = useState(false);
   const [castingSheetMessage, setCastingSheetMessage] = useState<string | null>(null);
   const castOptions = project.castOptions ?? [];
@@ -43,26 +43,30 @@ export default function AuditionBar({ project, play, activeCut, draft, character
 
   function selectOption(option: CastOption) {
     if (option.id === draft.id) return;
-    if (!audition.dirty) {
-      audition.open(option.id);
+    if (audition.dirty) {
+      setAsking({ to: "open", optionId: option.id });
       return;
     }
-    setPendingConfirm({
-      message: `Switch to "${option.order} · ${option.name}"? Unsaved changes to "${draft.name}" will be lost.`,
-      onConfirm: () => audition.open(option.id),
-    });
+    audition.open(option.id);
+    setAsking(null);
   }
 
-  function deleteOption(option: CastOption) {
-    const isCast = option.id === project.activeCastOptionId;
-    setPendingConfirm({
-      message: `Delete option "${option.order} · ${option.name}"?` +
-        (isCast ? " The Casting page keeps this cast until you choose another option." : ""),
-      onConfirm: () => {
-        dispatch({ type: "DELETE_CAST_OPTION", optionId: option.id });
-        if (option.id === draft.id) audition.open(castOptions.find((o) => o.id !== option.id)!.id);
-      },
-    });
+  function deleteOption(optionId: string) {
+    dispatch({ type: "DELETE_CAST_OPTION", optionId });
+    if (optionId === draft.id) audition.open(castOptions.find((o) => o.id !== optionId)!.id);
+  }
+
+  // Worked out anew each time, because the draft can change while the question is open
+  const askedAbout = castOptions.find((o) => o.id === asking?.optionId);
+  const question = asking && askedAbout && (asking.to === "open"
+    ? `Switch to "${askedAbout.order} · ${askedAbout.name}"? Unsaved changes to "${draft.name}" will be lost.`
+    : `Delete option "${askedAbout.order} · ${askedAbout.name}"?` +
+      (askedAbout.id === project.activeCastOptionId ? " The Casting page keeps this cast until you choose another option." : ""));
+
+  function answerYes() {
+    if (asking!.to === "open") audition.open(asking!.optionId);
+    else deleteOption(asking!.optionId);
+    setAsking(null);
   }
 
   /** Save the draft as a new option and go on with that one. The option it came from stays as saved. */
@@ -71,7 +75,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
     const id = generateId();
     dispatch({ type: "SAVE_CAST_OPTION", option: { id, name, assignments, desiredActorCount, characterLinks: ownLinks } });
     audition.open(id);
-    setPendingConfirm(null);
+    setAsking(null);
     closeNewOptionInput();
   }
 
@@ -144,7 +148,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
               >✎</button>
               {castOptions.length > 1 && (
                 <button
-                  onClick={() => deleteOption(opt)}
+                  onClick={() => setAsking({ to: "delete", optionId: opt.id })}
                   className="text-blue-300 dark:text-blue-600 hover:text-red-500 dark:hover:text-red-400 text-xs"
                   title="Delete"
                 >✕</button>
@@ -155,15 +159,15 @@ export default function AuditionBar({ project, play, activeCut, draft, character
       </div>
 
       {/* Inline confirmation bar (replaces confirm() dialogs) */}
-      {pendingConfirm && (
+      {question && (
         <div className="flex items-center gap-2 mb-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950 border border-amber-300 dark:border-amber-700 text-sm text-amber-900 dark:text-amber-100">
-          <span className="flex-1">{pendingConfirm.message}</span>
+          <span className="flex-1">{question}</span>
           <button
-            onClick={() => { pendingConfirm.onConfirm(); setPendingConfirm(null); }}
+            onClick={answerYes}
             className="px-2 py-0.5 rounded border border-red-400 bg-red-500 text-white text-xs hover:bg-red-600"
           >Yes</button>
           <button
-            onClick={() => setPendingConfirm(null)}
+            onClick={() => setAsking(null)}
             className="px-2 py-0.5 rounded border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 text-xs hover:bg-stone-100 dark:hover:bg-stone-800"
           >Cancel</button>
         </div>
@@ -172,7 +176,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
       {/* Action buttons row: Update Option | New Option | Compare */}
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <button
-          onClick={() => { audition.save(); setPendingConfirm(null); }}
+          onClick={() => { audition.save(); setAsking(null); }}
           disabled={!audition.dirty}
           className={BUTTON}
         >
