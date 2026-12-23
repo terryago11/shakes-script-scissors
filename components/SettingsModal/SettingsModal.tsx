@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { flushSync } from "react-dom";
 import type { Project } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
 import { exportProject } from "@/lib/project/projectIO";
@@ -100,6 +101,7 @@ export default function SettingsModal({
   const [wpmError, setWpmError] = useState("");
   const [thresholdError, setThresholdError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const draftSelect = useRef<HTMLSelectElement>(null);
 
   function validate(): boolean {
     let ok = formRef.current!.reportValidity();
@@ -138,6 +140,15 @@ export default function SettingsModal({
   function renameDraft() {
     if (draftName.trim()) dispatch({ type: "RENAME_CUT", cutId: activeCutId!, name: draftName.trim() });
     setDraftAction(null);
+  }
+
+  /** The control that was used is gone then, so the keyboard focus moves to the list of drafts. */
+  function finishDraftAction(action?: () => void) {
+    flushSync(() => {
+      action?.();
+      setDraftAction(null);
+    });
+    draftSelect.current!.focus();
   }
 
   const sectionLabel = "block text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider mb-2";
@@ -181,22 +192,23 @@ export default function SettingsModal({
               onChange={(e) => setDraftName(e.target.value)}
               onBlur={renameDraft}
               onKeyDown={(e) => {
-                if (e.key === "Enter") renameDraft();
-                if (e.key === "Escape") {
-                  e.preventDefault(); // keeps Settings open
-                  setDraftAction(null);
-                }
+                if (e.key !== "Enter" && e.key !== "Escape") return;
+                e.preventDefault(); // Escape would close Settings, and Enter press what has the focus next
+                finishDraftAction(e.key === "Enter" ? renameDraft : undefined);
               }}
               aria-label="New name for this draft"
               autoFocus
               className="w-full text-sm border border-stone-300 dark:border-stone-600 rounded px-2 py-1.5 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
           ) : draftAction === "delete" ? (
-            <div className="flex items-center gap-2 text-sm text-stone-700 dark:text-stone-200">
+            <div
+              key="question" // or React keeps the button that was pressed, and a second press deletes the draft
+              className="flex items-center gap-2 text-sm text-stone-700 dark:text-stone-200"
+            >
               <span className="flex-1 min-w-0">Delete &ldquo;{activeCut?.name}&rdquo; for good?</span>
-              <button onClick={() => setDraftAction(null)} className={smallButton}>Cancel</button>
+              <button autoFocus onClick={() => finishDraftAction()} className={smallButton}>Cancel</button>
               <button
-                onClick={() => { dispatch({ type: "DELETE_CUT", cutId: activeCutId! }); setDraftAction(null); }}
+                onClick={() => finishDraftAction(() => dispatch({ type: "DELETE_CUT", cutId: activeCutId! }))}
                 className="shrink-0 text-xs px-2.5 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-medium transition-colors"
               >
                 Delete
@@ -205,6 +217,7 @@ export default function SettingsModal({
           ) : (
             <div className="flex items-center gap-2">
               <select
+                ref={draftSelect}
                 value={activeCutId || ""}
                 onChange={(e) => dispatch({ type: "SET_ACTIVE_CUT", cutId: e.target.value })}
                 aria-label="Draft"

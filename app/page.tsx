@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
 import { exportStoredProjects, importProjectFromFile, matchesStored } from "@/lib/project/projectIO";
@@ -38,6 +39,8 @@ export default function HomePage() {
 
   /** The project, or all of them, that the user is asked to confirm deleting */
   const [confirmDelete, setConfirmDelete] = useState<string | "all" | null>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const projectList = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     fetchJson<PlayMeta[]>("/api/plays")
@@ -96,10 +99,17 @@ export default function HomePage() {
     }
   }
 
-  function handleDelete(projectIds: string[]) {
-    deleteProjects(projectIds);
-    refreshProjects();
-    setConfirmDelete(null);
+  /** Its buttons go away with the question, so the keyboard focus moves to the project that is in its place then. */
+  function closeDeleteQuestion(projectIds: string[]) {
+    const place = storedProjects.findIndex(({ id }) => id === confirmDelete);
+    flushSync(() => {
+      deleteProjects(projectIds);
+      refreshProjects();
+      setConfirmDelete(null);
+    });
+    const cards = projectList.current?.children ?? [];
+    const neighbour = cards[Math.min(place, cards.length - 1)];
+    (neighbour?.querySelector("button") ?? openButton.current)?.focus();
   }
 
   return (
@@ -118,6 +128,7 @@ export default function HomePage() {
 
       <div className="flex gap-3 mb-8">
         <button
+          ref={openButton}
           onClick={handleImport}
           className="px-4 py-2 rounded-lg border border-stone-400 dark:border-stone-600 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 text-sm font-semibold shadow-sm"
         >
@@ -148,13 +159,14 @@ export default function HomePage() {
               <span className="flex items-center gap-2 text-sm">
                 <span className="text-stone-500 dark:text-stone-400">Delete all projects from this app?</span>
                 <button
-                  onClick={() => handleDelete(storedProjects.map((p) => p.id))}
+                  onClick={() => closeDeleteQuestion(storedProjects.map((p) => p.id))}
                   className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
                 >
                   Yes, delete
                 </button>
                 <button
-                  onClick={() => setConfirmDelete(null)}
+                  autoFocus
+                  onClick={() => closeDeleteQuestion([])}
                   className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700"
                 >
                   Cancel
@@ -169,7 +181,7 @@ export default function HomePage() {
               </button>
             )}
           </div>
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <ul ref={projectList} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {storedProjects.map(({ id, project }) => {
               const title = project ? project.name || project.playTitle : "Damaged project";
               const cardButton = "shrink-0 px-3 border-l border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-xs flex flex-col items-center justify-center gap-0.5";
@@ -179,13 +191,14 @@ export default function HomePage() {
                     <div className="flex-1 flex items-center gap-2 px-4 py-3 text-sm">
                       <span className="flex-1 text-stone-500 dark:text-stone-400">Delete &ldquo;{title}&rdquo; from this app?</span>
                       <button
-                        onClick={() => handleDelete([id])}
+                        onClick={() => closeDeleteQuestion([id])}
                         className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
                       >
                         Yes, delete
                       </button>
                       <button
-                        onClick={() => setConfirmDelete(null)}
+                        autoFocus
+                        onClick={() => closeDeleteQuestion([])}
                         className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700"
                       >
                         Cancel
