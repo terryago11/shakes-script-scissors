@@ -84,6 +84,27 @@ test("undo in one tab does not undo what another tab did to the draft", () => {
   assert.deepEqual(stored().cuts[0].sdTextEdits, { d1: "Storm.", d2: "Storm." });
 });
 
+test("saving a note, a direction or an added speech as it was is no edit, and keeps Redo", () => {
+  const sd = { id: "sd", afterUnitId: "a", text: "Enter Ann", characters: ["ann", "ben"], stageType: "entrance" as const };
+  const said = { id: "new", afterUnitId: "a", characterId: "ann", lines: [{ id: "ins_new_0", text: "one" }, { id: "ins_new_1", text: "two" }] };
+  store(makeProject({ cuts: [makeCut({ id: "one", insertedSDs: { sd }, insertions: { new: said } })] }));
+  const tab = openTab();
+  tab.edit({ type: "SET_SD_TEXT", stageId: "d1", text: "Storm." }, { type: "UNDO" });
+  const before = tab.cut;
+  tab.edit(
+    { type: "UPDATE_INSERTED_SD", sd: { ...sd, characters: ["ben", "ann"] } },
+    { type: "UPDATE_INSERTION", insertionId: "new", characterId: "ann", lines: said.lines.map((line) => ({ ...line })) },
+    { type: "SET_SD_TEXT", stageId: "d1", text: " " },
+    { type: "SET_DELIVERY_NOTE", speechId: "a", text: null },
+  );
+  assert.equal(tab.cut, before);
+  tab.edit({ type: "REDO" });
+  assert.deepEqual(tab.cut.sdTextEdits, { d1: "Storm." });
+
+  tab.edit({ type: "UPDATE_INSERTED_SD", sd: { ...sd, characters: ["ben"] } }, { type: "UPDATE_INSERTION", insertionId: "new", characterId: "ben", lines: said.lines });
+  assert.deepEqual([tab.cut.insertedSDs!.sd.characters, tab.cut.insertions!.new.characterId], [["ben"], "ben"]);
+});
+
 test("a tab stays on its own draft when another tab switches", () => {
   store(makeProject({ cuts: [makeCut({ id: "one" }), makeCut({ id: "two" })] }));
   const here = openTab();

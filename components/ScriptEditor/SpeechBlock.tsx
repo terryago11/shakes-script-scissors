@@ -506,7 +506,7 @@ export default function SpeechBlock({
             const lineSongClickHandler = canToggleLineSong
               ? (e: React.MouseEvent) => {
                   e.stopPropagation();
-                  dispatch({ type: "TOGGLE_LINE_SONG", lineId: line.id, currentValue: effectiveLineSong });
+                  dispatch({ type: "SET_LINE_SONG", unitId: speech.id, line, isSong: !effectiveLineSong });
                 }
               : undefined;
 

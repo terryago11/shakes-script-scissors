@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Cut } from "@/types/project";
-import { reassignSpeech } from "@/lib/cuts/editCut";
+import { reassignSpeech, setDirectionCharacters, setDirectionFlags, setLineSong } from "@/lib/cuts/editCut";
 import { expandScene } from "@/lib/cuts/expandUtils";
 import { buildEditIndex, buildSearchIndex, findInScript } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves } from "@/lib/cuts/scriptView";
@@ -68,6 +68,38 @@ test("each tool lists its own changes in reading order, and Restore lists them a
   assert.deepEqual(list("edit-sds"), ["out"]);
   assert.deepEqual(list("restore"), ["a", "new", "b", "out", "c"]);
   assert.deepEqual(list("none"), []);
+});
+
+test("a direction or a line that is as in the play again is no longer an edit", () => {
+  const song = makeSpeech("song", "ann", "la la");
+  song.lines[0].isSong = true;
+  const [entrance, dance] = [makeDirection("in", "entrance", ["ann", "ben"]), { ...makeDirection("dance", "business"), isDance: true }];
+  const spoken = makeSpeech("a", "ann", "a line");
+  const units = [entrance, dance, song, spoken];
+  const edits = (cut: Cut) => buildEditIndex(buildSceneView({ ...scene, units }, cut, []), cut, "restore");
+
+  const without = setDirectionCharacters(makeCut(), entrance, ["ben"]);
+  assert.deepEqual(edits(without), ["in"]);
+  assert.equal(setDirectionCharacters(without, entrance, ["ben"]), without);
+  assert.deepEqual(setDirectionCharacters(without, entrance, ["ben", "ann"]), makeCut({ stageDirectionEdits: undefined }));
+
+  const sung = setDirectionFlags(makeCut(), dance, true, true);
+  assert.deepEqual(edits(sung), ["dance"]);
+  assert.deepEqual(setDirectionFlags(sung, dance, false, true), makeCut({ sdFlagOverrides: undefined }));
+
+  for (const [{ id, lines: [line] }, isSong] of [[song, true], [spoken, false]] as const) {
+    const changed = setLineSong(makeCut(), id, line, !isSong);
+    assert.deepEqual(edits(changed), [id]);
+    assert.deepEqual(setLineSong(changed, id, line, isSong), makeCut({ lineSongOverrides: undefined }));
+  }
+  // An older version marked the whole speech as sung
+  const marked = makeCut({ sdFlagOverrides: { a: { isSong: true } } });
+  assert.deepEqual(setLineSong(marked, "a", spoken.lines[0], false).lineSongOverrides, { "a-l1": false });
+
+  // What older versions saved when a change was taken back
+  assert.deepEqual(edits(makeCut({
+    stageDirectionEdits: { in: ["ben", "ann"] }, sdFlagOverrides: { dance: { isSong: false, isDance: true } }, lineSongOverrides: { "song-l1": true, "a-l1": false },
+  })), []);
 });
 
 test("a change in the second half of a split speech is listed at that half", () => {

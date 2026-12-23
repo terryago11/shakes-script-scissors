@@ -1,5 +1,6 @@
 import type { Cut } from "@/types/project";
 import type { EditTool } from "@/lib/ui/EditModeContext";
+import { hasSameMembers } from "./editCut";
 import type { ScriptItem } from "./scriptView";
 
 /** Selector for a unit on screen, or for one of its lines. Parts of a speech can share a line id. */
@@ -59,13 +60,16 @@ export function buildEditIndex(items: ScriptItem[], cut: Cut, tool: EditTool): s
       case "insert":
         return Boolean(cut.insertions?.[id]) || hasOp("insert");
       case "edit-sds":
-        return Boolean(cut.insertedSDs?.[id]) || [cut.stageDirectionEdits, cut.sdTextEdits, cut.deliveryNoteEdits].some((edits) => edits?.[id] !== undefined);
+        return Boolean(cut.insertedSDs?.[id]) || [cut.sdTextEdits, cut.deliveryNoteEdits].some((edits) => edits?.[id] !== undefined) ||
+          (item.type === "stage" && !hasSameMembers(item.resolved.characters, item.resolved.unit.characters));
       case "reassign":
         return cut.speechReassignments?.[id] !== undefined;
       case "split":
         return cut.speechSplits?.[id] !== undefined || lines.some((l) => cut.partIndentOverrides?.[l.line.id] !== undefined);
       case "song-dance":
-        return cut.sdFlagOverrides?.[id] !== undefined || lines.some((l) => cut.lineSongOverrides?.[l.line.id] !== undefined);
+        // Compared with the play: older projects can have saved what is the same
+        if (item.type === "stage") return item.isSong !== Boolean(item.resolved.unit.isSong) || item.isDance !== Boolean(item.resolved.unit.isDance);
+        return lines.some((l) => l.isSong !== Boolean(l.line.isSong));
     }
   };
   const tools = tool === "restore" ? (["cut", "insert", "edit-sds", "reassign", "split", "song-dance"] as const) : [tool];

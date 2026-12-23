@@ -2,11 +2,14 @@
 
 import React, { createContext, useContext, useReducer, useEffect, useCallback, useState } from "react";
 import type { Project, Actor, ActorAssignment, CastOption, Cut, ProjectSettings } from "@/types/project";
-import type { Line, ScriptUnit, Speech } from "@/types/play";
+import type { Line, ScriptUnit, Speech, StageDirection } from "@/types/play";
 import type { AddedWords, EditOp, SpeechEdit } from "@/types/edit";
 import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
-import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, removeWords, restoreSpeech, restoreUnits, setWords, splitSpeech } from "@/lib/cuts/editCut";
+import {
+  applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, removeWords, restoreSpeech, restoreUnits, setDirectionCharacters,
+  setDirectionFlags, setLineSong, setOverride, setWords, splitSpeech, updateInsertedSD, updateInsertion,
+} from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
 import { exportProject } from "./projectIO";
@@ -60,7 +63,7 @@ type ProjectAction =
   | { type: "DELETE_ACTOR"; actorId: string }
   | { type: "ASSIGN_CHARACTER"; characterId: string; actorId: string | null }
   | { type: "SET_SCENE_ORDER"; sceneOrder: string[] }
-  | { type: "SET_SD_CHARACTERS"; stageId: string; characters: string[] }
+  | { type: "SET_SD_CHARACTERS"; stage: StageDirection; characters: string[] }
   | { type: "SET_PAUSE"; afterSceneId: string; name: string; minutes: number }
   | { type: "REMOVE_PAUSE"; afterSceneId: string }
   | { type: "UPDATE_SETTINGS"; name: string; settings: ProjectSettings }
@@ -92,10 +95,10 @@ type ProjectAction =
   | { type: "SET_PART_INDENT_OVERRIDE"; lineId: string; value: boolean | null }
   | { type: "INSERT_SD"; sceneUnits: ScriptUnit[]; sd: InsertedSD }
   | { type: "UPDATE_INSERTED_SD"; sd: InsertedSD }
-  | { type: "SET_SD_FLAGS"; sdId: string; isSong?: boolean; isDance?: boolean }
+  | { type: "SET_SD_FLAGS"; stage: StageDirection; isSong: boolean; isDance: boolean }
   | { type: "SET_SD_TEXT"; stageId: string; text: string | null }
   | { type: "SET_DELIVERY_NOTE"; speechId: string; text: string | null }
-  | { type: "TOGGLE_LINE_SONG"; lineId: string; currentValue: boolean }
+  | { type: "SET_LINE_SONG"; unitId: string; line: Line; isSong: boolean }
   | { type: "SET_ACT_DESCRIPTION"; actId: string; description: string | null }
   | { type: "SET_SCENE_DESCRIPTION"; sceneId: string; description: string | null }
   /** `sceneUnits`: the expanded units of the scene */
@@ -201,13 +204,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       return withUndo(state, (c) => ({ ...c, sceneOrder: action.sceneOrder }));
 
     case "SET_SD_CHARACTERS":
-      return withUndo(state, (c) => ({
-        ...c,
-        stageDirectionEdits: {
-          ...c.stageDirectionEdits,
-          [action.stageId]: action.characters,
-        },
-      }));
+      return withUndo(state, (c) => setDirectionCharacters(c, action.stage, action.characters));
 
     case "ADD_CUT": {
       const p = state.project!;
@@ -468,22 +465,8 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     case "REMOVE_INSERTED":
       return withUndo(state, (c) => removeInserted(c, action.sceneUnits, action.itemId));
 
-    case "UPDATE_INSERTION": {
-      return withUndo(state, (c) => {
-        if (!c.insertions?.[action.insertionId]) return c;
-        return {
-          ...c,
-          insertions: {
-            ...c.insertions,
-            [action.insertionId]: {
-              ...c.insertions[action.insertionId],
-              characterId: action.characterId,
-              lines: action.lines,
-            },
-          },
-        };
-      });
-    }
+    case "UPDATE_INSERTION":
+      return withUndo(state, (c) => updateInsertion(c, action.insertionId, action.characterId, action.lines));
 
     case "SET_STAGE_DURATION": {
       return withUndo(state, (c) => ({
@@ -518,73 +501,19 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       return withUndo(state, (c) => insertItem(c, action.sceneUnits, { direction: action.sd }));
 
     case "UPDATE_INSERTED_SD":
-      return withUndo(state, (c) => ({ ...c, insertedSDs: { ...c.insertedSDs, [action.sd.id]: action.sd } }));
+      return withUndo(state, (c) => updateInsertedSD(c, action.sd));
 
-    case "SET_SD_FLAGS": {
-      return withUndo(state, (c) => {
-        const overrides = { ...(c.sdFlagOverrides ?? {}) };
-        if (action.isSong === undefined && action.isDance === undefined) {
-          delete overrides[action.sdId];
-        } else {
-          const existing = overrides[action.sdId] ?? {};
-          const updated: { isSong?: boolean; isDance?: boolean } = { ...existing };
-          if (action.isSong !== undefined) updated.isSong = action.isSong;
-          if (action.isDance !== undefined) updated.isDance = action.isDance;
-          overrides[action.sdId] = updated;
-        }
-        return {
-          ...c,
-          sdFlagOverrides: Object.keys(overrides).length > 0 ? overrides : undefined,
-        };
-      });
-    }
+    case "SET_SD_FLAGS":
+      return withUndo(state, (c) => setDirectionFlags(c, action.stage, action.isSong, action.isDance));
 
-    case "SET_SD_TEXT": {
-      return withUndo(state, (c) => {
-        const edits = { ...(c.sdTextEdits ?? {}) };
-        if (!action.text?.trim()) {
-          delete edits[action.stageId];
-        } else {
-          edits[action.stageId] = action.text;
-        }
-        return {
-          ...c,
-          sdTextEdits: Object.keys(edits).length > 0 ? edits : undefined,
-        };
-      });
-    }
+    case "SET_SD_TEXT":
+      return withUndo(state, (c) => setOverride(c, "sdTextEdits", action.stageId, action.text?.trim() ? action.text : undefined));
 
-    case "SET_DELIVERY_NOTE": {
-      return withUndo(state, (c) => {
-        const edits = { ...(c.deliveryNoteEdits ?? {}) };
-        if (action.text === null) {
-          delete edits[action.speechId];
-        } else {
-          edits[action.speechId] = action.text;
-        }
-        return {
-          ...c,
-          deliveryNoteEdits: Object.keys(edits).length > 0 ? edits : undefined,
-        };
-      });
-    }
+    case "SET_DELIVERY_NOTE":
+      return withUndo(state, (c) => setOverride(c, "deliveryNoteEdits", action.speechId, action.text ?? undefined));
 
-    case "TOGGLE_LINE_SONG": {
-      return withUndo(state, (c) => {
-        const overrides = { ...(c.lineSongOverrides ?? {}) };
-        if (action.currentValue) {
-          // Currently song: toggle off — if TEI default is true, set false; if TEI default is false (was manually set), delete key
-          overrides[action.lineId] = false;
-        } else {
-          // Currently not song: toggle on
-          overrides[action.lineId] = true;
-        }
-        return {
-          ...c,
-          lineSongOverrides: Object.keys(overrides).length > 0 ? overrides : undefined,
-        };
-      });
-    }
+    case "SET_LINE_SONG":
+      return withUndo(state, (c) => setLineSong(c, action.unitId, action.line, action.isSong));
 
     case "SET_ACT_DESCRIPTION": {
       const p = state.project!;

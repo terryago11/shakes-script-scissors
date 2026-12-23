@@ -1,7 +1,7 @@
-import type { Line, ScriptUnit, Speech } from "@/types/play";
+import type { Line, ScriptUnit, Speech, StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
 import type { AddedWords, EditOp } from "@/types/edit";
-import type { Insertion } from "@/types/insertion";
+import type { InsertedLine, Insertion } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 import { addedWords, applyEditsToLine, endOfCut, placeWords, wordAt } from "./applyEdits";
 import { expandScene, expandSplits, expandStageNotes } from "./expandUtils";
@@ -25,6 +25,52 @@ export function patch<T>(record: Record<string, T> | undefined, changes: Record<
     else next[key] = value;
   }
   return Object.keys(next).length > 0 ? next : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Directions, notes and songs. What reads as in the play is not stored.
+// ---------------------------------------------------------------------------
+
+type OverrideField = "stageDirectionEdits" | "sdFlagOverrides" | "sdTextEdits" | "deliveryNoteEdits" | "lineSongOverrides";
+
+/** Set what one direction, speech or line has instead of what the play has. Undefined goes back to the play. */
+export function setOverride<F extends OverrideField>(cut: Cut, field: F, id: string, value: NonNullable<Cut[F]>[string] | undefined): Cut {
+  const overrides: Record<string, unknown> | undefined = cut[field];
+  return overrides?.[id] === value ? cut : { ...cut, [field]: patch(overrides, { [id]: value }) };
+}
+
+export function hasSameMembers(a: string[], b: string[]): boolean {
+  return a.every((id) => b.includes(id)) && b.every((id) => a.includes(id));
+}
+
+/** Set who comes on or leaves at a direction. */
+export function setDirectionCharacters(cut: Cut, stage: StageDirection, characters: string[]): Cut {
+  if (hasSameMembers(characters, cut.stageDirectionEdits?.[stage.id] ?? stage.characters)) return cut;
+  return setOverride(cut, "stageDirectionEdits", stage.id, hasSameMembers(characters, stage.characters) ? undefined : characters);
+}
+
+export function setDirectionFlags(cut: Cut, stage: StageDirection, isSong: boolean, isDance: boolean): Cut {
+  const isAsInPlay = isSong === Boolean(stage.isSong) && isDance === Boolean(stage.isDance);
+  return setOverride(cut, "sdFlagOverrides", stage.id, isAsInPlay ? undefined : { isSong, isDance });
+}
+
+export function setLineSong(cut: Cut, unitId: string, line: Line, isSong: boolean): Cut {
+  const without = cut.sdFlagOverrides?.[unitId]?.isSong ?? Boolean(line.isSong); // older projects marked whole speeches
+  return setOverride(cut, "lineSongOverrides", line.id, isSong === without ? undefined : isSong);
+}
+
+/** Change what an added speech says, or who says it. */
+export function updateInsertion(cut: Cut, id: string, characterId: string, lines: InsertedLine[]): Cut {
+  const before = cut.insertions?.[id];
+  const textOf = (of: InsertedLine[]) => of.map((line) => line.text).join("\n");
+  if (!before || (before.characterId === characterId && textOf(before.lines) === textOf(lines))) return cut;
+  return { ...cut, insertions: { ...cut.insertions, [id]: { ...before, characterId, lines } } };
+}
+
+export function updateInsertedSD(cut: Cut, sd: InsertedSD): Cut {
+  const before = cut.insertedSDs?.[sd.id];
+  if (!before || (before.text === sd.text && before.stageType === sd.stageType && hasSameMembers(before.characters, sd.characters))) return cut;
+  return { ...cut, insertedSDs: { ...cut.insertedSDs, [sd.id]: sd } };
 }
 
 // ---------------------------------------------------------------------------

@@ -131,7 +131,7 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
     default: {
       const song = pick(findSongsAndDances(scene, cut, play));
       if (song && random(2)) return { type: "SET_STAGE_DURATION", stageId: song.id, minutes: 1 + random(5) };
-      return line?.text ? { type: "TOGGLE_LINE_SONG", lineId: line.line.id, currentValue: line.isSong } : null;
+      return line?.text && speech ? { type: "SET_LINE_SONG", unitId: speech.id, line: line.line, isSong: !line.isSong } : null;
     }
   }
 }

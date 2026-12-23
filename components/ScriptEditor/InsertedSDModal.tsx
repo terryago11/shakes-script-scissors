@@ -46,6 +46,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
     e.preventDefault();
     if (!text.trim()) return;
     const sd: InsertedSD = {
+      ...existing,
       id: existing?.id ?? generateId(),
       afterUnitId: existing?.afterUnitId ?? afterUnitId,
       text: text.trim(),

@@ -87,7 +87,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
   function removeChar(charId: string) {
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: effectiveChars.filter((c) => c !== charId),
     });
   }
@@ -95,7 +95,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
   function restoreChar(charId: string) {
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...effectiveChars, charId],
     });
   }
@@ -104,7 +104,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
     if (!charId) return;
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...effectiveChars, charId],
     });
   }
@@ -119,7 +119,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
     if (!onStageAtSd) return;
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...onStageAtSd],
     });
   }
@@ -136,7 +136,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
     const merged = new Set([...effectiveChars, ...couldEnter]);
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...merged],
     });
   }
@@ -156,11 +156,11 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
   const showFlagToggles = !readonly && !isCut && activeTool === "song-dance";
 
   function toggleSong() {
-    dispatch({ type: "SET_SD_FLAGS", sdId: stage.id, isSong: !isSong, isDance });
+    dispatch({ type: "SET_SD_FLAGS", stage, isSong: !isSong, isDance });
   }
 
   function toggleDance() {
-    dispatch({ type: "SET_SD_FLAGS", sdId: stage.id, isSong, isDance: !isDance });
+    dispatch({ type: "SET_SD_FLAGS", stage, isSong, isDance: !isDance });
   }
 
   // Derive text color for the SD based on type
