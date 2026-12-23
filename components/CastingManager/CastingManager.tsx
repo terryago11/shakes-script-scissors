@@ -14,7 +14,7 @@ import { speakersOffStage } from "@/lib/cuts/onStage";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { chosenOption, sameAssignments } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
-import { formatMinutes } from "@/lib/ui/formatMinutes";
+import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import type { Actor, ActorAssignment } from "@/types/project";
 import AuditionBar from "./AuditionBar";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
@@ -721,10 +721,6 @@ export default function CastingManager({ playId }: Props) {
           <div className="space-y-2">
             {quickChanges.map((w, i) => {
               const actor = actors.find((a) => a.id === w.actorId);
-              const mins = Math.floor(w.gapMinutes);
-              const secs = Math.round((w.gapMinutes - mins) * 60);
-              const gapLabel = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
-
               return (
                 <div
                   key={i}
@@ -748,7 +744,7 @@ export default function CastingManager({ playId }: Props) {
                       {nameOf(w.exitCharacterId)} → {nameOf(w.enterCharacterId)}
                     </span>
                     <span className="ml-auto shrink-0 font-medium text-amber-700 dark:text-amber-300 tabular-nums">
-                      {gapLabel} gap
+                      {formatMinutesSeconds(w.gapMinutes)} gap
                     </span>
                   </div>
                   {/* Row 2: act / scene / original line location */}

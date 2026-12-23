@@ -132,7 +132,7 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 ### Quick-change warnings (`lib/cuts/QuickChangeEngine.ts`)
 
-`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). Each `QuickChangeWarning` carries the two characters, `exitLocation`/`enterLocation` (`Act 1, scene 2: ~l.47`) and `gapMinutes`. The line number counts every speech of the scene up to that point regardless of cut status, to match the printed text.
+`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). A gap starts when the last character an actor has on stage leaves it, and ends at the actor's next entrance; when that is the same character, there is nothing to change. Each `QuickChangeWarning` carries the two characters, `exitLocation`/`enterLocation` (`Act 1, scene 2: ~l.47`) and `gapMinutes`. The line number counts every speech of the scene up to that point regardless of cut status, to match the printed text.
 
 ## Minimum Cast Suggestion (`lib/cuts/CastingUtils.ts`)
 

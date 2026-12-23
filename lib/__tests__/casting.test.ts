@@ -110,6 +110,20 @@ test("quick changes name the scene as the text does", { skip: skipWithoutTexts }
   assert.ok(warnings.some((w) => w.exitLocation.startsWith("Act 1, scene 1: ") && w.enterLocation === "Act 1, scene 2: ~l.0"));
 });
 
+test("a quick change is one the actor makes: from the last character they left", () => {
+  const play = makePlay([[[
+    enter("in", "A"), makeSpeech("s1", "A", 10), exit("out", "A"),
+    enter("in2", "B"), makeSpeech("s2", "B", 10), enter("in3", "C"), makeSpeech("s3", "C", 10), exit("out2", "B"),
+    enter("in4", "D"), makeSpeech("s4", "D", 10), exit("out3", "C", "D"), enter("in5", "A"), makeSpeech("s5", "A", 10),
+  ]]]);
+  const changes = (...parts: string[]) =>
+    computeQuickChanges(play, makeCut(), cast(Object.fromEntries(parts.map((id) => [id, "ann"]))), settings)
+      .warnings.map((w) => `${w.exitCharacterId}-${w.enterCharacterId}`);
+  assert.deepEqual(changes("A", "B"), ["A-B", "B-A"]);
+  assert.deepEqual(changes("A", "B", "D"), ["A-B", "B-D", "D-A"], "D comes between B and A");
+  assert.deepEqual(changes("B", "C", "D"), [], "the actor is on stage as C when D enters");
+});
+
 test("an interval between two parts of a scene leaves time to change", () => {
   const play = makePlay([[[enter("in", "A"), makeSpeech("s1", "A", 10), exit("out", "A"), enter("in2", "B"), makeSpeech("s2", "B", 10)]]]);
   const split = { sceneSubdivisions: { "1.1": [{ id: "x", afterUnitId: "out" }] } };

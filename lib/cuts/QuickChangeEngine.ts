@@ -43,31 +43,33 @@ export function computeQuickChanges(
   const location = (move: StageMovement) => `${labels.get(move.sceneId)}: ~l.${move.approxLine}`;
 
   const warnings: QuickChangeWarning[] = [];
-  // actorId → charId → that character's latest exit
-  const lastExits = new Map<string, Map<string, StageMovement>>();
+  // By actor: the characters they have on stage, and the exit that took them all off it
+  const onStage = new Map<string, Set<string>>();
+  const lastExits = new Map<string, StageMovement>();
 
   for (const move of stageMovements(play, cut, settings)) {
     const actorId = charToActor.get(move.charId);
     if (!actorId) continue;
-    let exits = lastExits.get(actorId);
-    if (!exits) lastExits.set(actorId, (exits = new Map()));
+    let playing = onStage.get(actorId);
+    if (!playing) onStage.set(actorId, (playing = new Set()));
 
     if (move.type === "exit") {
-      exits.set(move.charId, move);
+      playing.delete(move.charId);
+      if (playing.size === 0) lastExits.set(actorId, move);
       continue;
     }
-    for (const exit of exits.values()) {
-      const gapMinutes = move.at - exit.at;
-      if (exit.charId === move.charId || gapMinutes >= threshold) continue;
-      warnings.push({
-        actorId,
-        exitCharacterId: exit.charId,
-        enterCharacterId: move.charId,
-        exitLocation: location(exit),
-        enterLocation: location(move),
-        gapMinutes,
-      });
-    }
+    playing.add(move.charId);
+    const exit = lastExits.get(actorId);
+    lastExits.delete(actorId);
+    if (!exit || exit.charId === move.charId || move.at - exit.at >= threshold) continue;
+    warnings.push({
+      actorId,
+      exitCharacterId: exit.charId,
+      enterCharacterId: move.charId,
+      exitLocation: location(exit),
+      enterLocation: location(move),
+      gapMinutes: move.at - exit.at,
+    });
   }
 
   return { warnings };
