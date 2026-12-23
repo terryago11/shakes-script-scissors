@@ -82,15 +82,15 @@ type ProjectAction =
   /** `speech` is the whole speech as the play has it; `unitId` and the position are as shown */
   | { type: "SPLIT_SPEECH"; speech: Speech; unitId: string; lineIndex: number; wordOffset?: number }
   | { type: "MERGE_SPEECH"; speech: Speech; unitId: string }
-  | { type: "ADD_INSERTION"; insertion: Insertion }
-  | { type: "REMOVE_INSERTED"; itemId: string }
+  | { type: "ADD_INSERTION"; sceneUnits: ScriptUnit[]; insertion: Insertion }
+  | { type: "REMOVE_INSERTED"; sceneUnits: ScriptUnit[]; itemId: string }
   | { type: "UPDATE_INSERTION"; insertionId: string; characterId: string; lines: InsertedLine[] }
   | { type: "SET_STAGE_DURATION"; stageId: string; minutes: number }
   | { type: "CLEAR_STAGE_DURATION"; stageId: string }
   | { type: "UNDO" }
   | { type: "REDO" }
   | { type: "SET_PART_INDENT_OVERRIDE"; lineId: string; value: boolean | null }
-  | { type: "INSERT_SD"; sd: InsertedSD }
+  | { type: "INSERT_SD"; sceneUnits: ScriptUnit[]; sd: InsertedSD }
   | { type: "UPDATE_INSERTED_SD"; sd: InsertedSD }
   | { type: "SET_SD_FLAGS"; sdId: string; isSong?: boolean; isDance?: boolean }
   | { type: "SET_SD_TEXT"; stageId: string; text: string | null }
@@ -487,10 +487,10 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       return withUndo(state, (c) => mergeSpeech(c, action.speech, action.unitId));
 
     case "ADD_INSERTION":
-      return withUndo(state, (c) => insertItem(c, { speech: action.insertion }));
+      return withUndo(state, (c) => insertItem(c, action.sceneUnits, { speech: action.insertion }));
 
     case "REMOVE_INSERTED":
-      return withUndo(state, (c) => removeInserted(c, action.itemId));
+      return withUndo(state, (c) => removeInserted(c, action.sceneUnits, action.itemId));
 
     case "UPDATE_INSERTION": {
       return withUndo(state, (c) => {
@@ -539,7 +539,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     }
 
     case "INSERT_SD":
-      return withUndo(state, (c) => insertItem(c, { direction: action.sd }));
+      return withUndo(state, (c) => insertItem(c, action.sceneUnits, { direction: action.sd }));
 
     case "UPDATE_INSERTED_SD":
       return withUndo(state, (c) => ({ ...c, insertedSDs: { ...c.insertedSDs, [action.sd.id]: action.sd } }));

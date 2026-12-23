@@ -477,7 +477,7 @@ export default function SceneList({
                 <span className="text-xs text-stone-400 dark:text-stone-400 shrink-0">{act.title}</span>
                 <span className="text-sm font-medium text-stone-700 dark:text-stone-200 truncate">{scene.title}</span>
                 {/* Split button — shown when splitting is available and max 3 parts not reached */}
-                {onAddSceneSplit && activeCut && (activeCut.sceneSubdivisions?.[sceneId]?.length ?? 0) < 2 && (
+                {onAddSceneSplit && activeCut && (subScenesByRealId.get(sceneId)?.length ?? 1) < 3 && (
                   <button
                     onClick={(e) => { e.stopPropagation(); openSplitDialog(sceneId); }}
                     title="Subdivide scene by line no"

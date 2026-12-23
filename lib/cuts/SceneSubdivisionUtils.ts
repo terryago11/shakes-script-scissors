@@ -33,6 +33,8 @@ export interface EffectiveSceneEntry {
   label: string;
   /** The split this part starts at. Undefined for the first part. */
   splitId?: string;
+  /** The interval before the next part. The one after the last part belongs to the scene. */
+  pause?: { name: string; minutes: number };
   /**
    * Display title:
    * - Not subdivided: scene.title (e.g. "A room in the castle")
@@ -58,13 +60,14 @@ export function parseSubSceneId(id: string): { realSceneId: string; partIndex: n
 
 /**
  * A scene's split points in script order, whatever order they were added in. Splits whose
- * boundary no longer exists, or that repeat another one, are left out.
+ * boundary no longer exists, that repeat another one, or that nothing follows are left out.
  */
 export function getSortedSplits(expandedUnits: ScriptUnit[], splits: SubdivisionSplit[]): SubdivisionSplit[] {
   const position = new Map(expandedUnits.map((u, i) => [u.id, i]));
   const seen = new Set<string>();
   return splits
-    .filter((s) => position.has(s.afterUnitId) && !seen.has(s.afterUnitId) && seen.add(s.afterUnitId))
+    .filter((s) => position.has(s.afterUnitId) && s.afterUnitId !== expandedUnits.at(-1)!.id)
+    .filter((s) => !seen.has(s.afterUnitId) && seen.add(s.afterUnitId))
     .sort((a, b) => position.get(a.afterUnitId)! - position.get(b.afterUnitId)!);
 }
 
@@ -109,6 +112,7 @@ export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): Effective
       partCount,
       label,
       splitId: splits[i - 1]?.id,
+      pause: i < splits.length ? cut.pauses?.[`after:${getSubSceneId(scene.id, i)}`] : undefined,
       title: `${scene.title} ${label}`,
     };
   });
@@ -127,15 +131,31 @@ export function removeSceneSplit(cut: Cut, sceneId: string, sceneUnits: ScriptUn
   return replaceSplits(cut, sceneId, before, before.filter((s) => s.id !== splitId));
 }
 
-/** Pauses are saved by the number of the part they follow, so renumber them with the splits. */
+/** Move the splits of every scene. Two that then follow the same unit become one. */
+export function moveSceneSplits(cut: Cut, rename: (unitId: string) => string): Cut {
+  return Object.entries(cut.sceneSubdivisions ?? {}).reduce((result, [sceneId, splits]) => {
+    const moved = splits.map((s) => ({ ...s, afterUnitId: rename(s.afterUnitId) }));
+    const apart = moved.filter((s, i) => moved.findIndex((other) => other.afterUnitId === s.afterUnitId) === i);
+    return apart.length < moved.length
+      ? replaceSplits(result, sceneId, moved, apart)
+      : { ...result, sceneSubdivisions: { ...result.sceneSubdivisions, [sceneId]: moved } };
+  }, cut);
+}
+
+/**
+ * Pauses are saved by the number of the part they follow, so renumber them with the splits.
+ * Where splits have become one, the longest of their pauses stays.
+ */
 function replaceSplits(cut: Cut, sceneId: string, before: SubdivisionSplit[], after: SubdivisionSplit[]): Cut {
   const pauseKey = (partIndex: number) => `after:${getSubSceneId(sceneId, partIndex)}`;
   const pauses = Object.fromEntries(
     Object.entries(cut.pauses ?? {}).filter(([key]) => !key.startsWith(`after:${sceneId}:p`))
   );
   after.forEach((split, i) => {
-    const pause = cut.pauses?.[pauseKey(before.indexOf(split))];
-    if (pause) pauses[pauseKey(i)] = pause;
+    const [longest] = before
+      .flatMap((old, at) => (old.afterUnitId === split.afterUnitId ? cut.pauses?.[pauseKey(at)] ?? [] : []))
+      .sort((a, b) => b.minutes - a.minutes);
+    if (longest) pauses[pauseKey(i)] = longest;
   });
   const subdivisions = { ...cut.sceneSubdivisions, [sceneId]: after };
   if (after.length === 0) delete subdivisions[sceneId];

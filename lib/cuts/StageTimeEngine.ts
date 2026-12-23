@@ -161,13 +161,13 @@ export function computeStageTime(
   const keptLinesByChar = new Map<string, number>();
 
   const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, scene])));
-  // Pauses can follow a whole scene or one of its parts
-  const pauseSlots = new Set<string>();
+  // Pauses can follow a whole scene or one of its parts. They add to the cut's running time only.
+  let pauseMinutes = 0;
 
   for (const sceneId of getEffectiveSceneOrder(play, cut)) {
     const scene = sceneById.get(sceneId);
     if (!scene) continue;
-    pauseSlots.add(sceneId);
+    pauseMinutes += cut.pauses?.[`after:${sceneId}`]?.minutes ?? 0;
 
     // Who is on stage carries across the parts of a subdivided scene, not to the next scene
     const units = resolveScene(scene, cut, play.castList);
@@ -176,7 +176,7 @@ export function computeStageTime(
     const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
 
     for (const part of buildSceneEntries(scene, cut, play)) {
-      pauseSlots.add(part.id);
+      pauseMinutes += part.pause?.minutes ?? 0;
       for (const id of [sceneId, part.id]) byScene[id] ??= { minutes: 0, originalMinutes: 0 };
       const running = new Set([show, byScene[sceneId], byScene[part.id]]);
 
@@ -214,12 +214,6 @@ export function computeStageTime(
       }
     }
     // Anyone still on stage is assumed to leave when the scene ends
-  }
-
-  // Pauses add to the cut's running time only
-  let pauseMinutes = 0;
-  for (const [key, pause] of Object.entries(cut.pauses ?? {})) {
-    if (pauseSlots.has(key.replace(/^after:/, ""))) pauseMinutes += pause.minutes;
   }
 
   const warnings: StageTimeResult["warnings"] = [];

@@ -3,7 +3,8 @@ import type { Cut } from "@/types/project";
 import type { EditOp } from "@/types/edit";
 import type { Insertion } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
-import { continuedUnitId, expandSplits, expandStageNotes } from "./expandUtils";
+import { expandScene, expandSplits, expandStageNotes } from "./expandUtils";
+import { moveSceneSplits } from "./SceneSubdivisionUtils";
 import { effectiveSpeakers, originalSpeakers, savedStatus } from "./sceneUnits";
 
 /**
@@ -127,42 +128,48 @@ export function moveFollowers(cut: Cut, rename: (anchorId: string, item: Inserti
       const afterUnitId = rename(item.afterUnitId, item);
       return [id, afterUnitId === item.afterUnitId ? item : { ...item, afterUnitId }];
     }));
-  return {
-    ...cut,
-    insertions: move(cut.insertions),
-    insertedSDs: move(cut.insertedSDs),
-    sceneSubdivisions: cut.sceneSubdivisions && Object.fromEntries(
-      Object.entries(cut.sceneSubdivisions).map(([sceneId, splits]) => [
-        sceneId,
-        splits.map((s) => ({ ...s, afterUnitId: rename(s.afterUnitId, null) })),
-      ])
-    ),
-  };
+  return moveSceneSplits(
+    { ...cut, insertions: move(cut.insertions), insertedSDs: move(cut.insertedSDs) },
+    (anchorId) => rename(anchorId, null)
+  );
 }
 
 /**
- * Add a speech or stage direction right after a unit. What already followed that unit now
- * follows the new item, so it appears exactly where the director clicked.
+ * Save what the director inserted in the order it has on screen: each item follows the one right
+ * before it. If two followed the same unit, nothing would say which of them comes first.
+ *
+ * A scene division is drawn right after its unit, before anything inserted there. `dividesAfter`
+ * gives the unit it follows now.
  */
-export function insertItem(cut: Cut, item: { speech: Insertion } | { direction: InsertedSD }): Cut {
+function saveOrder(cut: Cut, order: string[], dividesAfter: (unitId: string) => string): Cut {
+  const previous = new Map(order.map((id, i) => [id, order[i - 1]]));
+  const moved = moveFollowers(cut, (anchorId, item) => (item ? previous.get(item.id) ?? anchorId : dividesAfter(anchorId)));
+  const placed = Object.values(moved.insertions ?? {}).filter((item) => previous.has(item.id));
+  return { ...moved, insertions: patch(moved.insertions, Object.fromEntries(placed.map((item) => [item.id, { ...item, directlyAfter: true }]))) };
+}
+
+/** Add a speech or stage direction right after a unit, before a scene division that is there. */
+export function insertItem(cut: Cut, sceneUnits: ScriptUnit[], item: { speech: Insertion } | { direction: InsertedSD }): Cut {
   const added = "speech" in item ? item.speech : item.direction;
-  const isDirectFollower = (f: Insertion | InsertedSD | null) => f !== null && (!("lines" in f) || f.directlyAfter);
-  const moved = moveFollowers(cut, (anchor, follower) =>
-    anchor === added.afterUnitId && isDirectFollower(follower) ? added.id : anchor
+  return saveOrder(
+    "speech" in item
+      ? { ...cut, insertions: { ...cut.insertions, [added.id]: item.speech } }
+      : { ...cut, insertedSDs: { ...cut.insertedSDs, [added.id]: item.direction } },
+    sceneUnits.flatMap(({ id }) => (id === added.afterUnitId ? [id, added.id] : [id])),
+    (unitId) => (unitId === added.afterUnitId ? added.id : unitId)
   );
-  return "speech" in item
-    ? { ...moved, insertions: { ...moved.insertions, [added.id]: { ...item.speech, directlyAfter: true } } }
-    : { ...moved, insertedSDs: { ...moved.insertedSDs, [added.id]: item.direction } };
 }
 
 /** Remove an inserted speech or stage direction. What followed it stays in the same place. */
-export function removeInserted(cut: Cut, itemId: string): Cut {
+export function removeInserted(cut: Cut, sceneUnits: ScriptUnit[], itemId: string): Cut {
   const item = cut.insertions?.[itemId] ?? cut.insertedSDs?.[itemId];
   if (!item) return cut;
+  const order = sceneUnits.map((u) => u.id);
+  const unitBefore = order[order.indexOf(itemId) - 1];
   const lineIds = "lines" in item ? item.lines.map((l) => l.id) : [];
   const without = <T,>(record: Record<string, T> | undefined, ids: string[] = [itemId]) =>
     patch(record, Object.fromEntries(ids.map((id) => [id, undefined])));
-  return moveFollowers({
+  return saveOrder({
     ...cut,
     insertions: without(cut.insertions),
     insertedSDs: without(cut.insertedSDs),
@@ -173,7 +180,7 @@ export function removeInserted(cut: Cut, itemId: string): Cut {
     stageDirectionEdits: without(cut.stageDirectionEdits),
     sdFlagOverrides: without(cut.sdFlagOverrides),
     stageDurations: without(cut.stageDurations, [itemId, ...lineIds]),
-  }, (anchor) => (anchor === itemId ? item.afterUnitId : anchor));
+  }, order.filter((id) => id !== itemId), (unitId) => (unitId === itemId ? unitBefore : unitId));
 }
 
 // ---------------------------------------------------------------------------
@@ -410,16 +417,15 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[]): Cut {
   const renamed = new Map(before.directionIds.map((id, i) => [id, after.directionIds[i]]));
   const lastPieceOf = (unit: Speech) => before.pieces.filter((p) => p.unit === unit).at(-1)!;
   for (const unit of before.speeches) renamed.set(unit.id, newPieceAt(lastPlace(lastPieceOf(unit)))!.unit.id);
-  const endOfSpeech = (unitId: string): string => {
-    const continues = (u: Speech) => {
-      for (let id: string | null = u.id; id; id = continuedUnitId(id)) if (id === unitId) return true;
-      return false;
-    };
-    const last = before.speeches.filter(continues).at(-1);
-    return last ? renamed.get(last.id)! : unitId;
-  };
+  const order = new Set<string>();
+  /** The last thing on screen, now, of all that came up to each unit */
+  const lastUpTo = new Map<string, string>();
+  for (const { id } of expandScene([speech], cut, [])) {
+    order.add(renamed.get(id) ?? id);
+    lastUpTo.set(id, [...order].at(-1)!);
+  }
 
-  return moveFollowers({
+  return saveOrder({
     ...cut,
     speechSplits: patch(cut.speechSplits, {
       ...Object.fromEntries(Object.keys(cut.speechSplits ?? {}).filter(isOwnSplit).map((id) => [id, undefined])),
@@ -439,11 +445,7 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[]): Cut {
     partIndentOverrides: perLine(cut.partIndentOverrides),
     stageDirectionEdits: perDirection(cut.stageDirectionEdits),
     sdTextEdits: perDirection(cut.sdTextEdits),
-  }, (anchor, item) => {
-    if (!before.speeches.some((u) => u.id === anchor)) return renamed.get(anchor) ?? anchor;
-    // Insertions saved by older versions sit after the whole speech, not after one part
-    return item && "lines" in item && !item.directlyAfter ? endOfSpeech(anchor) : renamed.get(anchor)!;
-  });
+  }, [...order], (unitId) => lastUpTo.get(unitId) ?? unitId);
 }
 
 /**

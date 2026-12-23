@@ -4,8 +4,12 @@ import type { Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { applyCuts, insertItem, mergeSpeech, removeInserted, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { expandScene } from "@/lib/cuts/expandUtils";
+import { stageMovements } from "@/lib/cuts/onStage";
+import { addSceneSplit, buildSceneEntries, getSplitUnitIds } from "@/lib/cuts/SceneSubdivisionUtils";
 import { isResolvedSpeech, resolveUnits } from "@/lib/cuts/sceneUnits";
-import { allSpeeches, loadPlay, makeCut, PLAYS, skipWithoutTexts } from "./helpers";
+import { buildSceneView } from "@/lib/cuts/scriptView";
+import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
+import { allSpeeches, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
 
 const opts = { skip: skipWithoutTexts };
 
@@ -101,7 +105,7 @@ test("a speech can be split three ways, and each part keeps its own speaker", op
 test("what was inserted after a speech stays after it through a split and a merge", opts, async () => {
   const speech = allSpeeches(await loadPlay("Ham")).find((s) => s.lines.length > 10)!;
   const line = { id: "i1", afterUnitId: speech.id, characterId: "#Horatio_Ham", lines: [{ id: "i1_0", text: "My lord!" }] };
-  let cut = insertItem(makeCut(), { speech: line });
+  let cut = insertItem(makeCut(), [speech], { speech: line });
   cut = splitSpeech(cut, speech, speech.id, 4);
   assert.deepEqual(units(speech, cut).map((u) => u.id), [speech.id, `${speech.id}:s2`, "i1"]);
   cut = mergeSpeech(cut, speech, `${speech.id}:s2`);
@@ -114,19 +118,83 @@ test("inserted items stack up where they were added, and survive removal of the 
   const say = (id: string, afterUnitId: string) => ({ speech: { id, afterUnitId, characterId: "#Horatio_Ham", lines: [{ id: `${id}_0`, text: "Ay." }] } });
   const order = (cut: Cut) => units(speech, cut).map((u) => u.id).slice(1);
 
-  let cut = insertItem(makeCut(), sd("drum", speech.id));
-  cut = insertItem(cut, sd("trumpet", "drum"));
-  cut = insertItem(cut, say("line", "drum"));
+  let cut = insertItem(makeCut(), units(speech, makeCut()), sd("drum", speech.id));
+  cut = insertItem(cut, units(speech, cut), sd("trumpet", "drum"));
+  cut = insertItem(cut, units(speech, cut), say("line", "drum"));
   assert.deepEqual(order(cut), ["drum", "line", "trumpet"]);
-  cut = removeInserted(cut, "drum");
+  cut = removeInserted(cut, units(speech, cut), "drum");
   assert.deepEqual(order(cut), ["line", "trumpet"]);
+});
+
+/** A scene of two speeches, the first long enough to split, and what stands on screen after its entrance */
+const long = makeSpeech("s1", "A", "one|two|three|four");
+const small = makePlay([[[makeDirection("in", "entrance", ["A"]), long, makeSpeech("s2", "B", "five")]]]);
+const smallScene = small.acts[0].scenes[0];
+const smallUnits = (cut: Cut) => expandScene(smallScene.units, cut, []);
+const say = (cut: Cut, id: string, afterUnitId: string) => insertItem(cut, smallUnits(cut), { speech: { id, afterUnitId, characterId: "B", lines: [{ id: `${id}_0`, text: "Ay." }] } });
+const direct = (cut: Cut, id: string, afterUnitId: string) => insertItem(cut, smallUnits(cut), { direction: { id, afterUnitId, text: id, characters: [] } });
+const divide = (cut: Cut, afterUnitId: string, minutes = 0) => {
+  const divided = addSceneSplit(cut, "1.1", smallUnits(cut), { id: afterUnitId, afterUnitId });
+  const part = getSplitUnitIds(smallScene, divided, []).indexOf(afterUnitId);
+  return minutes ? { ...divided, pauses: { ...divided.pauses, [`after:1.1:p${part}`]: { name: "Interval", minutes } } } : divided;
+};
+const onScreen = (cut: Cut) => buildSceneView(smallScene, cut, []).map((i) => (i.type === "divider" ? `| ${i.pause?.minutes ?? ""}`.trim() : i.id)).slice(1);
+
+test("what is inserted at the end of a part stays in that part", () => {
+  const cut = divide(makeCut(), "s1", 15);
+  assert.deepEqual(onScreen(say(cut, "new", "s1")), ["s1", "new", "| 15", "s2"]);
+  const both = direct(direct(cut, "bell", "s1"), "drum", "s1");
+  assert.deepEqual(onScreen(both), ["s1", "drum", "bell", "| 15", "s2"]);
+  assert.deepEqual(onScreen(removeInserted(both, smallUnits(both), "bell")), ["s1", "drum", "| 15", "s2"]);
+});
+
+test("a merge keeps the order of everything that followed the parts", () => {
+  const split = splitSpeech(makeCut(), long, "s1", 2);
+  const merge = (cut: Cut) => onScreen(mergeSpeech(cut, long, "s1:s2"));
+  assert.deepEqual(merge(direct(say(split, "between", "s1"), "exit", "s1:s2")), ["s1", "between", "exit", "s2"]);
+  assert.deepEqual(merge(say(say(split, "last", "s1:s2"), "between", "s1")), ["s1", "between", "last", "s2"]);
+  assert.deepEqual(merge(divide(say(split, "between", "s1"), "s1:s2")), ["s1", "between", "|", "s2"]);
+  assert.deepEqual(merge(say(divide(split, "s1"), "last", "s1:s2")), ["s1", "|", "last", "s2"]);
+});
+
+test("removing an item keeps the order of what followed it, in projects of any age", () => {
+  const old = (id: string, afterUnitId: string) => ({ id, afterUnitId, characterId: "B", lines: [{ id: `${id}_0`, text: "Ay." }] });
+  const saved = makeCut({ insertions: { first: old("first", "s1"), second: old("second", "s1") } });
+  const cut = direct(saved, "exit", "second");
+  assert.deepEqual(onScreen(cut), ["s1", "first", "second", "exit", "s2"]);
+  assert.deepEqual(onScreen(removeInserted(cut, smallUnits(cut), "second")), ["s1", "first", "exit", "s2"]);
+});
+
+test("two divisions that come together become one, and the pauses shown are the pauses counted", () => {
+  const shownAndCounted = (cut: Cut) => {
+    const shown = buildSceneView(smallScene, cut, []).reduce((sum, i) => sum + ((i.type === "divider" && i.pause?.minutes) || 0), 0);
+    assert.equal(computeStageTime(small, cut).pauseMinutes, shown);
+    assert.equal(cut.sceneSubdivisions?.["1.1"].length, buildSceneEntries(smallScene, cut, small).length - 1);
+    return onScreen(cut);
+  };
+  const split = divide(divide(splitSpeech(makeCut(), long, "s1", 2), "s1", 3), "s1:s2", 20);
+  assert.deepEqual(shownAndCounted(split), ["s1", "| 3", "s1:s2", "| 20", "s2"]);
+  assert.deepEqual(shownAndCounted(mergeSpeech(split, long, "s1:s2")), ["s1", "| 20", "s2"]);
+
+  const added = divide(divide(say(makeCut(), "new", "s1"), "s1", 3), "new", 20);
+  assert.deepEqual(shownAndCounted(added), ["s1", "| 3", "new", "| 20", "s2"]);
+  assert.deepEqual(shownAndCounted(removeInserted(added, smallUnits(added), "new")), ["s1", "| 20", "s2"]);
+});
+
+test("a scene is not divided after its last unit, nor is a pause there counted", () => {
+  const cut = divide(say(makeCut(), "last", "s2"), "s2", 20);
+  assert.deepEqual(onScreen(cut), ["s1", "s2", "| 20", "last"]);
+  const removed = removeInserted(cut, smallUnits(cut), "last");
+  assert.deepEqual(onScreen(removed), ["s1", "s2"]);
+  assert.equal(computeStageTime(small, removed).pauseMinutes, 0);
+  assert.equal(stageMovements(small, removed).at(-1)!.at, computeStageTime(small, removed).totalMinutes);
 });
 
 test("an insertion from an older version stays after the whole speech", opts, async () => {
   const speech = allSpeeches(await loadPlay("Ham")).find((s) => s.lines.some((l) => l.stageNotePre))!;
   const saved = { id: "i1", afterUnitId: speech.id, characterId: "#Horatio_Ham", lines: [{ id: "i1_0", text: "Ay." }] };
   assert.equal(units(speech, makeCut({ insertions: { i1: saved } })).at(-1)!.id, "i1");
-  const ids = units(speech, insertItem(makeCut(), { speech: saved })).map((u) => u.id);
+  const ids = units(speech, insertItem(makeCut(), units(speech, makeCut()), { speech: saved })).map((u) => u.id);
   assert.equal(ids[ids.indexOf(speech.id) + 1], "i1");
 });
 

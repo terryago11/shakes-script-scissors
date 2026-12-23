@@ -104,6 +104,7 @@ export default function SceneBlock({
   const isFullyCut = displayOriginal > 0 && displayKept === 0;
 
   const cutUnitIds = buildEditIndex(view, activeCut, "cut");
+  const sceneUnits = view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit]));
 
   function handleRestoreAll(e: React.MouseEvent) {
     e.stopPropagation();
@@ -129,7 +130,6 @@ export default function SceneBlock({
   // Looks at exit SDs later in the scene to find chars who exit but have no prior entrance SD.
   const entranceSuggestionsAtSd: Map<string, Set<string>> = (() => {
     const map = new Map<string, Set<string>>();
-    const sceneUnits = view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit]));
     sceneUnits.forEach((unit, idx) => {
       if (unit.type === "stage" && unit.stageType === "entrance") {
         const suggestions = getExpectedEntrantsAtUnit(sceneUnits, idx, activeCut.stageDirectionEdits);
@@ -141,7 +141,7 @@ export default function SceneBlock({
 
   function renderItem(item: ScriptSpeech | ScriptDirection) {
     const { id } = item;
-    const removeInserted = () => projectDispatch({ type: "REMOVE_INSERTED", itemId: id });
+    const removeInserted = () => projectDispatch({ type: "REMOVE_INSERTED", sceneUnits, itemId: id });
 
     if (item.type === "speech") {
       const insertion = activeCut.insertions?.[id];
@@ -325,7 +325,7 @@ export default function SceneBlock({
             if (insertionModalState.mode === "edit") {
               projectDispatch({ type: "UPDATE_INSERTION", insertionId: ins.id, characterId: ins.characterId, lines: ins.lines });
             } else {
-              projectDispatch({ type: "ADD_INSERTION", insertion: ins });
+              projectDispatch({ type: "ADD_INSERTION", sceneUnits, insertion: ins });
             }
             setInsertionModalState(null);
           }}
@@ -344,7 +344,7 @@ export default function SceneBlock({
           castList={castList}
           existing={insertSDModalState.mode === "edit" ? insertSDModalState.sd : undefined}
           onConfirm={(sd) => {
-            projectDispatch({ type: insertSDModalState.mode === "edit" ? "UPDATE_INSERTED_SD" : "INSERT_SD", sd });
+            projectDispatch(insertSDModalState.mode === "edit" ? { type: "UPDATE_INSERTED_SD", sd } : { type: "INSERT_SD", sceneUnits, sd });
             setInsertSDModalState(null);
           }}
           onClose={() => setInsertSDModalState(null)}

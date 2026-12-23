@@ -144,8 +144,7 @@ export function stageMovements(play: Play, cut: Cut, settings?: ProjectSettings)
 
     record("enter", tracker.onStage);
     const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
-    const parts = buildSceneEntries(scene, cut, play);
-    for (const part of parts) {
+    for (const part of buildSceneEntries(scene, cut, play)) {
       for (const { id } of part.units) {
         const resolved = resolvedById.get(id)!;
         const { entered, left } = tracker.step(resolved);
@@ -154,8 +153,7 @@ export function stageMovements(play: Play, cut: Cut, settings?: ProjectSettings)
         if (isResolvedSpeech(resolved) && !resolved.isInsertion) approxLine += resolved.unit.lineCount;
         at += cutMinutes(resolved, cut, wpm);
       }
-      // A pause can fall between two parts of a scene
-      if (parts.length > 1) at += cut.pauses?.[`after:${part.id}`]?.minutes ?? 0;
+      at += part.pause?.minutes ?? 0;
     }
 
     record("exit", tracker.onStage);
