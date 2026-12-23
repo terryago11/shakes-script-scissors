@@ -66,14 +66,14 @@ Both updates should be done together.
 
 **Stack**: Next.js 16 App Router · TypeScript · Tailwind v4 · fast-xml-parser  
 **Storage**: Browser `localStorage` + JSON file export/import (no database)  
-**Data source**: DraCor API (`https://dracor.org/api/v1/corpora/shake/plays/{slug}/tei`)
+**Data source**: the TEI files in `shakedracor/tei` and `tei/`; the DraCor API (`https://dracor.org/api/v1/corpora/shake/plays/{slug}/tei`) only when a file is missing
 
 ## Key Files
 
 | Path | Purpose |
 |------|---------|
-| `lib/folger/FolgerClient.ts` | Fetches TEI XML from DraCor; `PLAYS` array maps `id` → `slug` |
-| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects |
+| `lib/folger/FolgerClient.ts` | Reads the TEI XML from the local files, or from DraCor when one is missing; `PLAYS` array maps `id` → `slug` |
+| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source |
 | `lib/folger/PlayCache.ts` | `loadPlay(playId)` — fetches, parses and caches a play (server-side LRU) |
 | `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself. A line left with only punctuation counts as cut. `LineCounter` numbers the lines of a scene; use it wherever a line number is shown |
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names ("ALL" when a speech was given to everyone on stage), "cont.", line numbers, songs, dividers. Used by the editor and every script export. `pairViews` lines up two cuts for side by side |

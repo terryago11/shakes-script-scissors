@@ -8,7 +8,7 @@ Deep-dive notes on internals. See [CLAUDE.md](../CLAUDE.md) for dev commands, ke
 app/
   page.tsx                ← home page; "Open Project" file import (asks before replacing a stored project) + stored-project list
   projects/[projectId]/
-    layout.tsx            ← loads the project; nav bar (Settings, view-mode dropdown, scene jumper)
+    layout.tsx            ← loads the project; nav bar (Settings, view-mode dropdown, edit tools)
     page.tsx              ← ScriptEditor (main cutting view)
     casting/              ← CastingManager (actor-character assignments + conflict detection)
     dashboard/            ← SceneDashboard (tabs below)
@@ -19,10 +19,10 @@ components/
   MissingDirections.tsx     ← warning on the Dashboard and Casting: who has no written entrance or exit in which scene
   UnsavedNotice.tsx         ← shown on every page while the last edits could not be saved
   ScriptEditor/
-    ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; [Info]/[On Stage] sidebar tabs
+    ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; strip with the scene list and focus mode; [Info]/[On Stage] sidebar tabs
     useCutSelection.ts      ← turns a mouse or touch selection into cuts
     ActBlock.tsx            ← collapsible act; filters by character/focus
-    SceneBlock.tsx          ← collapsible scene, focus mode, restore-all button
+    SceneBlock.tsx          ← collapsible scene, insert zones, restore-all button
     SpeechBlock.tsx         ← speech unit, line-level cuts, word-level edits, speech reassignment, running line counter
     StageDirectionBlock.tsx ← SD display; entrance/exit show character chips (add/remove)
     DiffView.tsx            ← side-by-side diff: modified (left) vs original (right)
@@ -39,7 +39,7 @@ components/
   Dashboard/
     SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
     SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
-    DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals; Table/Chart
+    DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals
     PresenceChart.tsx       ← Tableau-style presence chart; play-level FTLN swimlane + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
     IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters; Removed/Flagged Characters section; Name Diagnostics table
@@ -89,11 +89,11 @@ What that means in practice:
 - "In a scene" means that they speak there, or that their first direction is an exit. Being named in another direction is not enough.
 - Whoever has an entrance is on stage from there, also when they call out before it (Macbeth in 2.2). Whoever has left is off stage until their next entrance, also when they speak.
 - A speech with the note "[within]", "[beneath]" or "[off stage]" is heard from off stage and puts nobody on. Notes the director edits count too.
-- Members move with their group: "Enter Watch" brings on the First Watchman, unless a direction names him. The ids of the texts say who belongs to which group (`#WATCHMEN.0.1_Rom` to `#WATCHMEN_Rom`).
+- Members move with their group: "Enter Watch" brings on the First Watchman, unless an entrance names him. "The Watch exits" takes him off. When only some of a group leave ("Cassius exits with some of the Plebeians"), whoever still speaks or leaves later stayed. The ids of the texts say who belongs to which group (`#WATCHMEN.0.1_Rom` to `#WATCHMEN_Rom`).
 - The rules apply to the script after the cut. If a speaker's entrance is cut, they are on from the start. A silent character whose entrance is cut is not there, unless an exit of theirs is left.
 - The original time follows the same rules in the uncut text, without the director's edits.
 
-**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene, and also whoever speaks while off stage without a note that says so, such as the Jailer after his exit in *The Two Noble Kinsmen* 5.2. The Dashboard, its Integrity tab and the Casting page show the list, and times that depend on a missing direction carry a ⚠. Once the director adds the direction or the note, the warning goes. An entrance can be inserted above the first speech of a scene (`sceneTop`). `speakersOffStage` lists everyone who speaks from off stage, with or without a note.
+**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene, whoever enters while on stage or exits while off it, because a direction in between is missing, and whoever speaks while off stage without a note that says so, such as the Jailer after his exit in *The Two Noble Kinsmen* 5.2. The Dashboard, its Integrity tab and the Casting page show the list, and the times of a scene that depend on a missing direction carry a ⚠; totals do not. Once the director adds the direction or the note, the warning goes. An entrance can be inserted above the first speech of a scene (`sceneTop`). `speakersOffStage` lists everyone who speaks from off stage, with or without a note.
 
 - Time accumulates for **all characters on stage** per speech, not just the speaker
 - Adding a character to an SD → their cut stage time increases; original unchanged
@@ -165,17 +165,21 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 ## Scene Dashboard Tabs
 
-**Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; ⏸ inserts named intermissions with durations. A scene can be divided into parts: `ADD_SCENE_SPLIT` and `REMOVE_SCENE_SPLIT` carry the expanded units of the scene (`sceneUnits`), and pauses at divisions get new keys when the divisions change.
+**Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; **+ Add pause** inserts named intermissions with durations. A scene can be divided into parts: `ADD_SCENE_SPLIT` and `REMOVE_SCENE_SPLIT` carry the expanded units of the scene (`sceneUnits`), and pauses at divisions get new keys when the divisions change.
 
-**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. Table/Chart toggle (Chart = horizontal bars by total descending). `buildCharSceneMatrix` in `SceneDashboard.tsx` re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. CutEngine is the sole place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
+**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in `SceneDashboard.tsx` re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. CutEngine is the sole place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
 
-**Tab 3 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (consecutive scenes sharing ≥1 actor, multi-scene only).
+**Tab 3 — Charts** (`PresenceChart.tsx` and the bars in `SceneDashboard.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
 
-**Tab 4 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only and nearly cut characters. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
+**Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours; a long scene with most of the cast is a block of its own).
+
+**Tab 5 — Props**: prop words found by `scanProps`.
+
+**Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only and nearly cut characters. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
 
 ## Speech Reassignment
 
-`Cut.speechReassignments?: Record<unitId, characterId[]>`. Hover name → `⇄` icon → dropdown. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
+`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
 
 ## Running Line Counter
 

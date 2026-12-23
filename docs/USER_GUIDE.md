@@ -144,7 +144,7 @@ Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 - Click a name to take that person out. Click the struck-through name to put them back.
 - Pick someone from the **+ add** list to bring them in.
 - **⟳ sync exits**, on an exit, fills in everyone who is on stage at that moment.
-- **⟳ sync entrances**, on an entrance, adds people who exit later in the scene but never entered it.
+- **⟳ sync entrances**, on an entrance, adds the people for whom the scene has no entrance, unless they have already spoken.
 
 **Add a stage direction**: point at the gap between two speeches, or above the first one of the scene, and click **+ Insert SD**. Write the direction, choose **Business**, **Entrance**, **Exit** or **Delivery**, choose the characters for an entrance or an exit, and click **Insert**. The new direction is marked "inserted". With **⊕ Edit SDs** chosen, it has **✎ edit** and **✕ remove** buttons.
 
@@ -211,7 +211,7 @@ The panel on the right of the script shows what is left after your cuts. On a sm
 
 Red means less than in the full text, and green means more. Someone's time on stage grows, for example, when you add them to an entrance.
 
-When a line is shared by two speakers, or partly cut, each piece that is left counts as one line.
+A line that two speakers share counts once for each of them. A line that is partly cut still counts as one.
 
 ### Running time
 
@@ -229,10 +229,10 @@ If a song or dance has no bar, mark it first with the [♪⊛ Song/Dance](#songs
 
 **Time on stage** runs from a character's entrance to their exit, whether or not they speak. It follows the entrances and exits written in the script. Someone in a scene with no entrance counts as on stage from its start, and someone with no exit until its end. Nobody is carried over to the next scene. An actor who plays two people on stage at the same moment has that moment counted once.
 
-**Missing entrances and exits.** Many scenes leave some of them out. The app then assumes the rule above, and warns you, because you may want to write the direction yourself. Brutus and Cassius in *Julius Caesar* 4.3 are an example: the scene never says that they enter. When you choose **Time** on the Dashboard, a notice with ⚠ says how many directions are missing; click it to see who and where. The same ⚠ stands beside each time that depends on one. The notice has three lists:
+**Missing entrances and exits.** Many scenes leave some of them out. The app then assumes the rule above, and warns you, because you may want to write the direction yourself. Brutus and Cassius in *Julius Caesar* 4.3 are an example: the scene never says that they enter. When you choose **Time** on the Dashboard, a notice with ⚠ says how many directions are missing; click it to see who and where. The same ⚠ stands beside the time in a scene that depends on one, under Scenes & Pauses, Matrix and Rehearsal. Totals for the whole play do not carry it. The notice has three lists:
 
-- **No written entrance**: counted as on stage from the start of the scene.
-- **No written exit**: counted as on stage until the end of the scene.
+- **No written entrance**: counted as on stage from the start of the scene, or as off stage if they had left it before.
+- **No written exit**: counted as on stage until they enter again or the scene ends.
 - **Speaks after leaving or before entering**: counted as off stage while they speak.
 
 To add a direction:
@@ -309,7 +309,7 @@ The cast belongs to the project: all drafts share it. To keep more than one, see
 The app helps you to double:
 
 - **⚠** before a name in the list means that this actor already plays someone who meets this character on stage. It also appears when both speak in a scene and one of them does so while off stage, so that the script does not say whether they meet.
-- **Doubling Conflicts**, above the cards, lists every actor who has to be two people on stage at the same time.
+- **Doubling Conflicts**, above the cards, lists every actor who has to be two people on stage at the same time. It also lists an actor whose two characters both speak in a scene while one of them is off stage, because the script does not say whether they meet.
 - **▸ … can also play**, on a card, lists the parts that would fit this actor, and the parts that would clash.
 
 A card also shows how many lines and words the character has, and how long they are on stage. Characters you cut completely are grey.
@@ -321,7 +321,7 @@ A card also shows how many lines and words the character has, and how long they 
 - **Remove**: click **✕**. If the actor has parts, you are asked first. They are also taken out of every cast option.
 - **Sort**: by name, lines, words, stage time or first appearance.
 - **Unassign all** takes all parts away from all actors, after you confirm. Outside Auditions this cannot be undone.
-- **⚠** beside an actor's time means less time on stage than the minimum in ⚙ Settings.
+- **⚠** beside an actor's name means less time on stage than the minimum in ⚙ Settings.
 
 ### Character aliases
 
@@ -385,7 +385,7 @@ When an actor leaves as one character and comes back as another too soon, you se
 
 ```
 ⚡ Ben Jones   First Witch → Duncan   0s gap
-   Act 1, scene 1: ~l.13 → Act 1, scene 2: ~l.0
+   Act 1, scene 1: ~l.13 → Act 1, scene 2: at the start
 ```
 
 The first line says who has to change, and how long they have. The second says where they leave and where they come back, counted in lines of the full text. You set how much time is enough in ⚙ Settings, under **Quick-change threshold (minutes)**. It starts at 2.

@@ -11,7 +11,7 @@ A short list of everything the app can do. The [User Guide](USER_GUIDE.md) expla
 | **Installer** | macOS (Apple Silicon and Intel), Windows, and Linux (untested) |
 | **Nothing else to install** | No terminal and no other programs needed |
 | **Works without internet** | All plays come with the app |
-| **Updates** | The app looks for a new version when it starts, and asks before it installs one |
+| **Updates** | The app looks for a new version when it starts. On Windows and Linux it downloads it and asks whether to restart; if you choose Later, it installs the update when you quit. On macOS it takes you to the download page |
 | **No login** | The app opens on the home page |
 
 → [Download the latest release](https://github.com/terryago11/shakes-script-scissors/releases/latest)
@@ -39,7 +39,7 @@ Click **✎ Edit** in the script to see these tools.
 | **Insert a speech** | **+ Insert here** between any two speeches, for any character. Marked "inserted" |
 | **Restore** | Bring back a speech, a stage direction or its printed words, or every cut in a scene |
 | **Edit SDs** | Cut, reword or add stage directions, and change the note beside a speaker's name |
-| **Who enters and exits** | Add or remove names on any entrance or exit. **⟳ sync exits** and **⟳ sync entrances** fill them in for you |
+| **Who enters and exits** | Add or remove names on any entrance or exit. **⟳ sync exits** adds everyone who is on stage; **⟳ sync entrances** adds those for whom the scene has no entrance |
 | **Reassign** | Give a speech to another character, to several, or to everyone on stage. The original count stays with the printed speaker |
 | **Split/Indent** | Divide a speech at any word or line. Then give either part to someone else with Reassign. Indent a shared line of verse, or take the indent away |
 | **Song/Dance** | Mark a stage direction as ♪ song or ⊛ dance, and a line as sung |
@@ -56,7 +56,7 @@ Click **✎ Edit** in the script to see these tools.
 | **Colours** | Red: less than in the full text. Green: more |
 | **One scene** | With focus on a scene, the panel counts only that scene |
 | **Stage time** | From a character's entrance to their exit, as written in the script. A moment counts once for an actor who plays two people at the same time |
-| **Missing entrances and exits** | Someone with no entrance counts as on stage from the start of the scene, and with no exit until its end. A notice lists them scene by scene, and ⚠ marks the times, so that you can add the direction |
+| **Missing entrances and exits** | Someone with no entrance counts as on stage from the start of the scene, and with no exit until its end. A notice lists them scene by scene, and ⚠ marks the times in those scenes, so that you can add the direction |
 | **Songs and dances** | Add minutes with **+ time** in Dashboard → Scenes & Pauses. They count for the scene and the show |
 | **Pauses** | Named, with a length in minutes, after any scene or part of a scene |
 | **Line numbers** | Every fifth line of a scene. Turn them on or off in the **Script** menu |
@@ -92,7 +92,7 @@ Choose one from the **Script** menu, on any page. The exported HTML file has the
 |---------|---------|
 | **Actors** | Add, rename, recolour, sort and remove. Each shows their parts, lines, words and time on stage |
 | **Cast a character** | Pick an actor on the character's card. ⚠ in the list warns of a clash before you choose |
-| **Doubling conflicts** | Lists every actor who has to be two people on stage at the same time |
+| **Doubling conflicts** | Lists every actor who has to be two people on stage at the same time, or whose two characters both speak in a scene while one of them is off stage |
 | **Quick-change warnings** | Lists changes shorter than the time you set, with who, where and how long |
 | **Missing entrances and exits** | Listed scene by scene, because who meets whom depends on them |
 | **Can also play** | On a card: the other parts that fit this actor, and those that would clash |
