@@ -441,7 +441,7 @@ export default function CastingManager({ playId }: Props) {
                 into the second — creating an implicit comparison, contrast, or commentary. Classic
                 Shakespeare pairings: Ghost/Claudius (<em>Hamlet</em>), Theseus–Oberon / Hippolyta–Titania
                 (<em>A Midsummer Night&apos;s Dream</em>), Cordelia/Fool (<em>King Lear</em>),
-                Angelo/Claudio (<em>Measure for Measure</em>). Use Character Links to encode these
+                Angelo/Claudio (<em>Measure for Measure</em>). Use <strong>+ must double</strong> to encode these
                 choices before running Suggest.
               </p>
               <p>

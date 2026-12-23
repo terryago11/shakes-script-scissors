@@ -346,10 +346,11 @@ export default function HomePage() {
               {pendingPlay.title}
             </p>
             <form onSubmit={handleConfirmCreate}>
-              <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
+              <label htmlFor="project-name" className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
                 Project name
               </label>
               <input
+                id="project-name"
                 type="text"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}

@@ -156,7 +156,7 @@ This bypasses the login gate and is safe when only running on `localhost`. Do **
 
 ## Known Limitations
 
-**Song/dance duration is show-level only** — extra minutes assigned to a song or dance SD (via `+ time` in the script view) are added to the total show running time and each scene's duration in the Scenes & Pauses dashboard. They are *not* attributed to individual characters in the per-character stage-time panel, because on-stage tracking is driven by entrance/exit stage directions only and many Shakespeare scenes lack explicit entrance SDs. Treat song/dance durations as a show-level time budget.
+**Song/dance duration is show-level only** — extra minutes assigned to a song or dance SD (via `+ time` in Dashboard → Scenes & Pauses) are added to the total show running time and each scene's duration in the Scenes & Pauses dashboard. They are *not* attributed to individual characters in the per-character stage-time panel, because the text does not say who takes part in them. Treat song/dance durations as a show-level time budget.
 
 ---
 

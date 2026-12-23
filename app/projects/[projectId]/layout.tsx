@@ -842,30 +842,3 @@ function NavPrintButton({ onActivated }: { onActivated?: () => void }) {
     </button>
   );
 }
-
-/** Focus-mode toggle button — stays in the navbar */
-function NavFocusButton() {
-  const { scenes, activeSceneId, focusedSceneId, setFocusedSceneId } = useSceneJump();
-  if (scenes.length === 0) return null;
-
-  const isFocused = !!focusedSceneId;
-
-  function handleFocusToggle() {
-    if (isFocused) setFocusedSceneId(null);
-    else if (activeSceneId) setFocusedSceneId(activeSceneId);
-  }
-
-  return (
-    <button
-      onClick={handleFocusToggle}
-      title={isFocused ? "Exit focus" : "Focus current scene"}
-      className={`text-sm px-1.5 py-1 rounded border transition-colors ${
-        isFocused
-          ? "bg-amber-100 border-amber-300 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/40 dark:border-amber-800 dark:text-amber-400"
-          : "border-stone-200 text-stone-400 hover:border-stone-300 hover:text-stone-600 dark:border-stone-700 dark:text-stone-400 dark:hover:border-stone-600 dark:hover:text-stone-300"
-      }`}
-    >
-      {isFocused ? "◉" : "○"}
-    </button>
-  );
-}

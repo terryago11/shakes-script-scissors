@@ -40,6 +40,8 @@ ShakesScriptScissors is a **client-side-first** application with a minimal Next.
 |-------|--------------|-------|
 | `GET /api/plays` | Yes, when a password is set | Returns static list of play IDs and titles |
 | `GET /api/play/[playId]` | Yes, when a password is set | Returns parsed TEI play data; `playId` validated against allowlist — unknown IDs return 404 |
+| `POST /api/export/*` (casting sheet, cue scripts, Line Buddy, Word) | Yes, when a password is set | Returns the file; the body is checked against a schema, and nothing is kept |
+| `/api/auth/login`, `/api/auth/me` | No | Log in, and ask whether this browser is logged in |
 
 **Allowlist protection**: The `playId` parameter in `/api/play/[playId]` is validated against the `PLAYS` array in `FolgerClient.ts` before any external request is made. Arbitrary URLs cannot be injected.
 

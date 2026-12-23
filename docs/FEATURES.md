@@ -56,7 +56,7 @@ Click **✎ Edit** in the script to see these tools.
 | **Colours** | Red: less than in the full text. Green: more |
 | **One scene** | With focus on a scene, the panel counts only that scene |
 | **Stage time** | From a character's entrance to their exit, as written in the script. A moment counts once for an actor who plays two people at the same time |
-| **Missing entrances** | A notice lists characters who speak without an entrance, so that you can add one |
+| **Missing entrances and exits** | Someone with no entrance counts as on stage from the start of the scene, and with no exit until its end. A notice lists them scene by scene, and ⚠ marks the times, so that you can add the direction |
 | **Songs and dances** | Add minutes with **+ time** in Dashboard → Scenes & Pauses. They count for the scene and the show |
 | **Pauses** | Named, with a length in minutes, after any scene or part of a scene |
 | **Line numbers** | Every fifth line of a scene. Turn them on or off in the **Script** menu |
@@ -94,11 +94,11 @@ Choose one from the **Script** menu, on any page. The exported HTML file has the
 | **Cast a character** | Pick an actor on the character's card. ⚠ in the list warns of a clash before you choose |
 | **Doubling conflicts** | Lists every actor who has to be two people on stage at the same time |
 | **Quick-change warnings** | Lists changes shorter than the time you set, with who, where and how long |
-| **Characters without an entrance** | Listed apart, because nobody can tell whom they meet |
+| **Missing entrances and exits** | Listed scene by scene, because who meets whom depends on them |
 | **Can also play** | On a card: the other parts that fit this actor, and those that would clash |
 | **Must double** | Keep two characters with the same actor |
 | **Names** | Call a character something else in this draft. The new name appears everywhere |
-| **Mark for removal** | Set a character aside with ⚑. Dashboard → Integrity lists what is left of them |
+| **Mark for removal** | Set a character aside with ⚑. They cause no conflicts, and Dashboard → Integrity lists what is left of them |
 | **Suggest** | Finds the smallest cast, or a cast of the size you ask for. **Replace** casts every part again; **Extend** keeps your cast and fills the rest. Below the smallest number, it lists the clashes and quick changes that come with it |
 | **Unassign all** | Takes all parts away at once |
 | **Low stage time** | ⚠ beside actors with less time on stage than the minimum in Settings |

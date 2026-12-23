@@ -75,7 +75,7 @@ On a small screen, the bar shows icons without names, and Edit, Find and Print a
 - Click **Clear filter** to see everything again.
 
 **Who is on stage**
-- Click **On Stage** at the top of the panel on the right. It lists who is on stage at some point in the scene you are reading, and who plays them. People stay in the list from scene to scene until they exit or the act ends.
+- Click **On Stage** at the top of the panel on the right. It lists who is on stage at some point in the scene you are reading, and who plays them.
 
 **Find words**
 1. Press **Cmd+F** (Mac) or **Ctrl+F** (Windows, Linux), or click the magnifying glass.
@@ -146,7 +146,7 @@ Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 - **⟳ sync exits**, on an exit, fills in everyone who is on stage at that moment.
 - **⟳ sync entrances**, on an entrance, adds people who exit later in the scene but never entered it.
 
-**Add a stage direction**: point at the gap between two speeches and click **+ Insert SD**. Write the direction, choose **Business**, **Entrance**, **Exit** or **Delivery**, choose the characters for an entrance or an exit, and click **Insert**. The new direction is marked "inserted". With **⊕ Edit SDs** chosen, it has **✎ edit** and **✕ remove** buttons.
+**Add a stage direction**: point at the gap between two speeches, or above the first one of the scene, and click **+ Insert SD**. Write the direction, choose **Business**, **Entrance**, **Exit** or **Delivery**, choose the characters for an entrance or an exit, and click **Insert**. The new direction is marked "inserted". With **⊕ Edit SDs** chosen, it has **✎ edit** and **✕ remove** buttons.
 
 **The note beside a name**, such as *aside*: click **✎** to change it, or **+ note** to add one.
 
@@ -157,7 +157,7 @@ Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 3. Click the name in the box and choose another character. You can also add a second speaker with **＋ add**, or give the speech to everyone on stage with **→ ALL**.
 4. Click **✓**.
 
-The old name is struck through in red, and the new one is green. **↺ orig** in the same box goes back to the printed speaker. In the counts, the lines left now belong to the new speaker, and the original count stays with the old one.
+The old name is struck through in red, and the new one is green. A speech for everyone on stage is headed "ALL" in the script and in every export. **↺ orig** in the same box goes back to the printed speaker. In the counts, the lines left now belong to the new speaker, and the original count stays with the old one.
 
 ⚠ beside a name in the list means that this character never enters in your draft.
 
@@ -173,7 +173,7 @@ The arrow buttons on the first and last line of a speech (**⊕⇥** and **⇤**
 
 ### Inserting text
 
-**A new speech**: choose **+ Insert**, point at the gap between two speeches and click **+ Insert here**. Choose the character, write the lines, and click **Insert**. The speech is marked "inserted" and has a green edge. While **+ Insert** is chosen, **✎ edit** and **✕ remove** are beside it. New speeches count in line counts, running time and cue scripts.
+**A new speech**: choose **+ Insert**, point at the gap between two speeches, or above the first one of the scene, and click **+ Insert here**. Choose the character, write the lines, and click **Insert**. The speech is marked "inserted" and has a green edge. While **+ Insert** is chosen, **✎ edit** and **✕ remove** are beside it. New speeches count in line counts, running time and cue scripts.
 
 To add words to a line that is there already, see [Word-Level Editing](#3-word-level-editing).
 
@@ -193,11 +193,9 @@ To say how long a song or a dance lasts, see [Running time](#running-time).
 - **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. Added words are green and underlined.
 - **Change words you added**: with **+ Insert** chosen, click them.
 - **Remove words you added**: with **+ Insert** chosen, point at them and click the small **×**.
-- **Replace a word**: add the new word beside it first, and then cut the old one.
+- **Replace a word**: cut it, choose **+ Insert**, and click on the word you cut. What you type goes in its place.
 
-You can add words to a line once, in one place, and only while nothing in that line is cut. That is why the new word comes first. If a line does not respond to your click, use **↺ Restore** on the speech and start again.
-
-The Standard view shows cut and added words. The Clean view shows the finished text.
+The Standard view shows cut and added words. The Clean view shows the finished text. To add words to a line that has cut words, use the Standard view.
 
 ---
 
@@ -229,15 +227,21 @@ If a song or dance has no bar, mark it first with the [♪⊛ Song/Dance](#songs
 
 **Intervals** are added on the same page; see [Scenes & Pauses](#tab-1--scenes--pauses).
 
-**Time on stage** runs from a character's entrance to their exit, whether or not they speak. It follows only the entrances and exits written in the script: speaking puts nobody on stage. Everyone still on stage leaves when the scene ends. An actor who plays two people on stage at the same moment has that moment counted once.
+**Time on stage** runs from a character's entrance to their exit, whether or not they speak. It follows the entrances and exits written in the script. Someone in a scene with no entrance counts as on stage from its start, and someone with no exit until its end. Nobody is carried over to the next scene. An actor who plays two people on stage at the same moment has that moment counted once.
 
-**Characters who speak without an entrance.** In some scenes the text gives someone lines but never says that they enter. Brutus and Cassius in *Julius Caesar* 4.3 are an example: they stay on from the scene before. The app then counts no time for them there. When you choose **Time** on the Dashboard, a notice with ⚠ says how many there are; click it to see who and where. To fix it:
+**Missing entrances and exits.** Many scenes leave some of them out. The app then assumes the rule above, and warns you, because you may want to write the direction yourself. Brutus and Cassius in *Julius Caesar* 4.3 are an example: the scene never says that they enter. When you choose **Time** on the Dashboard, a notice with ⚠ says how many directions are missing; click it to see who and where. The same ⚠ stands beside each time that depends on one. The notice has three lists:
+
+- **No written entrance**: counted as on stage from the start of the scene.
+- **No written exit**: counted as on stage until the end of the scene.
+- **Speaks after leaving or before entering**: counted as off stage while they speak.
+
+To add a direction:
 
 1. Open the scene in the script, and choose **✎ Edit**, then **⊕ Edit SDs**.
-2. On an entrance near the start of the scene, pick the character from the **+ add** list.
-3. If the scene has no entrance there, point at the gap below its first speech, click **+ Insert SD**, choose **Entrance**, and choose the character.
+2. On an entrance or exit in the right place, pick the character from the **+ add** list.
+3. If there is none, point at the gap where it belongs, click **+ Insert SD**, choose **Entrance** or **Exit**, and choose the character. For someone who is on from the start, use the gap above the first speech.
 
-Leave out anyone who is only heard from off stage. They need no time on stage, and you can ignore the notice about them.
+If someone is only heard from off stage, click **+ note** beside their name in the script and write *[within]*. They then need no entrance.
 
 ### Line numbers
 
@@ -304,7 +308,7 @@ The cast belongs to the project: all drafts share it. To keep more than one, see
 
 The app helps you to double:
 
-- **⚠** before a name in the list means that this actor already plays someone who meets this character on stage, or who may meet them.
+- **⚠** before a name in the list means that this actor already plays someone who meets this character on stage. It also appears when both speak in a scene and one of them does so while off stage, so that the script does not say whether they meet.
 - **Doubling Conflicts**, above the cards, lists every actor who has to be two people on stage at the same time.
 - **▸ … can also play**, on a card, lists the parts that would fit this actor, and the parts that would clash.
 
@@ -321,11 +325,11 @@ A card also shows how many lines and words the character has, and how long they 
 
 ### Character aliases
 
-To call a character something else in your production, click the name on the card, type the new one and press **Enter**. The printed name stays beside it in brackets. The new name appears in the script, the cue scripts and the exports of this draft.
+To call a character something else in your production, click the name on the card or the pencil beside it, type the new one and press **Enter**. The printed name stays beside it in brackets. The new name appears in the script, the cue scripts and the exports of this draft.
 
 ### Marking a character for removal
 
-On the character's card, point at the name and click **⚑** beside it. The character turns grey and Suggest leaves them out. Nothing is cut by this. Dashboard → **Integrity** lists the speeches and directions they still have.
+On the character's card, point at the name and click **⚑** beside it. The character turns grey, Suggest leaves them out, and they cause no conflicts or quick-change warnings. If they had an actor, it stays noted for when you click the flag again. Nothing is cut by this. Dashboard → **Integrity** lists the speeches and directions they still have.
 
 ### Character links
 
@@ -344,16 +348,13 @@ In Auditions, the pairs you change belong to the cast option you are working on.
    - **Extend** — keep the cast, and fill the parts nobody plays yet.
 4. Read the preview, and click **Apply** or **Dismiss**.
 
-Suggest never gives one actor two characters who are on stage together, who leave too little time to change, or who both speak in a scene where one of them has no entrance (then nobody can tell whether they meet). Must-double pairs always go together.
+Suggest never gives one actor two characters who are on stage together, who leave too little time to change, or who both speak in a scene where one of them is off stage (then nobody can tell whether they meet). Must-double pairs always go together. Characters with the same name, such as a messenger in two acts, share an actor where that causes no clash and costs no extra actor.
 
 If you ask for fewer actors than the smallest number, some of this cannot be avoided. The preview lists the pairs that share an actor although they meet, and the quick changes that leave too little time. If you ask for more actors than there are parts, it says so.
 
-### Characters without an entrance
+### Missing entrances and exits
 
-Some of the original texts leave entrances out. The First to Fourth Plebeians in *Julius Caesar* 3.3 speak, but no direction brings them on. The app knows who meets whom only from entrances and exits, so a notice under **Doubling Conflicts** lists characters who speak while they are off stage, scene by scene. It separates those who never enter the scene from those who speak before they come on.
-
-- If the character is on stage, add them to an entrance. [Running time](#running-time) has the steps.
-- If the character is only heard from off stage, or calls out just before coming on, do nothing.
+The app knows who meets whom only from entrances and exits. Where the script leaves one out, it assumes that the character is there from the start of the scene or until its end. A notice under **Doubling Conflicts** lists these characters scene by scene. It is the same list as on the Dashboard; [Running time](#running-time) says what it means and how to add a direction.
 
 ### Auditions — comparing cast options
 
@@ -426,7 +427,7 @@ A table of scenes and characters, with the lines, words or time of each characte
 - Click a scene to see only the characters in it.
 - You can choose several of each. Click one again, or **Clear**, to go back.
 
-A dot means that the character has nothing in that scene. ⚠ means that they speak there, but no entrance brings them on. A few speeches in the original texts name no speaker; they stand under "Unattributed".
+A dot means that the character has nothing in that scene. ⚠ beside a time means that an entrance or exit is missing there, so the time is not certain. A few speeches in the original texts name no speaker; they stand under "Unattributed".
 
 ### Tab 3 — Charts
 
@@ -454,8 +455,7 @@ A first list of props for your stage manager, found in the stage directions and 
 Loose ends in the draft. Click a heading to open it.
 
 - **Entrance/Exit Checks**
-  - *Missing Exit Stage Directions*: characters who come on but never leave. They count as on stage until the scene ends.
-  - *Missing Entrance Stage Directions*: characters who speak without an entrance. [Running time](#running-time) says how to fix it.
+  - *Missing Entrances and Exits*: scene by scene, the same list as in the notice. [Running time](#running-time) says how to add them.
   - *Presence-only*: characters who come on but have nothing left to say.
   - *Nearly cut*: characters with fewer than 10 lines left.
 - **Removed / Flagged Characters** — characters you marked for removal or cut completely, and what is still left of them. **× Unmark** takes the mark away.

@@ -87,13 +87,13 @@ Who is on stage is worked out for each scene on its own, always by `StageTracker
 What that means in practice:
 
 - "In a scene" means that they speak there, or that their first direction is an exit. Being named in another direction is not enough.
-- Whoever has an entrance is on stage from there, also when they call out before it (Macbeth in 2.2).
-- A speech marked "[within]" is spoken off stage and puts nobody on.
+- Whoever has an entrance is on stage from there, also when they call out before it (Macbeth in 2.2). Whoever has left is off stage until their next entrance, also when they speak.
+- A speech with the note "[within]", "[beneath]" or "[off stage]" is heard from off stage and puts nobody on. Notes the director edits count too.
 - Members move with their group: "Enter Watch" brings on the First Watchman, unless a direction names him. The ids of the texts say who belongs to which group (`#WATCHMEN.0.1_Rom` to `#WATCHMEN_Rom`).
 - The rules apply to the script after the cut. If a speaker's entrance is cut, they are on from the start. A silent character whose entrance is cut is not there, unless an exit of theirs is left.
 - The original time follows the same rules in the uncut text, without the director's edits.
 
-**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene; the Dashboard, its Integrity tab and the Casting page show the list, and times that rest on an assumption carry a ⚠. Once the director adds a direction, rule 1 applies and the warning goes. `speakersOffStage` lists who speaks from off stage.
+**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene, and also whoever speaks while off stage without a note that says so, such as the Jailer after his exit in *The Two Noble Kinsmen* 5.2. The Dashboard, its Integrity tab and the Casting page show the list, and times that depend on a missing direction carry a ⚠. Once the director adds the direction or the note, the warning goes. An entrance can be inserted above the first speech of a scene (`sceneTop`). `speakersOffStage` lists everyone who speaks from off stage, with or without a note.
 
 - Time accumulates for **all characters on stage** per speech, not just the speaker
 - Adding a character to an SD → their cut stage time increases; original unchanged
@@ -132,15 +132,15 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 ### Quick-change warnings (`lib/cuts/QuickChangeEngine.ts`)
 
-`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). A gap starts when the last character an actor has on stage leaves it, and ends at the actor's next entrance; when that is the same character, there is nothing to change. Each `QuickChangeWarning` carries the two characters, `exitLocation`/`enterLocation` (`Act 1, scene 2: ~l.47`) and `gapMinutes`. The line number counts every speech of the scene up to that point regardless of cut status, to match the printed text.
+`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). A gap starts when the last character an actor has on stage leaves it, and ends at the actor's next entrance; when that is the same character, there is nothing to change. Each `QuickChangeWarning` carries the two characters, `exitLocation`/`enterLocation` (`Act 1, scene 2: ~l.47`, or `at the start`) and `gapMinutes`. The line number counts every speech of the scene up to that point regardless of cut status, to match the printed text.
 
 ## Minimum Cast Suggestion (`lib/cuts/CastingUtils.ts`)
 
-`suggestMinimumCast(chars, limits, options)`, a greedy graph colouring (DSATUR):
+`suggestMinimumCast(chars, limits, options)`, graph colouring (DSATUR):
 
-1. Characters who must share an actor (`links`) become one part, whatever the limits say. Characters of the same name, such as a messenger in two acts, become one part too, but only where that breaks no limit
+1. Characters who must share an actor (`links`) become one part, whatever the limits say. Characters of the same name, such as a messenger in two acts, become one part too, but only where that breaks no limit and costs no extra actor
 2. A part linked to someone already cast goes to that actor (`joins`)
-3. The other parts: next is always the one that has a limit with most of the actors so far (between equals, the one with most lines). It goes to the actor with the fewest lines among those it has no limit with, or else to a new actor. This gives `naturalMinimum`. In every uncut play no smaller cast is possible; after heavy cuts it can now and then be one too many
+3. The other parts: next is always the one that can go to the fewest of the actors so far (between equals, the one with most limits). It goes to the actor with the fewest lines among those it has no limit with, or else to a new actor. Then the same is tried with one actor fewer, stepping back to try other actors, until that fails or `MAX_PLACEMENTS` is reached. This gives `naturalMinimum`. In all 38 uncut plays no smaller cast is possible; after heavy cuts it can now and then be one too many
 4. Fewer actors wanted: merge the two groups with the least shared time, again and again. More wanted: the actor with most parts gives up their second largest
 5. `conflicts` lists every doubled pair who meet, or may. For the costume changes, `SuggestPanel` runs `computeQuickChanges` on the suggested cast, so its preview lists what the page will show after Apply
 
