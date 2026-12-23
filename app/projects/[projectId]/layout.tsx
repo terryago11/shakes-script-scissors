@@ -695,7 +695,7 @@ const TOOL_CONFIG: Record<Exclude<EditTool, "none">, { icon: string; label: stri
   restore:  { icon: "↺",        label: "Restore",       desc: "Click ↩ on any speech to restore it. Use ↩ restore all on any scene header to restore every cut in that scene at once." },
   "edit-sds": { icon: "⊕",     label: "Edit SDs",      desc: "Edit character lists on entrance/exit SDs, sync exits/entrances, and insert new stage directions between units." },
   reassign: { icon: "⇄",        label: "Reassign",      desc: "Click a character name to reassign that speech to another character." },
-  split:    { icon: "⌥",        label: "Split/Indent",  desc: "Click anywhere within a line to split at a word, or click ✂ between lines for a clean split. Use ⇤/⊕ buttons on first/last lines of a speech to toggle shared-verse indentation." },
+  split:    { icon: "⌥",        label: "Split/Indent",  desc: "Click the word that the second part should begin with, or click ✂ to split between two lines. Use ⇤/⊕ buttons on first/last lines of a speech to toggle shared-verse indentation." },
   "song-dance": { icon: "♪⊛",  label: "Song/Dance",    desc: "Toggle ♪ song / ⊛ dance flags on existing stage directions. Click any line to toggle it as a sung line." },
 };
 

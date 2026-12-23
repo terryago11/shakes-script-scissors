@@ -83,6 +83,8 @@ On a small screen, the bar shows icons without names, and Edit, Find and Print a
 3. Press **Enter** for the next match and **Shift+Enter** for the one before, or use the arrows.
 4. Press **Esc** to close.
 
+Plain quotes and letters without accents are enough: 'tis finds ’Tis, and unimproved finds unimprovèd.
+
 **Signs in the script**
 - ♪ and violet text: sung
 - ⊛ in cyan: danced, or a dumb show
@@ -115,7 +117,7 @@ Click **✎ Edit**. The bar turns red, and the **✂ Cut** tool is ready.
 
 ### Making cuts
 
-**With the mouse**: with **✂ Cut** chosen, drag across the text and let go. That text is cut: it turns red and is struck through. You can drag across several speeches. Stage directions in between are not cut; use **⊕ Edit SDs** for those.
+**With the mouse**: with **✂ Cut** chosen, drag across the text and let go. That text is cut: it turns red and is struck through. You can drag across several speeches, and let go beside the text: the cut ends in the line where the pointer is. Stage directions in between are not cut; use **⊕ Edit SDs** for those.
 
 **A whole speech**: point at the speech and click **✂ cut** beside the speaker's name.
 
@@ -146,7 +148,7 @@ Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 - **⟳ sync exits**, on an exit, fills in everyone who is on stage at that moment.
 - **⟳ sync entrances**, on an entrance, adds the people for whom the scene has no entrance, unless they have already spoken.
 
-**Add a stage direction**: point at the gap between two speeches, or above the first one of the scene, and click **+ Insert SD**. Write the direction, choose **Business**, **Entrance**, **Exit** or **Delivery**, choose the characters for an entrance or an exit, and click **Insert**. The new direction is marked "inserted". With **⊕ Edit SDs** chosen, it has **✎ edit** and **✕ remove** buttons.
+**Add a stage direction**: point at the gap between two speeches, or above the first one of the scene, and click **+ Insert SD**. Write the direction. From words such as Enter, Exit or Exeunt, and from the names in it, the app chooses the type (**Business**, **Entrance**, **Exit** or **Delivery**) and the characters. Check them, change them if you need to, and click **Insert**. After “They exit” or “Exeunt” you choose the characters yourself. The new direction is marked "inserted". With **⊕ Edit SDs** chosen, it has **✎ edit** and **✕ remove** buttons.
 
 **The note beside a name**, such as *aside*: click **✎** to change it, or **+ note** to add one.
 
@@ -164,10 +166,10 @@ The old name is struck through in red, and the new one is green. A speech for ev
 ### Splitting speeches
 
 1. Choose **⌥ Split/Indent**.
-2. Click in a line, at the word where the second part should begin. To split between two lines, click the **✂** that appears between them.
+2. Click the word that the second part should begin with. It can also be a word you added; words you added before it stay in the first part. To split between two lines, click the **✂** that appears between them.
 3. To give one part to someone else, choose **⇄ Reassign** and click its speaker's name.
 
-To join the two again, point at the second part and click **↩ merge**.
+To join a part to the one before it, point at it and click **↩ merge**. This also works when the part is cut.
 
 The arrow buttons on the first and last line of a speech (**⊕⇥** and **⇤**) indent the line, or take the indent away, to show that two speakers share a line of verse.
 
@@ -181,7 +183,7 @@ If a scene is divided into parts, what you insert above a "Part B" line stays ab
 
 ### Songs and dances
 
-Choose **♪⊛ Song/Dance**. Click **♪ song** or **⊛ dance** under a stage direction to mark it, and again to unmark it. Click a line to mark it as sung.
+Choose **♪⊛ Song/Dance**. Click **♪ song** or **⊛ dance** under a stage direction to mark it, and again to unmark it. Click a line to mark it as sung, and again to unmark it.
 
 To say how long a song or a dance lasts, see [Running time](#running-time).
 
@@ -190,12 +192,12 @@ To say how long a song or a dance lasts, see [Running time](#running-time).
 ## 3. Word-Level Editing
 
 - **Cut a word**: choose **✂ Cut** and drag across it.
-- **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. Added words are green and underlined.
+- **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. The app adds the spaces around them. Added words are green and underlined.
 - **Change words you added**: with **+ Insert** chosen, click them.
 - **Remove words you added**: with **+ Insert** chosen, point at them and click the small **×**.
-- **Replace a word**: cut it, choose **+ Insert**, and click on the word you cut. What you type goes in its place.
+- **Replace words**: cut them, choose **+ Insert**, and click on what you cut. What you type goes in its place. This also works on a whole line or a whole speech that is cut: then only the words you type are spoken.
 
-The Standard view shows cut and added words. The Clean view shows the finished text. To add words to a line that has cut words, use the Standard view.
+The Standard view shows cut and added words. The Clean view shows the finished text.
 
 ---
 
@@ -211,7 +213,7 @@ The panel on the right of the script shows what is left after your cuts. On a sm
 
 Red means less than in the full text, and green means more. Someone's time on stage grows, for example, when you add them to an entrance.
 
-A line that two speakers share counts once for each of them. A line that is partly cut still counts as one.
+A line that two speakers share counts once for each of them. A line that is partly cut still counts as one, and so does a line that a stage direction interrupts or that you split in the middle. If you give the two halves to different speakers, each of them has a line.
 
 ### Running time
 
@@ -239,7 +241,7 @@ To add a direction:
 
 1. Open the scene in the script, and choose **✎ Edit**, then **⊕ Edit SDs**.
 2. On an entrance or exit in the right place, pick the character from the **+ add** list.
-3. If there is none, point at the gap where it belongs, click **+ Insert SD**, choose **Entrance** or **Exit**, and choose the character. For someone who is on from the start, use the gap above the first speech.
+3. If there is none, point at the gap where it belongs, click **+ Insert SD** and write it, for example “Enter Brutus and Cassius”. Check that **Entrance** or **Exit** and the right characters are chosen. For someone who is on from the start, use the gap above the first speech.
 
 If someone is only heard from off stage, click **+ note** beside their name in the script and write *[within]*. They then need no entrance.
 
@@ -248,7 +250,7 @@ If someone is only heard from off stage, click **+ note** beside their name in t
 Every fifth line of a scene has a number at the right, to compare with a printed script.
 
 - **Standard** counts all lines, also the cut ones, so the numbers match the full text.
-- **Clean** counts only the lines that are left.
+- **Clean** counts only the lines that are left, and the lines you added.
 - **Side by side** has separate numbers in each column.
 
 To hide them, open the **Script** menu and click **Line numbers**. The same choice is used for the Word export.
@@ -287,7 +289,7 @@ Open the **Script** menu and choose:
 
 - **Standard** — the whole text, with your cuts struck through in red. This is the view to work in.
 - **Clean** — only what is left. Use it to read your version through.
-- **Side by side** — your version on the left, the original text on the right. The **Left** and **Right** lists at the top change what each side shows, so you can also compare two drafts. Pauses stand in the column of the draft that has them. The panel on the right and the list of scenes are hidden here.
+- **Side by side** — your version on the left, the original text on the right. The **Left** and **Right** lists at the top change what each side shows, so you can also compare two drafts. Pauses stand in the column of the draft that has them. The two lists and the list of scenes stay in sight while you scroll. The panel on the right is hidden here.
 
 **Line numbers**, in the same menu, turns the numbers on and off.
 
@@ -350,7 +352,7 @@ In Auditions, the pairs you change belong to the cast option you are working on.
 
 Suggest never gives one actor two characters who are on stage together, who leave too little time to change, or who both speak in a scene where one of them is off stage (then nobody can tell whether they meet). Must-double pairs always go together, unless you use Extend and the two are already cast with different actors. Characters with the same name, such as a messenger in two acts, share an actor where that causes no clash and costs no extra actor. If you ask for as many actors as there are characters, they go to different actors.
 
-If you ask for fewer actors than the fewest found, some of this cannot be avoided. The preview lists the pairs that share an actor although they meet, and the quick changes that leave too little time. If you ask for more actors than there are parts, it says so.
+If you ask for fewer actors than the fewest found, some of this cannot be avoided. Suggest then looks for a cast whose characters share little time on stage. It does not try every possible cast, so you may still find a better one by hand. The preview lists the pairs that share an actor although they meet, and the quick changes that leave too little time. If you ask for more actors than there are parts, it says so.
 
 ### Missing entrances and exits
 
@@ -440,7 +442,7 @@ A dot means that the character has nothing in that scene. ⚠ beside a time mean
 
 ### Tab 4 — Rehearsal
 
-- **By Actor** — each actor's scenes, for planning calls. Type in **Filter actors/characters…** to find one.
+- **By Actor** — each actor's scenes after your cuts, for planning calls. Scenes where they are on stage without speaking are listed too, with "no lines". Type in **Filter actors/characters…** to find one.
 - **Suggested Rehearsal Blocks** — scenes that need mostly the same people, grouped so that you call as few people as possible. Each block shows its length, the actors to call and the scenes. **★ Full company** is a block that needs everyone.
   - **By character** or **By actor**: choose **By actor** once the play is cast, so that doubling is taken into account.
   - **Scenes** or **Sub-scenes** appears once you have divided a scene. **Sub-scenes** plans with your parts. Otherwise the app itself divides a scene wherever several people come on together, so "Part B" in a block need not be your Part B.
@@ -570,6 +572,8 @@ The question shows when each was last changed, and which is newer.
 
 **The home page** lists the projects in the app. Click one to open it. **↓ Save** saves its file, and **× Delete** removes it after you confirm. **↓ Save all** puts all of them in one ZIP file; unzip it before you open a project from it. **Delete all** removes every project.
 
+A project that can no longer be read has "(damaged)" after its name. **↓ Save** still saves its data, and you can open your last backup in its place.
+
 **More than one tab**: you can have the script open in one tab and Casting in another. Each picks up what the other saves.
 
 ### ⚠️ Storage risks
@@ -583,7 +587,7 @@ You lose the projects in the app if:
 
 So save a file regularly.
 
-If the app has no room left, a red notice says that your latest changes are not saved. Click **Download backup** in the notice first. Then delete projects you no longer need on the home page.
+If the app has no room left, a red notice says that your latest changes are not saved. Click **Download backup** in the notice first, or **↓ Save** on the home page: both have your latest changes. Then delete projects you no longer need on the home page.
 
 ---
 

@@ -21,6 +21,8 @@ components/
   ScriptEditor/
     ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; strip with the scene list and focus mode; [Info]/[On Stage] sidebar tabs
     useCutSelection.ts      ← turns a mouse or touch selection into cuts
+    DraftPickers.tsx        ← side by side: the bar with the Left and Right lists
+    LineNumber.tsx          ← the number beside every fifth line, for printed and added speeches
     ActBlock.tsx            ← collapsible act; filters by character/focus
     SceneBlock.tsx          ← collapsible scene, insert zones, restore-all button
     SpeechBlock.tsx         ← speech unit, line-level cuts, word-level edits, speech reassignment, running line counter
@@ -49,7 +51,9 @@ components/
 
 Every edit is saved to `localStorage` at once. `StoredCopy` remembers the stored text its tab last read or wrote, so different text there means that another tab saved. The tab then takes that version over (`SYNC`): on the `storage` event, when it becomes visible, and before every edit. `save` never writes over text the tab has not taken over. When a save fails, the edits stay in memory, `UnsavedNotice` offers a backup, and the save is tried again at the next edit, at a change in another tab, and when a project is deleted.
 
-Stored projects are not checked against the Zod schema in `projectIO.ts`, which is for files: whatever an earlier version stored must keep opening.
+The home page lists the open project from memory while its edits are not stored, and its backups have them too (`exportStoredProjects`).
+
+Stored projects are checked against `ProjectSchema` in `projectIO.ts`, the same check as for files. One that fails is shown as damaged: its text stays in storage and can be downloaded, and nothing is deleted. So the schema must accept everything an earlier version could store.
 
 ## TEI Parsing Notes
 
@@ -105,9 +109,9 @@ What that means in practice:
 
 CutEngine is the single source of truth for every line/word count exposed to UI. Two layers protect that invariant:
 
-1. **Runtime check** — `lib/cuts/countIntegrityCheck.ts` runs on every dashboard render. It cross-checks that `lineCounts.byCharacterByScene` and `lineCounts.byUnit` reconcile with the canonical `byCharacter` / `words.byCharacter` totals. On failure it logs `[CountIntegrity]` to the console with the discrepancy list — it does **not** throw, so a regression surfaces in dev/QA without crashing user dashboards.
+1. **Runtime check** — `lib/cuts/countIntegrityCheck.ts` runs on every dashboard render. It cross-checks the counts of characters by unit and by scene, of actors by unit, of the whole play by unit, act and scene, and of the parts of scenes against the totals. On failure it logs `[CountIntegrity]` to the console with the discrepancy list — it does **not** throw, so a regression surfaces in dev/QA without crashing user dashboards.
 
-2. **Offline regression harness** — `scripts/audit-counts.ts` (run via `npm run audit-counts`) loads Hamlet, builds 6 synthetic Cut variants covering the matrix below, runs `computeCuts` + `runCountIntegrityCheck` on each, and exits non-zero on any discrepancy:
+2. **Offline regression harness** — `scripts/audit-counts.ts` (run via `npm run audit-counts`) loads Hamlet, builds 9 synthetic Cut variants covering the matrix below, runs `computeCuts` + `runCountIntegrityCheck` on each, and exits non-zero on any discrepancy:
 
 | Pass | Cut state |
 |------|-----------|
@@ -117,8 +121,15 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 | P4 | Word-level edits (`speechEdits`) |
 | P5 | Reassignments (`speechReassignments`) |
 | P6 | Combined |
+| P7 | Speeches split in the middle of a line |
+| P8 | Halves of a line given to different speakers, or one half cut |
+| P9 | Scenes divided between the halves of a line |
 
-**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add a 7th/8th pass if a new cut surface is introduced. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
+In every pass the audit also counts the printed lines itself and compares them with the counts and with `buildSceneView`. The length of the full text must be the same in every pass.
+
+A printed line is one line. `ResolvedSpeech.lineCounts` holds the lines of a unit. Never use `lines.length` or `lineCount` of a part: the halves of a divided line would count twice.
+
+**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add another pass if a new cut surface is introduced. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
 
 ## Doubling Limits (`lib/cuts/CastingUtils.ts`)
 
@@ -141,7 +152,7 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 1. Characters who must share an actor (`links`) become one part, whatever the limits say. Characters of the same name, such as a messenger in two acts, become one part too, but only where that breaks no limit and costs no extra actor
 2. With `alreadyCast`, what an actor plays already is one part that never moves. The other parts can go to these actors too (`joins`), or to new ones (`groups`). `chars` must hold everyone, also those already cast, and `desiredActorCount` counts all actors
 3. The other parts: `shareOut` searches for one number of actors. Next is always the part that can go to the fewest actors. Parts that clash with fewer others than there are actors always find a place, so they go last. When nobody can take a part, it steps back to the last part that is in the way, until everything was tried or `MAX_LOOKS` is reached. It tries two orders: the actor with the fewest lines first, then the first who fits. Then the same with one actor fewer. This gives `fewestActors`. In all 38 uncut plays no smaller cast is possible. Compared with an exhaustive search (December 2026), Replace was one actor too high in 1 of 8,351 cut scripts, and Extend in 19 of 33,404 casts. So the page says "fewest found", not "minimum"
-4. Fewer actors wanted: merge the two groups with the least shared time, again and again. More wanted: the actor with most parts gives up their second largest; when there are no more parts, characters with one name are separated
+4. Fewer actors wanted: merge the two groups with the least shared time, again and again. Then move one part at a time to the actor where it costs least, for as long as that lowers the shared minutes or, where they are equal, the number of limits. Parts already cast stay, linked parts move together, and no actor is left without a part. More wanted: the actor with most parts gives up their second largest; when there are no more parts, characters with one name are separated
 5. `conflicts` lists every doubled pair who meet, or may. For the costume changes, `SuggestPanel` runs `computeQuickChanges` on the suggested cast, so its preview lists what the page will show after Apply
 
 ## Cast and Cast Options (`lib/project/castOptions.ts`)
@@ -184,7 +195,7 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 ## Running Line Counter
 
-Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean mode: kept lines only. Diff mode: left = kept, right = all. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
+Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean and Side by side: the lines left, added lines included. `LineNumber.tsx` shows it for printed and added speeches. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
 
 ## MetricContext (`lib/ui/MetricContext.tsx`)
 

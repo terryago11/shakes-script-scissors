@@ -41,7 +41,7 @@ Click **✎ Edit** in the script to see these tools.
 | **Edit SDs** | Cut, reword or add stage directions, and change the note beside a speaker's name |
 | **Who enters and exits** | Add or remove names on any entrance or exit. **⟳ sync exits** adds everyone who is on stage; **⟳ sync entrances** adds those for whom the scene has no entrance |
 | **Reassign** | Give a speech to another character, to several, or to everyone on stage. The original count stays with the printed speaker |
-| **Split/Indent** | Divide a speech at any word or line. Then give either part to someone else with Reassign. Indent a shared line of verse, or take the indent away |
+| **Split/Indent** | Divide a speech at any word, also one you added, or between two lines. Then give either part to someone else with Reassign. Indent a shared line of verse, or take the indent away |
 | **Song/Dance** | Mark a stage direction as ♪ song or ⊛ dance, and a line as sung |
 | **Undo and redo** | 20 steps, until you change to another draft or reload the page |
 | **Go from edit to edit** | The arrows in the red bar go through the changes of the tool you are using. With Restore, they go through all changes |
@@ -80,7 +80,7 @@ Click **✎ Edit** in the script to see these tools.
 |------|-------------|
 | **Standard** | The whole text, with cuts struck through in red |
 | **Clean** | Only what is left |
-| **Side by side** | Your version on the left and the original on the right, or two drafts beside each other. For reading only: **✎ Edit** goes to Standard |
+| **Side by side** | Your version on the left and the original on the right, or two drafts beside each other. For reading only: **✎ Edit** goes to Standard. The lists of drafts and scenes stay in sight |
 
 Choose one from the **Script** menu, on any page. The exported HTML file has the same three.
 
@@ -170,7 +170,7 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 | Feature | Details |
 |---------|---------|
 | **Find in script** | **Cmd+F** (Mac) or **Ctrl+F** (Windows, Linux), or the magnifying glass |
-| **Where it looks** | Speeches, names, stage directions and notes, with your changes. In the Clean view it leaves out what is cut |
+| **Where it looks** | Speeches, names, stage directions and notes, with your changes. In the Clean view it leaves out what is cut. Plain quotes and letters without accents find the printed ones |
 | **Find in a cue script** | The same keys on the Cue Scripts page |
 
 ---
