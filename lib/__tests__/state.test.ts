@@ -130,9 +130,16 @@ test("a project from version 1 with one speaker per reassigned speech opens from
 });
 
 test("damaged stored data is told apart from a missing project", () => {
-  localStorage.setItem("sss_project_p", '{"id":"p","cuts":[{');
-  assert.equal(loadProjectFromStorage("p"), null);
-  assert.notEqual(readStoredText("p"), null);
+  const good = JSON.stringify(makeProject());
+  const damaged = [
+    good.slice(0, -20), "null", good.replace('"cutMap":{}', '"cutMap":null'), good.replace('"updatedAt":"2026-01-01"', '"updatedAt":5'),
+    ...[null, "x", { unitId: "s1", ops: null }].map((edit) => JSON.stringify(makeProject({ cuts: [makeCut({ speechEdits: { s1: edit as never } })] }))),
+  ];
+  for (const text of damaged) {
+    localStorage.setItem("sss_project_p", text);
+    assert.equal(loadProjectFromStorage("p"), null, text);
+    assert.equal(readStoredText("p"), text, "it is still there to download");
+  }
   assert.equal(readStoredText("other"), null);
   assert.deepEqual(listStoredProjectIds(), ["p"]);
 });

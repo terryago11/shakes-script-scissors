@@ -1,5 +1,5 @@
 import type { Project } from "@/types/project";
-import { download, importProjectFromJson, projectFile } from "./projectIO";
+import { download, importProjectFromJson, projectFile, ProjectSchema } from "./projectIO";
 import { exportDateSuffix } from "./projectUtils";
 import { upgradeProject } from "./upgradeProject";
 
@@ -34,11 +34,11 @@ export function loadProjectFromStorage(projectId: string): Project | null {
   return text === null ? null : parseStored(text, projectId);
 }
 
-/** Projects of every earlier version must keep opening, so this checks only what nothing works without. */
+/** Null when it is damaged. Only what a file may hold is opened, because anything else can stop the pages from working. */
 function parseStored(text: string, projectId: string): Project | null {
   try {
     const project = JSON.parse(text) as Project;
-    if (project.id !== projectId || !project.cuts[0]) return null;
+    if (project.id !== projectId || !ProjectSchema.safeParse(project).success) return null;
     // speechReassignments: older projects stored one character ID instead of a list
     for (const cut of project.cuts) {
       if (!cut.speechReassignments) continue;

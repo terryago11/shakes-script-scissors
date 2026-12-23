@@ -8,6 +8,7 @@ import { isSceneTop, sceneTop } from "@/lib/cuts/expandUtils";
 import { countWords } from "@/lib/cuts/sceneUnits";
 import { buildSceneView, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
+import { CutSchema } from "@/lib/project/projectIO";
 import { reducer } from "@/lib/project/ProjectStore";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Play, Speech } from "@/types/play";
@@ -243,6 +244,7 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
         const undone = reducer(next, { type: "UNDO" });
         assert.deepEqual(asSaved(cutOf(undone)), asSaved(before));
         assert.deepEqual(asSaved(cutOf(reducer(undone, { type: "REDO" }))), asSaved(cutOf(next)));
+        assert.deepEqual(CutSchema.parse(asSaved(cutOf(next))), asSaved(cutOf(next)), "it opens again with everything in it");
         checkOrder(action, view(before), view(cutOf(next)));
         checkCounts(play, cutOf(next), uncut);
       } catch (error) {

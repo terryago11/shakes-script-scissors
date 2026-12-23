@@ -103,7 +103,7 @@ export const CutSchema = z.object({
   })).optional(),
 });
 
-const ProjectSchema = z.object({
+export const ProjectSchema = z.object({
   version: z.number(),
   id: z.string(),
   playId: z.string(),
