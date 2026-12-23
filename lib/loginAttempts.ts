@@ -1,24 +1,45 @@
 import { LRUCache } from "lru-cache";
 
+const MAX_WRONG = 10;
 const WINDOW_MS = 15 * 60 * 1000;
-const MAX_PER_ADDRESS = 10;
-// A caller can invent its address, so everyone together has a limit too.
-const MAX_OVERALL = 100;
-const OVERALL = "overall";
+const PAUSE_MS = 1000;
+const MAX_WAITING = 20;
 
-const attempts = new LRUCache<string, number>({ max: 1000, ttl: WINDOW_MS, noUpdateTTL: true });
+/** Wrong passwords in the last 15 minutes, by caller */
+const wrong = new LRUCache<string, number>({ max: 1000, ttl: WINDOW_MS, noUpdateTTL: true });
 
-/** Counts one login attempt. False when there were too many in the last 15 minutes. */
-export function allowLoginAttempt(address: string): boolean {
-  const mine = attempts.get(address) ?? 0;
-  const overall = attempts.get(OVERALL) ?? 0;
-  if (mine >= MAX_PER_ADDRESS || overall >= MAX_OVERALL) return false;
-  attempts.set(address, mine + 1);
-  attempts.set(OVERALL, overall + 1);
-  return true;
+let waiting = 0;
+let turn: Promise<unknown> = Promise.resolve();
+
+/** Checks one password at a time, with a pause after each wrong one. */
+function checkInTurn(check: () => Promise<boolean>): Promise<boolean> {
+  waiting++;
+  const result = turn.then(check);
+  turn = result
+    .then((right) => right || new Promise((done) => setTimeout(done, PAUSE_MS)))
+    .catch(() => {})
+    .finally(() => waiting--);
+  return result;
 }
 
-/** Forget an address's attempts once it has logged in. */
-export function clearLoginAttempts(address: string): void {
-  attempts.delete(address);
+/**
+ * Checks a password, unless this caller had ten wrong ones ("stopped") or too many callers are waiting ("busy").
+ *
+ * Someone who guesses can invent an address for every request. So all strangers together get one check a second,
+ * and a browser that has logged in before (`knownBrowser`) does not wait for them: only its own mistakes count.
+ */
+export async function tryPassword(
+  knownBrowser: string | undefined,
+  address: string,
+  check: () => Promise<boolean>
+): Promise<"right" | "wrong" | "stopped" | "busy"> {
+  const caller = knownBrowser ?? address;
+  const before = wrong.get(caller) ?? 0;
+  if (before >= MAX_WRONG) return "stopped";
+  if (!knownBrowser && waiting >= MAX_WAITING) return "busy";
+
+  wrong.set(caller, before + 1); // before the check, or many requests at once would all pass
+  if (!(await (knownBrowser ? check() : checkInTurn(check)))) return "wrong";
+  wrong.delete(caller);
+  return "right";
 }

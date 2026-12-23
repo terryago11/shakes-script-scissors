@@ -1,37 +1,76 @@
-import { test, mock } from "node:test";
+import { after, before, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import nextEnv from "@next/env";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { allowLoginAttempt, clearLoginAttempts } from "@/lib/loginAttempts";
+import { tryPassword } from "@/lib/loginAttempts";
 import { sessionOptions } from "@/lib/session";
 
-test("login attempts stop after ten from one address, and start again after 15 minutes", async () => {
+describe("password attempts", () => {
   let now = performance.now();
-  const clock = mock.method(performance, "now", () => now);
-  const tick = () => new Promise((r) => setTimeout(r, 5)); // the cache keeps "now" for a millisecond
+  const right = async () => true;
+  const wrong = async () => false;
+  /** Lets time pass, second by second, for the pauses and the 15 minutes alike */
+  async function pass(seconds: number) {
+    for (let i = 0; i < seconds; i++) {
+      now += 1000;
+      mock.timers.tick(1000);
+      await new Promise((r) => setImmediate(r));
+    }
+  }
 
-  for (let i = 0; i < 10; i++) assert.equal(allowLoginAttempt("a"), true);
-  assert.equal(allowLoginAttempt("a"), false);
-  assert.equal(allowLoginAttempt("b"), true, "another address is not affected");
+  before(() => {
+    mock.method(performance, "now", () => now);
+    mock.timers.enable({ apis: ["setTimeout"] });
+  });
+  beforeEach(() => pass(16 * 60)); // forget the attempts of the test before
+  after(() => {
+    mock.timers.reset();
+    mock.restoreAll();
+  });
 
-  clearLoginAttempts("a");
-  assert.equal(allowLoginAttempt("a"), true, "a login clears the count");
+  test("an address is stopped for 15 minutes after ten wrong passwords", async () => {
+    const wrongTimes = async (times: number) => {
+      for (let i = 0; i < times; i++) {
+        assert.equal(await tryPassword(undefined, "a", wrong), "wrong");
+        await pass(1);
+      }
+    };
+    await wrongTimes(9);
+    assert.equal(await tryPassword(undefined, "a", right), "right");
+    await wrongTimes(10); // the login cleared the count
+    assert.equal(await tryPassword(undefined, "a", right), "stopped");
+    assert.equal(await tryPassword(undefined, "b", right), "right");
+    await pass(14 * 60);
+    assert.equal(await tryPassword(undefined, "a", right), "stopped");
+    await pass(60);
+    assert.equal(await tryPassword(undefined, "a", right), "right");
+  });
 
-  // Invented addresses run into the limit for everyone together.
-  let allowed = 0;
-  for (let i = 0; i < 200; i++) if (allowLoginAttempt(`fake-${i}`)) allowed++;
-  assert.equal(allowed, 88);
+  test("ten wrong passwords at once count as well", async () => {
+    const outcomes = Promise.all(Array.from({ length: 15 }, () => tryPassword("browser", "a", wrong)));
+    assert.equal((await outcomes).filter((o) => o === "stopped").length, 5);
+  });
 
-  now += 14 * 60 * 1000;
-  await tick();
-  assert.equal(allowLoginAttempt("c"), false);
-  now += 2 * 60 * 1000;
-  await tick();
-  assert.equal(allowLoginAttempt("c"), true);
-  clock.mock.restore();
+  test("someone who invents addresses gets one check a second and shuts nobody out", async () => {
+    let checks = 0;
+    const guess = async () => (checks++, false);
+    const guesses = Array.from({ length: 200 }, (_, i) => tryPassword(undefined, `invented-${i}`, guess));
+    assert.equal(await tryPassword(undefined, "new", right), "busy");
+    assert.equal(await tryPassword("browser", "a", right), "right", "a browser that has logged in before");
+    await pass(5);
+    assert.ok(checks <= 6, `${checks} checks in 5 seconds`);
+    await pass(20);
+    assert.equal((await Promise.all(guesses)).filter((o) => o === "busy").length, 180);
+    assert.equal(await tryPassword(undefined, "new", right), "right", "once the guessing is over");
+  });
+
+  test("a check that fails does not hold up the next one", async () => {
+    await assert.rejects(tryPassword(undefined, "a", () => Promise.reject(new Error("no hash"))));
+    assert.equal(await tryPassword(undefined, "b", right), "right");
+  });
 });
 
 test("the session cookie is Secure only when the browser came by https", () => {

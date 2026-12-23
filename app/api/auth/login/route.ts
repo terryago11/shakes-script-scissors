@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getIronSession } from "iron-session";
-import { sessionOptions, type SessionData } from "@/lib/session";
-import { allowLoginAttempt, clearLoginAttempts } from "@/lib/loginAttempts";
+import { knownBrowserOptions, sessionOptions, type KnownBrowser, type SessionData } from "@/lib/session";
+import { tryPassword } from "@/lib/loginAttempts";
 import { cookies } from "next/headers";
 
 export async function POST(req: NextRequest) {
@@ -31,20 +31,22 @@ export async function POST(req: NextRequest) {
 
   // The last address is the one our own proxy (or Next.js) saw; earlier ones are the caller's word.
   const address = req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
-  if (!allowLoginAttempt(address)) {
-    return NextResponse.json(
-      { error: "Too many attempts. Try again in 15 minutes." },
-      { status: 429 }
-    );
+  const cookieStore = await cookies();
+  const browser = await getIronSession<Partial<KnownBrowser>>(cookieStore, knownBrowserOptions(req));
+  const outcome = await tryPassword(browser.id, address, () => bcrypt.compare(body.password, hash));
+  if (outcome === "stopped") {
+    return NextResponse.json({ error: "Too many attempts. Try again in 15 minutes." }, { status: 429 });
   }
-
-  const valid = await bcrypt.compare(body.password, hash);
-  if (!valid) {
+  if (outcome === "busy") {
+    return NextResponse.json({ error: "Too many people are signing in. Try again in a minute." }, { status: 429 });
+  }
+  if (outcome === "wrong") {
     return NextResponse.json({ error: "Invalid password" }, { status: 401 });
   }
-  clearLoginAttempts(address);
 
-  const session = await getIronSession<SessionData>(await cookies(), sessionOptions(req));
+  browser.id ??= crypto.randomUUID();
+  await browser.save();
+  const session = await getIronSession<SessionData>(cookieStore, sessionOptions(req));
   session.isLoggedIn = true;
   await session.save();
 

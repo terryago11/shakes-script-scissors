@@ -197,7 +197,7 @@ Jump straight to Step 9 — no password or secret key needed.
 
 This protects the app so that anyone else on your network can't open it in their browser.
 
-**First, choose a password** for your team to log in with (e.g. `macbeth2026`). Use letters and numbers only: other characters can confuse the command below. Write it down somewhere safe.
+**First, choose a password** for your team to log in with. Four words that have nothing to do with each other or with your production are easy to remember and hard to guess (e.g. `kettlemarblefoxstair`). A play with a year is easy to guess. Use letters and numbers only: other characters can confuse the command below. Write it down somewhere safe.
 
 **Generate your secret key** — paste this and press Enter:
 
@@ -396,7 +396,7 @@ git submodule update --init
 
 This step is required — the app will not start without it.
 
-**Choose a password** for your team (e.g. `macbeth2026`). Use letters and numbers only: other characters can confuse the command below. Write it down.
+**Choose a password** for your team. Four words that have nothing to do with each other or with your production are easy to remember and hard to guess (e.g. `kettlemarblefoxstair`). A play with a year is easy to guess. Use letters and numbers only: other characters can confuse the command below. Write it down.
 
 **Generate your secret key** — paste this and press Enter:
 
@@ -481,6 +481,7 @@ To stop the app: click in PowerShell and press **Ctrl + C**.
 | `Module not found: git submodule` | Run `git submodule update --init` from inside the app folder. |
 | Login page appears but my password is rejected | Open `.env` and check: no extra spaces, no quotation marks around the values, the hash starts with `JDJ`. If it starts with `$2`, make a new one with the command in Step 8. Restart the app after any change to `.env`. |
 | "Too many attempts" on the login page | After 10 wrong passwords the app waits 15 minutes. Restarting the app also clears this. |
+| "Too many people are signing in" on the login page | Someone may be trying out passwords. Browsers that have logged in before are not affected; with a new one, try again later. |
 | The page is blank or shows a 404 error | Make sure `npm run dev` is still running in your terminal. If it stopped, start it again. |
 | The app was working yesterday but not today | Open Terminal/PowerShell, `cd` to the app folder, and run `npm run dev` again — the app doesn't run in the background when you close the terminal. |
 
