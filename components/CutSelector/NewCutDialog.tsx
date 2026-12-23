@@ -15,7 +15,8 @@ export default function NewCutDialog({ onClose }: Props) {
 
   if (!project) return null;
 
-  function handleCreate() {
+  function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
     dispatch({
@@ -28,7 +29,7 @@ export default function NewCutDialog({ onClose }: Props) {
 
   return (
     <Dialog label="New Cut" onClose={onClose} className="max-w-sm">
-      <div className="p-6">
+      <form onSubmit={handleCreate} className="p-6">
         <h2 className="text-lg font-semibold text-stone-800 dark:text-stone-100 mb-4">New Cut</h2>
 
         <label className="block text-sm text-stone-600 dark:text-stone-400 mb-1">Name</label>
@@ -37,7 +38,6 @@ export default function NewCutDialog({ onClose }: Props) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full border border-stone-300 dark:border-stone-600 rounded px-3 py-2 text-sm mb-4 bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
-          onKeyDown={(e) => e.key === "Enter" && handleCreate()}
         />
 
         <label className="block text-sm text-stone-600 dark:text-stone-400 mb-1">Start from</label>
@@ -56,13 +56,14 @@ export default function NewCutDialog({ onClose }: Props) {
 
         <div className="flex gap-3 justify-end">
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 text-sm text-stone-600 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200"
           >
             Cancel
           </button>
           <button
-            onClick={handleCreate}
+            type="submit"
             disabled={!name.trim()}
             title={!name.trim() ? "Enter a cut name to continue" : undefined}
             className="px-4 py-2 text-sm bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-50"
@@ -70,7 +71,7 @@ export default function NewCutDialog({ onClose }: Props) {
             Create
           </button>
         </div>
-      </div>
+      </form>
     </Dialog>
   );
 }
