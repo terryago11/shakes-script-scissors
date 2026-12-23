@@ -122,10 +122,10 @@ git commit -m "chore: update DraCor submodule"
 **The Two Noble Kinsmen (Folger source)** — re-download and re-normalize whenever the Folger Digital Texts are updated:
 
 ```bash
-curl -o /tmp/TNK-raw.xml https://www.folgerdigitaltexts.org/download/xml/TNK.xml
-python3 scripts/normalize-folger-tei.py /tmp/TNK-raw.xml shakedracor/tei/the-two-noble-kinsmen.xml
-cd shakedracor && git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from Folger" && cd ..
-git add shakedracor && git commit -m "chore: update TNK submodule ref"
+curl -L -o /tmp/TNK.zip https://flgr.sh/txtfssTNKxml
+unzip -o /tmp/TNK.zip -d /tmp/TNK_extracted
+python3 scripts/normalize-folger-tei.py /tmp/TNK_extracted/the-two-noble-kinsmen_XML_FolgerShakespeare/TNK.xml tei/the-two-noble-kinsmen.xml
+git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from Folger"
 ```
 
 Both updates should be done together whenever play texts are refreshed.
@@ -142,7 +142,7 @@ By default the app requires a team password at login (set via `SESSION_SECRET` a
 AUTH_DISABLED=true
 ```
 
-This bypasses the login gate and is safe when only running on `localhost`. Do **not** set this if the app is reachable from the network or hosted publicly — anyone could then access your projects.
+This bypasses the login gate and is safe when only running on `localhost`. Do **not** set this if the app is reachable from the network or hosted publicly — anyone could then use it. (Nobody sees your projects that way: they stay in your own browser.)
 
 ---
 

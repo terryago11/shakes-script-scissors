@@ -15,7 +15,7 @@ npm run validate            # Checks the text of all 38 plays
 npm run electron:typecheck  # TypeScript check of the desktop app
 ```
 
-CI runs all of these on every push.
+CI runs these checks on every push to `main` and on pull requests to it.
 
 Node must be loaded via nvm: `export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"`
 
