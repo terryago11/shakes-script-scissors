@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isResolvedSpeech, resolveScene, savedStatus } from "@/lib/cuts/sceneUnits";
+import { continuedUnitId } from "@/lib/cuts/expandUtils";
+import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
+import { PLAYS } from "@/lib/folger/FolgerClient";
+import { CHANGED_SPEECHES } from "@/lib/project/changedSpeeches";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { SPEECHES_WITH_DIRECTIONS } from "@/lib/project/speechesWithDirections";
 import type { EditOp } from "@/types/edit";
 import type { Cut, Project } from "@/types/project";
 import type { Play } from "@/types/play";
@@ -63,9 +67,10 @@ test("speeches cut in a project saved by version 1 lose the same lines", opts, a
     const whole = whatIsLeft(play, makeCut(), speechId).lines;
     for (const [partId] of parts) {
       const cut = makeCut({ cutMap: { [partId]: "cut" } });
+      // A part after a direction was cut with the part just before it, but not with the one before that
       const expected = Object.fromEntries(Object.entries(whole).filter(([line]) => {
         const part = parts.find(([, first, last]) => first <= +line && +line <= last);
-        return !part || savedStatus(cut, part[0]) === "kept";
+        return !part || (part[0] !== partId && continuedUnitId(part[0]) !== partId);
       }));
       assert.deepEqual(whatIsLeft(play, open(playId, cut), speechId).lines, expected, partId);
     }
@@ -132,7 +137,7 @@ test("additions that version 1 saved but never showed do not turn up", opts, asy
       insideSpeech: speech("insideSpeech", "ftln-0910:sd"), afterMerge: speech("afterMerge", "sp-0903:s2"),
     },
     insertedSDs: {
-      c: direction("c", "a"), d: direction("d", "sp-0906-p1:s2:sn3"),
+      c: direction("c", "a"), d: direction("d", "sp-0906-p1:s2:sn2"),
       second: direction("second", "c"), afterHidden: direction("afterHidden", "afterAddition"),
     },
   }));
@@ -170,7 +175,7 @@ test("a split made in version 1 stays between the same words", opts, async () =>
   // Malvolio's letter was a single line. This splits it before "Go to, thou art made".
   const tn = open("TN", makeCut({
     speechSplits: { "sp-1170": { splitAtLineIndex: 4, splitAtWordOffset: 611 } },
-    speechReassignments: { "sp-1170:s2": ["#Fabian_TN"] },
+    speechReassignments: { "sp-1170:s2:sn0": ["#Fabian_TN"] },
   }));
   const malvolio = whatIsLeft(await loadPlay("TN"), tn, "sp-1170");
   const fabian = Object.keys(malvolio.speakers).filter((line) => malvolio.speakers[+line] === "#Fabian_TN");
@@ -188,6 +193,116 @@ test("a line with a direction inside that version 1 split between two words keep
   const { lines, speakers } = whatIsLeft(await loadPlay("Cym"), cut, "sp-0906-p1");
   assert.equal(lines[910], "I prithee, call me. Sleep seized me wholly.");
   assert.deepEqual([speakers[909], speakers[912]], ["#Imogen_Cym", "#Iachimo_Cym"]);
+});
+
+/** Where the parts of a scene end and the pause there, as the script shows them. */
+function divisions(play: Play, cut: Cut, sceneId: string) {
+  const scene = play.acts.flatMap((a) => a.scenes).find(({ id }) => id === sceneId)!;
+  const view = buildSceneView(scene, cut, play.castList);
+  return view.flatMap((item, i) => (item.type === "divider" ? [[view[i - 1].id, item.pause?.minutes]] : []));
+}
+
+const thunder = (afterUnitId: string) => ({ thunder: { id: "thunder", afterUnitId, text: "Thunder", characters: [] } });
+
+test("work left over from a split that was removed does not replace the work on the split that is there", opts, async () => {
+  // "On him, on him! | Look you how pale he glares." The speech was split elsewhere before: "sp-2578:s2:sn0" is from then
+  const cut = open("Ham", makeCut({
+    speechSplits: { "sp-2578": { splitAtLineIndex: 0, splitAtWordOffset: 9 } },
+    speechEdits: edits({ "sp-2578:s2:sn0": [cutWords("ftln-2580", 0, 6)], "sp-2578:s2": [cutWords("ftln-2579", 0, 50)] }),
+    speechReassignments: { "sp-2578:s2:sn0": ["#Gertrude_Ham"], "sp-2578:s2": ["#Horatio_Ham"] },
+    insertedSDs: thunder("sp-2578:s2:sn0"),
+  }));
+  const { lines, speakers, unitIds } = whatIsLeft(await loadPlay("Ham"), cut, "sp-2578");
+  assert.equal(lines[2579], undefined);
+  assert.match(lines[2580], /^Would make them capable\. Do not/);
+  assert.equal(speakers[2578], "#Horatio_Ham");
+  assert.ok(!unitIds.includes("thunder"));
+});
+
+test("a direction added after a part that a later split took away does not turn up", opts, async () => {
+  const shows = async (splitAtLineIndex: number) => {
+    const cut = open("Ham", makeCut({ speechSplits: { "sp-2578": { splitAtLineIndex } }, insertedSDs: thunder("sp-2578:sn2") }));
+    return whatIsLeft(await loadPlay("Ham"), cut, "sp-2578").unitIds.includes("thunder");
+  };
+  assert.equal(await shows(1), false);
+  assert.equal(await shows(4), true, "after this split, the part before it is still there");
+});
+
+test("what was done to words that version 1 printed twice does not reach the words after them", opts, async () => {
+  // "Let them come in. (Gentleman exits.) I do | not know": version 1 began the second part with the words
+  // and the direction once more
+  const play = await loadPlay("Ham");
+  const saved = (work: Partial<Cut>) => open("Ham", makeCut({
+    speechSplits: { "sp-3148": { splitAtLineIndex: 0, splitAtWordOffset: 5 } }, ...work,
+  }));
+  const { lines, speakers } = whatIsLeft(play, saved({
+    speechEdits: edits({ "sp-3148:s2": [cutWords("ftln-3148:b", 0, 17)] }),
+    speechReassignments: { "sp-3148:s2": ["#Laertes_Ham"] },
+  }), "sp-3148");
+  assert.equal(lines[3148], "Let them come in. I do not");
+  assert.equal(speakers[3149], "#Horatio_Ham");
+  for (const afterUnitId of ["sp-3148:s2", "ftln-3148:b:sd"]) {
+    const { unitIds } = whatIsLeft(play, saved({ insertedSDs: thunder(afterUnitId) }), "sp-3148");
+    const at = unitIds.indexOf("thunder");
+    assert.deepEqual(unitIds.slice(at - 1, at + 2), ["sp-3148:sn0", "thunder", "sp-3148:s2"], afterUnitId);
+  }
+});
+
+test("a split after the last word of a line comes before the next line", opts, async () => {
+  // "Let them come in. (Gentleman exits.) I do not": 8 characters after the direction
+  const cut = open("Ham", makeCut({
+    speechSplits: { "sp-3148": { splitAtLineIndex: 0, splitAtWordOffset: 11 } },
+    speechReassignments: { "sp-3148:s2": ["#Laertes_Ham"] },
+  }));
+  const { speakers } = whatIsLeft(await loadPlay("Ham"), cut, "sp-3148");
+  assert.deepEqual([speakers[3148], speakers[3149], speakers[3150]], ["#Horatio_Ham", "#Laertes_Ham", "#Laertes_Ham"]);
+});
+
+test("the part after a direction in a speech that version 1 showed as cut stays cut", opts, async () => {
+  const cut = open("Ham", makeCut({ cutMap: { "sp-1746": "cut", "sp-1746:sn1": "kept" } }));
+  assert.deepEqual(whatIsLeft(await loadPlay("Ham"), cut, "sp-1746").lines, {});
+});
+
+test("an interval inside a scene stays where it was when the scene was divided again before it", opts, async () => {
+  const play = await loadPlay("Mac");
+  const cut = open("Mac", makeCut({
+    sceneSubdivisions: { "Mac-a1-s3": [{ id: "first", afterUnitId: "sp-0173" }, { id: "second", afterUnitId: "sp-0131" }] },
+    pauses: { "after:Mac-a1-s3:p0": { name: "Interval", minutes: 15 } },
+  }));
+  assert.deepEqual(divisions(play, cut, "Mac-a1-s3"), [["sp-0131", undefined], ["sp-0173", 15]]);
+  assert.equal(computeStageTime(play, cut).pauseMinutes, 15);
+});
+
+test("a division after the second part of a speech stays after the speech when it was joined again", opts, async () => {
+  const play = await loadPlay("Mac");
+  const cut = open("Mac", makeCut({
+    sceneSubdivisions: { "Mac-a1-s5": [{ id: "d", afterUnitId: "sp-0332-p0:s2" }] },
+    pauses: { "after:Mac-a1-s5:p0": { name: "Interval", minutes: 15 } },
+  }));
+  assert.deepEqual(divisions(play, cut, "Mac-a1-s5"), [["sp-0332-p0", 15]]);
+  assert.equal(computeStageTime(play, cut).pauseMinutes, 15);
+});
+
+test("the speeches with a direction inside are listed for old projects as the plays have them now", opts, async () => {
+  for (const { id: playId } of PLAYS) {
+    const play = await loadPlay(playId);
+    const now: Record<string, string[]> = {};
+    for (const unit of play.acts.flatMap((a) => a.scenes).flatMap((s) => s.units)) {
+      if (unit.type !== "speech") continue;
+      const directions = unit.lines.filter((line) => line.stageNote).map(({ id, stageNotePre, text }) => (
+        `${id} ${!text ? "after" : stageNotePre ? text.length : "before"}`
+      ));
+      if (directions.length > 0) now[unit.id] = directions;
+    }
+    const listed = Object.entries({ ...SPEECHES_WITH_DIRECTIONS[playId], ...CHANGED_SPEECHES[playId] }).map(([id, speech]) => {
+      const lines = typeof speech === "string" ? speech : [speech.lines].flat().at(-1)!;
+      const directions = [...lines.matchAll(/([^\s.*]*)\*(?:(\d+):)?([^\s.*]*)/g)].map(([, before, length, after]) => (
+        `ftln-${(before || after).padStart(4, "0")} ${!after ? "after" : length ?? "before"}`
+      ));
+      return [id, directions] as const;
+    });
+    assert.deepEqual(now, Object.fromEntries(listed.filter(([, directions]) => directions.length > 0)), playId);
+  }
 });
 
 test("minutes added to a song that was one line in version 1 still count, once", opts, async () => {

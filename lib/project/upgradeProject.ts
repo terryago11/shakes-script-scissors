@@ -1,11 +1,12 @@
-import type { SpeechEdit } from "@/types/edit";
-import type { Line, Speech } from "@/types/play";
+import type { EditOp } from "@/types/edit";
+import type { Line, ScriptUnit, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
-import { moveFollowers, patch } from "@/lib/cuts/editCut";
+import { patch } from "@/lib/cuts/editCut";
 import { moveSceneSplits } from "@/lib/cuts/SceneSubdivisionUtils";
-import { expandSplits, expandStageNotes } from "@/lib/cuts/expandUtils";
+import { continuedUnitId, expandSplits, expandStageNotes } from "@/lib/cuts/expandUtils";
 import { savedStatus } from "@/lib/cuts/sceneUnits";
 import { CHANGED_SPEECHES, type ChangedSpeech } from "./changedSpeeches";
+import { SPEECHES_WITH_DIRECTIONS } from "./speechesWithDirections";
 
 /** Stored with each project, so that `upgradeProject` knows what it was saved against */
 export const PROJECT_VERSION = 2;
@@ -13,7 +14,10 @@ export const PROJECT_VERSION = 2;
 /** Bring a project saved by an older version up to date with how the plays are read now. */
 export function upgradeProject(project: Project): Project {
   if (project.version >= PROJECT_VERSION) return project;
-  const changed = Object.entries(CHANGED_SPEECHES[project.playId] ?? {});
+  const speeches: Array<[id: string, speech: ChangedSpeech]> = [
+    ...Object.entries(CHANGED_SPEECHES[project.playId] ?? {}),
+    ...Object.entries(SPEECHES_WITH_DIRECTIONS[project.playId] ?? {}).map(([id, lines]): [string, ChangedSpeech] => [id, { lines }]),
+  ];
   const actorIds = project.actors.map((actor) => actor.id);
   return {
     ...project,
@@ -24,88 +28,87 @@ export function upgradeProject(project: Project): Project {
       assignments: option.assignments.filter(({ actorId }) => actorIds.includes(actorId)),
       desiredActorCount: option.desiredActorCount || undefined,
     })),
-    cuts: project.cuts.map((cut) => (
-      changed.reduce((c, [speechId, speech]) => moveSpeech(c, speechId, speech), moveDivisions(dropUnshown(cut)))
-    )),
+    cuts: project.cuts.map((cut) => upgradeCut(cut, speeches)),
   };
 }
 
-/**
- * Version 1 saved some work without ever showing it: a second split of a speech, and what was added after
- * something else that was added, or after a part that is gone. For speeches, also what was added after a
- * direction inside a speech. All of it would show now, so it goes, and the script stays as it was.
- */
-function dropUnshown(cut: Cut): Cut {
-  const pick = <T>(saved: Record<string, T> | undefined, isShown: (item: T, id: string) => boolean) => (
-    saved && Object.fromEntries(Object.entries(saved).filter(([id, item]) => isShown(item, id)))
-  );
-  const speechSplits = pick(cut.speechSplits, (_, id) => !id.includes(":"));
-  const secondParts = Object.keys(speechSplits ?? {}).map((id) => `${id}:s2`);
-  const isDirection = (id: string) => Boolean(cut.insertedSDs?.[id]);
-
-  const insertions = pick(cut.insertions, ({ afterUnitId: id }) => (
-    !cut.insertions?.[id] && !isDirection(id) && (!id.includes(":") || secondParts.includes(id))
-  ));
-  const insertedSDs = pick(cut.insertedSDs, ({ afterUnitId: id }) => (
-    !isDirection(id) && Boolean(cut.insertions?.[id]) === Boolean(insertions?.[id])
-      && (!id.includes(":s2") || secondParts.some((part) => `${id}:`.startsWith(`${part}:`)))
-  ));
-
-  const withinLine = Object.keys(speechSplits ?? {}).filter((id) => speechSplits![id].splitAtWordOffset !== undefined);
-  return withinLine.reduce(joinRepeatedDirection, { ...cut, speechSplits, insertions, insertedSDs });
-}
-
-/** Version 1 drew the line between two parts of a scene below the stage directions that were added there. */
-function moveDivisions(cut: Cut): Cut {
-  const directions = Object.values(cut.insertedSDs ?? {});
-  return moveSceneSplits(cut, (unitId) => directions.filter((sd) => sd.afterUnitId === unitId).at(-1)?.id ?? unitId);
-}
+const pick = <T>(saved: Record<string, T> | undefined, isKept: (id: string, item: T) => boolean) => (
+  saved && Object.fromEntries(Object.entries(saved).filter(([id, item]) => isKept(id, item)))
+);
 
 /**
- * Where a line with a direction was split between two words, version 1 repeated the direction in the
- * second part and called the words after it "X:s2:sn0". They are the start of "X:s2" now.
+ * Version 1 saved some work without ever showing it: a second split of a speech, what was added after
+ * something else that was added, and whatever belonged to a part of a speech that is gone. All of it
+ * would show now, so it goes, and the script stays as it was.
  */
-function joinRepeatedDirection(cut: Cut, speechId: string): Cut {
-  return renameUnits(cut, (id) => (`${id}:`.startsWith(`${speechId}:s2:sn0:`) ? id.replace(":sn0", "") : id));
-}
+function upgradeCut(saved: Cut, speeches: Array<[id: string, speech: ChangedSpeech]>): Cut {
+  const speechSplits = pick(saved.speechSplits, (id) => !id.includes(":"));
 
-/** Give speeches, parts of speeches and directions other ids in everything that is saved for them. */
-function renameUnits(cut: Cut, rename: (id: string) => string): Cut {
-  const keys = <T>(saved: Record<string, T> | undefined): Record<string, T> | undefined => {
-    const isRenamed = ([id]: [string, T]) => rename(id) !== id;
-    const entries = Object.entries(saved ?? {});
-    return saved && Object.fromEntries([
-      ...entries.filter((entry) => !isRenamed(entry)),
-      ...entries.filter(isRenamed).map(([id, value]) => [rename(id), value]),
-    ]);
+  // Where each part that version 1 showed of a speech is now, and each direction inside one, in its order
+  const places = new Map<string, string>();
+  const withParts = speeches.map(([id]) => id);
+  for (const id of Object.keys(speechSplits ?? {})) {
+    if (!withParts.includes(id)) places.set(id, id).set(`${id}:s2`, `${id}:s2`);
+  }
+  const cut = speeches.reduce<Cut>((c, [id, speech]) => moveSpeech(c, id, speech, places), { ...saved, speechSplits });
+
+  const order = [...places.keys()];
+  const isPartOf = (id: string, whole: string) => `${id}:`.startsWith(`${whole}:`);
+  const isAdded = (id: string) => Boolean(saved.insertions?.[id] ?? saved.insertedSDs?.[id]);
+  // Speeches could only be added after a speech, or after the second part of one that was split
+  const insertions = pick(saved.insertions, (_, { afterUnitId: id }) => (
+    !isAdded(id) && (!id.includes(":") || (id.endsWith(":s2") && order.some((part) => isPartOf(part, id))))
+  ));
+  const directions = Object.values(saved.insertedSDs ?? {})
+    .filter(({ afterUnitId: id }) => (
+      insertions?.[id] || (!isAdded(id) && (!id.includes(":") || places.has(id)))
+    ))
+    .sort((a, b) => order.indexOf(a.afterUnitId) - order.indexOf(b.afterUnitId));
+  // Joining a speech did not move the division after its second part. It follows the whole speech now.
+  const shownPart = (id: string) => {
+    const [speechId] = id.split(":");
+    return places.has(id) ? id : order.findLast((part) => isPartOf(part, speechId)) ?? speechId;
   };
-  const edits = keys(cut.speechEdits);
-  return moveFollowers({
+  const placeOf = (id: string) => places.get(id) ?? id;
+
+  return moveSceneSplits({
     ...cut,
-    cutMap: keys(cut.cutMap)!,
-    speechEdits: edits && Object.fromEntries(Object.entries(edits).map(([unitId, edit]) => [unitId, { ...edit, unitId }])),
-    speechReassignments: keys(cut.speechReassignments),
-    deliveryNoteEdits: keys(cut.deliveryNoteEdits),
-    stageDirectionEdits: keys(cut.stageDirectionEdits),
-    sdTextEdits: keys(cut.sdTextEdits),
-    sdFlagOverrides: keys(cut.sdFlagOverrides),
-    stageDurations: keys(cut.stageDurations),
-  }, rename);
+    insertions,
+    insertedSDs: saved.insertedSDs && Object.fromEntries(
+      directions.map((sd) => [sd.id, { ...sd, afterUnitId: placeOf(sd.afterUnitId) }])
+    ),
+  }, (unitId) => {
+    // Version 1 drew the line between two parts of a scene below the stage directions that were added there
+    const part = shownPart(unitId);
+    const above = directions.filter(({ afterUnitId: id }) => (
+      placeOf(id) === placeOf(part) && order.indexOf(id) <= order.indexOf(part)
+    ));
+    return above.at(-1)?.id ?? placeOf(part);
+  });
 }
 
 type SpeechSplit = NonNullable<Cut["speechSplits"]>[string];
-type Part = [unitId: string, lineIds: string[]];
 type Words = NonNullable<ChangedSpeech["words"]>;
 
 /** From character `from` of an old line, the words are now in `line` from character `at`. */
-interface Piece {
+interface MovedPiece {
   from: number;
   line: string;
   at: number;
   beforeDirection?: boolean;
 }
 
-/** Words that stand together in one line of one part of a speech */
+/** One line of one part of a speech: characters `start` to `end` of the words before or after the direction in a line */
+interface Piece {
+  unitId: string;
+  lineId: string;
+  line: string;
+  beforeDirection: boolean;
+  start: number;
+  end: number;
+}
+
+/** Characters `start` to `end` of a line as a part of a speech has it */
 interface Stretch {
   unitId: string;
   lineId: string;
@@ -113,137 +116,146 @@ interface Stretch {
   end: number;
 }
 
-/** Move what is saved for a speech to the lines and parts it has now. */
-function moveSpeech(saved: Cut, speechId: string, { lines, words = {} }: ChangedSpeech): Cut {
-  const [oldLines, newLines] = (typeof lines === "string" ? [lines, lines] : lines).map(readLines);
-  const oldSplit = saved.speechSplits?.[speechId];
-  const newSplit = oldSplit && moveSplit(oldSplit, oldLines, newLines, words);
-  const [before, oldDirections] = layOut(speechId, oldLines, oldSplit);
-  const [after, newDirections] = layOut(speechId, newLines, newSplit);
-
+/** Move what is saved for a speech to the lines and parts it has now, and add those parts to `places`. */
+function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSpeech, places: Map<string, string>): Cut {
+  const [linesThen, linesNow] = (typeof lines === "string" ? [lines, lines] : lines).map(readLines);
+  const split = cut.speechSplits?.[speechId];
+  const newSplit = split && moveSplit(split, linesThen, linesNow, words);
+  const speech = (its: Line[]) => ({ type: "speech", id: speechId, lines: its }) as Speech;
+  const before = expandStageNotes(split ? divideThen(speech(linesThen), split) : [speech(linesThen)]);
+  const after = expandStageNotes(expandSplits([speech(linesNow)], newSplit && { [speechId]: newSplit }));
+  const piecesNow = after.flatMap(readPieces);
   // A line split between two words is "L:a" in one part and "L:b" in the next, and its direction "L:a:sd"
-  const wholeLine = (id: string) => id.replace(/(:[ab])?(:sd)?$/, "");
-  const cut = renameUnits(saved, (id) => (
-    oldDirections.includes(id) ? newDirections.find((now) => wholeLine(now) === wholeLine(id)) ?? id : id
-  ));
+  const directionNow = (id: string) => after.find((unit) => (
+    unit.type === "stage" && unit.id.replace(":a", "") === id.replace(":a", "")
+  ))?.id;
 
-  const place = ({ line, beforeDirection }: Piece, start: number, end: number): Stretch => {
-    const holders = (lineId: string) => after.filter(([, ids]) => ids.includes(lineId)).map(([unitId]) => unitId);
-    const unitOf = (lineId: string) => (beforeDirection ? holders(lineId)[0] : holders(lineId).at(-1)!);
-    const offset = newSplit?.splitAtWordOffset;
-    if (offset === undefined || newLines[newSplit!.splitAtLineIndex]?.id !== line) {
-      return { unitId: unitOf(line), lineId: line, start, end };
-    }
-    // The split is among the words before the direction inside the line, or among those after it
-    const isSplitHere = !beforeDirection === !newSplit!.splitInStageNotePre;
-    const isSecond = isSplitHere ? start >= offset : !beforeDirection;
-    const lineId = `${line}:${isSecond ? "b" : "a"}`;
-    const gone = isSplitHere && isSecond ? offset : 0;
-    return { unitId: unitOf(lineId), lineId, start: start - gone, end: end - gone };
-  };
-
-  /** Where words of a line are now */
-  const find = (unitId: string, lineId: string, start: number, end: number): Stretch[] => {
-    const holders = before.filter(([, ids]) => ids.includes(lineId)).map(([id]) => id);
-    if (holders.length === 0) return [{ unitId, lineId, start, end }]; // left over from another split
-    // The words before a direction inside a line are where they were
-    const pieces: Piece[] = holders.length > 1 && holders[0] === unitId
-      ? [{ from: 0, line: wholeLine(lineId), at: 0, beforeDirection: true }]
-      : piecesOf(wholeLine(lineId), words);
-    const shift = lineId.endsWith(":b") ? oldSplit!.splitAtWordOffset! : 0;
-
+  /** Where characters `start` to `end` of a line of version 1 are now */
+  const find = (piece: Piece, start: number, end: number): Stretch[] => {
+    const moved: MovedPiece[] = piece.beforeDirection
+      ? [{ from: 0, line: piece.line, at: 0, beforeDirection: true }] // these words are where they were
+      : piecesOf(piece.line, words);
     const found: Stretch[] = [];
-    pieces.forEach((piece, i) => {
-      const next: Piece | undefined = pieces[i + 1];
-      const from = Math.max(start + shift, piece.from);
-      const to = Math.min(end + shift, next?.from ?? Infinity);
-      if (from >= to) return;
+    moved.forEach((to, i) => {
+      const next: MovedPiece | undefined = moved[i + 1];
+      const first = Math.max(piece.start + Math.max(start, 0), to.from);
+      const last = Math.min(piece.start + end, piece.end, next?.from ?? Infinity);
+      if (first >= last) return;
       // White space that is gone counts as the start of the next words
-      const limit = next?.line === piece.line && next.beforeDirection === piece.beforeDirection ? next.at : Infinity;
-      const now = (offset: number) => Math.min(offset - piece.from + piece.at, limit);
-      const stretch = place(piece, now(from), now(to));
-      const last = found.at(-1);
-      if (last?.unitId === stretch.unitId && last.lineId === stretch.lineId) last.end = stretch.end;
-      else found.push(stretch);
+      const limit = next?.line === to.line && next.beforeDirection === to.beforeDirection ? next.at : Infinity;
+      const [from, until] = [first, last].map((offset) => Math.min(offset - to.from + to.at, limit));
+      for (const { unitId, lineId, ...now } of piecesNow) {
+        if (now.line !== to.line || now.beforeDirection !== Boolean(to.beforeDirection)) continue;
+        if (from >= now.end || Math.max(from + 1, until) <= now.start) continue;
+        const stretch = { unitId, lineId, start: Math.max(from, now.start) - now.start, end: Math.min(until, now.end) - now.start };
+        const previous = found.at(-1);
+        if (previous?.unitId === unitId && previous.lineId === lineId) previous.end = stretch.end;
+        else found.push(stretch);
+      }
     });
-    return holders.includes(unitId) ? found : found.map((stretch) => ({ ...stretch, unitId }));
+    return found;
   };
-  const oldPartOf = new Map<string, string>();
+
+  const parts: Array<Stretch & { oldPart: string }> = [];
   // Empty for a line that was split between two words: version 1 showed none of its marks
-  const linesNow = new Map(oldLines.map(({ id }): [string, Stretch[]] => [id, []]));
-  const speechEdits: Record<string, SpeechEdit | undefined> = {};
-  for (const [unitId, lineIds] of before) {
-    for (const id of lineIds) {
-      for (const now of find(unitId, id, 0, id.endsWith(":a") ? oldSplit!.splitAtWordOffset! : Infinity)) {
-        oldPartOf.set(`${now.unitId} ${now.lineId}`, unitId);
-        linesNow.set(id, [...linesNow.get(id) ?? [], now]);
+  const movedLines = new Map(linesThen.map(({ id }): [string, Stretch[]] => [id, []]));
+  const opsNow: Record<string, EditOp[]> = {};
+  const addOp = (unitId: string, op: EditOp) => (opsNow[unitId] ??= []).push(op);
+  let place = speechId;
+  for (const unit of before) {
+    if (unit.type === "stage") place = directionNow(unit.id) ?? place;
+    for (const piece of readPieces(unit)) {
+      if (isRepeated(piece)) continue;
+      const now = find(piece, 0, Infinity);
+      parts.push(...now.map((stretch) => ({ ...stretch, oldPart: unit.id })));
+      movedLines.set(piece.lineId, [...movedLines.get(piece.lineId) ?? [], ...now]);
+      place = now.at(-1)?.unitId ?? place;
+      for (const op of cut.speechEdits?.[unit.id]?.ops ?? []) {
+        if (op.lineId !== piece.lineId) continue;
+        if (op.type === "cut") {
+          find(piece, op.start, op.end).forEach(({ unitId, lineId, start, end }) => addOp(unitId, { ...op, lineId, start, end }));
+          continue;
+        }
+        // It stays between the same two words: before the next one, or after the one before if this part ends there
+        const [next] = find(piece, op.offset, op.offset + 1);
+        const [last] = find(piece, op.offset - 1, op.offset);
+        if (next && (next.start < next.end || !last)) addOp(next.unitId, { ...op, lineId: next.lineId, offset: next.start });
+        else if (last) addOp(last.unitId, { ...op, lineId: last.lineId, offset: last.end });
       }
     }
-    for (const op of cut.speechEdits?.[unitId]?.ops ?? []) {
-      const [start, end] = op.type === "cut" ? [op.start, op.end] : [op.offset, op.offset + 1];
-      for (const now of find(unitId, op.lineId, start, end)) {
-        (speechEdits[now.unitId] ??= { unitId: now.unitId, ops: [] }).ops.push(
-          op.type === "cut"
-            ? { ...op, lineId: now.lineId, start: now.start, end: now.end }
-            : { ...op, lineId: now.lineId, offset: now.start }
-        );
-      }
-    }
+    places.set(unit.id, place);
   }
 
   const isCut = ({ unitId, lineId, start, end }: Stretch) => (
-    speechEdits[unitId]?.ops.some((op) => op.type === "cut" && op.lineId === lineId && op.start <= start && end <= op.end)
+    Boolean(opsNow[unitId]?.some((op) => op.type === "cut" && op.lineId === lineId && op.start <= start && end <= op.end))
   );
   /** For what counts once for a whole line: the first of the lines it is now that is still spoken */
-  const firstKept = (lines: Stretch[]) => [...lines.filter((line) => !isCut(line)), ...lines].slice(0, 1);
-  const perLine = <T>(values: Record<string, T> | undefined, choose = (lines: Stretch[]) => lines) => (
+  const firstKept = (stretches: Stretch[]) => [...stretches.filter((line) => !isCut(line)), ...stretches].slice(0, 1);
+  const perLine = <T>(values: Record<string, T> | undefined, choose = (stretches: Stretch[]) => stretches) => (
     values && Object.fromEntries(Object.entries(values).flatMap(([id, value]) => {
-      const lines = linesNow.get(id);
-      return lines ? choose(lines).map(({ lineId }) => [lineId, value]) : [[id, value]];
+      const stretches = movedLines.get(id);
+      return stretches ? choose(stretches).map(({ lineId }) => [lineId, value]) : [[id, value]];
     }))
   );
+  const perDirection = <T>(values: Record<string, T> | undefined) => {
+    const old = before.filter((unit) => unit.type === "stage").map(({ id }) => id);
+    return patch(values, Object.fromEntries([
+      ...old.map((id) => [id, undefined]),
+      ...old.map((id) => [directionNow(id), values?.[id]]).filter(([id]) => id),
+    ]));
+  };
+  const ofOthers = <T>(values: Record<string, T> | undefined) => pick(values, (id) => !`${id}:`.startsWith(`${speechId}:`));
 
-  const gone = Object.fromEntries([...before, ...after].map(([unitId]) => [unitId, undefined]));
-  const cutMap = patch(cut.cutMap, gone) ?? {};
+  // In version 1 a part after a direction was cut with the part before it, and only with that one
+  const wasCut = (id: string) => [id, continuedUnitId(id) ?? ""].some((part) => cut.cutMap[part] === "cut");
+  const cutMap = ofOthers(cut.cutMap)!;
   const cutLines: Record<string, "cut"> = {};
   const speakers: Record<string, string[] | undefined> = {};
   const notes: Record<string, string | undefined> = {};
-  const lastPartNow = new Map<string, string>();
-  for (const [unitId, lineIds] of after) {
-    // Lines that version 1 left out were in no part
-    const known = lineIds.filter((id) => oldPartOf.has(`${unitId} ${id}`));
-    const oldParts = known.map((id) => oldPartOf.get(`${unitId} ${id}`)!);
-    const wereCut = known.filter((_, i) => savedStatus(cut, oldParts[i]) === "cut");
-    const status = wereCut.length === known.length ? "cut" : "kept";
-    if (savedStatus({ ...cut, cutMap }, unitId) !== status) cutMap[unitId] = status;
-    if (status === "kept") wereCut.forEach((id) => (cutLines[id] = "cut"));
+  for (const { id } of after.filter((unit) => unit.type === "speech")) {
+    const known = parts.filter(({ unitId }) => unitId === id);
+    const cutParts = known.filter(({ oldPart }) => wasCut(oldPart));
+    const status = cutParts.length === known.length ? "cut" : "kept";
+    if (savedStatus({ ...cut, cutMap }, id) !== status) cutMap[id] = status;
+    if (status === "kept") cutParts.forEach(({ lineId }) => (cutLines[lineId] = "cut"));
 
-    speakers[unitId] = cut.speechReassignments?.[oldParts[0]];
-    if (!lastPartNow.has(oldParts[0])) notes[unitId] = cut.deliveryNoteEdits?.[oldParts[0]];
-    oldParts.forEach((id) => lastPartNow.set(id, unitId));
+    const [first] = known;
+    speakers[id] = cut.speechReassignments?.[first?.oldPart];
+    if (parts.find(({ oldPart }) => oldPart === first?.oldPart) === first) notes[id] = cut.deliveryNoteEdits?.[first?.oldPart];
   }
 
-  return moveFollowers({
+  return {
     ...cut,
-    speechSplits: newSplit ? { ...cut.speechSplits, [speechId]: newSplit } : cut.speechSplits,
-    cutMap,
+    speechSplits: patch(cut.speechSplits, { [speechId]: newSplit }),
+    cutMap: perDirection(cutMap) ?? {},
     lineCutMap: patch(perLine(cut.lineCutMap), cutLines),
-    speechEdits: patch(cut.speechEdits, { ...gone, ...speechEdits }),
-    speechReassignments: patch(cut.speechReassignments, { ...gone, ...speakers }),
-    deliveryNoteEdits: patch(cut.deliveryNoteEdits, { ...gone, ...notes }),
+    speechEdits: patch(
+      ofOthers(cut.speechEdits),
+      Object.fromEntries(Object.entries(opsNow).map(([unitId, ops]) => [unitId, { unitId, ops }]))
+    ),
+    speechReassignments: patch(ofOthers(cut.speechReassignments), speakers),
+    deliveryNoteEdits: patch(ofOthers(cut.deliveryNoteEdits), notes),
     lineSongOverrides: perLine(cut.lineSongOverrides),
     partIndentOverrides: perLine(cut.partIndentOverrides, firstKept),
-    stageDurations: perLine(cut.stageDurations, firstKept),
-  }, (anchor) => lastPartNow.get(anchor) ?? anchor);
+    stageDurations: perDirection(perLine(cut.stageDurations, firstKept)),
+    stageDirectionEdits: perDirection(cut.stageDirectionEdits),
+    sdTextEdits: perDirection(cut.sdTextEdits),
+    sdFlagOverrides: perDirection(cut.sdFlagOverrides),
+  };
 }
 
-/** Splits of version 1 are before a line, or before a character of its words after the direction. */
-function moveSplit(split: SpeechSplit, oldLines: Line[], newLines: Line[], words: Words): SpeechSplit {
-  const { splitAtLineIndex, splitAtWordOffset: offset, ...rest } = split;
-  const line = oldLines[splitAtLineIndex];
-  const piece = line && piecesOf(line.id, words).findLast(({ from }) => from <= (offset ?? 0));
-  if (!piece) return split;
-  const at = offset === undefined ? 0 : offset - piece.from + piece.at;
+/**
+ * Splits of version 1 are before a line, or before a character of its words after the direction. One
+ * after all those words comes before the next line, or nowhere.
+ */
+function moveSplit(split: SpeechSplit, oldLines: Line[], newLines: Line[], words: Words): SpeechSplit | undefined {
+  const { splitAtLineIndex, splitAtWordOffset, ...rest } = split;
+  const isAfterLine = splitAtWordOffset! >= oldLines[splitAtLineIndex]?.text.length;
+  const line = oldLines[isAfterLine ? splitAtLineIndex + 1 : splitAtLineIndex];
+  if (!line) return undefined;
+  const offset = isAfterLine ? 0 : splitAtWordOffset ?? 0;
+  const piece = piecesOf(line.id, words).findLast(({ from }) => from <= offset)!;
+  const at = offset && offset - piece.from + piece.at;
   return {
     ...rest,
     splitAtLineIndex: newLines.findIndex(({ id }) => id === piece.line),
@@ -252,15 +264,27 @@ function moveSplit(split: SpeechSplit, oldLines: Line[], newLines: Line[], words
   };
 }
 
+/** Version 1 repeated a direction, and the words before it, in the second part when the split was after them. */
+function divideThen(speech: Speech, { splitAtLineIndex: at, splitAtWordOffset: offset }: SpeechSplit): Speech[] {
+  const line = speech.lines[at];
+  const half = (name: string, text: string): Line[] => (text ? [{ ...line, id: `${line.id}:${name}`, text }] : []);
+  const isInLine = line && offset !== undefined;
+  const first = [...speech.lines.slice(0, at), ...(isInLine ? half("a", line.text.slice(0, offset)) : [])];
+  const second = [...(isInLine ? half("b", line.text.slice(offset)) : []), ...speech.lines.slice(isInLine ? at + 1 : at)];
+  return [{ ...speech, lines: first }, { ...speech, id: `${speech.id}:s2`, lines: second }].filter((part) => part.lines.length > 0);
+}
+
+const isRepeated = ({ lineId, beforeDirection }: Piece) => beforeDirection && lineId.endsWith(":b");
+
 const toLineId = (line: string | number) => (/^\d+$/.test(`${line}`) ? `ftln-${`${line}`.padStart(4, "0")}` : `${line}`);
 
 /** Where the words of an old line are now */
-function piecesOf(lineId: string, words: Words): Piece[] {
+function piecesOf(lineId: string, words: Words): MovedPiece[] {
   const saved = words[lineId.replace(/^ftln-0*/, "")] ?? "";
   if (typeof saved !== "string") {
     return saved.map(([from, line, at, beforeDirection]) => ({ from, line: toLineId(line), at, beforeDirection }));
   }
-  const pieces: Piece[] = [{ from: 0, line: lineId, at: 0 }];
+  const pieces: MovedPiece[] = [{ from: 0, line: lineId, at: 0 }];
   for (const [, stay, go] of saved.matchAll(/(.)(.)/g)) {
     const { from, at } = pieces.at(-1)!;
     const kept = parseInt(stay, 36);
@@ -269,8 +293,9 @@ function piecesOf(lineId: string, words: Words): Piece[] {
   return pieces;
 }
 
-/** Stands for the words of a line. It is longer than any line, so that a split has words on both sides. */
-const WORDS = "x".repeat(2000);
+/** Stands for the words of a line, and is longer than any. Each character tells its own place. */
+const WORDS = String.fromCharCode(...Array.from({ length: 2000 }, (_, i) => 0x4000 + i));
+const WORDS_BEFORE_DIRECTION = String.fromCharCode(...Array.from({ length: 2000 }, (_, i) => 0x5000 + i));
 
 /** Read the `lines` of a changed speech. */
 function readLines(text: string): Line[] {
@@ -281,20 +306,31 @@ function readLines(text: string): Line[] {
     return ids.map((id) => ({ id: toLineId(id), ftln: 0, text: WORDS }));
   };
   return text.split(" ").flatMap((run) => {
-    if (!run.includes("*")) return readRun(run);
-    const [before, after] = run.split("*").map(readRun);
-    const [left, right] = [before.pop(), after.shift()];
-    const line = { ...(left ?? right)!, stageNote: "*", stageNotePre: left && WORDS, text: right ? WORDS : "" };
-    return [...before, line, ...after];
+    const [start, ...others] = run.split("*");
+    const lines = readRun(start);
+    for (const other of others) {
+      const [, length, following] = /^(?:(\d+):)?(.*)$/.exec(other)!;
+      const before = lines.pop();
+      const [after, ...rest] = readRun(following);
+      lines.push({
+        ...(before ?? after),
+        stageNote: "*",
+        stageNotePre: before && WORDS_BEFORE_DIRECTION,
+        text: after ? WORDS.slice(0, +length || undefined) : "",
+      }, ...rest);
+    }
+    return lines;
   });
 }
 
-/** The parts that its split and its directions give a speech, and the ids of the directions. */
-function layOut(speechId: string, lines: Line[], split: SpeechSplit | undefined): [Part[], string[]] {
-  const speech = { type: "speech", id: speechId, lines } as Speech;
-  const units = expandStageNotes(expandSplits([speech], split && { [speechId]: split }));
-  return [
-    units.flatMap((unit): Part[] => (unit.type === "speech" ? [[unit.id, unit.lines.map(({ id }) => id)]] : [])),
-    units.flatMap((unit) => (unit.type === "stage" ? [unit.id] : [])),
-  ];
+/** Read back which words of a speech made with `readLines` each of its parts has. */
+function readPieces(unit: ScriptUnit): Piece[] {
+  if (unit.type === "stage") return [];
+  return unit.lines.map(({ id, text }) => {
+    const code = text.charCodeAt(0);
+    const start = code % 0x1000;
+    return {
+      unitId: unit.id, lineId: id, line: id.replace(/:[ab]$/, ""), beforeDirection: code >= 0x5000, start, end: start + text.length,
+    };
+  });
 }

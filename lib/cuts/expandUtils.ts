@@ -23,9 +23,9 @@ export function continuedUnitId(unitId: string): string | null {
   return /^(.+):sn\d+$/.exec(unitId)?.[1] ?? null;
 }
 
-/** Unit ids to try, in order, when an anchor names a unit that no longer exists. */
+/** Speeches and parts of speeches to try, in order, when an anchor names a unit that is not there. */
 function anchorFallbacks(unitId: string): string[] {
-  const ids: string[] = [];
+  const ids = [unitId]; // a speech that begins with its direction has only parts after it
   let id = unitId;
   while (/:(?:s2|sn\d+)$/.test(id)) {
     id = id.replace(/:(?:s2|sn\d+)$/, "");
@@ -213,7 +213,7 @@ function placeInserted(units: ScriptUnit[], top: string, cut: Cut, castList: Cha
   };
   const resolveAnchor = (anchor: string): string | null => {
     if (present.has(anchor) || inserted.has(anchor) || anchor === top) return anchor;
-    // Its part was merged away: keep the item visible, at the end of what is left
+    // Its part was merged away, for example: keep the item visible, at the end of what is left
     const fallback = anchorFallbacks(anchor).find((id) => lastPart.has(id));
     return fallback ? lastPart.get(fallback)! : null;
   };
