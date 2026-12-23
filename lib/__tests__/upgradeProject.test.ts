@@ -522,6 +522,60 @@ test("a project saved by version 2 keeps its work on the words it was on", opts,
   assert.deepEqual([cutMap, kept], [{ "sp-0092": "cut" }, { "sp-0427": { splitAtLineIndex: 0, splitAtWordOffset: 0 } }]);
 });
 
+test("the two notes at the start of a speech of the King become one, with what was done to each", opts, async () => {
+  const play = await loadPlay("LLL");
+  const scene = play.acts.flatMap((act) => act.scenes).find((s) => s.id === "LLL-a4-s3")!;
+  const direction = "ftln-1496:sd";
+  const king = "sp-1496:sn0";
+  /** What is read from the end of Longaville's speech to the King's first words */
+  const read = (cut: Cut) => {
+    const view = buildSceneView(scene, cut, play.castList);
+    const from = view.findIndex((item) => item.type === "speech" && item.lines.some(({ line }) => line.ftln === 1495));
+    const to = view.findIndex((item) => item.type === "speech" && item.lines.some(({ line }) => line.ftln === 1496));
+    return view.slice(from + 1, to + 1).flatMap((item) => (
+      item.type === "divider" ? ["---"] : item.type === "stage" ? [item.text] : [[item.speaker, item.deliveryNote].filter(Boolean).join(" ")]
+    ));
+  };
+  assert.deepEqual(read(makeCut()), ["King [coming forward] [To Longaville.]"]);
+
+  const cases: Array<[Partial<Cut>, string]> = [
+    [{}, "King [coming forward] [To Longaville.]"],
+    [{ cutMap: { [direction]: "cut" } }, "King [coming forward]"],
+    [{ sdTextEdits: { [direction]: "To him" } }, "King [coming forward] [To him]"],
+    [{ deliveryNoteEdits: { [king]: "[laughing]" } }, "King [laughing] [To Longaville.]"],
+    [{ deliveryNoteEdits: { [king]: "" } }, "King [To Longaville.]"],
+    [{ deliveryNoteEdits: { [king]: "" }, cutMap: { [direction]: "cut" } }, "King"],
+  ];
+  for (const [saved, heading] of cases) {
+    for (const version of [1, 2, 3]) {
+      const cut = openProject("LLL", makeCut(saved), { version }).cuts[0];
+      assert.deepEqual(read(cut), [heading], `version ${version} ${JSON.stringify(saved)}`);
+      assert.ok(!JSON.stringify(cut).includes(direction), "nothing is left for the direction that is gone");
+    }
+  }
+  // The rest of the speech keeps its work, and nothing is stored that equals the play
+  const kept = { cutMap: { "sp-1496:sn0:sn12": "cut" }, speechReassignments: { [king]: ["#Berowne_LLL"] } } as const;
+  const same = openProject("LLL", makeCut({ ...kept, speechReassignments: { [king]: ["#Berowne_LLL"] } }), { version: 3 }).cuts[0];
+  assert.deepEqual([same.cutMap, same.speechReassignments, same.deliveryNoteEdits], [kept.cutMap, kept.speechReassignments, undefined]);
+
+  // What was added after the direction, and a division there, stay above the name and in their order
+  const bell = { id: "bell", afterUnitId: direction, text: "Bell.", characters: [], stageType: "business" as const };
+  const speech = { id: "oh", afterUnitId: "sp-1492", characterId: "#Dumaine_LLL", lines: [{ id: "oh_0", text: "O!" }], directlyAfter: true };
+  const speechSplits = { "sp-1492": { splitAtLineIndex: 2 } };
+  const withAdded = (more: Partial<Cut>) => read(openProject("LLL", makeCut({ insertedSDs: { bell }, ...more }), { version: 3 }).cuts[0]);
+  assert.deepEqual(withAdded({}), ["Bell.", "King [coming forward] [To Longaville.]"]);
+  assert.deepEqual(withAdded({ speechSplits }), ["Bell.", "King [coming forward] [To Longaville.]"]);
+  assert.deepEqual(withAdded({ insertions: { oh: speech } }), ["Dumaine", "Bell.", "King [coming forward] [To Longaville.]"]);
+  const divided = withAdded({ insertedSDs: {}, sceneSubdivisions: { "LLL-a4-s3": [{ id: "d", afterUnitId: direction }] } });
+  assert.deepEqual(divided, ["---", "King [coming forward] [To Longaville.]"]);
+
+  // The speech was split inside its first line, which gives the direction another id
+  const split = openProject("LLL", makeCut({
+    speechSplits: { "sp-1496": { splitAtLineIndex: 0, splitAtWordOffset: 6 } }, cutMap: { "ftln-1496:a:sd": "cut" },
+  }), { version: 3 }).cuts[0];
+  assert.deepEqual(read(split)[0], "King [coming forward]");
+});
+
 test("a word added at the end of a part stays there when a later split made the part shorter", opts, async () => {
   const { lines } = whatIsLeft(await loadPlay("Rom"), divideNurse({
     speechEdits: edits({ "sp-1281:sn4": [{ type: "insert", lineId: "ftln-1285:a", offset: 13, text: " alone " }] }),

@@ -11,14 +11,19 @@ import { CHANGED_SINCE_2, CHANGED_SPEECHES, type ChangedSpeech } from "./changed
 import { SPEECHES_WITH_DIRECTIONS } from "./speechesWithDirections";
 
 /** Stored with each project, so that `upgradeProject` knows what it was saved against */
-export const PROJECT_VERSION = 3;
+export const PROJECT_VERSION = 4;
 
 /** Bring a project saved by an older version up to date with how the plays are read now. */
 export function upgradeProject(project: Project): Project {
   if (project.version >= PROJECT_VERSION) return project;
+  const { cuts, ...rest } = project.version >= 3 ? project : toVersion3(project);
+  return { ...rest, version: PROJECT_VERSION, cuts: project.playId === "LLL" ? cuts.map(joinNotesOfKing) : cuts };
+}
+
+function toVersion3(project: Project): Project {
   if (project.version === 2) {
     const changed = Object.entries(CHANGED_SINCE_2[project.playId] ?? {});
-    return { ...project, version: PROJECT_VERSION, cuts: project.cuts.map((cut) => upgradeCutOf2(cut, changed)) };
+    return { ...project, cuts: project.cuts.map((cut) => upgradeCutOf2(cut, changed)) };
   }
   const speeches: Array<[id: string, speech: ChangedSpeech]> = [
     ...Object.entries(CHANGED_SPEECHES[project.playId] ?? {}),
@@ -27,7 +32,6 @@ export function upgradeProject(project: Project): Project {
   const actorIds = project.actors.map((actor) => actor.id);
   return addCastPairsToChosen({
     ...project,
-    version: PROJECT_VERSION,
     assignments: project.assignments.filter(({ actorId }) => actorIds.includes(actorId)),
     // Version 1 left the parts of a deleted actor in the cast options, and in the cast when such an option
     // was chosen. It could also save 0 actors as the wish.
@@ -111,11 +115,47 @@ function upgradeCut(saved: Cut, speeches: Array<[id: string, speech: ChangedSpee
 function upgradeCutOf2(saved: Cut, speeches: Array<[id: string, speech: ChangedSpeech]>): Cut {
   const places = new Map<string, string>();
   const cut = speeches.reduce((c, [id, speech]) => moveSpeech(c, id, speech, places, 2), saved);
-  const placeOf = (id: string) => places.get(id) ?? id;
+  return moveAdded(cut, (id) => places.get(id) ?? id);
+}
+
+/** Let what was added to the script, and the divisions of scenes, follow other units. */
+function moveAdded(cut: Cut, placeOf: (unitId: string) => string): Cut {
   const follow = <T extends { afterUnitId: string }>(items: Record<string, T> | undefined) => (
     items && Object.fromEntries(Object.entries(items).map(([id, item]) => [id, { ...item, afterUnitId: placeOf(item.afterUnitId) }]))
   );
   return moveSceneSplits({ ...cut, insertions: follow(cut.insertions), insertedSDs: follow(cut.insertedSDs) }, placeOf);
+}
+
+/**
+ * Love's Labor's Lost 4.3. Up to version 3 "[To Longaville.]" stood above the King's name and "[coming forward]" beside
+ * it. Now both stand beside it (see `expandStageNotes`). If the first one was cut or had other words, the note has to
+ * say so. What was added after it stays above the name.
+ */
+function joinNotesOfKing(cut: Cut): Cut {
+  const isDirection = (id: string) => /^ftln-1496(?::a)*:sd$/.test(id);
+  const others = <T>(values: Record<string, T> | undefined) => pick(values, (id) => !isDirection(id));
+  const savedFor = <T>(values: Record<string, T> | undefined) => Object.entries(values ?? {}).find(([id]) => isDirection(id))?.[1];
+  const speechId = "sp-1496:sn0";
+  const note = cut.deliveryNoteEdits?.[speechId];
+  const words = savedFor(cut.sdTextEdits);
+  const isGone = savedFor(cut.cutMap) === "cut";
+  const joined = [note ?? "[coming forward]", isGone ? "" : `[${words ?? "To Longaville."}]`].filter(Boolean).join(" ");
+  const isChanged = isGone || note !== undefined || words !== undefined;
+
+  // The last thing before the King's name: Longaville's speech, or what was added after it
+  let last = "sp-1492";
+  while (cut.speechSplits?.[last]) last += ":s2";
+  const added = [...Object.values(cut.insertedSDs ?? {}), ...Object.values(cut.insertions ?? {})];
+  for (let next; (next = added.findLast(({ afterUnitId }) => afterUnitId === last)); ) last = next.id;
+  return moveAdded({
+    ...cut,
+    cutMap: others(cut.cutMap) ?? {},
+    deliveryNoteEdits: isChanged ? { ...cut.deliveryNoteEdits, [speechId]: joined } : cut.deliveryNoteEdits,
+    sdTextEdits: others(cut.sdTextEdits),
+    sdFlagOverrides: others(cut.sdFlagOverrides),
+    stageDirectionEdits: others(cut.stageDirectionEdits),
+    stageDurations: others(cut.stageDurations),
+  }, (id) => (isDirection(id) ? last : id));
 }
 
 const isSpoken = ({ start, end }: Stretch) => start < end;

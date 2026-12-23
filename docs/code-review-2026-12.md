@@ -9,6 +9,8 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 | | What | Why |
 |---|---|---|
 | C108 | Single lines and words cannot be cut with the keyboard alone | Whole speeches can. The text itself would have to become something the keyboard can move through. Left as it is, by decision |
+| | Word import, *Cymbeline* 5.5: in a document that leaves out the note "reads" beside the Soothsayer's name, the first five words of the prophecy ("Whenas a lion's whelp") can get the highlighting of the same words in 5.4, and the other way round | One place in all the plays. Left as it is, by decision |
+| | 37 plays have a space after opening quotation marks and brackets ("“ keeping", "( In fair Verona"), in about 1,500 lines | The DraCor files have it. Taking it out moves every word behind it, so saved projects would have to be converted for each of these lines. Left as it is, by decision |
 
 ## First round
 
@@ -492,11 +494,9 @@ A review of these changes found more, all fixed:
 
 The printed preface of *Troilus and Cressida* ("A never writer to an ever reader") can be read above Act 1 on the script page. It was a note to people who bought the book and was never spoken, so it is not in the counts, the exports or Find.
 
-Still open:
+Fixed afterwards:
 
-- *minor* · Word import, *Cymbeline* 5.5: in a document that leaves out the note "reads" beside the Soothsayer's name, the first five words of the prophecy ("Whenas a lion's whelp") can get the highlighting of the same words in 5.4, and the other way round
-- *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, are shown in the opposite order
-- *minor* · 37 plays have a space after opening quotation marks and brackets ("“ keeping", "( In fair Verona"), in about 1,500 lines, because the DraCor files have it. Taking it out moves every word behind it, so saved projects would have to be converted for each of these lines
+- *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, were shown in the opposite order. Both stand beside the name now, in the order of the play. Projects are converted (version 4)
 
 ## Not tested
 

@@ -19,6 +19,24 @@ const play = makePlay([[[
 const view = (cut: Cut) => buildSceneView(play.acts[0].scenes[0], cut, play.castList);
 const speech = (cut: Cut, id: string) => view(cut).find((item): item is ScriptSpeech => item.type === "speech" && item.id === id)!;
 
+test("no direction of a speech stands above a name that has a note beside it, which comes first in the play", { skip: skipWithoutTexts }, async () => {
+  let withNote = 0;
+  for (const { id } of PLAYS) {
+    const { acts, castList } = await loadPlay(id);
+    for (const scene of acts.flatMap((act) => act.scenes)) {
+      const items = buildSceneView(scene, makeCut(), castList);
+      items.forEach((item, i) => {
+        if (item.type !== "speech" || !item.deliveryNote) return;
+        withNote++;
+        const above = items[i - 1];
+        const isOwn = above?.type === "stage" && above.resolved.unit.inlineSpeechId && item.id.startsWith(above.resolved.unit.inlineSpeechId);
+        assert.ok(!isOwn, `${id} ${item.id}`);
+      });
+    }
+  }
+  assert.ok(withNote > 1000);
+});
+
 test("standard line numbers match the uncut text; clean ones count what is left", () => {
   const cut = makeCut({
     lineCutMap: { "s1-l2": "cut" },
