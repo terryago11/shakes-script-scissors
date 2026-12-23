@@ -40,14 +40,14 @@ export default function PauseRow({ afterSceneId, pause, onSet, onRemove }: Props
 
   if (editing) {
     return (
-      <div className="my-2 flex items-center gap-2 px-3 py-2 rounded border border-amber-300 bg-amber-50">
+      <div className="my-2 flex items-center gap-2 px-3 py-2 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40">
         <span className="text-amber-500 text-xs shrink-0">⏸</span>
         <input
           type="text"
           value={editName}
           onChange={(e) => setEditName(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") handleSave(); if (e.key === "Escape") handleCancel(); }}
-          className="flex-1 text-sm border border-amber-200 rounded px-2 py-0.5 bg-white focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700"
+          className="flex-1 text-sm border border-amber-200 dark:border-amber-800 rounded px-2 py-0.5 bg-white dark:bg-stone-900 focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700 dark:text-stone-200"
           placeholder="Pause name"
           autoFocus
         />
@@ -57,9 +57,9 @@ export default function PauseRow({ afterSceneId, pause, onSet, onRemove }: Props
           onChange={(e) => setEditMinutes(Number(e.target.value))}
           min={0}
           step={1}
-          className="w-16 text-sm border border-amber-200 rounded px-2 py-0.5 bg-white focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700 tabular-nums"
+          className="w-16 text-sm border border-amber-200 dark:border-amber-800 rounded px-2 py-0.5 bg-white dark:bg-stone-900 focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700 dark:text-stone-200 tabular-nums"
         />
-        <span className="text-xs text-amber-600 shrink-0">min</span>
+        <span className="text-xs text-amber-600 dark:text-amber-400 shrink-0">min</span>
         <button
           onClick={handleSave}
           className="text-xs px-2 py-0.5 bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors shrink-0"
@@ -68,7 +68,7 @@ export default function PauseRow({ afterSceneId, pause, onSet, onRemove }: Props
         </button>
         <button
           onClick={handleCancel}
-          className="text-xs px-2 py-0.5 border border-stone-200 rounded text-stone-500 hover:bg-stone-50 transition-colors shrink-0"
+          className="text-xs px-2 py-0.5 border border-stone-200 dark:border-stone-700 rounded text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0"
         >
           Cancel
         </button>
@@ -78,20 +78,20 @@ export default function PauseRow({ afterSceneId, pause, onSet, onRemove }: Props
 
   if (pause) {
     return (
-      <div className="my-2 flex items-center gap-2 px-3 py-1.5 rounded border border-amber-200 bg-amber-50">
+      <div className="my-2 flex items-center gap-2 px-3 py-1.5 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40">
         <span className="text-amber-500 text-xs shrink-0">⏸</span>
-        <span className="text-sm font-medium text-amber-800 flex-1">{pause.name}</span>
-        <span className="text-xs text-amber-600 tabular-nums shrink-0">{pause.minutes} min</span>
+        <span className="text-sm font-medium text-amber-800 dark:text-amber-300 flex-1">{pause.name}</span>
+        <span className="text-xs text-amber-600 dark:text-amber-400 tabular-nums shrink-0">{pause.minutes} min</span>
         <button
           onClick={startEdit}
-          className="text-xs text-stone-400 hover:text-stone-600 transition-colors shrink-0 ml-1"
+          className="text-xs text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 transition-colors shrink-0 ml-1"
           title="Edit pause"
         >
           ✎
         </button>
         <button
           onClick={() => onRemove(afterSceneId)}
-          className="text-xs text-stone-300 hover:text-red-400 transition-colors shrink-0"
+          className="text-xs text-stone-300 dark:text-stone-500 hover:text-red-400 transition-colors shrink-0"
           title="Remove pause"
         >
           ✕
@@ -104,7 +104,7 @@ export default function PauseRow({ afterSceneId, pause, onSet, onRemove }: Props
     <div className="my-1 flex justify-center">
       <button
         onClick={startAdd}
-        className="text-xs text-stone-300 hover:text-amber-500 transition-colors px-3 py-1 rounded border border-dashed border-stone-200 hover:border-amber-300 hover:bg-amber-50"
+        className="text-xs text-stone-300 dark:text-stone-500 hover:text-amber-500 transition-colors px-3 py-1 rounded border border-dashed border-stone-200 dark:border-stone-700 hover:border-amber-300 dark:hover:border-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40"
         title="Add intermission / pause after this scene"
       >
         + Add pause

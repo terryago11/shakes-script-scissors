@@ -150,7 +150,7 @@ export default function RehearsalGroupings({
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <div className="flex gap-10 items-start">
+    <div className="flex flex-col lg:flex-row gap-10 lg:items-start">
       {/* By Actor */}
       <section className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-3">
@@ -194,7 +194,7 @@ export default function RehearsalGroupings({
                       {actor.name}
                     </span>
                     <span className="text-xs text-stone-400 dark:text-stone-400 ml-auto tabular-nums">
-                      {entries.length} scenes ·{" "}
+                      {entries.length} {entries.length === 1 ? "scene" : "scenes"} ·{" "}
                       {metric === "time"
                         ? formatMinutes(total)
                         : total.toLocaleString() + (metric === "words" ? " words" : " lines")}
@@ -245,7 +245,7 @@ export default function RehearsalGroupings({
 
       {/* Suggested Rehearsal Blocks */}
       <section className="flex-1 min-w-0">
-        <div className="flex items-center gap-3 mb-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-1">
           <h2 className="text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider">
             Suggested Rehearsal Blocks
           </h2>

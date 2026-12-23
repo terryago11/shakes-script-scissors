@@ -748,7 +748,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       {hasPendingCut && (
         <button
           onPointerDown={(e) => { e.preventDefault(); cutPending(); }}
-          className="no-print fixed bottom-16 right-4 z-50 px-4 py-3 text-sm font-semibold rounded-full shadow-lg bg-red-700 text-white"
+          className={`no-print fixed ${panelOpen ? "bottom-68 lg:bottom-16" : "bottom-16"} right-4 z-50 px-4 py-3 text-sm font-semibold rounded-full shadow-lg bg-red-700 text-white`}
         >
           ✂ Cut selection
         </button>
@@ -757,7 +757,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       {/* Drawer toggle — all screen sizes below lg: */}
       {!isDiff && (
         <button
-          className="no-print lg:hidden fixed bottom-16 left-4 z-50 px-3 py-2 text-sm font-medium rounded-full shadow-md bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
+          className={`no-print lg:hidden fixed ${panelOpen ? "bottom-68" : "bottom-16"} left-4 z-50 px-3 py-2 text-sm font-medium rounded-full shadow-md bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors`}
           onClick={() => setPanelOpen((o) => !o)}
           aria-label={panelOpen ? "Close line counts" : "Show line counts"}
         >

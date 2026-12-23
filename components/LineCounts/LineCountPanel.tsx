@@ -289,7 +289,7 @@ export default function LineCountPanel({
     <div className="p-4">
       {tabRow}
       {isFocused && (
-        <div className="mb-4 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+        <div className="mb-4 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded px-2 py-1">
           Scene focus — counts scoped to this scene
         </div>
       )}

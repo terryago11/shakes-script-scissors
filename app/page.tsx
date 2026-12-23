@@ -107,7 +107,7 @@ export default function HomePage() {
       <div className="fixed top-4 right-4"><ThemeToggle /></div>
       <div className="mb-10">
         <div className="mb-2">
-          <h1 className="text-4xl font-bold text-stone-800 dark:text-stone-100">
+          <h1 className="text-2xl sm:text-4xl font-bold text-stone-800 dark:text-stone-100">
             ✂ ShakesScriptScissors
           </h1>
         </div>
@@ -124,7 +124,7 @@ export default function HomePage() {
           ↑ Open Project
         </button>
         {importError && (
-          <span className="text-red-600 text-sm self-center">{importError}</span>
+          <span className="text-red-600 dark:text-red-400 text-sm self-center">{importError}</span>
         )}
       </div>
 
