@@ -2,7 +2,7 @@ import type { Play } from "@/types/play";
 import type { Cut, Actor, ActorAssignment } from "@/types/project";
 import type { Segment } from "./applyEdits";
 import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/projectUtils";
-import { buildSceneView, ORIGINAL_TEXT, type ScriptItem } from "./scriptView";
+import { buildSceneView, indentOf, ORIGINAL_TEXT, type ScriptItem } from "./scriptView";
 
 // ---------------------------------------------------------------------------
 // Pre-rendered data types (serialised into window.__SCRIPT__ in the HTML file)
@@ -23,8 +23,9 @@ interface LineData {
   /** Scene-relative line numbers, set only on every fifth line */
   keptNumber: number | null;
   originalNumber: number | null;
-  /** Shared-verse indent in characters */
+  /** Shared-verse indent in characters, in this cut and in the uncut play */
   indent: number;
+  originalIndent: number;
   isSong: boolean;
 }
 
@@ -72,6 +73,7 @@ interface SceneData {
 interface CharacterData {
   id: string;
   name: string;
+  actorId: string | null;
   actorName: string | null;
   actorColor: string | null;
   /** Total kept lines across all scenes */
@@ -152,6 +154,7 @@ function toUnitData(item: ScriptItem, headed: Set<string>): UnitData {
       keptNumber: everyFifth(l.keptNumber),
       originalNumber: everyFifth(l.originalNumber),
       indent: l.indentChars,
+      originalIndent: indentOf(l.line),
       isSong: l.isSong,
     })),
   };
@@ -192,6 +195,7 @@ function buildScriptData(
     });
   }
 
+  lineCounts.delete(""); // for speeches without a named speaker
   const characters: CharacterData[] = [...lineCounts]
     .map(([charId, keptLineCount]) => {
       const assignment = assignments?.find((a) => a.characterId === charId);
@@ -199,6 +203,7 @@ function buildScriptData(
       return {
         id: charId,
         name: resolveCharacterName(charId, cut.characterAliases, play.castList),
+        actorId: actor?.id ?? null,
         actorName: actor?.name ?? null,
         actorColor: actor?.color ?? null,
         keptLineCount,
@@ -408,9 +413,8 @@ function renderNow(u){
 
 function renderBefore(u){
   if(u.type==='stage')return '<div class="stage-dir">['+esc(u.originalText)+']</div>';
-  var name=u.originalIsContinuation&&!filterChar?continued:heading(esc(u.originalSpeaker),u.originalNote);
-  return '<div class="speech">'+name+u.lines.map(function(l){
-    return lineHtml(esc(l.original),l.originalNumber,l,'');
+  return '<div class="speech">'+heading(esc(u.originalSpeaker),u.originalNote,u.originalIsContinuation)+u.lines.map(function(l){
+    return lineHtml(esc(l.original),l.originalNumber,l.originalIndent,'');
   }).join('')+'</div>';
 }
 
@@ -421,26 +425,27 @@ function renderDirection(u){
     +marks+'['+esc(u.text)+']</div>';
 }
 
-var continued='<div class="char-name name-note">(cont.)</div>';
-
-function heading(name,note){
+// A few speeches have no named speaker. Some of those have a note.
+function heading(name,note,isContinuation){
+  // When only one character is shown, the speech before is out of sight, so name every speech
+  if(isContinuation&&!filterChar)return mode==='clean'?'':'<div class="char-name name-note">(cont.)</div>';
+  if(!name&&!note)return '';
   return '<div class="char-name">'+name+(note?' <span class="name-note">'+esc(note)+'</span>':'')+'</div>';
 }
 
-function lineHtml(html,num,l,cls){
-  return '<div'+(cls?' class="'+cls+'"':'')+(l.indent?' style="padding-left:'+l.indent+'ch"':'')+'>'
+function lineHtml(html,num,indent,cls){
+  return '<div'+(cls?' class="'+cls+'"':'')+(indent?' style="padding-left:'+indent+'ch"':'')+'>'
     +'<span class="line-num">'+(num===null?'':num)+'</span>'+html+'</div>';
 }
 
 function renderSpeech(u){
-  var speaker=mode==='standard'?u.markedSpeaker:u.isContinuation?'':esc(u.speaker);
-  // When only one character is shown, the speech before is out of sight, so name every speech
-  if(filterChar)speaker=speaker||esc(u.speaker);
-  var name=speaker?heading((u.hasSong&&!u.isCut?'<span class="song">♪ </span>':'')+speaker,u.note):mode==='clean'?'':continued;
+  var marked=mode==='standard'&&u.markedSpeaker;
+  var song=u.hasSong&&!u.isCut?'<span class="song">♪ </span>':'';
+  var name=heading(song+(marked||esc(u.speaker)),u.note,u.isContinuation&&!marked);
   var lines=u.lines.map(function(l){
     var cls=l.isSong?'song':'';
-    if(mode!=='standard')return l.kept?lineHtml(esc(l.kept),l.keptNumber,l,cls):'';
-    return lineHtml(l.marked,l.originalNumber,l,u.isInserted?'added':cls);
+    if(mode!=='standard')return l.kept?lineHtml(esc(l.kept),l.keptNumber,l.indent,cls):'';
+    return lineHtml(l.marked,l.originalNumber,l.indent,u.isInserted?'added':cls);
   }).join('');
   return '<div class="speech">'+name+lines+'</div>';
 }
@@ -455,16 +460,16 @@ function renderPanel(){
   for(var i=0;i<D.characters.length;i++){
     var c=D.characters[i];
     if(c.keptLineCount===0)continue;
-    var key=c.actorName||'\x00';
+    var key=c.actorId||'';
     if(!groups[key]){groups[key]=[];order.push(key);}
     groups[key].push(c);
   }
   for(var k=0;k<order.length;k++){
     var akey=order[k];
     var chs=groups[akey];
-    if(akey!=='\x00'){
+    if(akey){
       var col=chs[0].actorColor||'#a8a29e';
-      h.push('<div class="panel-section" style="color:'+esc(col)+'">'+esc(akey)+'</div>');
+      h.push('<div class="panel-section" style="color:'+esc(col)+'">'+esc(chs[0].actorName)+'</div>');
     } else if(order.length>1){
       h.push('<div class="panel-section">Unassigned</div>');
     }

@@ -89,6 +89,11 @@ export function involves(item: ScriptItem, characterIds: Set<string>): boolean {
 /** Indent used when the director marks a line as shared but the text gives no width. */
 const DEFAULT_INDENT_CHARS = 10;
 
+/** Indent of the second half of a shared verse line, in characters. 0 for none. */
+export function indentOf(line: Line, isIndented = line.partIndent): number {
+  return isIndented ? line.partIndentChars ?? DEFAULT_INDENT_CHARS : 0;
+}
+
 /** "ALL" and other group names, as the text has them. */
 function groupName(speakerTag: string): string | null {
   return /\bALL\b/i.test(speakerTag) ? speakerTag.trim() : null;
@@ -149,9 +154,7 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
           keptNumber: kept?.number ?? null,
           isSong: cut.lineSongOverrides?.[line.id] ?? cut.sdFlagOverrides?.[id]?.isSong ?? line.isSong ?? false,
           songMinutes: kept?.songMinutes ?? 0,
-          indentChars: cut.partIndentOverrides?.[line.id] ?? line.partIndent
-            ? line.partIndentChars ?? DEFAULT_INDENT_CHARS
-            : 0,
+          indentChars: indentOf(line, cut.partIndentOverrides?.[line.id]),
         };
       });
       const deliveryNote = resolved.deliveryNote;

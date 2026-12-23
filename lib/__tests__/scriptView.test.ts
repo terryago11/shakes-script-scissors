@@ -5,7 +5,7 @@ import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
 import { buildSceneView, ORIGINAL_TEXT, pairViews, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
 import { importProjectFromJson } from "@/lib/project/projectIO";
-import type { Play } from "@/types/play";
+import type { Play, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
 
@@ -76,15 +76,46 @@ test("an untouched play lines up with itself, row by row", { skip: skipWithoutTe
   }
 });
 
-/** The page that the HTML export makes, as its script fills it in after a click on one of the views. */
-function exportedPage(source: Play, cut: Cut, mode: "clean" | "standard" | "diff"): string {
-  const scripts = [...generateScriptHtml(source, cut).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+/** What the script of the exported HTML fills in: the page after a click on one of its views, or the list of characters. */
+function exportedPage(source: Play, cut: Cut, mode: "clean" | "standard" | "diff" | "characters", cast: Partial<Project> = {}): string {
+  const html = generateScriptHtml(source, cut, undefined, cast.actors, cast.assignments);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   const script = { innerHTML: "" };
-  const window: { SSS?: { setMode: (mode: string) => void } } = {};
+  const window: { SSS?: { setMode: (mode: string) => void; clearFilter: () => void } } = {};
   new Function("window", "document", scripts.join("\n"))(window, { addEventListener() {}, querySelectorAll: () => [], getElementById: () => script });
-  window.SSS!.setMode(mode);
+  if (mode === "characters") window.SSS!.clearFilter();
+  else window.SSS!.setMode(mode);
   return script.innerHTML;
 }
+
+test("the exported HTML prints the note of a speech without a named speaker, and does not give it to the one before", () => {
+  const noise = { ...makeSpeech("s2", "", "Mercy on us!"), deliveryNote: "[within]" };
+  const storm = (nobody: Speech) => makePlay([[[makeSpeech("s1", "A", "one"), nobody, makeSpeech("s3", "B", "three")]]]);
+  const headings = (source: Play, mode: "clean" | "standard" | "diff") => (
+    [...exportedPage(source, makeCut(), mode).matchAll(/<div class="char-name[^>]*>(.*?)<\/div>/g)].map((m) => m[1].replace(/<.*?>/g, "").trim())
+  );
+  for (const mode of ["clean", "standard"] as const) {
+    assert.deepEqual(headings(storm(noise), mode), ["A", "[within]", "B"]);
+    assert.deepEqual(headings(storm({ ...noise, deliveryNote: undefined }), mode), ["A", "B"]);
+  }
+  assert.deepEqual(headings(storm(noise), "diff"), ["A", "A", "[within]", "[within]", "B", "B"]);
+  assert.deepEqual([...exportedPage(storm(noise), makeCut(), "characters").matchAll(/data-char="(.*?)"/g)].map((m) => m[1]), ["A", "B"]);
+});
+
+test("the original side of the exported comparison keeps the indents of the uncut play", () => {
+  const shared = makePlay([[[makeSpeech("s1", "A", "one"), makeSpeech("s2", "B", "two|three")]]]);
+  const line = (shared.acts[0].scenes[0].units[1] as Speech).lines[0];
+  Object.assign(line, { partIndent: true, partIndentChars: 19 });
+  const cut = makeCut({ partIndentOverrides: { "s2-l1": false, "s2-l2": true } });
+  const indents = [...exportedPage(shared, cut, "diff").matchAll(/<div(?: style="padding-left:(\d+)ch")?><span class="line-num">/g)].map((m) => Number(m[1] ?? 0));
+  assert.deepEqual(indents, [0, 0, 0, 10, 19, 0], "s1 on both sides, then the two lines of s2 as they are now and as they were");
+});
+
+test("two actors with the same name each have their own part of the exported list of characters", () => {
+  const actors = ["#111111", "#222222"].map((color, i) => ({ id: `${i}`, name: "Dana Lee", color }));
+  const list = exportedPage(play, makeCut(), "characters", { actors, assignments: [{ characterId: "A", actorId: "0" }, { characterId: "B", actorId: "1" }] });
+  assert.deepEqual([...list.matchAll(/panel-section" style="color:(.*?)">(.*?)</g)].map((m) => m.slice(1)), [["#111111", "Dana Lee"], ["#222222", "Dana Lee"]]);
+});
 
 test("the exported comparison heads both sides alike where nothing changed", () => {
   const twice = makePlay([[[makeSpeech("s1", "A", "one"), makeSpeech("s2", "A", "two"), makeSpeech("s3", "B", "three"), makeSpeech("s4", "A", "four")]]]);
