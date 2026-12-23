@@ -38,16 +38,21 @@ export default function PauseRow({ afterSceneId, pause, onSet, onRemove }: Props
     setEditing(false);
   }
 
+  function handleKey(e: React.KeyboardEvent) {
+    if (e.key === "Enter") handleSave();
+    if (e.key === "Escape") handleCancel();
+  }
+
   if (editing) {
     return (
-      <div className="my-2 flex items-center gap-2 px-3 py-2 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40">
+      <div className="my-2 flex flex-wrap items-center gap-2 px-3 py-2 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40">
         <span className="text-amber-500 text-xs shrink-0">⏸</span>
         <input
           type="text"
           value={editName}
           onChange={(e) => setEditName(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") handleSave(); if (e.key === "Escape") handleCancel(); }}
-          className="flex-1 text-sm border border-amber-200 dark:border-amber-800 rounded px-2 py-0.5 bg-white dark:bg-stone-900 focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700 dark:text-stone-200"
+          onKeyDown={handleKey}
+          className="flex-1 min-w-32 text-sm border border-amber-200 dark:border-amber-800 rounded px-2 py-0.5 bg-white dark:bg-stone-900 focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700 dark:text-stone-200"
           placeholder="Pause name"
           autoFocus
         />
@@ -55,23 +60,26 @@ export default function PauseRow({ afterSceneId, pause, onSet, onRemove }: Props
           type="number"
           value={editMinutes}
           onChange={(e) => setEditMinutes(Number(e.target.value))}
+          onKeyDown={handleKey}
           min={0}
           step={1}
           className="w-16 text-sm border border-amber-200 dark:border-amber-800 rounded px-2 py-0.5 bg-white dark:bg-stone-900 focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700 dark:text-stone-200 tabular-nums"
         />
         <span className="text-xs text-amber-600 dark:text-amber-400 shrink-0">min</span>
-        <button
-          onClick={handleSave}
-          className="text-xs px-2 py-0.5 bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors shrink-0"
-        >
-          Save
-        </button>
-        <button
-          onClick={handleCancel}
-          className="text-xs px-2 py-0.5 border border-stone-200 dark:border-stone-700 rounded text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors shrink-0"
-        >
-          Cancel
-        </button>
+        <div className="flex gap-2 ml-auto">
+          <button
+            onClick={handleSave}
+            className="text-xs px-2 py-0.5 bg-amber-500 text-white rounded hover:bg-amber-600 transition-colors"
+          >
+            Save
+          </button>
+          <button
+            onClick={handleCancel}
+            className="text-xs px-2 py-0.5 border border-stone-200 dark:border-stone-700 rounded text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
       </div>
     );
   }
