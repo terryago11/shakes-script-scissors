@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Play, Act, Scene, ScriptUnit, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
@@ -47,6 +48,15 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("input, textarea, select, [contenteditable]") !== null;
 }
 
+function scenesOnPage(column: HTMLElement): Element[] {
+  return [...column.querySelectorAll("[id^='scene-']")];
+}
+
+/** Where the script begins to show, below the page header and the bars under it */
+function topOfScript(scenes: Element[]): number {
+  return scenes.length > 0 ? parseFloat(getComputedStyle(scenes[0]).scrollMarginTop) : 0;
+}
+
 interface Props {
   playId: string;
 }
@@ -54,7 +64,7 @@ interface Props {
 export default function ScriptEditor({ playId }: Props) {
   const { project, activeCut } = useProject();
   const { play, error } = usePlay(playId);
-  const { setScenes, setActiveSceneId } = useSceneJump();
+  const { setScenes } = useSceneJump();
 
   useEffect(() => {
     if (!play) return;
@@ -70,8 +80,7 @@ export default function ScriptEditor({ playId }: Props) {
       }));
     });
     setScenes(scenes);
-    if (scenes.length > 0) setActiveSceneId(scenes[0].id);
-  }, [play, setScenes, setActiveSceneId]);
+  }, [play, setScenes]);
 
   if (error) {
     return <div className="flex items-center justify-center py-24 text-red-500">{error}</div>;
@@ -198,14 +207,14 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     return () => document.removeEventListener("mousedown", handle);
   }, [scenePickerOpen]);
 
-  // After opening a collapsed act or scene, scroll to what was looked for in it
+  // Once the act or scene is open, or the scene in focus, scroll to what was looked for in it
   useEffect(() => {
     if (!pendingScrollRef.current) return;
     const el = scriptColRef.current?.querySelector(pendingScrollRef.current);
     if (!el) return;
     el.scrollIntoView({ block: "center", behavior: "smooth" });
     pendingScrollRef.current = null;
-  }, [collapsedActs, collapsedScenes]);
+  }, [collapsedActs, collapsedScenes, focusedSceneId]);
 
   // Cmd+F / Ctrl+F opens in-script search; Esc closes it
   useEffect(() => {
@@ -239,8 +248,10 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   /** Scroll to something in the script, first opening the act and scene it is in. */
   function reveal(selector: string, sceneId: string | undefined) {
     const actId = sceneId && actOfScene.get(sceneId)?.id;
-    if (sceneId && actId && (collapsedActs.has(actId) || collapsedScenes.has(sceneId))) {
+    const isOutOfFocus = focusedSceneId !== null && focusedSceneId !== sceneId;
+    if (sceneId && actId && (isOutOfFocus || collapsedActs.has(actId) || collapsedScenes.has(sceneId))) {
       pendingScrollRef.current = selector;
+      if (isOutOfFocus) setFocusedSceneId(sceneId);
       setCollapsedActs((prev) => new Set([...prev].filter((id) => id !== actId)));
       setCollapsedScenes((prev) => new Set([...prev].filter((id) => id !== sceneId)));
       return;
@@ -252,10 +263,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   useEffect(() => {
     if (moves === 0 || !currentUnitId) return;
     const sceneId = sceneOfUnit.get(currentUnitId);
-    if (sceneId) {
-      setActiveSceneId(sceneId);
-      if (focusedSceneId && focusedSceneId !== sceneId) setFocusedSceneId(sceneId);
-    }
+    if (sceneId) setActiveSceneId(sceneId);
     reveal(scriptSelector(currentUnitId), sceneId);
   // Only when the user moves, not when the list changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -267,28 +275,50 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     setHiddenSceneIds(new Set(filteredCharacterIds.size === 0 ? [] : [...views].filter(([, items]) => isSilent(items)).map(([id]) => id)));
   }, [filteredCharacterIds, views, setHiddenSceneIds]);
 
-  // Track which scene is at the top of the viewport. Anything that adds or removes scenes on
-  // the page has to start this again, because it watches the elements themselves.
+  /** The scene name and the On Stage panel go with the scene at the top of the screen. */
+  const followScript = useCallback(() => {
+    if (jumpingRef.current) return;
+    const scenes = scenesOnPage(scriptColRef.current!);
+    // A heading just below the bars already names the scene the user is in
+    const scene = scenes.find((element) => element.getBoundingClientRect().bottom > topOfScript(scenes) + 80);
+    if (scene) setActiveSceneId(scene.id.replace(/^scene-/, ""));
+  }, [setActiveSceneId, jumpingRef]);
+
   useEffect(() => {
-    const ratios = new Map<string, number>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          ratios.set(entry.target.id.replace(/^scene-/, ""), entry.intersectionRatio);
-        }
-        const topScene = sceneOrder.find((id) => (ratios.get(id) ?? 0) > 0);
-        if (topScene && !jumpingRef.current) setActiveSceneId(topScene);
-      },
-      { rootMargin: "-56px 0px -40% 0px", threshold: [0, 0.1, 0.5, 1.0] }
-    );
-    const timeout = setTimeout(() => {
-      for (const id of sceneOrder) {
-        const el = document.getElementById(`scene-${id}`);
-        if (el) observer.observe(el);
-      }
-    }, 100);
-    return () => { clearTimeout(timeout); observer.disconnect(); };
-  }, [sceneOrder, setActiveSceneId, jumpingRef, collapsedActs, focusedSceneId, viewMode, filteredCharacterIds]);
+    function handleScroll() {
+      followScript();
+      jumpingRef.current = false;
+    }
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [followScript, jumpingRef]);
+
+  // Scenes can come and go without any scrolling
+  useEffect(followScript, [followScript, shownCut.id, viewMode, focusedSceneId, filteredCharacterIds, collapsedActs]);
+
+  /** Make a change that adds or hides parts of the script, and keep what the user is reading on the screen. */
+  function keepPlace(change: () => void) {
+    const column = scriptColRef.current!;
+    const top = topOfScript(scenesOnPage(column));
+    const below = [...column.querySelectorAll("[id^='scene-'], [data-line-id]")]
+      .map((element) => ({ element, top: element.getBoundingClientRect().top }))
+      .filter((place) => place.top >= top);
+    flushSync(change);
+    const next = below.find(({ element }) => element.isConnected);
+    if (next) window.scrollBy(0, next.element.getBoundingClientRect().top - Math.min(next.top, window.innerHeight / 3));
+  }
+
+  function focusScene(sceneId: string) {
+    flushSync(() => setFocusedSceneId(sceneId));
+    jumpToScene(sceneId);
+  }
+
+  // Side by side is another page, so go to the same scene in it
+  const wasDiff = useRef(isDiff);
+  useLayoutEffect(() => {
+    if (wasDiff.current !== isDiff) jumpToScene(activeSceneId);
+    wasDiff.current = isDiff;
+  }, [isDiff, activeSceneId, jumpToScene]);
 
   const sceneTitle = (sceneId: string | null): string | null => {
     const act = sceneId ? actOfScene.get(sceneId) : undefined;
@@ -432,11 +462,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   }
 
   function handleFilterCharacter(characterId: string | null) {
-    setFilter(characterId ? { type: "character", id: characterId } : null);
+    keepPlace(() => setFilter(characterId ? { type: "character", id: characterId } : null));
   }
 
   function handleFilterActor(actorId: string | null) {
-    setFilter(actorId ? { type: "actor", id: actorId } : null);
+    keepPlace(() => setFilter(actorId ? { type: "actor", id: actorId } : null));
   }
 
   const filterLabel = filter && (filter.type === "character"
@@ -480,6 +510,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // The bar that is fixed under the page header, if any, covers the top of both columns
   const hasSceneBar = !isDiff && Boolean(focusedSceneId || contextLabel);
   const barHeight = searchOpen ? "3rem" : hasSceneBar ? "1.8rem" : "0rem";
+  const hasFilterBar = Boolean(filterLabel) && !isDiff;
 
   const sidebar = (
     <>
@@ -524,10 +555,10 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     <>
     {/* Focus mode strip — same shape/size as context strip, fixed below navbar */}
     {focusedSceneId && !isDiff && !searchOpen && (
-      <div className="no-print fixed top-14 left-0 right-0 z-10">
+      <div className="no-print fixed top-14 left-0 right-0 z-30">
         <div className="flex items-center bg-amber-50/95 dark:bg-amber-950/95 backdrop-blur-sm border-b border-amber-200 dark:border-amber-900">
           <button
-            onClick={() => setFocusedSceneId(null)}
+            onClick={() => keepPlace(() => setFocusedSceneId(null))}
             title="Exit focus"
             className="shrink-0 px-3 py-1 text-amber-500 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-100/95 dark:hover:bg-amber-900/95 transition-colors border-r border-amber-200 dark:border-amber-900 text-sm"
           >
@@ -542,11 +573,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
 
     {/* Context strip — fixed below navbar, doubles as scene jumper + focus toggle */}
     {contextLabel && !focusedSceneId && !isDiff && !searchOpen && (
-      <div data-scene-picker className="no-print fixed top-14 left-0 right-0 z-10">
+      <div data-scene-picker className="no-print fixed top-14 left-0 right-0 z-30">
         <div className="flex items-center bg-white/95 dark:bg-stone-950/95 backdrop-blur-sm border-b border-stone-100 dark:border-stone-800">
           {/* Focus toggle */}
           <button
-            onClick={() => activeSceneId && setFocusedSceneId(activeSceneId)}
+            onClick={() => activeSceneId && focusScene(activeSceneId)}
             title="Focus on current scene"
             className="shrink-0 px-3 py-1 text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 hover:bg-stone-50/95 dark:hover:bg-stone-900/95 transition-colors border-r border-stone-100 dark:border-stone-800 text-sm"
           >
@@ -597,15 +628,17 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       {/* Script column */}
       <div
         ref={scriptColRef}
-        className={`flex-1 min-w-0 overflow-y-auto ${activeTool === "cut" ? "cursor-crosshair select-text" : ""}`}
+        className={`flex-1 min-w-0 overflow-x-clip ${activeTool === "cut" ? "cursor-crosshair select-text" : ""}`}
+        // A scene that is jumped to stops below the bars
+        style={{ "--bars-bottom": `calc(3.5rem + ${barHeight} + ${hasFilterBar ? "2.7rem" : "0rem"})` } as React.CSSProperties}
       >
         {/* Filter badge — shown when filtering by character/actor */}
-        {filterLabel && !isDiff && (
-          <div className="no-print sticky top-14 z-20 bg-white dark:bg-stone-950">
+        {hasFilterBar && (
+          <div className="no-print sticky z-20 bg-white dark:bg-stone-950" style={{ top: `calc(3.5rem + ${barHeight})` }}>
             <div className="px-4 py-2 border-b border-stone-100 dark:border-stone-800 flex items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 px-2 py-1 rounded">
                 <span>Showing: <strong>{filterLabel}</strong></span>
-                <button onClick={() => setFilter(null)} className="text-amber-500 hover:text-amber-700 font-medium ml-1">✕</button>
+                <button onClick={() => keepPlace(() => setFilter(null))} className="text-amber-500 hover:text-amber-700 font-medium ml-1">✕</button>
               </div>
             </div>
           </div>
@@ -676,12 +709,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             onSetDiffRight={setDiffRightId}
           />
         ) : (
-          <div className={`px-4 pb-6 ${
-            (focusedSceneId || contextLabel) && filterLabel ? "pt-24"
-            : (focusedSceneId || contextLabel) ? "pt-12"
-            : filterLabel ? "pt-16"
-            : "pt-6"
-          }`}>
+          <div className={`px-4 pb-6 ${hasSceneBar ? "pt-12" : "pt-6"}`}>
             {orderedGroups.map((group, i) => (
               <ActBlock
                 key={`${group.act.id}-${group.scenes[0].id}`}

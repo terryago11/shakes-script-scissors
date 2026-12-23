@@ -185,7 +185,7 @@ export default function DiffView({
             </div>
 
             {scenes.map(({ scene, rows }) => (
-              <div key={scene.id} id={`scene-${scene.id}`} className="mb-6">
+              <div key={scene.id} id={`scene-${scene.id}`} className="scroll-mt-(--bars-bottom) mb-6">
                 <div className="font-semibold text-sm text-stone-600 dark:text-stone-300 mb-1 pb-1.5 border-b border-stone-200 dark:border-stone-700">
                   {scene.title}
                 </div>

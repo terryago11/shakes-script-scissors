@@ -210,7 +210,7 @@ export default function SceneBlock({
   return (
     <div
       id={`scene-${scene.id}`}
-      className={`border rounded-lg transition-colors ${
+      className={`scroll-mt-(--bars-bottom) border rounded-lg transition-colors ${
         isFullyCut ? "border-stone-200 bg-stone-50 dark:border-stone-700 dark:bg-stone-900" : "border-stone-100 bg-white dark:border-stone-800 dark:bg-stone-900"
       }`}
     >
