@@ -73,7 +73,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | Path | Purpose |
 |------|---------|
 | `lib/folger/FolgerClient.ts` | Reads the TEI XML from the local files, or from DraCor when one is missing; `PLAYS` array maps `id` → `slug` |
-| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source |
+| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source, and `CORRECTED_WORDS` the few wrong words |
 | `lib/folger/PlayCache.ts` | `loadPlay(playId)` — fetches, parses and caches a play (server-side LRU) |
 | `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself. A line left with only punctuation counts as cut. `LineCounter` numbers the lines of a scene; use it wherever a line number is shown |
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names ("ALL" when a speech was given to everyone on stage), "cont.", line numbers, songs, dividers; `marked` has the names where changes are shown (old one struck, new one added). Used by the editor and every script export. `pairViews` lines up two cuts for side by side |

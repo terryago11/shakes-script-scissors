@@ -150,6 +150,20 @@ test("The Two Noble Kinsmen has its Epilogue, its asides and all its lines", opt
   assert.equal(lines.find((l) => l.id === "ftln-2983")!.text, "O, sir, you would fain be nibbling.");
 });
 
+test("wrong words of the source are corrected", opts, async () => {
+  const lineOf = async (playId: string, lineId: string) => (
+    allSpeeches(await loadPlay(playId)).flatMap((s) => s.lines).find((l) => l.id === lineId)!.text
+  );
+  assert.equal(await lineOf("Rom", "ftln-2007"), "How well my comfort is revived by this!"); // "vvz"
+  assert.match(await lineOf("Rom", "ftln-2008"), /^Go hence, good night/); // "av"
+  assert.equal(await lineOf("Jn", "ftln-0984"), "Let kings assemble, for my grief ’s so great"); // "’s ’s"
+  assert.equal(await lineOf("Ham", "ftln-2098"), "And thou shalt live in this fair world behind,"); // "shall"
+  assert.match(await lineOf("Ant", "ftln-1066"), / thou speak’st\.$/);
+  // The corrections change nothing where the source is right
+  const right = '<l xml:id="ftln-2007" n="3.3.175">How well my comfort is revived by this! </l>';
+  assert.equal(correctSource(right, "Rom"), right);
+});
+
 test("a direction inside a speech names the people it is about, and moves only those who come or go", opts, async () => {
   const noteOf = async (playId: string, lineId: string) => allSpeeches(await loadPlay(playId)).flatMap((s) => s.lines).find((l) => l.id === lineId)!;
   const spit = await noteOf("R3", "ftln-0323");

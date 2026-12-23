@@ -456,6 +456,26 @@ For the uncut text and a quick-change limit of 2 minutes. A smaller number is no
 | Love's Labour's Lost | 17 | The Two Noble Kinsmen | 14 |
 | Macbeth | 13 | The Winter's Tale | 12 |
 
+## Every word compared with the Folger's originals
+
+After the review, the text of all 38 plays was compared with the files the Folger Shakespeare Library publishes: about 837,000 spoken words and 39,000 words of stage directions. None is missing. Every play then went through the script view, the HTML and Word exports, all cue scripts (as PDF too), Line Buddy, the counts, Find, Presence, side by side and the Word import, uncut and with random cuts, and was compared with a result worked out separately.
+
+Found and fixed:
+
+- *wrong words* · "vvz" for "is" and "av" for "hence" in *Romeo and Juliet* 3.3, and a doubled "’s" in *King John* 3.1. They come from the DraCor files. "Shall" in *Hamlet* 3.2 is "shalt" now, as the Folger prints it today
+- *wrong result* · Cue scripts and Line Buddy leave out entrances and exits that name only the character's group: 470 of 10,130, in 31 plays
+- *minor* · Word import: "Lord" in "Lord Chief Justice" takes the last word of the speech before it ("My lord."), which then stays
+- *loses work, only for projects of 1.2.2* · *The Two Noble Kinsmen*: a song split before "Strew flowers" loses the cuts of its second half; cutting the stray name "SCHOOLMASTER" cuts "Ladies"; words printed twice go when only the first printing was cut
+
+Still open, because the reader keeps one direction for each printed line:
+
+- Three lines have two directions, and the second stands too early, beside the first: *As You Like It* 2.7 ("To Lords. To Orlando."), *The Taming of the Shrew* 2.1 ("To Hortensio as Litio. To Lucentio as Cambio.") and *The Tempest* 1.2 ("To Miranda. To Ferdinand.")
+
+Left out on purpose:
+
+- The printed preface of *Troilus and Cressida* ("A never writer to an ever reader"), and the headings above some songs ("Song.")
+- Four pieces of text have no speaker in the Folger either: the refrain in *As You Like It* 4.2, the wedding song in 5.4, "Let her come in!" in *Hamlet* 4.5 and the cries in *The Tempest* 1.1. They count in the play's total and in nobody's lines until you give them to someone
+
 ## Not tested
 
 Firefox and Safari, real phones (only a phone-sized window with touch), Word itself (the files were read back and checked), and the installed desktop app on macOS and Windows.

@@ -72,8 +72,11 @@ function phrasesUsedOnce(words: string[]): Map<string, number> {
   return new Map([...seen].filter(([, i]) => i !== -1));
 }
 
-/** `startsSpeech` tells which words of the play are the first of a speech, speaker's name included. */
-export function alignWords(document: string[], play: string[], startsSpeech: boolean[]): Alignment {
+/**
+ * `startsSpeech` tells which words of the play are the first of a speech, speaker's name included, and
+ * `startsLine` which words of the document are the first of a paragraph or line.
+ */
+export function alignWords(document: string[], play: string[], startsSpeech: boolean[], startsLine: boolean[]): Alignment {
   const toPlay = new Int32Array(document.length).fill(-1);
   const toDocument = new Int32Array(play.length).fill(-1);
   const pair = (i: number, j: number) => {
@@ -85,15 +88,20 @@ export function alignWords(document: string[], play: string[], startsSpeech: boo
   // Speeches can be missing from the document. When the next one there starts with the same words
   // as a missing one, those words belong to the speech that is there. So a match does not run on
   // into the next speech until every match has first grown back to the start of its own.
+  // And in "My lord. | Lord Chamberlain", where the play has the name "CHAMBERLAIN", the second "Lord"
+  // is not the end of the speech before. So what is before a speech must end where a line does.
   const inPlay = phrasesUsedOnce(play);
   for (const [phrase, i] of phrasesUsedOnce(document)) {
     const j = inPlay.get(phrase);
     if (j === undefined) continue;
-    for (let k = 0; k < PHRASE && (k === 0 || !startsSpeech[j + k]); k++) pair(i + k, j + k);
+    let length = 1;
+    while (length < PHRASE && !startsSpeech[j + length]) length++;
+    if (length < PHRASE && !startsLine[i + length]) continue;
+    for (let k = 0; k < length; k++) pair(i + k, j + k);
   }
   const growBack = (acrossSpeeches: boolean) => {
     for (let i = document.length - 1; i > 0; i--) {
-      if (toPlay[i] > 0 && (acrossSpeeches || !startsSpeech[toPlay[i]])) pair(i - 1, toPlay[i] - 1);
+      if (toPlay[i] > 0 && (!startsSpeech[toPlay[i]] || (acrossSpeeches && startsLine[i]))) pair(i - 1, toPlay[i] - 1);
     }
   };
   growBack(false);
@@ -115,7 +123,8 @@ export function alignWords(document: string[], play: string[], startsSpeech: boo
       const current = new Int32Array(near.length + 1);
       for (let n = 0; n < near.length; n++) {
         if (document[i] !== play[near[n]]) continue;
-        const length = (current[n + 1] = previous[n] + 1);
+        const isNewSpeech = startsSpeech[near[n]] && !startsLine[i];
+        const length = (current[n + 1] = isNewSpeech ? 1 : previous[n] + 1);
         if (length > best.length) best = { length, i: i - length + 1, n: n - length + 1 };
       }
       previous = current;

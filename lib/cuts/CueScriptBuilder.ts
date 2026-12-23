@@ -2,8 +2,9 @@ import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CueScript, CueEntry } from "@/types/cut";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { StageTracker } from "./onStage";
 import { buildSceneView, type ScriptSpeech } from "./scriptView";
-import { countWords } from "./sceneUnits";
+import { countWords, resolveScene } from "./sceneUnits";
 
 /**
  * Build a cue script for a single actor from a cut play.
@@ -11,7 +12,8 @@ import { countWords } from "./sceneUnits";
  * Format:
  *   - Cue: last three words of the speech right before the actor speaks, enters or exits
  *   - Lines: the actor's own lines (full text)
- *   - Stage: stage directions that mention the actor's characters
+ *   - Stage: stage directions that mention the actor's characters, or move them with their group
+ *     ("Enter four Country people")
  *
  * Each entry carries scene/act metadata for the line buddy scene-based layout.
  */
@@ -51,8 +53,11 @@ export function buildCueScript(
       lastOther = null;
     };
 
+    const tracker = new StageTracker(resolveScene(scene, namedCut, play.castList));
     for (const item of buildSceneView(scene, namedCut, play.castList)) {
-      if (item.type === "divider" || item.resolved.status === "cut") continue;
+      if (item.type === "divider") continue;
+      const { entered, left } = tracker.step(item.resolved);
+      if (item.resolved.status === "cut") continue;
 
       if (item.type === "speech") {
         if (!isActors(item.resolved.speakers)) {
@@ -77,7 +82,7 @@ export function buildCueScript(
 
       const { unit, characters } = item.resolved;
       const isMove = unit.stageType === "entrance" || unit.stageType === "exit";
-      if (isActors(characters)) {
+      if (isActors([...characters, ...entered, ...left])) {
         if (isMove) {
           pushCue();
           inActorBlock = unit.stageType === "entrance";

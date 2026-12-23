@@ -4,6 +4,7 @@ import { Document, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, T
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { expandScene } from "@/lib/cuts/expandUtils";
+import { buildSceneView } from "@/lib/cuts/scriptView";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
 import { extractParagraphs, type DocxParagraph } from "@/lib/import/DocxHighlightExtractor";
@@ -152,6 +153,26 @@ test("coloured shading counts as highlighting, and cleared highlighting does not
   const styles: Array<Partial<IRunOptions>> = [{ highlight: "yellow" }, shading("FFFF00"), { highlight: "none" }, shading("auto"), shading("FFFFFF")];
   const paragraphs = await extractParagraphs(await wordFile(styles.map((style) => paragraph("«text»", style))));
   assert.deepEqual(paragraphs.map((p) => p.some((run) => run.isHighlighted)), [true, true, false, false, false]);
+});
+
+test("a speaker's name takes no word from the speech before, and is not reported as missing", opts, async () => {
+  // The play prints "FALSTAFF My lord. | CHIEF JUSTICE But since all is well", and the app says "Lord Chief Justice"
+  const cases = [["2H4", "sp-0432"], ["H8", "sp-0731"], ["Cym", "sp-3088"], ["TNK", "sp-0034"]];
+  for (const [playId, speechId] of cases) {
+    const real = await loadPlay(playId);
+    const items = real.acts.flatMap((act) => act.scenes.flatMap((scene) => buildSceneView(scene, makeCut(), real.castList)));
+    const paragraphs = items.flatMap((item) => {
+      if (item.type === "divider") return [];
+      const isHighlighted = item.type === "speech" && item.id.split(":")[0] === speechId;
+      const texts = item.type === "stage" ? [item.text] : [...item.isContinuation ? [] : [item.speaker], ...item.lines.map((line) => line.text)];
+      return texts.map((text) => [{ text, isHighlighted }]);
+    });
+    const { cuts, unplaced } = parse(real, paragraphs);
+    assert.deepEqual([Object.keys(cuts.cutMap)[0], unplaced], [speechId, []], playId);
+    assert.deepEqual(spoken(real, cuts), items.flatMap((item) => (
+      item.type === "speech" && item.id.split(":")[0] !== speechId ? item.lines.map((line) => line.text) : []
+    )), playId);
+  }
 });
 
 test("the app's own Word export can be highlighted and imported", opts, async () => {

@@ -97,6 +97,14 @@ test("words cut in a project saved by version 1 stay cut where the text is read 
     // "The cry’s À Palamon." has quotation marks now, which go with the words next to them
     ["TNK", "sp-3109", { type: "cut", lineId: "ftln-3109", start: 0, end: 10 }, 3109, "“À Palamon.”"],
     ["TNK", "sp-3109", { type: "cut", lineId: "ftln-3109", start: 10, end: 20 }, 3109, "The cry’s"],
+    // The speaker's name stood in this one: "SCHOOLMASTER Ladies, if we have been merry"
+    ["TNK", "sp-1767", { type: "cut", lineId: "sp-1767-lb-0", start: 0, end: 12 }, 1767, "Ladies, if we have been merry"],
+    ["TNK", "sp-1767", { type: "cut", lineId: "sp-1767-lb-0", start: 13, end: 19 }, 1767, ", if we have been merry"],
+    // "How well my comfort vvz revived", "Go av, good night" and "my grief ’s ’s so great" were wrong in the source
+    ["Rom", "sp-2007", { type: "cut", lineId: "ftln-2007", start: 24, end: 31 }, 2007, "How well my comfort is by this!"],
+    ["Rom", "sp-2008", { type: "cut", lineId: "ftln-2008", start: 7, end: 17 }, 2008, "Go hence, — and here stands all your state:"],
+    ["Rom", "sp-2008", { type: "cut", lineId: "ftln-2008", start: 0, end: 5 }, 2008, ", good night— and here stands all your state:"],
+    ["Jn", "sp-0980-p1", { type: "cut", lineId: "ftln-0984", start: 27, end: 47 }, 984, "Let kings assemble, for my"],
   ];
   for (const [playId, unitId, op, line, left] of cases) {
     const cut = open(playId, makeCut({ speechEdits: { [unitId]: { unitId, ops: [op] } } }));
@@ -110,6 +118,54 @@ test("a line cut in a project saved by version 1 is cut in full when it is sever
   const { lines } = whatIsLeft(await loadPlay("TN"), cut, "sp-1170");
   assert.deepEqual([lines[1173], lines[1174], lines[1190]], ["Soft, here follows prose.", undefined, undefined]);
   assert.match(lines[1191], /^Daylight/);
+});
+
+test("splits of a project saved by version 1 stay where they were in the repaired text", opts, async () => {
+  const play = await loadPlay("TNK");
+  const parts = (cut: Cut, speechId: string) => resolveScene(play.acts.flatMap((act) => act.scenes).find((s) => s.units.some((u) => u.id === speechId))!, cut, play.castList)
+    .flatMap((r) => {
+      if (r.unit.id !== speechId && !r.unit.id.startsWith(`${speechId}:`) && !cut.insertions?.[r.unit.id] && !(r.unit.type === "stage" && r.unit.inlineSpeechId?.startsWith(speechId))) return [];
+      return [isResolvedSpeech(r) ? r.keptLines.map((l) => l.text).join(" ").replace(/\s+/g, " ").trim() : `[${r.unit.type === "stage" ? r.unit.text : ""}]`];
+    });
+  // Before "Strew flowers. ACT 1. SC. 1", the direction and page heading that stood in the song, and inside the heading
+  for (const offset of [575, 591, 608]) {
+    const cut = open("TNK", makeCut({
+      speechSplits: { "sp-0034": { splitAtLineIndex: 0, splitAtWordOffset: offset } }, cutMap: { "sp-0034": "cut", "sp-0034:s2": "kept" },
+      speechEdits: { "sp-0034:s2": { unitId: "sp-0034:s2", ops: [{ type: "insert", lineId: "sp-0034-lb-0:b", offset: 612 - offset, text: "Now " }] } },
+    }));
+    assert.match(parts(cut, "sp-0034").at(-1)!, /^Now Blessing their sense/, `${offset}`);
+    assert.ok(parts(cut, "sp-0034").some((text) => text.startsWith("[Strew flowers")), `${offset}`);
+  }
+  // Between the stray name and the first word
+  const stray = open("TNK", makeCut({ speechSplits: { "sp-1767": { splitAtLineIndex: 0, splitAtWordOffset: 13 } }, cutMap: { "sp-1767": "cut", "sp-1767:s2": "kept" } }));
+  assert.deepEqual([stray.speechSplits, parts(stray, "sp-1767")[0].slice(0, 22)], [undefined, "Ladies, if we have bee"]);
+  // Where a direction is now: "You make my faith reel. [To Emilia.] Say I felt"
+  const answered = open("TNK", makeCut({
+    speechSplits: { "sp-2060": { splitAtLineIndex: 0, splitAtWordOffset: 24 } }, cutMap: { "sp-2060:s2": "kept" },
+    insertions: { added: { id: "added", afterUnitId: "sp-2060", characterId: "#Emilia_TNK", lines: [{ id: "ins_added_0", text: "Thank you, sir." }] } },
+  }));
+  const shown = parts(answered, "sp-2060").filter((text) => !text.startsWith("["));
+  assert.deepEqual(shown.map((text) => text.slice(0, 10)), ["You make m", "Thank you,", "Say I felt"]);
+});
+
+test("what a project saved by version 1 has on the repaired text goes with the right words", opts, async () => {
+  const play = await loadPlay("TNK");
+  // Four lines are new at the start of this speech
+  const given = open("TNK", makeCut({ speechReassignments: { "sp-1785": ["#Boy_TNK"] } }));
+  assert.ok(play.acts.flatMap((act) => act.scenes).flatMap((scene) => resolveScene(scene, given, play.castList))
+    .filter((r) => isResolvedSpeech(r) && r.unit.id.split(":")[0] === "sp-1785")
+    .every((r) => isResolvedSpeech(r) && r.speakers.join() === "#Boy_TNK"));
+  // "O , sir" had a space before the comma
+  const added = open("TNK", makeCut({ speechEdits: { "sp-2983": { unitId: "sp-2983", ops: [{ type: "insert", lineId: "ftln-2983", offset: 2, text: "good " }] } } }));
+  assert.match(whatIsLeft(play, added, "sp-2983").lines[2983], /^O good ?, sir/);
+  // Two lines are one line now
+  const sung = open("TNK", makeCut({ lineSongOverrides: { "ftln-2983": true, "ftln-2984": true }, stageDurations: { "ftln-2983": 2, "ftln-2984": 3 } }));
+  assert.deepEqual([sung.lineSongOverrides, sung.stageDurations], [{ "ftln-2983": true }, { "ftln-2983": 5 }]);
+  const half = open("TNK", makeCut({ lineSongOverrides: { "ftln-2983": true, "ftln-2984": false }, stageDurations: { "ftln-2983": 2, "ftln-2984": 3 } }));
+  assert.deepEqual([half.lineSongOverrides, half.stageDurations], [{ "ftln-2983": true }, { "ftln-2983": 2 }]);
+  // Cutting words that are gone cuts nothing
+  const heading = open("TNK", makeCut({ speechEdits: { "sp-0034": { unitId: "sp-0034", ops: [{ type: "cut", lineId: "sp-0034-lb-0", start: 575, end: 611 }] } } }));
+  assert.equal(heading.speechEdits, undefined);
 });
 
 test("a line that version 1 read as two is cut only as far as it was cut", opts, async () => {
@@ -285,6 +341,19 @@ test("what was done to words that version 1 printed twice does not reach the wor
     const at = unitIds.indexOf("thunder");
     assert.deepEqual(unitIds.slice(at - 1, at + 2), ["sp-3148:sn0", "thunder", "sp-3148:s2"], afterUnitId);
   }
+});
+
+test("words that version 1 printed twice stay once when the first printing was cut", opts, async () => {
+  // Hamlet 1.2, split before "very": "I am very glad to see you. (To Barnardo.) Good even, sir."
+  const saved = (ops: EditOp[], second: EditOp[] = []) => open("Ham", makeCut({
+    speechSplits: { "sp-0363": { splitAtLineIndex: 0, splitAtWordOffset: 5 } }, cutMap: { "sp-0363:s2": "kept" },
+    speechEdits: { "sp-0363": { unitId: "sp-0363", ops }, "sp-0363:s2": { unitId: "sp-0363:s2", ops: second } },
+  }));
+  const play = await loadPlay("Ham");
+  const cutWords = (half: string): EditOp => ({ type: "cut", lineId: `ftln-0363:${half}`, start: 0, end: 26 });
+  const isSpoken = (cut: Cut) => play.acts[0].scenes.flatMap((scene) => resolveScene(scene, cut, play.castList))
+    .some((r) => isResolvedSpeech(r) && r.unit.id.split(":")[0] === "sp-0363" && r.keptLines.some((l) => l.text.includes("glad to see you")));
+  assert.deepEqual([saved([cutWords("a")]), saved([], [cutWords("b")]), saved([cutWords("a")], [cutWords("b")])].map(isSpoken), [true, true, false]);
 });
 
 /** Romeo and Juliet 2.4: "of his skains-mates. (To Peter.) And | thou must stand", with the words before the direction twice */

@@ -54,6 +54,14 @@ test("punctuation that a cut leaves behind goes with its words", () => {
   assert.deepEqual(lines(replaced).slice(1, 3), ["…", ""], "what the director wrote stays");
 });
 
+test("a cue script has the entrances and exits of the actor's group", { skip: skipWithoutTexts }, async () => {
+  const play = await loadPlay("TNK");
+  const directions = (characterId: string, sceneId: string) => cueScript(play, characterId)
+    .flatMap((e) => (e.type === "stage" && e.sceneId === sceneId ? [e.text.split(/[,.;]/)[0]] : []));
+  assert.deepEqual(directions("#COUNTRYMEN.0.1_TNK", "TNK-a2-s3"), ["Enter four Country people", "Arcite steps aside", "The four exit"]);
+  assert.equal(directions("#KNIGHTS.PALAMON.0.1_TNK", "TNK-a5-s4")[0], "Enter Guard with Palamon and his Knights");
+});
+
 test("a cue script follows reassigned and shared speeches", () => {
   const play = makePlay([[[makeSpeech("s1", "A", "a b c"), makeSpeech("s2", "B", "given away"), makeSpeech("s3", ["A", "C"], "said together")]]]);
   const cut = makeCut({ speechReassignments: { s2: ["C"] } });
