@@ -38,23 +38,22 @@ function run(text: string, style: Omit<IRunOptions, "text" | "children"> = {}): 
 
 function speakerParagraph(speech: ScriptSpeech, viewMode: ScriptDocxViewMode): Paragraph | null {
   const spacing = { before: 160, after: 0 };
-  const isCut = speech.resolved.status === "cut";
-  if (speech.isContinuation) {
-    if (viewMode === "clean") return null;
+  const isClean = viewMode === "clean";
+  if (isClean && speech.isContinuation) return null;
+  const names: ScriptSpeech["marked"] = isClean ? [{ type: "kept", text: speech.speaker }] : speech.marked;
+  if (names.length === 0) {
     return new Paragraph({ children: [run("(cont.)", { italics: true, size: 18, color: MUTED })], spacing });
   }
 
-  const marked = viewMode === "standard";
-  const style = isCut ? CUT : marked && speech.resolved.isInsertion ? ADDED : {};
-  const children: TextRun[] = [];
-  if (speech.hasSong && !isCut) children.push(run("♪ ", { color: SONG.color, size: 18 }));
-  if (speech.isReassigned && marked && !isCut) {
-    children.push(run(`${speech.originalSpeaker.toUpperCase()} `, { bold: true, size: 18, ...CUT }));
-    children.push(run(speech.speaker.toUpperCase(), { bold: true, size: 18, ...ADDED }));
-  } else {
-    children.push(run(speech.speaker.toUpperCase(), { bold: true, size: 18, ...style }));
-  }
-  if (speech.deliveryNote) children.push(run(` ${speech.deliveryNote}`, { italics: true, size: 18, ...style }));
+  const styleOf = { kept: {}, cut: CUT, insert: ADDED };
+  const children = names.flatMap(({ type, text }, i) => [
+    ...(i > 0 ? [run(" ", { size: 18 })] : []),
+    run(text.toUpperCase(), { bold: true, size: 18, ...styleOf[type] }),
+  ]);
+  const isCut = speech.resolved.status === "cut";
+  if (speech.hasSong && !isCut) children.unshift(run("♪ ", { color: SONG.color, size: 18 }));
+  const noteStyle = isCut ? CUT : !isClean && speech.resolved.isInsertion ? ADDED : {};
+  if (speech.deliveryNote) children.push(run(` ${speech.deliveryNote}`, { italics: true, size: 18, ...noteStyle }));
   return new Paragraph({ children, spacing });
 }
 

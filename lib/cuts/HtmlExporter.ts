@@ -35,9 +35,10 @@ type UnitData =
       characterIds: string[];
       speaker: string;
       originalSpeaker: string;
+      /** HTML of the names where changes are marked, or "" when none is needed */
+      markedSpeaker: string;
       isCut: boolean;
       isInserted: boolean;
-      isReassigned: boolean;
       /** Same speaker as the speech before: no name needed */
       isContinuation: boolean;
       /** The same in the uncut text */
@@ -100,12 +101,12 @@ export function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
 
-function segmentsToHtml(segments: Segment[]): string {
+function segmentsToHtml(segments: Array<Pick<Segment, "type" | "text">>, between = ""): string {
   return segments.map((s) => {
     if (s.type === "cut") return `<del>${escHtml(s.text)}</del>`;
     if (s.type === "insert") return `<ins>${escHtml(s.text)}</ins>`;
     return escHtml(s.text);
-  }).join("");
+  }).join(between);
 }
 
 const everyFifth = (n: number | null) => (n !== null && n % 5 === 0 ? n : null);
@@ -136,9 +137,9 @@ function toUnitData(item: ScriptItem, headed: Set<string>): UnitData {
     characterIds: item.resolved.speakers,
     speaker: item.speaker,
     originalSpeaker: item.originalSpeaker,
+    markedSpeaker: segmentsToHtml(item.marked, " "),
     isCut,
     isInserted,
-    isReassigned: item.isReassigned,
     isContinuation: item.isContinuation,
     originalIsContinuation: !headed.has(item.id),
     note: item.deliveryNote ?? "",
@@ -432,16 +433,10 @@ function lineHtml(html,num,l,cls){
 }
 
 function renderSpeech(u){
-  var name='';
+  var speaker=mode==='standard'?u.markedSpeaker:u.isContinuation?'':esc(u.speaker);
   // When only one character is shown, the speech before is out of sight, so name every speech
-  if(u.isContinuation&&!filterChar){
-    if(mode!=='clean')name=continued;
-  }else{
-    var speaker=esc(u.speaker);
-    if(mode==='standard'&&u.isInserted)speaker='<span class="added">'+speaker+'</span>';
-    if(mode==='standard'&&u.isReassigned)speaker='<span class="cut">'+esc(u.originalSpeaker)+'</span> <span class="added">'+speaker+'</span>';
-    name=heading((u.hasSong&&!u.isCut?'<span class="song">♪ </span>':'')+speaker,u.note);
-  }
+  if(filterChar)speaker=speaker||esc(u.speaker);
+  var name=speaker?heading((u.hasSong&&!u.isCut?'<span class="song">♪ </span>':'')+speaker,u.note):mode==='clean'?'':continued;
   var lines=u.lines.map(function(l){
     var cls=l.isSong?'song':'';
     if(mode!=='standard')return l.kept?lineHtml(esc(l.kept),l.keptNumber,l,cls):'';

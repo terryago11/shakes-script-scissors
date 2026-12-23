@@ -977,6 +977,7 @@ function SpeakerLabel({
             )}
           </Fragment>
         ))}
+        <span className="w-1.5" />
         {/* New speakers — green, or violet group badge */}
         {groupName ? (
           <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
@@ -1000,30 +1001,33 @@ function SpeakerLabel({
     );
   }
 
-  // No reassignment — standard display
-  if (groupName) {
+  // One set of names: a cut speech has those of the play, any other whoever speaks it now
+  const group = isCut ? originalGroupName : groupName;
+  const speakers = isCut ? originalSpeakers : effectiveSpeakers;
+  if (group) {
     return (
-      <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
-        {groupName}
+      <span className={`text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded border ${isCut
+        ? "text-red-400 opacity-60 line-through border-red-200 dark:border-red-800"
+        : "bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-800"}`}>
+        {group}
       </span>
     );
   }
 
-  // Clean view names whoever speaks it now
-  if (effectiveSpeakers.length > 1) {
+  if (speakers.length > 1) {
     return (
-      <span className="flex items-center flex-wrap gap-y-0.5">
-        {effectiveSpeakers.map((id, i) => (
+      <span className={`flex items-center flex-wrap gap-y-0.5 ${isCut ? "opacity-60 line-through" : ""}`}>
+        {speakers.map((id, i) => (
           <Fragment key={id}>
             <span
-              className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-300"
-              style={{ color: i === 0 ? actorColor : undefined }}
+              className={`text-xs font-bold uppercase tracking-wider ${isCut ? "text-red-400" : "text-stone-600 dark:text-stone-300"}`}
+              style={{ color: i === 0 && !isCut ? actorColor : undefined }}
             >
               {resolveCharacterName(id, characterAliases, castList)}
             </span>
-            {speakerSep(i, effectiveSpeakers.length) && (
+            {speakerSep(i, speakers.length) && (
               <span className="text-xs font-normal normal-case tracking-normal text-stone-400 whitespace-pre">
-                {speakerSep(i, effectiveSpeakers.length)}
+                {speakerSep(i, speakers.length)}
               </span>
             )}
           </Fragment>

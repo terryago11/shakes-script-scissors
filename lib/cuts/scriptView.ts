@@ -43,7 +43,11 @@ export interface ScriptSpeech {
   isGroup: boolean;
   /** The name in the uncut play */
   originalSpeaker: string;
-  isReassigned: boolean;
+  /**
+   * What heads it where changes are marked. A speech given to someone else has the old name crossed
+   * out and the new one added, and a cut speech its own name crossed out. Empty when no name is needed.
+   */
+  marked: Array<Pick<Segment, "type" | "text">>;
   /** The same speaker carries on from the speech before, so the name need not be repeated */
   isContinuation: boolean;
   deliveryNote?: string;
@@ -104,10 +108,17 @@ function speakerNames(speech: ResolvedSpeech, cut: Cut, castList: Character[]): 
   return speech.speakers.map((id) => resolveCharacterName(id, cut.characterAliases, castList)).join(" & ");
 }
 
-/** The speaker as the uncut play names them: no reassignment and no renaming. */
-function originalSpeakerLabel(speech: ResolvedSpeech, castList: Character[]): string {
+/** Whoever speaks it in the uncut play. */
+function originalSpeakerLabel(speech: ResolvedSpeech, aliases: Cut["characterAliases"], castList: Character[]): string {
   return groupName(speech.unit.speakerTag) ??
-    speech.originalSpeakers.map((id) => resolveCharacterName(id, undefined, castList)).join(" & ");
+    speech.originalSpeakers.map((id) => resolveCharacterName(id, aliases, castList)).join(" & ");
+}
+
+function markedHeading(speech: ResolvedSpeech, speaker: string, isContinuation: boolean, cut: Cut, castList: Character[]): ScriptSpeech["marked"] {
+  const struck = { type: "cut", text: originalSpeakerLabel(speech, cut.characterAliases, castList) } as const;
+  if (speech.status === "cut") return [struck];
+  if (isReassigned(cut, speech.unit)) return [struck, { type: "insert", text: speaker }];
+  return isContinuation ? [] : [{ type: speech.isInsertion ? "insert" : "kept", text: speaker }];
 }
 
 export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): ScriptItem[] {
@@ -146,16 +157,18 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
       });
       const deliveryNote = resolved.deliveryNote;
       const group = groupLabel(resolved, stage.onStage, cut, castList);
+      const speaker = group ?? speakerNames(resolved, cut, castList);
+      // A note such as "[aside]" stands beside a name
+      const isContinuation = status === "kept" && !deliveryNote && previous !== null && continues(previous, resolved);
       items.push({
         type: "speech",
         id,
         resolved,
-        speaker: group ?? speakerNames(resolved, cut, castList),
+        speaker,
         isGroup: group !== null,
-        originalSpeaker: originalSpeakerLabel(resolved, castList),
-        isReassigned: isReassigned(cut, unit),
-        // A note such as "[aside]" stands beside a name
-        isContinuation: status === "kept" && !deliveryNote && previous !== null && continues(previous, resolved),
+        originalSpeaker: originalSpeakerLabel(resolved, undefined, castList),
+        marked: markedHeading(resolved, speaker, isContinuation, cut, castList),
+        isContinuation,
         deliveryNote,
         hasSong: lines.some((l) => l.isSong && (l.text || status === "cut")),
         lines,

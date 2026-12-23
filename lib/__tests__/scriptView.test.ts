@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import JSZip from "jszip";
 import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
 import { buildSceneView, ORIGINAL_TEXT, pairViews, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
@@ -91,6 +92,33 @@ test("the exported comparison heads both sides alike where nothing changed", () 
   assert.deepEqual(headings(makeCut()), ["A", "A", "(cont.)", "(cont.)", "B", "B", "A", "A"]);
   assert.deepEqual(headings(makeCut({ cutMap: { s3: "cut" } })), ["A", "A", "(cont.)", "(cont.)", "B", "(cont.)", "A"]);
   assert.deepEqual(headings(makeCut({ deliveryNoteEdits: { s2: "[aside]" } })).slice(2, 4), [`A <span class="name-note">[aside]</span>`, "(cont.)"]);
+});
+
+test("the standard exports show who a speech was taken from, and a cut speech under its own name", async () => {
+  const marked = (change: Partial<Cut>) => {
+    const cut = makeCut({ characterAliases: { A: "Al", B: "Bea" }, ...change });
+    const names = (id: string) => speech(cut, id).marked.map(({ type, text }) => [type, text]);
+    return { cut, names };
+  };
+  const given = marked({ speechReassignments: { s3: ["A", "B"], s2: ["A"] } });
+  assert.deepEqual(given.names("s1"), [["kept", "Al"]]);
+  assert.deepEqual(given.names("s2"), [["cut", "Al & Bea"], ["insert", "Al"]], "also when the same person spoke before");
+  const givenAndCut = marked({ speechReassignments: { s2: ["C"] }, cutMap: { s2: "cut" } });
+  assert.deepEqual(givenAndCut.names("s2"), [["cut", "Al & Bea"]]);
+  assert.deepEqual(givenAndCut.names("s3"), [["kept", "Bea"]]);
+  assert.deepEqual(marked({ speechReassignments: { s2: ["B"] } }).names("s3"), [], "no name where the same person goes on");
+
+  for (const [{ cut }, html, word] of [
+    [given, "<del>Al &amp; Bea</del> <ins>Al</ins>", ["-AL &amp; BEA", " ", "AL"]],
+    [givenAndCut, "<del>Al &amp; Bea</del>", ["-AL &amp; BEA"]],
+  ] as const) {
+    assert.ok(exportedPage(play, cut, "standard").includes(`<div class="char-name">${html}</div>`));
+    const file = await JSZip.loadAsync(await renderScriptDocx(play, cut, "standard"));
+    const paragraphs = (await file.file("word/document.xml")!.async("string")).split("</w:p>");
+    const heading = paragraphs[paragraphs.findIndex((p) => p.includes(">four<")) - 1];
+    const runs = heading.split("</w:r>").flatMap((run) => /<w:t[^>]*>([^<]*)/.exec(run)?.slice(1).map((text) => (run.includes("<w:strike") ? "-" : "") + text) ?? []);
+    assert.deepEqual(runs, word);
+  }
 });
 
 test("exports survive awkward names and pasted control characters", async () => {
