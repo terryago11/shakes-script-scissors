@@ -672,8 +672,6 @@ export default function SceneList({
             {subScenesByRealId.has(sceneId) && subScenesByRealId.get(sceneId)!.map((entry) => {
               const { original: subOrig, afterCut: subAfterCut } = measure(entry.id);
               const subHasCuts = subAfterCut < subOrig - (metric === "time" ? 0.01 : 0.5);
-              const subPauseKey = `after:${entry.id}`;
-              const subPause = pauses?.[subPauseKey];
               const isLastPart = entry.partIndex === entry.partCount - 1;
 
               return (
@@ -707,8 +705,8 @@ export default function SceneList({
                   {/* Pause slot between sub-scenes (not after the last sub-scene — that uses the parent's pause slot) */}
                   {!isLastPart && (
                     <PauseRow
-                      afterSceneId={entry.id}
-                      pause={subPause}
+                      afterSceneId={entry.pauseAfter}
+                      pause={entry.pause}
                       onSet={onSetPause}
                       onRemove={onRemovePause}
                     />

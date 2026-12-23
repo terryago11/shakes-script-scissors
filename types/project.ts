@@ -86,7 +86,10 @@ export interface Cut {
   sceneOrder?: string[];
   /** stageId → effective character list (full override of StageDirection.characters) */
   stageDirectionEdits?: Record<string, string[]>;
-  /** Named pauses inserted after specific scenes. Key format: "after:{sceneId}" */
+  /**
+   * Named pauses. Key format: "after:{sceneId}" for one after a scene, "after:{sceneId}:p{i}" for one
+   * inside it, at split `i` of `sceneSubdivisions[sceneId]` as saved.
+   */
   pauses?: Record<string, { name: string; minutes: number }>;
   /**
    * unitId → speaker override: replaces the full set of speakers for that speech.
@@ -165,7 +168,8 @@ export interface Cut {
   deliveryNoteEdits?: Record<string, string>;
   /**
    * Scene sub-divisions: splits a scene into A/B/C sub-parts for planning purposes.
-   * Key = real scene ID. Value = ordered array of split points (each defines where a new part begins).
+   * Key = real scene ID. Value = split points (each defines where a new part begins). Version 1
+   * saved them in the order they were made, so read them with `buildSceneEntries`.
    * N splits → N+1 parts, labelled A, B, C, …
    * Sub-scenes are always displayed in canonical order (A before B before C).
    * Virtual sub-scene IDs use the format "${realSceneId}:p${partIndex}".

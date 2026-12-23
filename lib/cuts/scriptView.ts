@@ -4,7 +4,7 @@ import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { applyEditsToLine, type Segment } from "./applyEdits";
 import { continuedUnitId } from "./expandUtils";
 import { StageTracker } from "./onStage";
-import { getSplitUnitIds, getSubSceneId, PART_LABELS } from "./SceneSubdivisionUtils";
+import { buildSceneEntries } from "./SceneSubdivisionUtils";
 import {
   isReassigned, isResolvedSpeech, LineCounter, resolveScene,
   type ResolvedSpeech, type ResolvedStage,
@@ -112,7 +112,8 @@ function originalSpeakerLabel(speech: ResolvedSpeech, castList: Character[]): st
 
 export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): ScriptItem[] {
   const items: ScriptItem[] = [];
-  const dividers = getSplitUnitIds(scene, cut, castList);
+  const parts = buildSceneEntries(scene, cut, { castList });
+  const dividers = parts.slice(0, -1).map((part) => part.units.at(-1)!.id);
 
   let previous: ResolvedSpeech | null = null;
   const originalLines = new LineCounter();
@@ -180,9 +181,9 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
       items.push({
         type: "divider",
         id: `${id}:divider`,
-        label: PART_LABELS[divider + 1] ?? String(divider + 2),
+        label: parts[divider + 1].label,
         followsKept: resolved.status === "kept",
-        pause: cut.pauses?.[`after:${getSubSceneId(scene.id, divider)}`],
+        pause: parts[divider].pause,
       });
     }
   }

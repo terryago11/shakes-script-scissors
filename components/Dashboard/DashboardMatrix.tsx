@@ -464,9 +464,7 @@ export default function DashboardMatrix({
 
               const subLabel = entry?.label ?? "";
               const isCut = cutSceneIds.has(sceneId);
-              // A pause after the last part belongs to the whole scene
-              const isLastPart = !entry || entry.partIndex === entry.partCount - 1;
-              const pause = pauses?.[`after:${isLastPart ? realSceneId : sceneId}`];
+              const pause = pauses?.[`after:${entry?.pauseAfter ?? sceneId}`];
               const rowTotal = getRowTotal(sceneId);
               const isSceneFiltered = filterSceneIds.has(sceneId);
 

@@ -36,11 +36,13 @@ test("a scene divided at a later place first reads the same as one divided in or
   assert.equal(divide(cut, "again", "s1"), cut, "dividing twice in one place changes nothing");
 });
 
+const interval = { name: "Interval", minutes: 15 };
+/** The last speech before each pause inside the scene. */
+const pausesBySpeech = (cut: Cut) => buildSceneEntries(scene, cut, play)
+  .filter((part) => part.pause)
+  .map((part) => part.units.filter((u) => u.type === "speech").at(-1)!.id);
+
 test("a pause stays where it is when a scene is divided further or joined up", () => {
-  const interval = { name: "Interval", minutes: 15 };
-  const pausesBySpeech = (cut: Cut) => buildSceneEntries(scene, cut, play)
-    .filter((part) => cut.pauses?.[`after:${part.id}`])
-    .map((part) => part.units.filter((u) => u.type === "speech").at(-1)!.id);
   const once = divide(makeCut({ pauses: { "after:1.1": interval, "after:2.1": interval } }), "late", "s3");
   const paused = { ...once, pauses: { ...once.pauses, "after:1.1:p0": interval } };
   isClose(computeStageTime(play, paused, settings).pauseMinutes, 45);
@@ -53,6 +55,18 @@ test("a pause stays where it is when a scene is divided further or joined up", (
   const joined = removeSceneSplit(removeSceneSplit(twice, "1.1", units(twice), "late"), "1.1", units(twice), "early");
   assert.deepEqual(joined.pauses, { "after:1.1": interval, "after:2.1": interval }, "only the pause at a removed division goes");
   assert.equal(joined.sceneSubdivisions, undefined);
+});
+
+test("a pause belongs to its division, also where an older project saved the divisions in another order", () => {
+  const saved = makeCut({
+    sceneSubdivisions: { "1.1": [{ id: "late", afterUnitId: "s3" }, { id: "early", afterUnitId: "s1" }] },
+    pauses: { "after:1.1:p0": interval },
+  });
+  assert.deepEqual(pausesBySpeech(saved), ["s3"]);
+  assert.deepEqual(buildSceneEntries(scene, saved, play).map((part) => part.pauseAfter), ["1.1:p1", "1.1:p0", "1.1"]);
+  assert.deepEqual(pausesBySpeech(divide(saved, "middle", "s2")), ["s3"]);
+  assert.deepEqual(pausesBySpeech(removeSceneSplit(saved, "1.1", units(saved), "early")), ["s3"]);
+  assert.deepEqual(pausesBySpeech(removeSceneSplit(saved, "1.1", units(saved), "late")), []);
 });
 
 test("scene times add up to the running time, with dances and divided scenes", () => {

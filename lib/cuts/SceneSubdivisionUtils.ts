@@ -35,6 +35,8 @@ export interface EffectiveSceneEntry {
   splitId?: string;
   /** The interval before the next part. The one after the last part belongs to the scene. */
   pause?: { name: string; minutes: number };
+  /** What an interval after this part is saved under in `cut.pauses`: "after:" and this */
+  pauseAfter: string;
   /**
    * Display title:
    * - Not subdivided: scene.title (e.g. "A room in the castle")
@@ -80,9 +82,10 @@ function partitionUnits(expandedUnits: ScriptUnit[], sortedSplits: SubdivisionSp
  * Build EffectiveSceneEntry[] for a single scene.
  * Returns one entry if the scene is not subdivided, or N+1 entries for N splits.
  */
-export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): EffectiveSceneEntry[] {
+export function buildSceneEntries(scene: Scene, cut: Cut, play: Pick<Play, "castList">): EffectiveSceneEntry[] {
   const expandedUnits = expandScene(scene.units, cut, play.castList);
-  const splits = getSortedSplits(expandedUnits, cut.sceneSubdivisions?.[scene.id] ?? []);
+  const savedSplits = cut.sceneSubdivisions?.[scene.id] ?? [];
+  const splits = getSortedSplits(expandedUnits, savedSplits);
   const partCount = splits.length + 1;
 
   if (partCount === 1) {
@@ -95,6 +98,7 @@ export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): Effective
       partIndex: 0,
       partCount: 1,
       label: "",
+      pauseAfter: scene.id,
       title: scene.title,
     }];
   }
@@ -103,6 +107,7 @@ export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): Effective
 
   return slices.map((slice, i) => {
     const label = PART_LABELS[i] ?? String(i + 1);
+    const pauseAfter = i < splits.length ? getSubSceneId(scene.id, savedSplits.indexOf(splits[i])) : scene.id;
     return {
       id: getSubSceneId(scene.id, i),
       realSceneId: scene.id,
@@ -112,7 +117,8 @@ export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): Effective
       partCount,
       label,
       splitId: splits[i - 1]?.id,
-      pause: i < splits.length ? cut.pauses?.[`after:${getSubSceneId(scene.id, i)}`] : undefined,
+      pause: i < splits.length ? cut.pauses?.[`after:${pauseAfter}`] : undefined,
+      pauseAfter,
       title: `${scene.title} ${label}`,
     };
   });
@@ -120,15 +126,15 @@ export function buildSceneEntries(scene: Scene, cut: Cut, play: Play): Effective
 
 /** Divide a scene after a unit. `sceneUnits`: the scene's expanded units. */
 export function addSceneSplit(cut: Cut, sceneId: string, sceneUnits: ScriptUnit[], split: SubdivisionSplit): Cut {
-  const before = getSortedSplits(sceneUnits, cut.sceneSubdivisions?.[sceneId] ?? []);
-  const after = getSortedSplits(sceneUnits, [...before, split]);
-  return after.length === before.length ? cut : replaceSplits(cut, sceneId, before, after);
+  const saved = cut.sceneSubdivisions?.[sceneId] ?? [];
+  const after = getSortedSplits(sceneUnits, [...saved, split]);
+  return after.includes(split) ? replaceSplits(cut, sceneId, saved, after) : cut;
 }
 
 /** Join a part to the one before it. The pause between those two goes; the others stay. */
 export function removeSceneSplit(cut: Cut, sceneId: string, sceneUnits: ScriptUnit[], splitId: string): Cut {
-  const before = getSortedSplits(sceneUnits, cut.sceneSubdivisions?.[sceneId] ?? []);
-  return replaceSplits(cut, sceneId, before, before.filter((s) => s.id !== splitId));
+  const saved = cut.sceneSubdivisions?.[sceneId] ?? [];
+  return replaceSplits(cut, sceneId, saved, getSortedSplits(sceneUnits, saved).filter((s) => s.id !== splitId));
 }
 
 /** Move the splits of every scene. Two that then follow the same unit become one; one at the top of the scene goes. */
@@ -144,11 +150,12 @@ export function moveSceneSplits(cut: Cut, rename: (unitId: string) => string): C
 }
 
 /**
- * Pauses are saved by the number of the part they follow, so renumber them with the splits.
- * Where splits have become one, the longest of their pauses stays.
+ * A pause is saved under the number of its split in the saved list, so renumber them with the splits.
+ * Version 1 saved the splits in the order they were made, not in script order. Where splits have
+ * become one, the longest of their pauses stays.
  */
 function replaceSplits(cut: Cut, sceneId: string, before: SubdivisionSplit[], after: SubdivisionSplit[]): Cut {
-  const pauseKey = (partIndex: number) => `after:${getSubSceneId(sceneId, partIndex)}`;
+  const pauseKey = (splitIndex: number) => `after:${getSubSceneId(sceneId, splitIndex)}`;
   const pauses = Object.fromEntries(
     Object.entries(cut.pauses ?? {}).filter(([key]) => !key.startsWith(`after:${sceneId}:p`))
   );
@@ -176,12 +183,7 @@ export function findUnitAtLine(view: ScriptItem[], lineNumber: number): string |
   );
 }
 
-/**
- * Return the afterUnitId for each split in a scene — these are the IDs of the last unit
- * in each non-final part. Used by SceneBlock and DiffView to insert divider markers.
- *
- * Returns an empty array if the scene has no subdivisions.
- */
+/** The last unit of each part of a scene that another part follows, in script order. */
 export function getSplitUnitIds(scene: Scene, cut: Cut, castList: Character[]): string[] {
   const splits = cut.sceneSubdivisions?.[scene.id] ?? [];
   if (splits.length === 0) return [];
