@@ -42,7 +42,7 @@ export function applyEditsToLine(lineId: string, text: string, ops: EditOp[]): S
     segments.push({ type: "insert", text: op.text, op });
   }
   addTextUntil(text.length);
-  return withSpaces(segments, text, edits);
+  return withSpaces(keepOneSpace(segments), text, edits);
 }
 
 /** Words that took the place of a part of a word come after that word when it is whole again. */
@@ -50,6 +50,20 @@ function standsAt(op: AddedWords, text: string, edits: EditOp[]): number {
   const at = op.offset;
   const isInWord = /\S\S/.test(text.slice(Math.max(at - 1, 0), at + 1)) && !isCutAt(edits, at - 1) && !isCutAt(edits, at);
   return isInWord && !hasOwnSpaces(op) ? at + text.slice(at).search(/\s|—|$/) : at;
+}
+
+/** A cut that takes the spaces on both sides of its words leaves the last one, or it would join the words around it. */
+function keepOneSpace(segments: Segment[]): Segment[] {
+  return segments.flatMap((segment, i) => {
+    const [before, after] = [segments[i - 1], segments[i + 1]];
+    const joins = segment.type === "cut" && /^\s+\S.*\s$/.test(segment.text) && /\S$/.test(before?.text ?? "") && /^\S/.test(after?.text ?? "");
+    if (!joins || (after.type === "insert" && !hasOwnSpaces(after.op))) return [segment];
+    const last = segment.text.length - 1;
+    return [
+      { ...segment, text: segment.text.slice(0, last) },
+      { type: "kept", text: segment.text.slice(last), start: segment.start + last },
+    ];
+  });
 }
 
 /** Give added words a space on each side that needs one. In the place of cut words they have the spaces of those. */

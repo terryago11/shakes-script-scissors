@@ -91,6 +91,17 @@ test("words that are gone, or that do not change, change nothing", () => {
   assert.equal(removeWords(cut, "s", { ...words }), cut);
 });
 
+test("a cut with the spaces on both sides of its words does not join the words around it", () => {
+  assert.equal(read("So foul and fair", { cut: " foul " }), "So and fair");
+  assert.equal(read("So foul and fair", { cut: " foul and " }), "So fair");
+  assert.equal(read("So foul and fair", { cut: " fou" }, { cut: "l " }), "So and fair");
+  assert.equal(read("So foul and fair", { cut: " foul " }, { type: "bright", at: "foul" }), "So bright and fair");
+  assert.equal(read("So foul and fair", { cut: "So foul " }), "and fair");
+  // Inside a word, or a space alone, it may be meant to
+  assert.equal(read("the unkindest cut", { cut: "kind" }), "the unest cut");
+  assert.equal(read("the hand saw", { cut: " " }), "thehand saw");
+});
+
 test("random typing never joins two words, loses one or leaves a cut word behind", { skip: skipWithoutTexts }, async () => {
   const lines = allSpeeches(await loadPlay("Mac")).flatMap((s) => s.lines).filter((l) => /\S \S/.test(l.text));
   const wordsIn = (text: string) => text.match(/[\p{L}\p{N}’'-]+/gu) ?? [];
@@ -126,7 +137,7 @@ test("random typing never joins two words, loses one or leaves a cut word behind
   }
 });
 
-test("words that older versions saved with their own spaces read as they did", { skip: skipWithoutTexts }, async () => {
+test("edits of older versions read as they did, but for words that a cut had joined", { skip: skipWithoutTexts }, async () => {
   const lines = allSpeeches(await loadPlay("TN")).flatMap((s) => s.lines).filter((l) => l.text);
   for (let seed = 1; seed <= 3000; seed++) {
     const random = randomFrom(seed);
@@ -137,10 +148,12 @@ test("words that older versions saved with their own spaces read as they did", {
       if (random(2)) return { type: "insert", lineId: id, offset: at, text: `${space}${["most", ",", "’s", "—", "and yet"][random(5)]} ` };
       return { type: "cut", lineId: id, start: at, end: at + 1 + random(text.length) };
     });
-    // Each edit at its own character, and nothing worked out
+    // Each edit at its own character, and nothing worked out. "_" is a cut space, and "#" any other cut character.
     const addedAt = (at: number) => ops.map((op) => (op.type === "insert" && op.offset === at ? op.text : "")).join("");
     const isCut = (at: number) => ops.some((op) => op.type === "cut" && op.start <= at && at < op.end);
-    const saved = [...Array(text.length + 1).keys()].map((i) => addedAt(i) + (isCut(i) ? "" : text.charAt(i))).join("");
-    assert.equal(segmentsToText(applyEditsToLine(id, text, ops)), saved, `seed ${seed}`);
+    const struck = (char: string) => char.replace(/\s/, "_").replace(/[^_]/, "#");
+    const saved = [...Array(text.length + 1).keys()].map((i) => addedAt(i) + (isCut(i) ? struck(text.charAt(i)) : text.charAt(i))).join("");
+    const reading = saved.replace(/(?<=[^\s_#])_+#[_#]*_(?=[^\s_#])/g, " ").replace(/[_#]/g, "");
+    assert.equal(segmentsToText(applyEditsToLine(id, text, ops)), reading, `seed ${seed}`);
   }
 });
