@@ -72,6 +72,7 @@ test("when a group is sent off, whoever still has something to do stays", () => 
   assert.equal(time(...someLeave), 3, "some of the Watch leave, and the First Watchman goes on speaking");
   assert.equal(missing(...someLeave), undefined);
   assert.equal(time(on(group), speaks, off(some), other), 1, "nothing more to do, so gone with them");
+  assert.equal(time(on(group), speaks, off(some), other, off(group)), 2, "the rest leave later, and nobody says who they are");
   assert.equal(time(on(group), on(first), off(some), other), 1, "those who came on by name are not just some of them");
   assert.equal(time(on(group), on(first), speaks, off(group), other), 1, "the whole Watch leaves");
   assert.equal(time(on(group), on(first), off(group), speaks), 1, "but he came on by name and still speaks");
@@ -233,6 +234,9 @@ test("names that the source has wrong are corrected", { skip: skipWithoutTexts }
   assert.equal(await listed("1H6", "1H6-a3-s1"), undefined);
   assert.equal(await listed("Ant", "Ant-a4-s2"), undefined);
   assert.equal((await listed("Oth", "Oth-a5-s2"))?.offStage.length, 0);
+  assert.equal(await listed("Ant", "Ant-a4-s15"), undefined, "Cleopatra and her maids");
+  assert.equal(await listed("TNK", "TNK-a5-s4"), undefined, "Arcite is carried out");
+  assert.ok((await listed("Rom", "Rom-a5-s3"))?.exit.includes("#SERVANTS.MONTAGUE.Balthasar_Rom"), "Balthasar comes on twice");
 });
 
 test("whoever speaks after leaving is listed, unless a note says that they are heard from off stage", () => {

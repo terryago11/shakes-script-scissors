@@ -95,7 +95,7 @@ function isSomeOf(id: string): boolean {
 /**
  * An exit that names a group takes its members off, but not all of them always. When only some
  * leave ("Cassius exits with some of the Plebeians"), those stay who had come on by name, and those
- * who still speak or leave before they come on again. When the group leaves ("The Players exit"),
+ * who still speak or leave before they come on again, also as "Plebeians". When the group leaves ("The Players exit"),
  * somebody stays only if both are true, like the First Player in Hamlet 2.2.
  */
 function whoStays(scene: ResolvedUnit[], version: Version, voices: Set<string>) {
@@ -118,7 +118,9 @@ function whoStays(scene: ResolvedUnit[], version: Version, voices: Set<string>) 
       const cameOn = namedBefore.get(resolved.unit.id)!;
       const neededNow = new Set(needed);
       staying.set(resolved.unit.id, (id, group) =>
-        isSomeOf(group) ? cameOn.has(id) || neededNow.has(id) : cameOn.has(id) && neededNow.has(id));
+        isSomeOf(group)
+          ? cameOn.has(id) || [id, ...groupsOf(id)].some((x) => neededNow.has(x))
+          : cameOn.has(id) && neededNow.has(id));
       move.characters.forEach((id) => needed.add(id));
     } else if (move?.type === "entrance") {
       needed.forEach((id) => { if ([id, ...groupsOf(id)].some((x) => move.characters.includes(x))) needed.delete(id); });

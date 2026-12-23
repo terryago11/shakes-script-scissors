@@ -32,17 +32,33 @@ type XmlNode = Record<string, unknown>;
 const CORRECTED_WHO: Record<string, Record<string, string>> = {
   // 3.1 and 4.2: the servants who speak have other ids than the servants who enter and leave
   "1H6": { "stg-1190.1": "+#SERVANTS.1_1H6 #SERVANTS.2_1H6 #SERVANTS.3_1H6", "stg-1257.1": "+#SERVANTS.1_1H6 #SERVANTS.2_1H6 #SERVANTS.3_1H6" },
-  Ant: { "stg-2423.1": "+#SERVANTS_Ant", "stg-2469.1": "+#SERVANTS_Ant" },
+  Ant: {
+    "stg-2423.1": "+#SERVANTS_Ant", "stg-2469.1": "+#SERVANTS_Ant",
+    "stg-2986.2": "+#LADIES_Ant", "stg-3091.1": "+#LADIES_Ant", // 4.15 "Cleopatra and her maids"
+  },
   Cor: { "stg-1956.1a": "" }, // 3.1 "In this mutiny," moves nobody; the exit is in the next part
   Cym: { "stg-2889.1": "#Lucius_Cym #Iachimo_Cym #Imogen_Cym #SOLDIERS.ROMAN_Cym" }, // 5.2: the Britons have left
   Oth: { "sp-3468": "#Montano_Oth #Gratiano_Oth" }, // 5.2 "O heavens forfend!": not Cassio and Bianca
   Rom: { "stg-2311.1": "#Juliet_Rom" }, // 3.5 "She exits": the Nurse has left
+  TNK: { "sp-3246": "#KNIGHTS.PALAMON.0.1_TNK #KNIGHTS.PALAMON.0.2_TNK #KNIGHTS.PALAMON.0.3_TNK" }, // 5.4 "All Knights"
 };
 
-export function correctWho(xml: string, playId: string): string {
-  return Object.entries(CORRECTED_WHO[playId] ?? {}).reduce(
-    (text, [id, who]) => text.replace(new RegExp(`(xml:id="${id}"[^>]* who=")([^"]*)`), (_, start, old) =>
-      start + (who.startsWith("+") ? `${old} ${who.slice(1)}` : who)), xml);
+/** Directions that bring people on or take them off, and that the source marks as other business */
+const CORRECTED_TYPE: Record<string, Record<string, string>> = {
+  Rom: { "stg-3040.1b": "entrance" }, // 5.3 "Enter Watchmen" "with Romeo’s man Balthasar"
+  TNK: { "stg-3336.1": "exit" }, // 5.4 "Arcite’s body is carried out"
+};
+
+export function correctSource(xml: string, playId: string): string {
+  const setAttribute = (name: string, corrections: Record<string, string> = {}) => {
+    for (const [id, value] of Object.entries(corrections)) {
+      xml = xml.replace(new RegExp(`<[^>]* xml:id="${id}"[^>]*>`), (tag) => tag.replace(new RegExp(` ${name}="([^"]*)"`), (_, old) =>
+        ` ${name}="${value.startsWith("+") ? `${old} ${value.slice(1)}` : value}"`));
+    }
+  };
+  setAttribute("who", CORRECTED_WHO[playId]);
+  setAttribute("type", CORRECTED_TYPE[playId]);
+  return xml;
 }
 
 export function parseTei(xml: string, playId: string): Play {
@@ -59,7 +75,7 @@ export function parseTei(xml: string, playId: string): Play {
     parseTagValue: false,
   });
 
-  const doc = parser.parse(correctWho(xml, playId));
+  const doc = parser.parse(correctSource(xml, playId));
   // doc is an array; find the TEI node, then get its children
   const teiNode = findFirst(doc, "TEI");
   if (!teiNode) throw new Error("No <TEI> root element found");
