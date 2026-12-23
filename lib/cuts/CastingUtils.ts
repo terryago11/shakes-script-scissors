@@ -113,8 +113,8 @@ export interface SuggestOptions {
   /** Characters who must share an actor, whatever the limits say */
   links?: Array<[string, string]>;
   /**
-   * How many actors to use in all. With fewer than it takes, the parts that share least time are
-   * doubled anyway; with more, the actors with most parts give some up.
+   * How many actors to use in all. With fewer than it takes, parts are doubled anyway, so that they
+   * share little time on stage; with more, the actors with most parts give some up.
    */
   desiredActorCount?: number;
   /** Who already has an actor (character → actor). They stay with that actor. */
@@ -271,19 +271,34 @@ export function suggestMinimumCast(
   const fewestActors = groups.length;
 
   const target = desiredActorCount ?? fewestActors;
+  /** What it costs when these share an actor: their minutes together and, where that is equal, the number of limits */
+  const costOf = (a: Part[], b: Part[]) =>
+    limitsBetween(charsOf(a), charsOf(b)).reduce((sum, limit) => sum + limit.minutes + 1e-6, 0);
   while (groups.length > target) {
-    let best = { i: 0, j: 0, minutes: Infinity, count: Infinity };
-    groups.forEach((a, i) => groups.slice(i + 1).forEach((b, offset) => {
-      if (isCast(a) && isCast(b)) return;
-      const between = limitsBetween(charsOf(a), charsOf(b));
-      const minutes = between.reduce((sum, limit) => sum + limit.minutes, 0);
-      if (minutes < best.minutes || (minutes === best.minutes && between.length < best.count)) {
-        best = { i, j: i + 1 + offset, minutes, count: between.length };
+    const pairs = groups.flatMap((a, i) => groups.slice(i + 1).flatMap((b) => (
+      isCast(a) && isCast(b) ? [] : [{ a, b, cost: costOf(a, b) }]
+    )));
+    if (pairs.length === 0) break; // only actors who are already cast are left
+    const { a, b } = pairs.reduce((best, pair) => (pair.cost < best.cost ? pair : best));
+    a.push(...b);
+    groups.splice(groups.indexOf(b), 1);
+  }
+  // That joined whole groups. Now move one part at a time to another actor, for as long as that costs less.
+  for (;;) {
+    let best: { part: Part; from: Part[]; to: Part[]; saved: number } | undefined;
+    for (const from of groups) {
+      for (const part of from) {
+        if (part.actorId || from.length === 1) continue; // they stay, or the actor would have nothing to play
+        const cost = costOf([part], from.filter((other) => other !== part));
+        for (const to of groups) {
+          const saved = to === from ? 0 : cost - costOf([part], to);
+          if (saved > (best?.saved ?? 1e-9)) best = { part, from, to, saved };
+        }
       }
-    }));
-    if (best.j === 0) break; // only actors who are already cast are left
-    groups[best.i].push(...groups[best.j]);
-    groups.splice(best.j, 1);
+    }
+    if (!best) break;
+    best.from.splice(best.from.indexOf(best.part), 1);
+    best.to.push(best.part);
   }
   // What an actor plays already comes first, and stays with them
   const byLines = (a: Part, b: Part) => Number(Boolean(b.actorId)) - Number(Boolean(a.actorId)) || b.lines - a.lines;

@@ -133,6 +133,32 @@ test("one actor fewer than the minimum always shows what it costs", { skip: skip
   }
 });
 
+test("with fewer actors than the minimum, no part could go to another actor and meet the others less", { skip: skipWithoutTexts }, async () => {
+  for (const [id, wanted, unavoidable] of [["WT", 10, 0], ["MV", 9, 0], ["1H6", 16, 0], ["Ham", 9, 13], ["R3", 11, 1]] as const) {
+    const play = await loadPlay(id);
+    const { fewestActors, groups, conflicts, limits } = suggestFor(play, wanted);
+    assert.ok(wanted < fewestActors, id);
+    const minutesWith = (charId: string, group: string[]) =>
+      group.reduce((sum, other) => sum + (limits.get(charId)?.get(other)?.minutes ?? 0), 0);
+    for (const group of groups.filter((g) => g.length > 1)) {
+      for (const charId of group) {
+        const least = Math.min(...groups.filter((other) => other !== group).map((other) => minutesWith(charId, other)));
+        assert.ok(minutesWith(charId, group) <= least + 0.01, `${id}: ${charId}`);
+      }
+    }
+    assert.ok(conflicts.reduce((sum, { limit }) => sum + limit.minutes, 0) <= unavoidable, id);
+  }
+
+  // Whoever must double with someone, or is cast already, stays with them although it costs more
+  const play = await loadPlay("WT");
+  const [leontes, polixenes, hermione, camillo] = ["Leontes", "Polixenes", "Hermione", "Camillo"].map((n) => play.castList.find((c) => c.name === n)!.id);
+  const { groups, joins, conflicts } = suggestFor(play, 10, makeCut(), { links: [[leontes, hermione]], alreadyCast: { [polixenes]: "ann", [camillo]: "ann" } });
+  assert.equal(groups.length, 9);
+  assert.ok(groups.some((group) => group.includes(leontes) && group.includes(hermione)));
+  assert.ok(![...groups.flat(), ...joins.map((j) => j.charId)].some((id) => id === polixenes || id === camillo));
+  assert.ok(conflicts.some((c) => [c.charA, c.charB].sort().join() === [leontes, hermione].sort().join()), "what the pair costs is listed");
+});
+
 test("characters with one name share an actor only where nobody then clashes", { skip: skipWithoutTexts }, async () => {
   // The First Murderer of 3.3 kills Banquo; another First Murderer comes on in 4.2
   const [inBanquosScene, later] = ["#MURDERERS.1_Mac", "#MURDERERS.0.1_Mac"];
