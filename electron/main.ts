@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, dialog } from "electron";
+import { app, BrowserWindow, shell, dialog, session } from "electron";
 import { autoUpdater, UpdateInfo } from "electron-updater";
 import log from "electron-log";
 import path from "path";
@@ -225,6 +225,8 @@ async function start() {
     return;
   }
 
+  // The spelling checker would download dictionaries from Google (not on macOS, which has its own).
+  session.defaultSession.setSpellCheckerLanguages([]);
   createWindow();
   // Not earlier: a click on the Dock icon during start-up would open a second window.
   app.on("activate", showWindow);

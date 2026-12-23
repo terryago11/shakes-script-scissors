@@ -22,6 +22,7 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 - `electron/main.js` (bundled from `main.ts`) and `dist-electron/` are gitignored.
 - The server listens on `127.0.0.1:47321`, so other computers cannot reach it, but the window opens `http://localhost:47321`. Do not change that address: saved projects belong to it in the browser storage, and would seem lost under another one.
 - Only one copy of the app runs at a time (`requestSingleInstanceLock`). Opening it again brings the first window to the front.
+- The spelling checker has no languages on Windows and Linux, because it would download its dictionaries from Google. macOS has its own.
 - If the server cannot start (for example because the port is taken), the app shows an error box and quits.
 - `electron:dev` keeps its projects in a separate folder (`…-dev`), so it does not open those of the installed app.
 - `.sss.json` is not registered as a file type. Windows looks only at the last part of a file name (`.json`), so registering it had no effect.
