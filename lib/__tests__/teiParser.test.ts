@@ -141,9 +141,21 @@ test("The Two Noble Kinsmen has its Epilogue, its asides and all its lines", opt
   const artesius = lines.find((l) => l.id === "ftln-0284")!;
   assert.deepEqual([artesius.stageNoteType, artesius.stageNoteCharacters], ["exit", ["#Artesius_TNK"]]);
   assert.equal(speeches.find((s) => s.id === "sp-0836")!.deliveryNote, "[to Palamon]");
+  // "To X." stands before the words that are said to X
+  assert.match(lines.find((l) => l.id === "ftln-2561")!.stageNote!, /To Pirithous/);
+  // A dash has a space after it, as in the other plays, so that a speech can be divided there
+  assert.match(lines.find((l) => l.id === "ftln-0297")!.text, /abatement\.— Once more/);
   // Headings of the printed page are not part of a line, and one verse line is one line
   assert.doesNotMatch(JSON.stringify(lines), /ACT \d|SC\. \d/);
   assert.equal(lines.find((l) => l.id === "ftln-2983")!.text, "O, sir, you would fain be nibbling.");
+});
+
+test("a direction inside a speech names the people it is about, and moves only those who come or go", opts, async () => {
+  const noteOf = async (playId: string, lineId: string) => allSpeeches(await loadPlay(playId)).flatMap((s) => s.lines).find((l) => l.id === lineId)!;
+  const spit = await noteOf("R3", "ftln-0323");
+  assert.deepEqual([spit.stageNoteType, spit.stageNoteCharacters], [undefined, ["#LadyAnne_R3", "#RichardIII_R3"]]);
+  const rise = await noteOf("TNK", "ftln-0273"); // "Hippolyta and Emilia rise."
+  assert.deepEqual([rise.stageNoteType, rise.stageNoteCharacters], [undefined, ["#Hippolyta_TNK", "#Emilia_TNK"]]);
 });
 
 test("what is sung is marked as sung, and rhymes that are spoken are not", opts, async () => {

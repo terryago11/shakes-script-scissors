@@ -427,6 +427,8 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 - *minor* · A new project of Pericles or All's Well shows '1 edit' although nothing was changed, and that speaker is crossed out
 - *minor* · Side by side hides that a filter is on, and with focus the page can be empty
 - *minor* · Switching line numbers off in Side by side changes only the left column
+- *minor* · A direction inside a speech, such as 'She spits at him' in Richard III, is missing from the cue script of the person it names if somebody else speaks
+- *minor* · The Two Noble Kinsmen: a speech cannot be divided after a dash, because the text has no space there
 
 ## Smallest casts
 

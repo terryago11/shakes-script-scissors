@@ -19,6 +19,7 @@ Completed feature groups for shakes-script-scissors.
     - Characters sent off or brought on in the middle of a speech leave or enter at that point.
     - Stage directions inside a speech are printed after the words they follow. Directions in several parts keep the words between them, and three missing directions appear.
     - A few directions, and one speech, that name the wrong people or nobody in the source are corrected in the app, such as Juliet's last exit in 3.5 and Palamon's entrance from the bush.
+    - A direction inside somebody else's speech, such as "She spits at him" in *Richard III*, names the people it is about, and stands in their cue scripts.
     - Stage directions inside a speech have both their brackets. In six places the closing bracket stood in front of the spoken words.
     - A speech without words, such as Marina's song in *Pericles* 5.1, is no longer shown as cut.
     - Songs are marked as sung throughout; spoken rhymes, such as Thisbe's death speech, are not.

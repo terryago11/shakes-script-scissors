@@ -17,7 +17,7 @@ DraCor has the words of each line together. This script writes the same:
 
 - A verse line too long for the page has its last word on a line of its own ("turnunder"). It is one line here.
 - A direction inside a speech stands in the line it follows, or in the next one if it says how that is spoken.
-- Quotations get their quotation marks.
+- Quotations get their quotation marks, and a dash has a space after it ("farewell all.— Once more").
 
 It stops with an error rather than leave out a word, or a tag it does not know.
 """
@@ -43,12 +43,21 @@ def tidy(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
+def tidy_words(text):
+    """The words of a line. With no space after a dash, the app would take the words around it for one."""
+    return re.sub(r"—(?=[\w’])", "— ", tidy(text))
+
+
 def has_quotation_marks(el):
     return tag_of(el) == "q" or (tag_of(el) == "title" and el.get("rend") == "quotes")
 
 
 def is_line_start(el):
     return tag_of(el) == "milestone" and el.get("unit") == "ftln"
+
+
+def is_turnunder(milestone):
+    return "turnunder" in (milestone.get("rend") or "")
 
 
 def unknown(el, where):
@@ -117,7 +126,7 @@ class Line:
             if isinstance(part, str):
                 words += part
                 continue
-            parts.append(escape(tidy(words)))
+            parts.append(escape(tidy_words(words)))
             words = ""
             if part is not None:
                 parts.append(direction(part))
@@ -141,13 +150,16 @@ class Speech:
         self.opening = ""  # a quotation mark that waits for its first word
         self.speaker = ""
         self.at_line_end = False
-        for child in sp:
-            if tag_of(child) == "speaker":
-                self.speaker = text_of(child)
-            else:
-                self.read(child, None)
+        self.read_all(sp, None)
         if self.waiting:
             sys.exit(f"ERROR: no line follows a direction in {sp.get(XML_ID)}")
+
+    def read_all(self, el, song):
+        children = [child for child in el if tag_of(child)]
+        for child, following in zip(children, [*children[1:], None]):
+            if following is not None and is_line_start(following) and not is_turnunder(following):
+                self.at_line_end = True  # not every line has an <lb> at its end
+            self.read(child, song)
 
     def read(self, el, song):
         tag = tag_of(el)
@@ -158,6 +170,8 @@ class Speech:
             self.lines[-1].add_words(self.opening + text)
             self.opening = ""
             self.at_line_end = False
+        elif tag == "speaker":
+            self.speaker = text_of(el)
         elif is_line_start(el):
             self.start_line(el, song)
         elif tag == "stage":
@@ -168,15 +182,14 @@ class Speech:
             is_quoted = has_quotation_marks(el)
             if is_quoted:
                 self.opening += "“"
-            for child in el:
-                self.read(child, el if tag == "seg" else song)
+            self.read_all(el, el if tag == "seg" else song)
             if is_quoted:
                 self.lines[-1].add_words("”")
-        elif tag and tag not in NOT_TEXT:
+        elif tag not in NOT_TEXT:
             unknown(el, "a speech")
 
     def start_line(self, milestone, song):
-        if "turnunder" in (milestone.get("rend") or ""):
+        if is_turnunder(milestone):
             line = self.lines[-1]
             if milestone.get("prev") != f"#{line.id}" and self.joined.get(milestone.get("prev", "").lstrip("#")) != line.id:
                 sys.exit(f"ERROR: {milestone.get(XML_ID)} does not continue the line before it")

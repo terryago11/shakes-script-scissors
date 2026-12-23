@@ -80,9 +80,10 @@ The DraCor TEI format uses:
 
 **FDT → DraCor normalization**: Raw Folger TEI uses `<div1>`/`<div2>`, `<milestone unit="ftln">`, word-level `<w>`/`<c>`/`<pc>`. DraCor normalizes to TEI P5. Elements absent from DraCor corpus: `<sound>`, `<foreign>`, `<hi>`, `<app>`, `<fw>`, `<stage type="modifier">`.
 
-**The Two Noble Kinsmen** is not in DraCor. `scripts/normalize-folger-tei.py` converts the Folger's file to `tei/the-two-noble-kinsmen.xml`, and stops with an error if a letter of the play would be lost or if it meets a tag it does not know. What it writes differs from DraCor in a few ways:
+**The Two Noble Kinsmen** is not in DraCor. `scripts/normalize-folger-tei.py` converts the Folger's file to `tei/the-two-noble-kinsmen.xml`, and stops with an error if a letter of the play would be lost or if it meets a tag it does not know. As in the other plays, a dash gets a space after it ("farewell all.— Once more"), because the app divides words at spaces. What it writes differs from DraCor in a few ways:
 - A whole song or poem is one `<seg>` (`type="song"` when it is sung), as the Folger marks it. The parser takes what is sung from that alone.
 - A stage direction between two lines of a speech goes inside one of them: at the end of the line before it, or, for "To Emilia." and the like, at the start of the line after it. As an element between the lines it would divide the speech and change its id.
+- A direction in several parts ("Flourish." and then an entrance) is one direction, and its entrance or exit decides who is on stage. Saved projects refer to the directions of a scene by their number, so their number must stay the same.
 - A verse line that is too long for the printed page is one line. The Folger numbers its second half as a line of its own (`turnunder`), so some line numbers are missing.
 - The prologue is `<div type="act" n="prologue">`, because saved projects know its ids.
 
@@ -103,7 +104,7 @@ What that means in practice:
 - The rules apply to the script after the cut. If a speaker's entrance is cut, they are on from the start. A silent character whose entrance is cut is not there, unless an exit of theirs is left.
 - The original time follows the same rules in the uncut text, without the director's edits.
 
-**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene, whoever enters while on stage or exits while off it, because a direction in between is missing, and whoever speaks while off stage without a note that says so, such as the Jailer after his exit in *The Two Noble Kinsmen* 5.2. The Dashboard, its Integrity tab and the Casting page show the list, and the times of a scene that depend on a missing direction carry a ⚠; totals do not. Once the director adds the direction or the note, the warning goes. An entrance can be inserted above the first speech of a scene (`sceneTop`). `speakersOffStage` lists everyone who speaks from off stage, with or without a note.
+**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene, whoever enters while on stage or exits while off it, because a direction in between is missing, and whoever speaks while off stage without a note that says so, such as the Lords who say "Amen" at the end of *Henry V* after they have left. The Dashboard, its Integrity tab and the Casting page show the list, and the times of a scene that depend on a missing direction carry a ⚠; totals do not. Once the director adds the direction or the note, the warning goes. An entrance can be inserted above the first speech of a scene (`sceneTop`). `speakersOffStage` lists everyone who speaks from off stage, with or without a note.
 
 - Time accumulates for **all characters on stage** per speech, not just the speaker
 - Adding a character to an SD → their cut stage time increases; original unchanged

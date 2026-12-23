@@ -73,7 +73,7 @@ export interface Line {
   isSecondHalf?: boolean;
   /** What the inline direction does, when the text says so (an exit in the middle of a speech) */
   stageNoteType?: StageDirection["stageType"];
-  /** Character IDs the inline direction moves */
+  /** Character IDs the inline direction names: those it moves, if it is an entrance or exit */
   stageNoteCharacters?: string[];
 }
 

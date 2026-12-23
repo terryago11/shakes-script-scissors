@@ -905,6 +905,8 @@ function addToNote(note: StageNote, stage: unknown): StageNote {
   if (type === "entrance" || type === "exit") {
     note.stageNoteType = type;
     note.stageNoteCharacters = charactersIn(stage);
+  } else if (!note.stageNoteType && charactersIn(stage).length > 0) {
+    note.stageNoteCharacters = [...new Set([...note.stageNoteCharacters ?? [], ...charactersIn(stage)])]; // "They kiss."
   }
   return note;
 }
