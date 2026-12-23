@@ -3,6 +3,7 @@ import test from "node:test";
 import { findSongsAndDances } from "@/components/Dashboard/SceneDashboard";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { buildSceneEntries } from "@/lib/cuts/SceneSubdivisionUtils";
+import { isSceneTop, sceneTop } from "@/lib/cuts/expandUtils";
 import { countWords } from "@/lib/cuts/sceneUnits";
 import { buildSceneView, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
@@ -15,8 +16,9 @@ import { loadPlay, makeCut, randomFrom, skipWithoutTexts } from "./helpers";
 type Action = Parameters<typeof reducer>[1];
 type State = ReturnType<typeof reducer>;
 
-// `SEEDS=2000 npm test` tries more
+// `SEEDS=2000 npm test` tries more, and `SEED_FROM=2000` others
 const SEEDS = Number(process.env.SEEDS ?? 60);
+const SEED_FROM = Number(process.env.SEED_FROM ?? 0);
 const STEPS = 40;
 
 /** Nine units round a speech with a direction inside it: few enough for the edits to meet each other. */
@@ -44,14 +46,14 @@ function inOrder(view: ScriptItem[]): string[] {
 const isPart = (what: string) => what.startsWith("[PART");
 const minutesOf = (part: string) => parseInt(part.slice(6));
 
-/** Without one item. Two divisions that then meet become one, with the longer pause; one that ends the scene goes. */
+/** Without one item. Two divisions that then meet become one, with the longer pause; one that starts or ends the scene goes. */
 function without(order: string[], id: string): string[] {
   const rest: string[] = [];
   for (const what of order.filter((w) => w !== `[${id}]`)) {
     if (!isPart(what) || !isPart(rest.at(-1) ?? "")) rest.push(what);
     else if (minutesOf(what) > minutesOf(rest.at(-1)!)) rest[rest.length - 1] = what;
   }
-  return isPart(rest.at(-1) ?? "") ? rest.slice(0, -1) : rest;
+  return rest.filter((what, i) => !isPart(what) || (i > 0 && i < rest.length - 1));
 }
 
 /** One edit as the pages make it. Null when the kind that came up is not possible here. */
@@ -66,6 +68,7 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
   const line = pick(speech?.lines ?? []);
   const whole = (unitId: string) => scene.units.find((u): u is Speech => u.type === "speech" && u.id === unitId.replace(/:.*$/, ""))!;
   const parts = buildSceneEntries(scene, cut, play);
+  const anywhere = () => pick([sceneTop(scene.units), ...items.map((i) => i.id)])!;
 
   switch (random(14)) {
     case 0: {
@@ -80,10 +83,10 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
       return changed ? { type: "RESTORE_SPEECH", sceneUnits, unitId: changed.id } : null;
     }
     case 3: case 4: {
-      const insertion = { id: `new${step}`, afterUnitId: pick(items)!.id, characterId: play.castList[0].id, lines: [{ id: `ins${step}`, text: "So please you" }] };
+      const insertion = { id: `new${step}`, afterUnitId: anywhere(), characterId: play.castList[0].id, lines: [{ id: `ins${step}`, text: "So please you" }] };
       return { type: "ADD_INSERTION", sceneUnits, insertion };
     }
-    case 5: return { type: "INSERT_SD", sceneUnits, sd: { id: `new${step}`, afterUnitId: pick(items)!.id, text: "Bell.", characters: [], stageType: "business" } };
+    case 5: return { type: "INSERT_SD", sceneUnits, sd: { id: `new${step}`, afterUnitId: anywhere(), text: "Bell.", characters: [], stageType: "business" } };
     case 6: {
       const item = pick(items.filter((i) => i.resolved.isInsertion));
       return item ? { type: "REMOVE_INSERTED", sceneUnits, itemId: item.id } : null;
@@ -120,7 +123,9 @@ function checkOrder(action: Action, before: ScriptItem[], after: ScriptItem[]) {
   switch (action.type) {
     case "ADD_INSERTION": case "INSERT_SD": {
       const { id, afterUnitId } = action.type === "INSERT_SD" ? action.sd : action.insertion;
-      assert.equal(after[after.findIndex((i) => i.id === id) - 1].id, afterUnitId, "it stands where it was put");
+      const at = after.findIndex((i) => i.id === id);
+      if (isSceneTop(afterUnitId)) assert.equal(at, 0, "it opens the scene");
+      else assert.equal(after[at - 1].id, afterUnitId, "it stands where it was put");
       return isSame(is.filter((what) => what !== `[${id}]`), was);
     }
     case "REMOVE_INSERTED": return isSame(is, without(was, action.itemId));
@@ -161,10 +166,12 @@ function checkCounts(play: Play, cut: Cut, uncutWords: number) {
   assert.equal(sumOf(parts.map((p) => time.byScene[p.id].minutes)), words + songMinutes);
 }
 
+const asSaved = (cut: Cut): unknown => JSON.parse(JSON.stringify(cut));
+
 test("random edits keep the order on the page, the counts and Undo right", { skip: skipWithoutTexts }, async () => {
   const plays = await Promise.all(["Mac", "TN", "Ham", "MND"].map(loadPlay));
   const done: Record<string, number> = {};
-  for (let seed = 1; seed <= SEEDS; seed++) {
+  for (let seed = SEED_FROM + 1; seed <= SEED_FROM + SEEDS; seed++) {
     const random = randomFrom(seed);
     const play = excerpt(plays[seed % plays.length], random);
     const uncutWords = computeCuts(play, makeCut(), [], []).lineCounts.words.total.original;
@@ -182,10 +189,9 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
       const next = action ? reducer(state, action) : state;
       if (!action || cutOf(next) === before) continue;
       try {
-        const saved = JSON.stringify(before);
         const undone = reducer(next, { type: "UNDO" });
-        assert.equal(JSON.stringify(cutOf(undone)), saved);
-        assert.deepEqual(cutOf(reducer(undone, { type: "REDO" })), cutOf(next));
+        assert.deepEqual(asSaved(cutOf(undone)), asSaved(before));
+        assert.deepEqual(asSaved(cutOf(reducer(undone, { type: "REDO" }))), asSaved(cutOf(next)));
         checkOrder(action, view(before), view(cutOf(next)));
         checkCounts(play, cutOf(next), uncutWords);
       } catch (error) {

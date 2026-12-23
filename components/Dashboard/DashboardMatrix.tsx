@@ -8,7 +8,7 @@ import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import type { MissingDirections as Missing } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
-import { ASSUMED_TIME } from "@/components/MissingDirections";
+import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
 export interface CharSceneData {
   linesOrig: number;
@@ -135,9 +135,9 @@ export default function DashboardMatrix({
     return charId ? resolveCharacterName(charId, characterAliases, characters) : "Unattributed";
   }
 
-  function isAssumed(charId: string, sceneId: string): boolean {
+  function isUncertain(charId: string, sceneId: string): boolean {
     const missing = missingDirections.get(columnEntryMap.get(sceneId)?.realSceneId ?? sceneId);
-    return metric === "time" && Boolean(missing?.entrance.includes(charId) || missing?.exit.includes(charId));
+    return metric === "time" && Object.values(missing ?? {}).flat().includes(charId);
   }
 
   function charHasPresence(charId: string, sceneId: string): boolean {
@@ -528,7 +528,7 @@ export default function DashboardMatrix({
                           }`}
                           title={
                             present
-                              ? `${nameOf(charId)}: ${display}${metric === "time" ? " on stage" : ` ${metric}`}${isAssumed(charId, sceneId) ? `, ${ASSUMED_TIME}` : ""}`
+                              ? `${nameOf(charId)}: ${display}${metric === "time" ? " on stage" : ` ${metric}`}${isUncertain(charId, sceneId) ? `, ${UNCERTAIN_TIME}` : ""}`
                               : undefined
                           }
                         >
@@ -540,7 +540,7 @@ export default function DashboardMatrix({
                                 color: actor ? actor.color : "#78716c",
                               }}
                             >
-                              {display}{isAssumed(charId, sceneId) && " ⚠"}
+                              {display}{isUncertain(charId, sceneId) && " ⚠"}
                             </span>
                           ) : (
                             <span className="text-stone-200 dark:text-stone-700 text-xs">·</span>

@@ -10,7 +10,7 @@ import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildRehearsalBlocks, buildSubScenes, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
-import { ASSUMED_TIME } from "@/components/MissingDirections";
+import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
 interface Props {
   play: Play;
@@ -89,7 +89,7 @@ export default function RehearsalGroupings({
   }
 
   // ── By Actor section ─────────────────────────────────────────────────────────
-  interface ActorSceneEntry { sceneId: string; value: number; isAssumed: boolean }
+  interface ActorSceneEntry { sceneId: string; value: number; isUncertain: boolean }
 
   const actorScenes = new Map<string, ActorSceneEntry[]>();
   const actorTotals = new Map<string, number>();
@@ -98,9 +98,9 @@ export default function RehearsalGroupings({
     const entries: ActorSceneEntry[] = [];
     for (const sceneId of effectiveSceneOrder) {
       const cell = actorSceneMatrix.get(actor.id)?.get(sceneId);
-      const isAssumed = metric === "time" && Boolean(cell?.isAssumed);
+      const isUncertain = metric === "time" && Boolean(cell?.isUncertain);
       const value = cell?.[metric === "time" ? "minutes" : metric] ?? 0;
-      if (value > 0 || cell?.lines) entries.push({ sceneId, value, isAssumed });
+      if (value > 0 || cell?.lines) entries.push({ sceneId, value, isUncertain });
     }
     actorScenes.set(actor.id, entries);
     actorTotals.set(actor.id, entries.reduce((s, e) => s + e.value, 0));
@@ -206,7 +206,7 @@ export default function RehearsalGroupings({
                         {charIds.map((cid) => resolveCharacterName(cid, characterAliases, play.castList)).join(" / ")}
                       </div>
                       <div className="pl-5 space-y-1">
-                        {entries.map(({ sceneId, value, isAssumed }) => {
+                        {entries.map(({ sceneId, value, isUncertain }) => {
                           const scene = sceneById.get(sceneId);
                           const act = sceneActMap.get(sceneId);
                           if (!scene || !act) return null;
@@ -218,10 +218,10 @@ export default function RehearsalGroupings({
                                 <span
                                   className="tabular-nums font-medium px-1.5 py-0.5 rounded text-xs shrink-0"
                                   style={{ backgroundColor: actor.color + "20", color: actor.color }}
-                                  title={isAssumed ? `${actor.name}: ${ASSUMED_TIME}` : undefined}
+                                  title={isUncertain ? `${actor.name}: ${UNCERTAIN_TIME}` : undefined}
                                 >
                                   {metric !== "time" ? value.toLocaleString() : value > 0 ? formatMinutes(value) : "off stage"}
-                                  {isAssumed && " ⚠"}
+                                  {isUncertain && " ⚠"}
                                 </span>
                               </div>
                               {(() => {

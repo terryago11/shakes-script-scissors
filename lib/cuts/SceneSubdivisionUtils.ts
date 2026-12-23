@@ -1,6 +1,6 @@
 import type { Character, Play, Scene, ScriptUnit } from "@/types/play";
 import type { Cut, SubdivisionSplit } from "@/types/project";
-import { expandScene } from "./expandUtils";
+import { expandScene, isSceneTop } from "./expandUtils";
 import type { ScriptItem } from "./scriptView";
 
 /** All 26 part labels — first three (A/B/C) are the UI-enforced max; rest are safety backstop */
@@ -131,11 +131,12 @@ export function removeSceneSplit(cut: Cut, sceneId: string, sceneUnits: ScriptUn
   return replaceSplits(cut, sceneId, before, before.filter((s) => s.id !== splitId));
 }
 
-/** Move the splits of every scene. Two that then follow the same unit become one. */
+/** Move the splits of every scene. Two that then follow the same unit become one; one at the top of the scene goes. */
 export function moveSceneSplits(cut: Cut, rename: (unitId: string) => string): Cut {
   return Object.entries(cut.sceneSubdivisions ?? {}).reduce((result, [sceneId, splits]) => {
     const moved = splits.map((s) => ({ ...s, afterUnitId: rename(s.afterUnitId) }));
-    const apart = moved.filter((s, i) => moved.findIndex((other) => other.afterUnitId === s.afterUnitId) === i);
+    const apart = moved.filter((s, i) =>
+      !isSceneTop(s.afterUnitId) && moved.findIndex((other) => other.afterUnitId === s.afterUnitId) === i);
     return apart.length < moved.length
       ? replaceSplits(result, sceneId, moved, apart)
       : { ...result, sceneSubdivisions: { ...result.sceneSubdivisions, [sceneId]: moved } };

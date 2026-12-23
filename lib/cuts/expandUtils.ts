@@ -179,11 +179,20 @@ function insertedSDToStage(sd: InsertedSD): StageDirection {
   };
 }
 
+/** What an item inserted at the top of a scene is saved as following. `units` are the scene's own. */
+export function sceneTop(units: ScriptUnit[]): string {
+  return `before:${units[0]?.id}`;
+}
+
+export function isSceneTop(anchorId: string): boolean {
+  return anchorId.startsWith("before:");
+}
+
 /**
  * Place the director's inserted speeches and stage directions after the units they follow.
- * An inserted item can follow another inserted item, to any depth.
+ * An inserted item can follow another inserted item, to any depth, or the top of the scene.
  */
-function placeInserted(units: ScriptUnit[], cut: Cut, castList: Character[]): ScriptUnit[] {
+function placeInserted(units: ScriptUnit[], top: string, cut: Cut, castList: Character[]): ScriptUnit[] {
   const insertions = Object.values(cut.insertions ?? {});
   const insertedSDs = Object.values(cut.insertedSDs ?? {});
   if (insertions.length === 0 && insertedSDs.length === 0) return units;
@@ -203,7 +212,7 @@ function placeInserted(units: ScriptUnit[], cut: Cut, castList: Character[]): Sc
     followers.set(anchor, [...(followers.get(anchor) ?? []), item]);
   };
   const resolveAnchor = (anchor: string): string | null => {
-    if (present.has(anchor) || inserted.has(anchor)) return anchor;
+    if (present.has(anchor) || inserted.has(anchor) || anchor === top) return anchor;
     // Its part was merged away: keep the item visible, at the end of what is left
     const fallback = anchorFallbacks(anchor).find((id) => lastPart.has(id));
     return fallback ? lastPart.get(fallback)! : null;
@@ -231,11 +240,12 @@ function placeInserted(units: ScriptUnit[], cut: Cut, castList: Character[]): Sc
     result.push(unit);
     followers.get(unit.id)?.forEach(place);
   };
+  followers.get(top)?.forEach(place);
   units.forEach(place);
   return result;
 }
 
 /** All units of a scene for a cut, in order: split, broken around inline SDs, insertions placed. */
 export function expandScene(units: ScriptUnit[], cut: Cut, castList: Character[]): ScriptUnit[] {
-  return placeInserted(expandStageNotes(expandSplits(units, cut.speechSplits)), cut, castList);
+  return placeInserted(expandStageNotes(expandSplits(units, cut.speechSplits)), sceneTop(units), cut, castList);
 }

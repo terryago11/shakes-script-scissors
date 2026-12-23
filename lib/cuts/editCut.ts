@@ -148,14 +148,16 @@ function saveOrder(cut: Cut, order: string[], dividesAfter: (unitId: string) => 
   return { ...moved, insertions: patch(moved.insertions, Object.fromEntries(placed.map((item) => [item.id, { ...item, directlyAfter: true }]))) };
 }
 
-/** Add a speech or stage direction right after a unit, before a scene division that is there. */
+/** Add a speech or stage direction right after a unit, before a scene division that is there, or at the top of the scene. */
 export function insertItem(cut: Cut, sceneUnits: ScriptUnit[], item: { speech: Insertion } | { direction: InsertedSD }): Cut {
   const added = "speech" in item ? item.speech : item.direction;
+  const ids = sceneUnits.map((u) => u.id);
+  const at = ids.indexOf(added.afterUnitId) + 1; // 0 at the top
   return saveOrder(
     "speech" in item
       ? { ...cut, insertions: { ...cut.insertions, [added.id]: item.speech } }
       : { ...cut, insertedSDs: { ...cut.insertedSDs, [added.id]: item.direction } },
-    sceneUnits.flatMap(({ id }) => (id === added.afterUnitId ? [id, added.id] : [id])),
+    [...ids.slice(0, at), added.id, ...ids.slice(at)],
     (unitId) => (unitId === added.afterUnitId ? added.id : unitId)
   );
 }
@@ -164,7 +166,8 @@ export function insertItem(cut: Cut, sceneUnits: ScriptUnit[], item: { speech: I
 export function removeInserted(cut: Cut, sceneUnits: ScriptUnit[], itemId: string): Cut {
   const item = cut.insertions?.[itemId] ?? cut.insertedSDs?.[itemId];
   if (!item) return cut;
-  const order = sceneUnits.map((u) => u.id);
+  const ids = sceneUnits.map((u) => u.id);
+  const order = ids[0] === itemId ? [item.afterUnitId, ...ids] : ids; // it follows the top of the scene
   const unitBefore = order[order.indexOf(itemId) - 1];
   const lineIds = "lines" in item ? item.lines.map((l) => l.id) : [];
   const without = <T,>(record: Record<string, T> | undefined, ids: string[] = [itemId]) =>

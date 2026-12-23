@@ -75,11 +75,12 @@ test("missing entrances and exits are reported for each scene, although the time
     [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 5), makeDirection("out", "exit", ["A", "B"])],
     [makeSpeech("s2", "A", 5), makeSpeech("s3", "B", 5), makeDirection("in2", "entrance", ["B"]), makeSpeech("s4", "B", 5), makeDirection("out2", "exit", ["A"])],
   ]]);
-  const missing = (cut = {}) => [...findMissingDirections(forgotten, makeCut(cut))].map(([id, { entrance, exit }]) => `${id} entrance ${entrance} exit ${exit}`);
-  assert.deepEqual(missing(), ["1.2 entrance A exit B"], "B calls out before coming on, and leaves the first scene but not the second");
-  assert.deepEqual(missing({ sceneSubdivisions: { "1.2": [{ id: "x", afterUnitId: "s2" }] } }), ["1.2 entrance A exit B"]);
-  assert.deepEqual(missing({ stageDirectionEdits: { in2: ["A", "B"], out2: ["A", "B"] } }), [], "the director has added them");
-  assert.deepEqual(missing({ cutMap: { out: "cut" } }), ["1.1 entrance  exit A,B", "1.2 entrance A exit B"], "a cut exit is a missing one");
+  const missing = (cut = {}) => [...findMissingDirections(forgotten, makeCut(cut))].map(([id, kinds]) => `${id} ${Object.entries(kinds).map(([kind, ids]) => ids.length > 0 ? `${kind} ${ids}` : []).flat().join(", ")}`);
+  assert.deepEqual(missing(), ["1.2 entrance A, exit B, offStage B"], "B speaks before coming on, and leaves the first scene but not the second");
+  assert.deepEqual(missing({ sceneSubdivisions: { "1.2": [{ id: "x", afterUnitId: "s2" }] } }), ["1.2 entrance A, exit B, offStage B"]);
+  const settled = { stageDirectionEdits: { in2: ["A", "B"], out2: ["A", "B"] }, deliveryNoteEdits: { s2: "[within]", s3: "[Within, calling]" } };
+  assert.deepEqual(missing(settled), [], "the director has added them");
+  assert.deepEqual(missing({ cutMap: { out: "cut" } }), ["1.1 exit A,B", "1.2 entrance A, exit B, offStage B"], "a cut exit is a missing one");
   assert.deepEqual(missing({ cutMap: { s2: "cut", s3: "cut", in2: "cut", s4: "cut", out2: "cut" } }), []);
 });
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeDoublingLimits } from "@/lib/cuts/CastingUtils";
+import { sceneTop } from "@/lib/cuts/expandUtils";
 import { splitSpeech } from "@/lib/cuts/editCut";
 import { speakersOffStage, stageMovements } from "@/lib/cuts/onStage";
 import { buildSceneView } from "@/lib/cuts/scriptView";
@@ -188,7 +189,23 @@ test("Brutus and Cassius are on stage for all of Julius Caesar 4.3, until the di
   const brutus = byCharacter["#Brutus_JC"].scenes.find((s) => s.sceneId === scene.id)!;
   assert.ok(Math.abs(brutus.minutes - byScene[scene.id].minutes) < 1e-9);
 
-  const first = scene.units.find((u) => u.type === "speech")!;
-  const cut = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: first.id, text: "They enter.", characters: assumed(), stageType: "entrance" } } });
-  assert.deepEqual(assumed(cut), []);
+  // Cassius has the first speech, so the entrance has to go above it
+  const cut = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: sceneTop(scene.units), text: "They enter.", characters: assumed(), stageType: "entrance" } } });
+  assert.equal(findMissingDirections(caesar, cut).get(scene.id), undefined);
+});
+
+test("whoever speaks after leaving is listed, unless a note says that they are heard from off stage", () => {
+  const speech = makeSpeech("s3", "A", "one two|three four");
+  const play = makePlay([[[
+    makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "B", 10), makeDirection("out", "exit", ["A"]), speech, makeDirection("end", "exit", ["B"]),
+  ]]]);
+  const offStage = (cut: Partial<Cut> = {}) => findMissingDirections(play, makeCut(cut)).get("1.1")?.offStage ?? [];
+  assert.deepEqual(offStage(), ["A"]);
+  assert.deepEqual(offStage({ cutMap: { s3: "cut" } }), []);
+
+  const deliveryNoteEdits = { s3: "[within]" };
+  assert.deepEqual(offStage({ deliveryNoteEdits }), []);
+  const divided = { ...splitSpeech(makeCut({ deliveryNoteEdits }), speech, "s3", 1) };
+  assert.deepEqual(offStage(divided), [], "the second part has no note of its own");
+  assert.deepEqual(offStage({ ...divided, speechReassignments: { "s3:s2": ["A", "B"] } }), ["A"], "it is another speech now");
 });

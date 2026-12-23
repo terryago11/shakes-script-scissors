@@ -2,6 +2,7 @@ import type { SpeechEdit } from "@/types/edit";
 import type { Line, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
 import { moveFollowers, patch } from "@/lib/cuts/editCut";
+import { moveSceneSplits } from "@/lib/cuts/SceneSubdivisionUtils";
 import { expandSplits, expandStageNotes } from "@/lib/cuts/expandUtils";
 import { savedStatus } from "@/lib/cuts/sceneUnits";
 import { CHANGED_SPEECHES, type ChangedSpeech } from "./changedSpeeches";
@@ -24,7 +25,7 @@ export function upgradeProject(project: Project): Project {
       desiredActorCount: option.desiredActorCount || undefined,
     })),
     cuts: project.cuts.map((cut) => (
-      changed.reduce((c, [speechId, speech]) => moveSpeech(c, speechId, speech), dropUnshown(cut))
+      changed.reduce((c, [speechId, speech]) => moveSpeech(c, speechId, speech), moveDivisions(dropUnshown(cut)))
     )),
   };
 }
@@ -52,6 +53,12 @@ function dropUnshown(cut: Cut): Cut {
 
   const withinLine = Object.keys(speechSplits ?? {}).filter((id) => speechSplits![id].splitAtWordOffset !== undefined);
   return withinLine.reduce(joinRepeatedDirection, { ...cut, speechSplits, insertions, insertedSDs });
+}
+
+/** Version 1 drew the line between two parts of a scene below the stage directions that were added there. */
+function moveDivisions(cut: Cut): Cut {
+  const directions = Object.values(cut.insertedSDs ?? {});
+  return moveSceneSplits(cut, (unitId) => directions.filter((sd) => sd.afterUnitId === unitId).at(-1)?.id ?? unitId);
 }
 
 /**

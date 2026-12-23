@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isResolvedSpeech, resolveScene, savedStatus } from "@/lib/cuts/sceneUnits";
+import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
@@ -137,6 +138,20 @@ test("additions that version 1 saved but never showed do not turn up", opts, asy
   }));
   const { unitIds } = whatIsLeft(await loadPlay("Cym"), cut, "sp-0906-p1");
   assert.deepEqual(unitIds.filter((id) => /^[a-z]+$/i.test(id)), ["b", "d", "a", "c"]);
+});
+
+test("a stage direction added where version 1 divided a scene stays above the division", opts, async () => {
+  const play = await loadPlay("Mac");
+  const scene = play.acts[0].scenes[2];
+  const { id } = scene.units[3];
+  const direction = (sdId: string, afterUnitId: string) => ({ id: sdId, afterUnitId, text: sdId, characters: [] });
+  const cut = open("Mac", makeCut({
+    insertedSDs: { bell: direction("bell", id), thunder: direction("thunder", id) },
+    insertions: { speech: { id: "speech", afterUnitId: id, characterId: "#Macbeth_Mac", lines: [{ id: "l", text: "So please you" }] } },
+    sceneSubdivisions: { [scene.id]: [{ id: "d", afterUnitId: id }] },
+  }));
+  const order = buildSceneView(scene, cut, play.castList).map((item) => (item.type === "divider" ? "PART" : item.id));
+  assert.deepEqual(order.slice(3, 8), [id, "bell", "thunder", "PART", "speech"]);
 });
 
 test("a split made in version 1 stays between the same words", opts, async () => {

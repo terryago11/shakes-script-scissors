@@ -2,7 +2,7 @@ import type { Play } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
-import { isResolvedSpeech, LineCounter, resolveScene, type ResolvedUnit } from "./sceneUnits";
+import { isResolvedSpeech, LineCounter, resolveScene, type ResolvedSpeech, type ResolvedUnit } from "./sceneUnits";
 
 export const DEFAULT_WPM = 135;
 
@@ -17,13 +17,20 @@ type Version = "cut" | "original";
  */
 export class StageTracker {
   readonly onStage: Set<string>;
+  private readonly voices: Set<string>;
   private readonly membersOf: Map<string, string[]>;
 
   /** "cut" follows the director's edits; "original" follows the uncut text */
   constructor(scene: ResolvedUnit[], private readonly version: Version = "cut") {
-    const { assumed, membersOf } = withoutEntrance(scene, version);
+    this.voices = offStageVoices(scene, version);
+    const { assumed, membersOf } = withoutEntrance(scene, version, this.voices);
     this.onStage = new Set(assumed);
     this.membersOf = membersOf;
+  }
+
+  /** Who speaks here though they left or have not come on yet, and no note says that they are heard from off stage */
+  unannounced(speech: ResolvedSpeech): string[] {
+    return this.voices.has(speech.unit.id) ? [] : speech.speakers.filter((id) => id && !this.onStage.has(id));
   }
 
   /** Apply the next unit of the script. Returns who came on and who left because of it. */
@@ -55,14 +62,33 @@ function groupsOf(id: string): string[] {
   return names.slice(1).map((_, i) => names.slice(0, i + 1).join(".") + play);
 }
 
+const OFF_STAGE_NOTE = /\b(within|beneath|under the stage|off ?-?stage)\b/i;
+
+/** The speeches heard from off stage. The rest of a divided speech has no note of its own and goes with its start. */
+function offStageVoices(scene: ResolvedUnit[], version: Version): Set<string> {
+  const voices = new Set<string>();
+  const divided = new Map<string, string>();
+  for (const resolved of scene) {
+    if (!isResolvedSpeech(resolved)) continue;
+    const { id, deliveryNote: printed } = resolved.unit;
+    const note = version === "original" ? printed : resolved.deliveryNote;
+    const wholeSpeech = id.replace(/(:(s2|sn\d+))+$/, "");
+    const speakers = resolved.speakers.join();
+    if (note ? !OFF_STAGE_NOTE.test(note) : divided.get(wholeSpeech) !== speakers) continue;
+    voices.add(id);
+    divided.set(wholeSpeech, speakers);
+  }
+  return voices;
+}
+
 /**
  * The people in a scene whom no direction brings on by name: they speak and never move, or
  * their first move is an exit. If their group came on before that ("Enter Watch", and then the
  * First Watchman speaks), they move with the group. The others are assumed to be on stage when
- * the scene starts. A voice "[within]" is off stage, and whoever calls out before coming on
+ * the scene starts. A voice from off stage puts nobody on, and whoever calls out before coming on
  * (Macbeth in 2.2) is off until their entrance.
  */
-function withoutEntrance(scene: ResolvedUnit[], version: Version) {
+function withoutEntrance(scene: ResolvedUnit[], version: Version, voices: Set<string>) {
   const entrances = new Set<string>();
   const assumed = new Set<string>();
   const membersOf = new Map<string, string[]>();
@@ -82,7 +108,7 @@ function withoutEntrance(scene: ResolvedUnit[], version: Version) {
 
   for (const resolved of scene) {
     if (isResolvedSpeech(resolved)) {
-      if (!isIn(resolved, version) || /\bwithin\b/i.test(resolved.unit.deliveryNote ?? "")) continue;
+      if (!isIn(resolved, version) || voices.has(resolved.unit.id)) continue;
       const speakers = version === "original" ? resolved.originalSpeakers : resolved.speakers;
       speakers.filter((id) => !enterLater.has(id)).forEach(settle);
       continue;

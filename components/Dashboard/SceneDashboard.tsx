@@ -40,8 +40,8 @@ export interface ActorSceneTotals {
   words: number;
   minutes: number;
   originalMinutes: number;
-  /** One of them has no written entrance or exit there, so part of the time is assumed */
-  isAssumed?: boolean;
+  /** One of them has no written entrance or exit there, so the time is not certain */
+  isUncertain?: boolean;
 }
 
 interface Props {
@@ -128,8 +128,8 @@ function buildActorSceneMatrix(
       cell.originalMinutes += scene.originalMinutes;
     }
   }
-  for (const [sceneId, { entrance, exit }] of missingDirections) {
-    for (const actorId of actorsOf([...entrance, ...exit])) ensureCell(actorId, sceneId).isAssumed = true;
+  for (const [sceneId, missing] of missingDirections) {
+    for (const actorId of actorsOf(Object.values(missing).flat())) ensureCell(actorId, sceneId).isUncertain = true;
   }
   return matrix;
 }
@@ -375,7 +375,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
             play={play}
             missing={missingDirections}
             characterAliases={activeCut.characterAliases}
-            assumed="part of the time on stage is assumed"
+            uncertain="the time on stage"
           />
         </div>
       )}

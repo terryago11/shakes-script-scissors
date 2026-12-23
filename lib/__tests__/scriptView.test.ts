@@ -40,7 +40,7 @@ test("a speech given to everyone on stage is for ALL, and no other", () => {
   assert.deepEqual(heading(given(["B", "A"])), ["ALL", "B"]);
   assert.deepEqual(heading(given(["__ALL__"])), ["ALL", "B"], "as old projects saved it");
   assert.deepEqual(heading(given(["A", "B"], { stageDirectionEdits: { in: ["A", "B", "C"] } })), ["ALL", "B"], "C is not in the cast list");
-  assert.deepEqual(heading(given(["A", "B"], { stageDirectionEdits: { in: ["A"] } })), ["A & B", "B"]);
+  assert.deepEqual(heading(given(["A", "B", "C"])), ["A & B & C", "B"]);
   assert.deepEqual(heading(given(["A"], { stageDirectionEdits: { in: ["A"] } })), ["A", "B"]);
   assert.equal(speech(makeCut(), "s2").speaker, "A & B", "the text's own heading stays");
   assert.match(exportedPage(play, given(["A", "B"]), "clean"), /ALL<\/div>/);

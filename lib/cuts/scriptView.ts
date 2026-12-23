@@ -6,7 +6,7 @@ import { continuedUnitId } from "./expandUtils";
 import { StageTracker } from "./onStage";
 import { getSplitUnitIds, getSubSceneId, PART_LABELS } from "./SceneSubdivisionUtils";
 import {
-  effectiveDeliveryNote, isReassigned, isResolvedSpeech, LineCounter, resolveScene,
+  isReassigned, isResolvedSpeech, LineCounter, resolveScene,
   type ResolvedSpeech, type ResolvedStage,
 } from "./sceneUnits";
 
@@ -117,9 +117,10 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
   let previous: ResolvedSpeech | null = null;
   const originalLines = new LineCounter();
   const keptLines = new LineCounter();
-  const stage = new StageTracker();
+  const units = resolveScene(scene, cut, castList);
+  const stage = new StageTracker(units);
 
-  for (const resolved of resolveScene(scene, cut, castList)) {
+  for (const resolved of units) {
     const { id } = resolved.unit;
     if (isResolvedSpeech(resolved)) {
       const { unit, status } = resolved;
@@ -142,7 +143,7 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
             : 0,
         };
       });
-      const deliveryNote = effectiveDeliveryNote(cut, unit);
+      const deliveryNote = resolved.deliveryNote;
       const group = groupLabel(resolved, stage.onStage, cut, castList);
       items.push({
         type: "speech",

@@ -687,7 +687,7 @@ export default function CastingManager({ playId }: Props) {
             play={play}
             missing={missingDirections}
             characterAliases={activeCut.characterAliases}
-            assumed="who meets whom there is assumed"
+            uncertain="who meets whom there"
           />
         </div>
       </div>

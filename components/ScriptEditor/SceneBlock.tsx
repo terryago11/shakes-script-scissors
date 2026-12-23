@@ -12,6 +12,7 @@ import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useProject } from "@/lib/project/ProjectStore";
 import { getExpectedEntrantsAtUnit, type RunningTime } from "@/lib/cuts/StageTimeEngine";
 import { StageTracker } from "@/lib/cuts/onStage";
+import { sceneTop } from "@/lib/cuts/expandUtils";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { involves, type ScriptDirection, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
@@ -207,6 +208,13 @@ export default function SceneBlock({
     );
   }
 
+  const insertZones = (afterUnitId: string) => (
+    <>
+      {canInsert && <InsertZone label="+ Insert here" tone="green" onClick={() => setInsertionModalState({ mode: "create", afterUnitId })} />}
+      {canInsertSD && <InsertZone label="+ Insert SD" tone="sky" onClick={() => setInsertSDModalState({ mode: "create", afterUnitId })} />}
+    </>
+  );
+
   return (
     <div
       id={`scene-${scene.id}`}
@@ -281,6 +289,7 @@ export default function SceneBlock({
 
       {!collapsed && (
         <div className="px-4 pb-4 space-y-0.5">
+          {insertZones(sceneTop(scene.units))}
           {view.map((item) => {
             if (item.type === "divider") {
               if (viewMode === "clean" && !item.followsKept && !item.pause) return null;
@@ -302,8 +311,7 @@ export default function SceneBlock({
             return (
               <Fragment key={item.id}>
                 {renderItem(item)}
-                {canInsert && <InsertZone label="+ Insert here" tone="green" onClick={() => setInsertionModalState({ mode: "create", afterUnitId: item.id })} />}
-                {canInsertSD && <InsertZone label="+ Insert SD" tone="sky" onClick={() => setInsertSDModalState({ mode: "create", afterUnitId: item.id })} />}
+                {insertZones(item.id)}
               </Fragment>
             );
           })}

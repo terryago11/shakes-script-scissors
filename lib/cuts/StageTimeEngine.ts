@@ -254,22 +254,30 @@ export function computeActorTime(stageTime: StageTimeResult, assignments: ActorA
   return timeOnStage(stageTime.moments, (charId) => actorOf.get(charId));
 }
 
-/** Who has no written entrance or exit in a scene, so that they count as there from its start or until its end */
+/** Whose entrance or exit is not written in a scene */
 export interface MissingDirections {
+  /** No entrance at all: counted as there from the start */
   entrance: string[];
+  /** No exit after their last entrance: counted as there until the end */
   exit: string[];
+  /** Speaks after leaving or before coming on, with no note such as "[within]": counted as off stage */
+  offStage: string[];
 }
 
-/** By scene id. Each is an assumption the director should check, and perhaps settle by adding a direction. */
+/** By scene id. Each is something the director should check, and perhaps settle by adding a direction. */
 export function findMissingDirections(play: Play, cut: Cut): Map<string, MissingDirections> {
   const result = new Map<string, MissingDirections>();
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
     const units = resolveScene(scene, cut, play.castList);
     const stage = new StageTracker(units);
     const entrance = [...stage.onStage];
-    units.forEach((resolved) => stage.step(resolved));
+    const offStage = new Set<string>();
+    for (const resolved of units) {
+      stage.step(resolved);
+      if (isResolvedSpeech(resolved) && resolved.status === "kept") stage.unannounced(resolved).forEach((id) => offStage.add(id));
+    }
     const exit = [...stage.onStage];
-    if (entrance.length + exit.length > 0) result.set(scene.id, { entrance, exit });
+    if (entrance.length + exit.length + offStage.size > 0) result.set(scene.id, { entrance, exit, offStage: [...offStage] });
   }
   return result;
 }

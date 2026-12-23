@@ -28,6 +28,8 @@ export interface ResolvedSpeech {
   speakers: string[];
   /** Who speaks it in the uncut play */
   originalSpeakers: string[];
+  /** The note to print, such as "[aside]", after the director's edits */
+  deliveryNote?: string;
   /** Added by the director, so it has no "original" */
   isInsertion: boolean;
 }
@@ -99,11 +101,6 @@ export function isReassigned(cut: Cut, speech: Speech): boolean {
   return Boolean(override?.length && override[0] !== "__ALL__");
 }
 
-/** The delivery note to print, after the director's edits. */
-export function effectiveDeliveryNote(cut: Cut, speech: Speech): string | undefined {
-  return (cut.deliveryNoteEdits?.[speech.id] ?? speech.deliveryNote) || undefined;
-}
-
 /** @param timedLines the lines that already have their song minutes, by id */
 function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): ResolvedSpeech {
   const allOps = cut.speechEdits?.[speech.id]?.ops ?? [];
@@ -128,6 +125,7 @@ function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): Resol
     originalWords: speech.lines.reduce((sum, l) => sum + countWords(l.text), 0),
     speakers: effectiveSpeakers(cut, speech),
     originalSpeakers: originalSpeakers(speech),
+    deliveryNote: (cut.deliveryNoteEdits?.[speech.id] ?? speech.deliveryNote) || undefined,
     isInsertion: Boolean(cut.insertions?.[speech.id]),
   };
 }

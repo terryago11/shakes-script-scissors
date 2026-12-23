@@ -13,7 +13,7 @@ import { buildSceneView } from "@/lib/cuts/scriptView";
 import Dialog from "@/components/Dialog";
 import PauseRow from "./PauseRow";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
-import { ASSUMED_TIME } from "@/components/MissingDirections";
+import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
 interface SplitPreview {
   afterUnitId: string;
@@ -652,14 +652,14 @@ export default function SceneList({
                           backgroundColor: actor.color + "18",
                           color: actor.color,
                         }}
-                        title={`${actor.name}: ${cell ? formatMinutesSeconds(cell.minutes) : "0"} on stage${cell?.isAssumed ? `, ${ASSUMED_TIME}` : ""}`}
+                        title={`${actor.name}: ${cell ? formatMinutesSeconds(cell.minutes) : "0"} on stage${cell?.isUncertain ? `, ${UNCERTAIN_TIME}` : ""}`}
                       >
                         <span
                           className="w-1.5 h-1.5 rounded-full shrink-0"
                           style={{ backgroundColor: actor.color }}
                         />
                         <span className="text-stone-600" style={{ color: actor.color + "cc" }}>
-                          {actor.name}{cell?.isAssumed && " ⚠"}
+                          {actor.name}{cell?.isUncertain && " ⚠"}
                         </span>
                       </div>
                     );
