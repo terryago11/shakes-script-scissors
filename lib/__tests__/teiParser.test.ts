@@ -124,6 +124,28 @@ test("the prologue of The Two Noble Kinsmen is a prologue, under the id saved pr
   assert.deepEqual([prologue.id, prologue.scenes[0].id], ["TNK-aNaN", "TNK-aNaN-s1"]);
 });
 
+test("The Two Noble Kinsmen has its Epilogue, its asides and all its lines", opts, async () => {
+  const play = await loadPlay("TNK");
+  const epilogue = play.acts.at(-1)!.scenes.at(-1)!;
+  assert.deepEqual([play.acts.at(-1)!.number, epilogue.id, epilogue.sceneType], [5, "TNK-a5-epilogue", "epilogue"]);
+  const [enter, speech, exit] = epilogue.units;
+  assert.ok(enter.type === "stage" && speech.type === "speech" && exit.type === "stage");
+  assert.deepEqual([enter.stageType, speech.characterId, speech.lines.length, exit.stageType], ["entrance", "#Epilogue_TNK", 18, "exit"]);
+  assert.match(speech.lines[0].text, /^I would now ask you how you like the play/);
+
+  const speeches = allSpeeches(play);
+  const lines = speeches.flatMap((s) => s.lines);
+  assert.match(lines.find((l) => l.id === "ftln-1681")!.text, /^The George Alow came from the south/);
+  assert.match(lines.find((l) => l.id === "ftln-1785")!.text, /^May the stag thou hunt’st stand long/);
+  // Where a direction inside a speech lets someone come or go, they do
+  const artesius = lines.find((l) => l.id === "ftln-0284")!;
+  assert.deepEqual([artesius.stageNoteType, artesius.stageNoteCharacters], ["exit", ["#Artesius_TNK"]]);
+  assert.equal(speeches.find((s) => s.id === "sp-0836")!.deliveryNote, "[to Palamon]");
+  // Headings of the printed page are not part of a line, and one verse line is one line
+  assert.doesNotMatch(JSON.stringify(lines), /ACT \d|SC\. \d/);
+  assert.equal(lines.find((l) => l.id === "ftln-2983")!.text, "O, sir, you would fain be nibbling.");
+});
+
 test("what is sung is marked as sung, and rhymes that are spoken are not", opts, async () => {
   /** "all", "none" or the words of the sung lines */
   const sung = async (playId: string, unitId: string) => {
@@ -141,6 +163,7 @@ test("what is sung is marked as sung, and rhymes that are spoken are not", opts,
     ["Cym", "sp-2576"], // the dirge, which two brothers take in turns
     ["Tmp", "sp-1788"], // "Honor, riches, marriage-blessing"
     ["Ant", "sp-1469"], // the burden of "Come, thou monarch of the vine"
+    ["TNK", "sp-0034"], // "Roses, their sharp spines being gone"
   ]) assert.equal(await sung(playId, unitId), "all", `${playId} ${unitId}`);
   for (const [playId, unitId] of [
     ["MND", "sp-2119"], // Thisbe's death
@@ -149,6 +172,7 @@ test("what is sung is marked as sung, and rhymes that are spoken are not", opts,
   ]) assert.equal(await sung(playId, unitId), "none", `${playId} ${unitId}`);
   assert.match(await sung("Tmp", "sp-1104-p0"), /Here shall I die ashore—$/); // not "This is a very scurvy tune"
   assert.doesNotMatch(await sung("Oth", "sp-3021"), /Lay by these|Prithee hie thee/);
+  assert.equal(await sung("TNK", "sp-2310"), "May you never more enjoy the light, etc."); // not "Is not this a fine song?"
 });
 
 test("characters without a name in the cast list get a readable one", opts, async () => {

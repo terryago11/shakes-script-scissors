@@ -4,6 +4,7 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
+- ***The Two Noble Kinsmen* is complete**: the play was converted again from the Folger's original file. Back in the text are the Epilogue, the first eight lines of the Daughter's song and the Schoolmaster's blessing in 3.5, a line of her song in 4.1, 71 stage directions inside speeches and 65 notes such as "[aside]". The songs are in verse again, without page headings in them, and long verse lines count as one line. Because the entrances and exits are there now, the play has 2 missing entrances and 2 missing exits instead of 17 and 16, and the smallest cast is 14 instead of 15. Projects from released versions are converted when you open them, and cuts stay on the same words.
 - **Desktop app on Electron 45** (from 41, which no longer gets security fixes). It needs macOS 13 or later now. Projects are kept.
 - **Code review (December 2026)**: a full review of the app, with fixes in every part. The parts that each worked out "what is cut and who speaks" for themselves now share one answer (`lib/cuts/sceneUnits.ts`, `lib/cuts/scriptView.ts`), so the script, counts, cue scripts, exports and dashboard agree. Everything the review found is listed in [code-review-2026-12.md](./code-review-2026-12.md).
   - **Changes you will notice in your numbers**

@@ -501,6 +501,15 @@ function parseSpeech(
         hasAnyLines = true;
       }
       partCtx.accumulatedText = "";
+    } else if (tag === "seg") {
+      // The Two Noble Kinsmen has each song or poem whole in a <seg>, so what follows is not sung
+      for (const line of extractLgLines(child, id, lineIndex, getAttr(child, "@_type") === "song", false)) {
+        segments[segments.length - 1].push(line);
+        lineIndex++;
+        hasAnyLines = true;
+      }
+      song = "none";
+      partCtx.accumulatedText = "";
     } else if (tag === "q") {
       // <q> quotation block — a song, other verse, or a prose letter split by <lb>
       if (getAttr(child, "@_type") === "song") song = "starts";

@@ -34,10 +34,9 @@ const KNOWN_COUNTS: Record<string, number> = {
 };
 const KNOWN_TOLERANCE = 10;
 
-// In the cast list without a line to speak. The Epilogue does not belong here: its
-// speech is missing from tei/the-two-noble-kinsmen.xml. Remove it once that is restored.
+// In the cast list without a line to speak
 const KNOWN_SILENT: Record<string, string[]> = {
-  TNK: ["Artesius", "Hymen", "Maid", "Executioner", "Epilogue"],
+  TNK: ["Artesius", "Hymen", "Maid", "Executioner"],
 };
 
 interface PlayReport {

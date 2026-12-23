@@ -60,7 +60,7 @@ unzip -o /tmp/TNK.zip -d /tmp/TNK_extracted
 python3 scripts/normalize-folger-tei.py /tmp/TNK_extracted/the-two-noble-kinsmen_XML_FolgerShakespeare/TNK.xml tei/the-two-noble-kinsmen.xml
 git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from Folger"
 ```
-Both updates should be done together.
+Both updates should be done together. The normalizer stops if any letter of the play would be lost. A changed text needs new entries in `CHANGED_SPEECHES`, like a parser change.
 
 ## Architecture
 

@@ -80,6 +80,12 @@ The DraCor TEI format uses:
 
 **FDT → DraCor normalization**: Raw Folger TEI uses `<div1>`/`<div2>`, `<milestone unit="ftln">`, word-level `<w>`/`<c>`/`<pc>`. DraCor normalizes to TEI P5. Elements absent from DraCor corpus: `<sound>`, `<foreign>`, `<hi>`, `<app>`, `<fw>`, `<stage type="modifier">`.
 
+**The Two Noble Kinsmen** is not in DraCor. `scripts/normalize-folger-tei.py` converts the Folger's file to `tei/the-two-noble-kinsmen.xml`, and stops with an error if a letter of the play would be lost or if it meets a tag it does not know. What it writes differs from DraCor in a few ways:
+- A whole song or poem is one `<seg>` (`type="song"` when it is sung), as the Folger marks it. The parser takes what is sung from that alone.
+- A stage direction between two lines of a speech goes inside one of them: at the end of the line before it, or, for "To Emilia." and the like, at the start of the line after it. As an element between the lines it would divide the speech and change its id.
+- A verse line that is too long for the printed page is one line. The Folger numbers its second half as a line of its own (`turnunder`), so some line numbers are missing.
+- The prologue is `<div type="act" n="prologue">`, because saved projects know its ids.
+
 ## Stage Time Engine (`lib/cuts/StageTimeEngine.ts`)
 
 Who is on stage is worked out for each scene on its own, always by `StageTracker` in `lib/cuts/onStage.ts`:

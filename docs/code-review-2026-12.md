@@ -8,9 +8,6 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 
 | | What | Why |
 |---|---|---|
-| C6 | *The Two Noble Kinsmen* lacks its Epilogue and some lines of 3.5 | The file in `tei/` lost them when it was converted. Repairing it needs the original file from the Folger |
-| C7 | *The Two Noble Kinsmen*: a few songs stand in one line, with headings mixed in | Same cause |
-| C9 | *The Two Noble Kinsmen* has no asides and no directions inside speeches | Same cause |
 | C108 | Single lines and words cannot be cut with the keyboard alone | Whole speeches can. The text itself would have to become something the keyboard can move through. Left as it is, by decision |
 
 ## First round
@@ -91,7 +88,7 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 
 **Server and desktop app**
 
-- **C6** The Two Noble Kinsmen ends without its Epilogue, and the Jailer's Daughter's song and the Schoolmaster's blessing in 3.5 are missing from the script and the actors' sheets. **Still open.** `scripts/normalize-folger-tei.py:249`
+- **C6** The Two Noble Kinsmen ends without its Epilogue, and the Jailer's Daughter's song and the Schoolmaster's blessing in 3.5 are missing from the script and the actors' sheets. `scripts/normalize-folger-tei.py:249`
 
 ### Medium
 
@@ -180,9 +177,9 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 
 **Server and desktop app**
 
-- **C7** In The Two Noble Kinsmen the opening song is one huge line with the printed page heading 'ACT 1. SC. 1' in the middle of the lyrics, as if the Boy sings it. **Still open.** `scripts/normalize-folger-tei.py:287`
+- **C7** In The Two Noble Kinsmen the opening song is one huge line with the printed page heading 'ACT 1. SC. 1' in the middle of the lyrics, as if the Boy sings it. `scripts/normalize-folger-tei.py:287`
 - **C8** Export any Two Noble Kinsmen actor's cue script as PDF and the stage directions run down the page one word per line. `scripts/normalize-folger-tei.py:72`
-- **C9** The Two Noble Kinsmen has no asides, 'sings', 'within' or mid-speech exits at all, because they were stripped when the text was converted. **Still open.** `scripts/normalize-folger-tei.py:108`
+- **C9** The Two Noble Kinsmen has no asides, 'sings', 'within' or mid-speech exits at all, because they were stripped when the text was converted. `scripts/normalize-folger-tei.py:108`
 
 ### Low
 
@@ -454,7 +451,7 @@ For the uncut text and a quick-change limit of 2 minutes. A smaller number is no
 | Julius Caesar | 16 | Troilus and Cressida | 17 |
 | King John | 15 | Twelfth Night | 14 |
 | King Lear | 13 | The Two Gentlemen of Verona | 10 |
-| Love's Labour's Lost | 17 | The Two Noble Kinsmen | 15 |
+| Love's Labour's Lost | 17 | The Two Noble Kinsmen | 14 |
 | Macbeth | 13 | The Winter's Tale | 12 |
 
 ## Not tested

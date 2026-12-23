@@ -91,8 +91,12 @@ test("words cut in a project saved by version 1 stay cut where the text is read 
     // ") An honest, willing, kind fellow": the bracket belongs to the direction before it, "(Rugby exits.)"
     ["Wiv", "sp-0435:sn2", { type: "cut", lineId: "ftln-0437", start: 0, end: 13 }, 437, "fire. willing, kind fellow"],
     ["Wiv", "sp-0435:sn2", { type: "cut", lineId: "ftln-0437", start: 5, end: 13 }, 437, "fire. An willing, kind fellow"],
-    // The line breaks inside this song were part of the line
-    ["TNK", "sp-0034", { type: "cut", lineId: "sp-0034-lb-0", start: 0, end: 747 }, 0, "The crow, the sland’rous cuckoo, nor The boding raven, nor chough hoar, Nor chatt’ring pie, May on our bridehouse perch or sing, Or with them any discord bring, But from it fly."],
+    // This song was one line, with its line breaks, the direction "Strew flowers." and a page heading in it
+    ["TNK", "sp-0034", { type: "cut", lineId: "sp-0034-lb-0", start: 0, end: 747 }, 52, "The crow, the sland’rous cuckoo, nor"],
+    ["TNK", "sp-0034", { type: "cut", lineId: "sp-0034-lb-0", start: 0, end: 759 }, 52, "the sland’rous cuckoo, nor"],
+    // "The cry’s À Palamon." has quotation marks now, which go with the words next to them
+    ["TNK", "sp-3109", { type: "cut", lineId: "ftln-3109", start: 0, end: 10 }, 3109, "“À Palamon.”"],
+    ["TNK", "sp-3109", { type: "cut", lineId: "ftln-3109", start: 10, end: 20 }, 3109, "The cry’s"],
   ];
   for (const [playId, unitId, op, line, left] of cases) {
     const cut = open(playId, makeCut({ speechEdits: { [unitId]: { unitId, ops: [op] } } }));
@@ -106,6 +110,36 @@ test("a line cut in a project saved by version 1 is cut in full when it is sever
   const { lines } = whatIsLeft(await loadPlay("TN"), cut, "sp-1170");
   assert.deepEqual([lines[1173], lines[1174], lines[1190]], ["Soft, here follows prose.", undefined, undefined]);
   assert.match(lines[1191], /^Daylight/);
+});
+
+test("a line that version 1 read as two is cut only as far as it was cut", opts, async () => {
+  const play = await loadPlay("TNK");
+  const left = (saved: Partial<Cut>, speechId: string) => {
+    const { lines, unitIds } = whatIsLeft(play, open("TNK", makeCut(saved)), speechId);
+    return { lines, parts: unitIds.filter((id) => id.startsWith(speechId)) };
+  };
+  // "O, sir, you would fain | be nibbling."
+  const whole = "O, sir, you would fain be nibbling.";
+  assert.equal(left({}, "sp-2983").lines[2983], whole);
+  assert.equal(left({ lineCutMap: { "ftln-2983": "cut" } }, "sp-2983").lines[2983], "be nibbling.");
+  assert.equal(left({ lineCutMap: { "ftln-2984": "cut" } }, "sp-2983").lines[2983], "O, sir, you would fain");
+  assert.deepEqual(left({ lineCutMap: { "ftln-2983": "cut", "ftln-2984": "cut" } }, "sp-2983").lines, {});
+  // Divided between the two, with the first part cut
+  const divided = left({ speechSplits: { "sp-2983": { splitAtLineIndex: 1 } }, cutMap: { "sp-2983": "cut", "sp-2983:s2": "kept" } }, "sp-2983");
+  assert.deepEqual([divided.lines[2983], divided.parts], ["be nibbling.", ["sp-2983", "sp-2983:s2"]]);
+  // "Taste to you all. [To Jailer.] Ah ha, my friend, my | friend,"
+  assert.equal(left({ lineCutMap: { "ftln-3228": "cut" } }, "sp-3227").lines[3228], "friend,");
+});
+
+test("words that version 1 did not have are cut only with the rest of their speech", opts, async () => {
+  for (const { id } of PLAYS) assert.deepEqual(open(id, makeCut()).cutMap, {}, id);
+  // The Schoolmaster's blessing, "May the stag thou hunt'st stand long", is a part of its own before the others leave
+  const play = await loadPlay("TNK");
+  assert.equal(whatIsLeft(play, open("TNK", makeCut()), "sp-1785").lines[1785], "May the stag thou hunt’st stand long,");
+  assert.deepEqual(whatIsLeft(play, open("TNK", makeCut({ cutMap: { "sp-1785": "cut" } })), "sp-1785").lines, {});
+  // Of two lines, only the first is cut. The blessing stands before it.
+  const firstCut = makeCut({ speechSplits: { "sp-1785": { splitAtLineIndex: 1 } }, cutMap: { "sp-1785": "cut", "sp-1785:s2": "kept" } });
+  assert.deepEqual(whatIsLeft(play, open("TNK", firstCut), "sp-1785").lines, { 1790: "You have danced rarely, wenches." });
 });
 
 test("a speech given to someone else in version 1 stays theirs, and what was added after it stays after it", opts, async () => {
