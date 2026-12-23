@@ -15,6 +15,8 @@ export default function ActorRow({ actor, counts, charNames, isFiltered, onClick
   const { original, afterCut } = counts;
   const pct = original > 0 ? afterCut / original : 1;
 
+  const cutPct = original > 0 ? Math.round((1 - afterCut / original) * 100) : 0;
+
   return (
     <div
       className={`py-1 rounded px-1 -mx-1 transition-colors ${
@@ -35,8 +37,8 @@ export default function ActorRow({ actor, counts, charNames, isFiltered, onClick
           {!hideOriginal && (
             <span className="text-stone-300 dark:text-stone-600"> / {original.toLocaleString()}</span>
           )}
-          {!hideOriginal && original > 0 && afterCut < original && (
-            <span className="text-amber-600 ml-1">−{Math.round((1 - afterCut / original) * 100)}%</span>
+          {!hideOriginal && cutPct > 0 && (
+            <span className="text-amber-600 ml-1">−{cutPct}%</span>
           )}
         </div>
       </div>

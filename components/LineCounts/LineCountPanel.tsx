@@ -110,6 +110,7 @@ export default function LineCountPanel({
       1
     );
     const hasCuts = stageTime.totalMinutes < stageTime.originalTotalMinutes - 0.01;
+    const totalCutPct = hasCuts ? Math.round((1 - stageTime.totalMinutes / stageTime.originalTotalMinutes) * 100) : 0;
 
     const actorTime = computeActorTime(stageTime, assignments);
     const byActorTimeList = actors
@@ -145,9 +146,9 @@ export default function LineCountPanel({
               </span>
             )}
           </div>
-          {!isClean && hasCuts && (
+          {!isClean && totalCutPct > 0 && (
             <div className="mt-1 text-xs text-red-500 font-medium">
-              −{Math.round((1 - stageTime.totalMinutes / stageTime.originalTotalMinutes) * 100)}% cut
+              −{totalCutPct}% cut
             </div>
           )}
           {settings?.wordsPerMinute && (
