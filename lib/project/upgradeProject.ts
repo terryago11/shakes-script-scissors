@@ -11,14 +11,20 @@ import { CHANGED_SINCE_2, CHANGED_SPEECHES, type ChangedSpeech } from "./changed
 import { SPEECHES_WITH_DIRECTIONS } from "./speechesWithDirections";
 
 /** Stored with each project, so that `upgradeProject` knows what it was saved against */
-export const PROJECT_VERSION = 3;
+export const PROJECT_VERSION = 4;
 
 /** Bring a project saved by an older version up to date with how the plays are read now. */
 export function upgradeProject(project: Project): Project {
   if (project.version >= PROJECT_VERSION) return project;
+  const upgraded = project.version >= 3 ? project : toVersion3(project);
+  const cuts = project.playId === "LLL" ? upgraded.cuts.map(joinNotesOfKing) : upgraded.cuts;
+  return { ...upgraded, version: PROJECT_VERSION, cuts };
+}
+
+function toVersion3(project: Project): Project {
   if (project.version === 2) {
     const changed = Object.entries(CHANGED_SINCE_2[project.playId] ?? {});
-    return { ...project, version: PROJECT_VERSION, cuts: project.cuts.map((cut) => upgradeCutOf2(cut, changed)) };
+    return { ...project, cuts: project.cuts.map((cut) => upgradeCutOf2(cut, changed)) };
   }
   const speeches: Array<[id: string, speech: ChangedSpeech]> = [
     ...Object.entries(CHANGED_SPEECHES[project.playId] ?? {}),
@@ -27,7 +33,6 @@ export function upgradeProject(project: Project): Project {
   const actorIds = project.actors.map((actor) => actor.id);
   return addCastPairsToChosen({
     ...project,
-    version: PROJECT_VERSION,
     assignments: project.assignments.filter(({ actorId }) => actorIds.includes(actorId)),
     // Version 1 left the parts of a deleted actor in the cast options, and in the cast when such an option
     // was chosen. It could also save 0 actors as the wish.
@@ -111,11 +116,51 @@ function upgradeCut(saved: Cut, speeches: Array<[id: string, speech: ChangedSpee
 function upgradeCutOf2(saved: Cut, speeches: Array<[id: string, speech: ChangedSpeech]>): Cut {
   const places = new Map<string, string>();
   const cut = speeches.reduce((c, [id, speech]) => moveSpeech(c, id, speech, places, 2), saved);
-  const placeOf = (id: string) => places.get(id) ?? id;
+  return moveAdded(cut, (id) => places.get(id) ?? id);
+}
+
+/** Let what was added to the script, and the divisions of scenes, follow other units. */
+function moveAdded(cut: Cut, placeOf: (unitId: string) => string): Cut {
   const follow = <T extends { afterUnitId: string }>(items: Record<string, T> | undefined) => (
     items && Object.fromEntries(Object.entries(items).map(([id, item]) => [id, { ...item, afterUnitId: placeOf(item.afterUnitId) }]))
   );
   return moveSceneSplits({ ...cut, insertions: follow(cut.insertions), insertedSDs: follow(cut.insertedSDs) }, placeOf);
+}
+
+/**
+ * Love's Labor's Lost 4.3. Up to version 3 "[To Longaville.]" stood above the King's name and "[coming forward]" beside
+ * it. Now both stand beside it (see `expandStageNotes`). If the first one was cut or had other words, the note has to
+ * say so. Minutes it had as a song or a dance go to his words, and what was added after it stays above the name.
+ */
+function joinNotesOfKing(cut: Cut): Cut {
+  const isDirection = (id: string) => /^ftln-1496(?::a)*:sd$/.test(id);
+  const others = <T>(values: Record<string, T> | undefined) => pick(values, (id) => !isDirection(id));
+  const savedFor = <T>(values: Record<string, T> | undefined) => Object.entries(values ?? {}).find(([id]) => isDirection(id))?.[1];
+  const speechId = "sp-1496:sn0";
+  const note = cut.deliveryNoteEdits?.[speechId];
+  const words = savedFor(cut.sdTextEdits);
+  const isGone = savedFor(cut.cutMap) === "cut";
+  const joined = [note ?? "[coming forward]", isGone ? "" : `[${words ?? "To Longaville."}]`].filter(Boolean).join(" ");
+  const isChanged = isGone || note !== undefined || words !== undefined;
+  const minutes = isGone ? undefined : savedFor(cut.stageDurations);
+
+  // The last thing before the King's name: Longaville's speech, or what was added after it
+  let last = "sp-1492";
+  while (cut.speechSplits?.[last]) last += ":s2";
+  const added = [...Object.values(cut.insertedSDs ?? {}), ...Object.values(cut.insertions ?? {})];
+  for (let next; (next = added.findLast(({ afterUnitId }) => afterUnitId === last)); ) last = next.id;
+  return moveAdded({
+    ...cut,
+    cutMap: others(cut.cutMap) ?? {},
+    deliveryNoteEdits: isChanged ? { ...cut.deliveryNoteEdits, [speechId]: joined } : cut.deliveryNoteEdits,
+    sdTextEdits: others(cut.sdTextEdits),
+    sdFlagOverrides: others(cut.sdFlagOverrides),
+    stageDirectionEdits: others(cut.stageDirectionEdits),
+    stageDurations: patch(
+      others(cut.stageDurations),
+      minutes ? { [speechId]: (cut.stageDurations?.[speechId] ?? 0) + minutes } : {}
+    ),
+  }, (id) => (isDirection(id) ? last : id));
 }
 
 const isSpoken = ({ start, end }: Stretch) => start < end;
@@ -161,9 +206,10 @@ function moveSpeech(
   const [then, now] = [linesThen, linesNow].map((its) => ({ type: "speech", id: speechId, lines: its }) as Speech);
   const split = cut.speechSplits?.[speechId];
   const isMoved = Object.keys(words).length > 0 || String(linesThen.map(({ id }) => id)) !== String(linesNow.map(({ id }) => id));
-  const newSplits = version === 1 || isMoved
+  const movedSplits = version === 1 || isMoved
     ? moveSplits(cut.speechSplits, then, now, words) : pick(cut.speechSplits, (id) => isPartOf(id, speechId)) ?? {};
   const before = expandStageNotes(split && version === 1 ? divideThen(then, split) : expandSplits([then], cut.speechSplits));
+  const newSplits = splitWhereSpeakersMeet(movedSplits, before, now, words, cut.speechReassignments);
   const after = expandStageNotes(expandSplits([now], newSplits));
   const piecesNow = after.flatMap(readPieces);
   // A line split between two words is "L:a" in one part and "L:b" in the next, and its direction "L:a:sd"
@@ -363,6 +409,39 @@ function moveSpeech(
     sdTextEdits: perDirection(cut.sdTextEdits),
     sdFlagOverrides: perDirection(cut.sdFlagOverrides),
   };
+}
+
+/**
+ * Some directions stood before a line and come after it now, so that the line has joined the part before it. If these
+ * two parts were given to different people, the line becomes a part of its own, and both keep the words they had.
+ */
+function splitWhereSpeakersMeet(
+  splits: NonNullable<Cut["speechSplits"]>, before: ScriptUnit[], now: Speech, words: Words, speakers: Cut["speechReassignments"] = {}
+): NonNullable<Cut["speechSplits"]> {
+  const parts = before.filter((unit) => unit.type === "speech");
+  return parts.slice(1).reduce((all, part, i) => {
+    const [first] = readPieces(part);
+    const [to] = piecesOf(first.line, words);
+    if (String(speakers[part.id]) === String(speakers[parts[i].id]) || first.start > 0 || isRepeated(first) || to.at > 0) return all;
+    const divided = expandSplits([now], all) as Speech[];
+    // With a direction inside a line, a part can begin with the words after it: the line alone does not tell
+    const isStartOfPart = expandStageNotes(divided).flatMap((unit) => readPieces(unit).slice(0, 1)).some((piece) => (
+      piece.line === to.line && piece.start === 0 && piece.beforeDirection === Boolean(to.beforeDirection)
+    ));
+    const isLine = ({ id }: Line) => wholeLineId(id) === to.line;
+    const joined = divided.find(({ lines }) => lines.findIndex(isLine) > 0);
+    if (isStartOfPart || !joined) return all;
+    const { id, lines } = joined;
+    const index = lines.findIndex(isLine);
+    return {
+      ...Object.fromEntries(Object.entries(all).map(([other, split]) => (
+        !isPartOf(other, id) ? [other, split] : [`${id}:s2${other.slice(id.length)}`, {
+          ...split, splitAtLineIndex: split.splitAtLineIndex - (other === id ? index : 0),
+        }]
+      ))),
+      [id]: { splitAtLineIndex: index },
+    };
+  }, splits);
 }
 
 /** Move the split of a speech, and then those of the parts after it. Version 1 had only one. */

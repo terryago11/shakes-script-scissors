@@ -3,6 +3,7 @@ import test from "node:test";
 import { findSongsAndDances } from "@/components/Dashboard/SceneDashboard";
 import { continuedUnitId } from "@/lib/cuts/expandUtils";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
+import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { PLAYS } from "@/lib/folger/FolgerClient";
@@ -522,6 +523,74 @@ test("a project saved by version 2 keeps its work on the words it was on", opts,
   assert.deepEqual([cutMap, kept], [{ "sp-0092": "cut" }, { "sp-0427": { splitAtLineIndex: 0, splitAtWordOffset: 0 } }]);
 });
 
+test("the two notes at the start of a speech of the King become one, with what was done to each", opts, async () => {
+  const play = await loadPlay("LLL");
+  const scene = play.acts.flatMap((act) => act.scenes).find((s) => s.id === "LLL-a4-s3")!;
+  const direction = "ftln-1496:sd";
+  const king = "sp-1496:sn0";
+  /** What is read from the end of Longaville's speech to the King's first words */
+  const read = (cut: Cut) => {
+    const view = buildSceneView(scene, cut, play.castList);
+    const from = view.findIndex((item) => item.type === "speech" && item.lines.some(({ line }) => line.ftln === 1495));
+    const to = view.findIndex((item) => item.type === "speech" && item.lines.some(({ line }) => line.ftln === 1496));
+    return view.slice(from + 1, to + 1).flatMap((item) => (
+      item.type === "divider" ? ["---"] : item.type === "stage" ? [item.text] : [[item.speaker, item.deliveryNote].filter(Boolean).join(" ")]
+    ));
+  };
+  assert.deepEqual(read(makeCut()), ["King [coming forward] [To Longaville.]"]);
+
+  const cases: Array<[Partial<Cut>, string]> = [
+    [{}, "King [coming forward] [To Longaville.]"],
+    [{ cutMap: { [direction]: "cut" } }, "King [coming forward]"],
+    [{ sdTextEdits: { [direction]: "To him" } }, "King [coming forward] [To him]"],
+    [{ deliveryNoteEdits: { [king]: "[laughing]" } }, "King [laughing] [To Longaville.]"],
+    [{ deliveryNoteEdits: { [king]: "" } }, "King [To Longaville.]"],
+    [{ deliveryNoteEdits: { [king]: "" }, cutMap: { [direction]: "cut" } }, "King"],
+  ];
+  for (const [saved, heading] of cases) {
+    for (const version of [1, 2, 3]) {
+      const cut = openProject("LLL", makeCut(saved), { version }).cuts[0];
+      assert.deepEqual(read(cut), [heading], `version ${version} ${JSON.stringify(saved)}`);
+      assert.ok(!JSON.stringify(cut).includes(direction), "nothing is left for the direction that is gone");
+    }
+  }
+  // The rest of the speech keeps its work, and nothing is stored that equals the play
+  const kept = { cutMap: { "sp-1496:sn0:sn12": "cut" }, speechReassignments: { [king]: ["#Berowne_LLL"] } } as const;
+  const same = openProject("LLL", makeCut({ ...kept, speechReassignments: { [king]: ["#Berowne_LLL"] } }), { version: 3 }).cuts[0];
+  assert.deepEqual([same.cutMap, same.speechReassignments, same.deliveryNoteEdits], [kept.cutMap, kept.speechReassignments, undefined]);
+
+  // Minutes of the direction still count, unless it was cut
+  const minutesOf = (saved: Partial<Cut>, version: number) => (
+    openProject("LLL", makeCut({ sdFlagOverrides: { [direction]: { isDance: true } }, ...saved }), { version }).cuts[0].stageDurations
+  );
+  for (const version of [1, 2, 3]) {
+    assert.deepEqual(minutesOf({ stageDurations: { [direction]: 5 } }, version), { [king]: 5 });
+    assert.equal(minutesOf({ stageDurations: { [direction]: 5 }, cutMap: { [direction]: "cut" } }, version), undefined);
+  }
+  assert.deepEqual(minutesOf({ stageDurations: { [direction]: 5, [king]: 2 } }, 3), { [king]: 7 });
+
+  // His first line had an indent because of the direction. One that was taken off is no edit any more.
+  const noIndent = openProject("LLL", makeCut({ partIndentOverrides: { "ftln-1496": false } }), { version: 1 }).cuts[0];
+  assert.deepEqual(buildEditIndex(buildSceneView(scene, noIndent, play.castList), noIndent, "split"), []);
+
+  // What was added after the direction, and a division there, stay above the name and in their order
+  const bell = { id: "bell", afterUnitId: direction, text: "Bell.", characters: [], stageType: "business" as const };
+  const speech = { id: "oh", afterUnitId: "sp-1492", characterId: "#Dumaine_LLL", lines: [{ id: "oh_0", text: "O!" }], directlyAfter: true };
+  const speechSplits = { "sp-1492": { splitAtLineIndex: 2 } };
+  const withAdded = (more: Partial<Cut>) => read(openProject("LLL", makeCut({ insertedSDs: { bell }, ...more }), { version: 3 }).cuts[0]);
+  assert.deepEqual(withAdded({}), ["Bell.", "King [coming forward] [To Longaville.]"]);
+  assert.deepEqual(withAdded({ speechSplits }), ["Bell.", "King [coming forward] [To Longaville.]"]);
+  assert.deepEqual(withAdded({ insertions: { oh: speech } }), ["Dumaine", "Bell.", "King [coming forward] [To Longaville.]"]);
+  const divided = withAdded({ insertedSDs: {}, sceneSubdivisions: { "LLL-a4-s3": [{ id: "d", afterUnitId: direction }] } });
+  assert.deepEqual(divided, ["---", "King [coming forward] [To Longaville.]"]);
+
+  // The speech was split inside its first line, which gives the direction another id
+  const split = openProject("LLL", makeCut({
+    speechSplits: { "sp-1496": { splitAtLineIndex: 0, splitAtWordOffset: 6 } }, cutMap: { "ftln-1496:a:sd": "cut" },
+  }), { version: 3 }).cuts[0];
+  assert.deepEqual(read(split)[0], "King [coming forward]");
+});
+
 test("a word added at the end of a part stays there when a later split made the part shorter", opts, async () => {
   const { lines } = whatIsLeft(await loadPlay("Rom"), divideNurse({
     speechEdits: edits({ "sp-1281:sn4": [{ type: "insert", lineId: "ftln-1285:a", offset: 13, text: " alone " }] }),
@@ -548,11 +617,33 @@ test("what followed words that version 1 printed twice comes after the speeches 
 
 test("a delivery note stays on the part after a direction where the words before it changed places", opts, async () => {
   // "And to confirm it plain, (She shows a token.) You gave me this. But take it": the direction now follows "You gave me this."
-  const { notes, speakers } = whatIsLeft(await loadPlay("LLL"), open("LLL", makeCut({
-    deliveryNoteEdits: { "sp-2391:sn1": "laughing" }, speechReassignments: { "sp-2391:sn1": ["#Maria_LLL"] },
+  const play = await loadPlay("LLL");
+  const deliveryNoteEdits = { "sp-2391:sn1": "laughing" };
+  assert.deepEqual(whatIsLeft(play, open("LLL", makeCut({ deliveryNoteEdits })), "sp-2391").notes, deliveryNoteEdits);
+  // Given to someone else, "You gave me this." is a part of its own, and begins with the note as it did
+  const { notes, speakers } = whatIsLeft(play, open("LLL", makeCut({
+    deliveryNoteEdits, speechReassignments: { "sp-2391:sn1": ["#Maria_LLL"] },
   })), "sp-2391");
-  assert.deepEqual(notes, { "sp-2391:sn1": "laughing" });
-  assert.equal(speakers[2392], "#Maria_LLL");
+  assert.deepEqual(notes, { "sp-2391:s2": "laughing" });
+  assert.deepEqual([speakers[2391], speakers[2392]], ["#Rosaline_LLL", "#Maria_LLL"]);
+});
+
+test("a line that a direction followed in version 1, and now follows, keeps the speaker it was given", opts, async () => {
+  // "Thisbe falls." stood before "Adieu, adieu, adieu.", "Moonshine exits." before "Moon, take thy flight!"
+  const play = await loadPlay("MND");
+  const speakersOf = (speechId: string, given: Cut["speechReassignments"], split?: Cut["speechSplits"]) => (
+    whatIsLeft(play, open("MND", makeCut({ speechReassignments: given, speechSplits: split })), speechId).speakers
+  );
+  const thisbe = speakersOf("sp-2119", { "sp-2119:sn20:sn3": ["#Bottom_MND"] });
+  assert.deepEqual([thisbe[2141], thisbe[2142]], ["#Flute_MND", "#Bottom_MND"]);
+  const pyramus = speakersOf("sp-2084-p0", { "sp-2084-p0:sn8:sn6": ["#Starveling_MND"] });
+  assert.deepEqual([pyramus[2098], pyramus[2099], pyramus[2100]], ["#Bottom_MND", "#Starveling_MND", "#Starveling_MND"]);
+  const before = speakersOf("sp-2084-p0", { "sp-2084-p0": ["#Quince_MND"] }, { "sp-2084-p0": { splitAtLineIndex: 2 } });
+  assert.deepEqual([before[2085], before[2087], before[2093], before[2094]], ["#Quince_MND", "#Bottom_MND", "#Bottom_MND", "#Bottom_MND"]);
+
+  // Where no line has joined another part, nothing is split: "[He reads a paper.]" stands inside its line
+  const { speechSplits, speechReassignments } = open("WT", makeCut({ speechReassignments: { "sp-1742": ["#Autolycus_WT"] } }));
+  assert.deepEqual([speechSplits, speechReassignments], [undefined, { "sp-1742": ["#Autolycus_WT"] }]);
 });
 
 test("a speech added after one that ends with a direction now stays after that direction", opts, async () => {

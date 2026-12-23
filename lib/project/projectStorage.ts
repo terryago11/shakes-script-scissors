@@ -66,9 +66,10 @@ function parseStored(text: string, projectId: string): Project | null {
 
 /** Whether a project file holds the same as what is stored here under its id. */
 export function matchesStored(file: Project): boolean {
+  // In a converted project the fields can stand in another order. The schema puts them in its own.
+  const contents = (project: Project) => JSON.stringify({ ...ProjectSchema.parse(project), updatedAt: "" });
   try {
-    const stored = importProjectFromJson(readStoredText(file.id) ?? "");
-    return JSON.stringify({ ...stored, updatedAt: "" }) === JSON.stringify({ ...file, updatedAt: "" });
+    return contents(importProjectFromJson(readStoredText(file.id) ?? "")) === contents(file);
   } catch {
     return false;
   }

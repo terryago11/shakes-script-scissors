@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, dialog, session } from "electron";
+import { app, BrowserWindow, shell, dialog } from "electron";
 import { autoUpdater, UpdateInfo } from "electron-updater";
 import log from "electron-log";
 import path from "path";
@@ -245,8 +245,6 @@ async function start() {
     return;
   }
 
-  // The spelling checker would download dictionaries from Google (not on macOS, which has its own).
-  session.defaultSession.setSpellCheckerLanguages([]);
   createWindow();
   // Not earlier: a click on the Dock icon during start-up would open a second window.
   app.on("activate", showWindow);
@@ -262,6 +260,10 @@ app.on("window-all-closed", () => {
 app.on("will-quit", () => {
   if (nextProcess) nextProcess.kill();
 });
+
+// The spelling checker would download dictionaries from Google (not on macOS, which has its own).
+// This is for every session, because the updater has one of its own.
+app.on("session-created", (created) => created.setSpellCheckerLanguages([]));
 
 // Two copies of the app would share saved projects and overwrite each other's edits.
 if (app.requestSingleInstanceLock()) {

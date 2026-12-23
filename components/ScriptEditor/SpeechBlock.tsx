@@ -498,8 +498,9 @@ export default function SpeechBlock({
             const isLastLine = lineIndex === speech.lines.length - 1;
             const showPartIndentToggle = activeTool === "split" && !isCut && !isLineCut
               && (isFirstLine || isLastLine);
-            const isSuppressed = partIndentOverrides?.[line.id] === false;
-            const isManuallyAdded = partIndentOverrides?.[line.id] === true;
+            // Older projects can have saved an indent that is the same as in the play
+            const isSuppressed = Boolean(line.partIndent) && partIndentOverrides?.[line.id] === false;
+            const isManuallyAdded = !line.partIndent && partIndentOverrides?.[line.id] === true;
 
             // Song/Dance tool: click a line to toggle its sung status
             const canToggleLineSong = !readonly && !isCut && !isLineCut && activeTool === "song-dance";
@@ -541,7 +542,7 @@ export default function SpeechBlock({
                       ? "pl-6"
                       : ""}${canToggleLineSong ? " cursor-pointer hover:bg-violet-50 dark:hover:bg-violet-950/20 rounded" : ""}`}
                 style={effectivePartIndent ? {
-                  paddingLeft: isManuallyAdded && !line.partIndent
+                  paddingLeft: isManuallyAdded
                     ? "10ch"
                     : `calc(${isLineSong ? (isLinePoem ? "1.5rem + " : "1rem + ") : ""}${((line.partIndentChars ?? 3) * 0.5).toFixed(1)}ch)`,
                 } : undefined}

@@ -132,6 +132,8 @@ export function expandSplits(units: ScriptUnit[], speechSplits: Cut["speechSplit
 /**
  * Break a speech around each inline stage direction:
  *   the speech up to it, the direction as its own unit, then the rest as "X:snN"
+ * A direction before the first words goes beside the name when a note stands there already, so
+ * that both are read in the order of the play: "KING [coming forward] [To Longaville.]".
  */
 export function expandStageNotes(units: ScriptUnit[]): ScriptUnit[] {
   return units.flatMap((unit) => (unit.type === "speech" ? expandSpeechStageNotes(unit) : [unit]));
@@ -161,7 +163,8 @@ function expandSpeechStageNotes(speech: Speech, dropped = 0): ScriptUnit[] {
     stageType: noteLine.stageNoteType ?? "delivery",
     inlineSpeechId: speech.id,
   };
-  result.push(direction);
+  const isInNote = before.length === 0 && Boolean(speech.deliveryNote) && !noteLine.stageNoteType;
+  if (!isInNote) result.push(direction);
 
   // The words after the direction continue the same verse line, so indent them to match. A heading ("Song.") stands above it
   const isHeading = noteLine.stageNoteType === "business" && !noteLine.stageNotePre;
@@ -169,7 +172,7 @@ function expandSpeechStageNotes(speech: Speech, dropped = 0): ScriptUnit[] {
     ...noteLine,
     ...NO_NOTE,
     ...(noteLine.stageNotePre && { isSecondHalf: true }),
-    ...(!noteLine.partIndent && !isHeading && { partIndent: true, partIndentChars: noteLine.stageNotePre?.length ?? 6 }),
+    ...(!noteLine.partIndent && !isHeading && !isInNote && { partIndent: true, partIndentChars: noteLine.stageNotePre?.length ?? 6 }),
     ...(!isFirst && { partIndentChars: (noteLine.partIndentChars ?? 0) + noteLine.stageNotePre!.length }),
   };
   const after = [continued, ...speech.lines.slice(at + 1)].filter((l) => hasText(l) || hasNote(l));
@@ -177,6 +180,7 @@ function expandSpeechStageNotes(speech: Speech, dropped = 0): ScriptUnit[] {
     const id = `${speech.id}:sn${at + dropped}`;
     // Nothing was spoken before the direction, so the delivery note belongs here
     const rest = before.length > 0 ? laterPart(speech, id, after) : withLines(speech, id, after);
+    if (isInNote) rest.deliveryNote += ` [${direction.text}]`;
     result.push(...expandSpeechStageNotes(rest, hasText(continued) ? 0 : 1));
   }
   return result;

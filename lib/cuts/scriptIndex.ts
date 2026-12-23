@@ -66,9 +66,11 @@ export function buildEditIndex(items: ScriptItem[], cut: Cut, tool: EditTool): s
       case "reassign":
         return cut.speechReassignments?.[id] !== undefined;
       case "split":
-        return cut.speechSplits?.[id] !== undefined || lines.some((l) => cut.partIndentOverrides?.[l.line.id] !== undefined);
+        // Indents, songs and dances are compared with the play: older projects can have saved what is the same
+        return cut.speechSplits?.[id] !== undefined || lines.some(({ line }) => (
+          (cut.partIndentOverrides?.[line.id] ?? Boolean(line.partIndent)) !== Boolean(line.partIndent)
+        ));
       case "song-dance":
-        // Compared with the play: older projects can have saved what is the same
         if (item.type === "stage") return item.isSong !== Boolean(item.resolved.unit.isSong) || item.isDance !== Boolean(item.resolved.unit.isDance);
         return lines.some((l) => l.isSong !== Boolean(l.line.isSong));
     }
