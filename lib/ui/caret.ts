@@ -1,5 +1,11 @@
+/** A position in the text of the page */
+export interface Caret {
+  node: Node;
+  offset: number;
+}
+
 /** The text position under a point on screen. */
-export function caretAt(x: number, y: number): { node: Node; offset: number } | null {
+export function caretAt(x: number, y: number): Caret | null {
   if ("caretPositionFromPoint" in document) {
     const caret = document.caretPositionFromPoint(x, y);
     return caret && { node: caret.offsetNode, offset: caret.offset };

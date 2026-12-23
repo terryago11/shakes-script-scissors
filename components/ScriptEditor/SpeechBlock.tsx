@@ -217,14 +217,14 @@ export default function SpeechBlock({
   }
 
   return (
-    <div data-unit-id={speech.id} className={`group flex gap-3 py-2 px-2 rounded ${splitRole === "part1" && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
-      {/* Actor color bar */}
+    <div data-unit-id={speech.id} className={`group relative py-2 pr-2 pl-6 rounded ${splitRole === "part1" && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
+      {/* Actor color bar. In a row with the words, it would draw the highlight away from the line beside it. */}
       <div
-        className={`w-1 rounded-full shrink-0 mt-1 ${isCut ? "opacity-30" : ""}`}
-        style={{ backgroundColor: actorColor || "#d1d5db", minHeight: "1.25rem" }}
+        className={`absolute left-2 top-3 bottom-2 w-1 rounded-full ${isCut ? "opacity-30" : ""}`}
+        style={{ backgroundColor: actorColor || "#d1d5db" }}
       />
 
-      <div className="flex-1 min-w-0">
+      <div>
         {/* Character name header — hidden in clean view when this speech continues the same character */}
         <div className={`flex items-center gap-1.5 mb-1 min-w-0 flex-wrap ${isClean && isContinuation ? "hidden" : ""}`}>
           {/* Song indicator */}
