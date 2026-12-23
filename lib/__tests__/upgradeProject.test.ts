@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { findSongsAndDances } from "@/components/Dashboard/SceneDashboard";
 import { continuedUnitId } from "@/lib/cuts/expandUtils";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
@@ -430,6 +431,48 @@ test("the minutes of a song go to the song where it has a heading now", opts, as
       const { stageDurations } = openProject(playId, makeCut({ stageDurations: { [speechId]: 3, other: 1 } }), { version }).cuts[0];
       assert.deepEqual(stageDurations, { [part]: 3, other: 1 });
     }
+  }
+  // Version 1 saved them for the whole speech, also when the song was split off
+  const split = open("WT", makeCut({ speechSplits: { "sp-2196": { splitAtLineIndex: 1 } }, stageDurations: { "sp-2196": 3 } }));
+  assert.deepEqual(split.stageDurations, { "sp-2196:s2:sn0": 3 });
+});
+
+test("the minutes of a line marked as sung stay with what is still sung, and count only while it is marked", opts, async () => {
+  const tnk = await loadPlay("TNK");
+  const scene = tnk.acts.flatMap((act) => act.scenes).find((s) => s.units.some((unit) => unit.id === "sp-0611"))!;
+  const marked = { lineSongOverrides: { "sp-0611-lb-0": true }, stageDurations: { "sp-0611-lb-0": 3 } };
+  const openSong = (cut: Partial<Cut>) => openProject("TNK", makeCut(cut), { version: 2 }).cuts[0];
+  const added = (cut: Cut) => computeStageTime(tnk, cut).totalMinutes - computeStageTime(tnk, { ...cut, stageDurations: undefined }).totalMinutes;
+  // "Urns and odors bring away; " was cut with or without the space at its end, or in two steps
+  for (const cuts of [[], [[0, 27]], [[0, 26]], [[0, 25]], [[14, 27], [0, 14]]]) {
+    const cut = openSong({ ...marked, speechEdits: edits({ "sp-0611": cuts.map(([start, end]) => cutWords("sp-0611-lb-0", start, end)) }) });
+    assert.deepEqual(cut.stageDurations, { [cuts.length > 0 ? "ftln-0612" : "ftln-0611"]: 3 }, JSON.stringify(cuts));
+    assert.ok(Math.abs(added(cut) - 3) < 0.001, JSON.stringify(cuts));
+  }
+  assert.equal(openSong({ stageDurations: marked.stageDurations }).stageDurations, undefined);
+
+  // The play has the whole song now, so its lines are not listed one by one
+  const songs = findSongsAndDances(scene, openSong(marked), tnk).filter(({ label }) => /Urns|Vapors|sighs/.test(label));
+  assert.deepEqual(songs.map(({ id }) => id), ["sp-0611", "ftln-0611"]);
+});
+
+test("words added after a wrong word get a space only if they need one", opts, async () => {
+  const rom = await loadPlay("Rom");
+  for (const [text, line] of [[", sir,", "is, sir, revived"], ["much", "is much revived"]]) {
+    const cut = openProject("Rom", makeCut({ speechEdits: edits({ "sp-2007": [{ type: "insert", lineId: "ftln-2007", offset: 23, text }] }) }), { version: 2 });
+    assert.ok(whatIsLeft(rom, cut.cuts[0], "sp-2007").lines[2007].includes(line), text);
+  }
+});
+
+test("what followed a page heading that is gone comes before the speech", opts, async () => {
+  const tnk = await loadPlay("TNK");
+  for (const version of [1, 2]) {
+    const cut = openProject("TNK", makeCut({
+      speechSplits: { "sp-1767": { splitAtLineIndex: 0, splitAtWordOffset: 13 } }, insertedSDs: thunder("sp-1767"),
+    }), { version }).cuts[0];
+    const { unitIds } = whatIsLeft(tnk, cut, "sp-1767");
+    const at = unitIds.indexOf("thunder");
+    assert.deepEqual(unitIds.slice(at - 1, at + 2), ["TNK-stg-59", "thunder", "sp-1767"], `version ${version}`);
   }
 });
 

@@ -69,6 +69,10 @@ test("a cue script has the heading or the direction right above the actor's own 
   const at = singer.findIndex((entry) => entry.startsWith("lines: Blow, blow"));
   assert.equal(singer[at - 1], "stage: Song.");
   assert.match(singer[at - 2], /^cue: /);
+  // "To Touchstone." stands between two lines of Celia's speech, and the first is cut
+  const celia = summary(cueScript(await loadPlay("AYL"), "#Celia_AYL", makeCut({ cutMap: { "sp-0221-p0": "cut" } })));
+  const wit = celia.findIndex((entry) => entry.startsWith("lines: How now, wit"));
+  assert.deepEqual(celia.slice(wit - 2, wit), ["cue: of Nature’s wit.", "stage: To Touchstone."]);
 });
 
 test("a cue script follows reassigned and shared speeches", () => {

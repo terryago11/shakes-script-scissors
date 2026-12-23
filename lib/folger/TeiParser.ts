@@ -1026,6 +1026,7 @@ function placeAfter(text: string, characters: number): number {
 
 /** Add a direction that stands after a whole line. */
 function addDirectionAfter(line: Line, stage: unknown) {
+  if (!extractAllText(getChildren(stage))) return;
   const last = line.laterNotes?.at(-1);
   if (!line.stageNote) Object.assign(line, addToNote({}, stage), { stageNotePre: line.text, text: "" });
   else if (!line.text) addToNote(line, stage);

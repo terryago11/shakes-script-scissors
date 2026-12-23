@@ -74,6 +74,25 @@ test("a heading such as \"Song.\" goes with the whole song, unless it was cut or
   assert.deepEqual([songs.AYL, songs.LLL, songs.Tmp], [2, 2, 1], "a song can go on in the next speech");
 });
 
+test("a heading inside a speech goes with the words below it, and not with those above it", { skip: skipWithoutTexts }, async () => {
+  for (const { playId, sceneId, speechId, song, heading, second } of [
+    { playId: "WT", sceneId: "WT-a4-s4", speechId: "sp-2196", song: "sp-2196:sn1", heading: "ftln-2197:sd", second: 4 },
+    { playId: "Tim", sceneId: "Tim-a1-s2", speechId: "sp-0377-p0", song: "sp-0377-p0:sn7", heading: "ftln-0384:sd", second: 9 },
+  ]) {
+    const { acts, castList } = await loadPlay(playId);
+    const scene = acts.flatMap((act) => act.scenes).find((s) => s.id === sceneId)!;
+    const isShown = (cut: Partial<Cut>) => resolveScene(scene, makeCut(cut), castList).find((r) => r.unit.id === heading)!.status === "kept";
+    assert.ok(isShown({}), playId);
+    assert.equal(isShown({ cutMap: { [song]: "cut" } }), false, `${playId}: only the words above the heading are left`);
+    assert.ok(isShown({ cutMap: { [speechId]: "cut", [song]: "kept" } }), `${playId}: only the song is left`);
+    assert.ok(isShown({ cutMap: { [song]: "cut", [heading]: "kept" } }), `${playId}: restored alone`);
+    const speechSplits = { [speechId]: { splitAtLineIndex: second } };
+    const firstPart = { [speechId]: "cut", [song]: "cut" } as const;
+    assert.ok(isShown({ speechSplits, cutMap: firstPart }), `${playId}: the second part of the song is still sung`);
+    assert.equal(isShown({ speechSplits, cutMap: { ...firstPart, [`${speechId}:s2`]: "cut" } }), false, `${playId}: both parts are cut`);
+  }
+});
+
 test("a line that a direction or a split divides counts once, where it begins", () => {
   // A says "one two [direction] three four" and "five"; B says "six"
   const interrupted = makeSpeech("a", "A", "three four|five");

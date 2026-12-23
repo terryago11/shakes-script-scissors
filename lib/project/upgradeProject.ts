@@ -1,6 +1,7 @@
 import type { EditOp } from "@/types/edit";
 import type { Line, ScriptUnit, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
+import { FOLLOWS } from "@/lib/cuts/applyEdits";
 import { patch } from "@/lib/cuts/editCut";
 import { moveSceneSplits } from "@/lib/cuts/SceneSubdivisionUtils";
 import { continuedUnitId, expandSplits, expandStageNotes } from "@/lib/cuts/expandUtils";
@@ -154,7 +155,7 @@ interface Stretch {
 
 /** Move what version 1 or 2 saved for a speech to the lines and parts it has now, and add those parts to `places`. */
 function moveSpeech(
-  cut: Cut, speechId: string, { lines, words = {}, song }: ChangedSpeech, places: Map<string, string>, version: 1 | 2
+  cut: Cut, speechId: string, { lines, words = {}, song, unitBefore }: ChangedSpeech, places: Map<string, string>, version: 1 | 2
 ): Cut {
   const [linesThen, linesNow] = (typeof lines === "string" ? [lines, lines] : lines).map(readLines);
   const [then, now] = [linesThen, linesNow].map((its) => ({ type: "speech", id: speechId, lines: its }) as Speech);
@@ -230,7 +231,7 @@ function moveSpeech(
   const isUnused = (piece: Piece) => isRepeated(piece) ? !isSecondUsed : isSecondUsed && piece.beforeDirection && piece.line === second.line;
   const addedAfterFirstPart = version === 1
     ? Object.values(cut.insertions ?? {}).findLast(({ afterUnitId }) => afterUnitId === speechId) : undefined;
-  let place = speechId;
+  let place = unitBefore ?? speechId;
   for (const unit of before) {
     // The second part, and what followed the words and direction repeated in it, came after the speeches added to the first
     if (addedAfterFirstPart && (unit.id === `${speechId}:s2` || unit.id.endsWith(":b:sd"))) place = addedAfterFirstPart.id;
@@ -261,15 +262,24 @@ function moveSpeech(
         if (!isUnused(piece)) withAddedWords.add(spot);
         // The space it stood after can be gone: "O , sir" is "O, sir" now
         const isSpaceGone = at > 0 && last && !isSpoken(last);
-        addOp(there.unitId, { ...op, lineId: there.lineId, offset: at, text: isSpaceGone ? ` ${op.text.trimStart()}` : op.text });
+        addOp(there.unitId, { ...op, lineId: there.lineId, offset: at, text: isSpaceGone && !FOLLOWS.test(op.text) ? ` ${op.text.trimStart()}` : op.text });
       }
     }
     places.set(unit.id, place);
   }
 
-  const isCut = ({ unitId, lineId, start, end }: Stretch) => (
-    Boolean(opsNow[unitId]?.some((op) => op.type === "cut" && op.lineId === lineId && op.start <= start && end <= op.end))
-  );
+  /** The words are not known here: one or two characters that are left are the full stop and the space at the end */
+  const isCut = ({ unitId, lineId, start, end }: Stretch) => {
+    let [left, reached] = [0, start];
+    const cuts = opsNow[unitId]?.flatMap((op) => (
+      op.type === "cut" && op.lineId === lineId && op.start < end && op.end > start ? [op] : []
+    )) ?? [];
+    for (const op of cuts.sort((a, b) => a.start - b.start)) {
+      left += Math.max(0, op.start - reached);
+      reached = Math.max(reached, op.end);
+    }
+    return reached > start && left + Math.max(0, end - reached) <= 2;
+  };
   /** For what counts once for a whole line: the first of the lines it is now that is still spoken */
   const firstKept = (stretches: Stretch[]) => [...stretches.filter((line) => !isCut(line)), ...stretches].slice(0, 1);
   /** `join` makes one value of the values of two lines that are one line now */
@@ -292,6 +302,8 @@ function moveSpeech(
     ]));
   };
   const songLine = song && parts.find(({ lineId }) => wholeLineId(lineId) === toLineId(song));
+  // Version 1 saved the minutes of a song for the whole speech, also when it was split before the song
+  const songPart = songLine && version === 2 ? songLine.oldPart : speechId;
   const ofOthers = <T>(values: Record<string, T> | undefined) => pick(values, (id) => !isPartOf(id, speechId));
 
   // In version 1 a part after a direction was cut with the part before it, and only with that one
@@ -343,10 +355,10 @@ function moveSpeech(
     deliveryNoteEdits: patch(ofOthers(cut.deliveryNoteEdits), notes),
     lineSongOverrides: perLine(cut.lineSongOverrides, undefined, (a, b) => a || b),
     partIndentOverrides: perLine(cut.partIndentOverrides, (stretches) => firstKept(stretches.filter(({ start }) => start === 0))),
-    // The minutes of a line that was marked as not sung did not count
+    // The minutes of a line count only while it is marked as sung
     stageDurations: patch(perDirection(perLine(
-      pick(cut.stageDurations, (id) => !movedLines.has(id) || cut.lineSongOverrides?.[id] !== false), firstKept, (a, b) => a + b
-    )), songLine ? { [songLine.oldPart]: undefined, [songLine.unitId]: cut.stageDurations?.[songLine.oldPart] } : {}),
+      pick(cut.stageDurations, (id) => !movedLines.has(id) || cut.lineSongOverrides?.[id] === true), firstKept, (a, b) => a + b
+    )), songLine ? { [songPart]: undefined, [songLine.unitId]: cut.stageDurations?.[songPart] } : {}),
     stageDirectionEdits: perDirection(cut.stageDirectionEdits),
     sdTextEdits: perDirection(cut.sdTextEdits),
     sdFlagOverrides: perDirection(cut.sdFlagOverrides),

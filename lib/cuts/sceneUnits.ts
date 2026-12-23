@@ -169,15 +169,22 @@ export function resolveUnits(units: ScriptUnit[], cut: Cut): ResolvedUnit[] {
 
   // An inline direction such as "[To the King.]" goes when nothing around it is left to
   // say, unless it was cut or restored on its own. Entrances and exits stay: they still happen.
-  // A heading such as "Song." goes with the whole song.
+  // A heading such as "Song." goes with the whole song, which can be the rest of the speech it is in.
   const keptIds = resolved.flatMap((r) => (isResolvedSpeech(r) && r.status === "kept" ? [r.unit.id] : []));
   const keptParts = new Set(keptIds.map(baseSpeechId));
   const keptSpeeches = new Set(keptIds.map(wholeSpeechId));
-  return resolved.map((r) => {
+  const isRestKept = (speechId: string, at: number) =>
+    resolved.slice(at + 1).some((r) => isResolvedSpeech(r) && r.status === "kept" && wholeSpeechId(r.unit.id) === wholeSpeechId(speechId));
+  return resolved.map((r, at) => {
     if (r.unit.type !== "stage" || cut.cutMap[r.unit.id]) return r;
     const { heads, inlineSpeechId, stageType } = r.unit;
-    if (!(heads ?? inlineSpeechId) || stageType === "entrance" || stageType === "exit") return r;
-    const isKept = heads ? heads.some((id) => keptSpeeches.has(id)) : keptParts.has(baseSpeechId(inlineSpeechId!));
+    if (stageType === "entrance" || stageType === "exit") return r;
+    let isKept = true;
+    if (heads) isKept = heads.some((id) => keptSpeeches.has(id));
+    else if (inlineSpeechId) {
+      const isHeading = stageType === "business";
+      isKept = isHeading ? isRestKept(inlineSpeechId, at) : keptParts.has(baseSpeechId(inlineSpeechId));
+    }
     return isKept ? r : { ...r, status: "cut" };
   });
 }

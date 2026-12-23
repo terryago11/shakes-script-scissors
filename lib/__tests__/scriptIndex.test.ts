@@ -37,6 +37,7 @@ test("Find takes straight quotes for curly ones, and letters without accents for
   assert.deepEqual(found("unimprovèd".normalize("NFD")), ["Of unimprovèd mettle"]);
   assert.deepEqual(found("\"give me your 'hand'\""), ["“Give me your ‘hand’”"]);
   assert.deepEqual(found("\"O heavy lightness! (he"), ["“ O heavy lightness! ( he sighs)"], "the texts have spaces after opening marks");
+  assert.deepEqual(found("\" O heavy lightness! ( he"), ["“ O heavy lightness! ( he sighs)"], "or typed as it is on screen");
   assert.deepEqual(found(" "), []);
 });
 

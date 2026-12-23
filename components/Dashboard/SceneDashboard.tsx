@@ -152,9 +152,10 @@ export function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanc
         ? [{ id: item.id, speaker: "", text: item.text, isSong: item.isSong, isDance: item.isDance }]
         : [];
     }
-    // Lines the director marked as sung are listed one by one, a song in the text as a whole
+    // Lines that the director marked as sung are listed one by one, a song in the text as a whole. In converted projects
+    // a line of such a song can have minutes of its own.
     const sung = item.lines.filter((l) => l.isSong && l.text);
-    const marked = sung.filter((l) => cut.lineSongOverrides?.[l.line.id]);
+    const marked = sung.filter(({ line }) => (line.isSong ? cut.stageDurations : cut.lineSongOverrides)?.[line.id]);
     const first = sung.find((l) => !marked.includes(l)) ?? (hasMinutes ? item.lines[0] : undefined);
     return [
       ...(first ? [{ id: item.id, text: first.text }] : []),

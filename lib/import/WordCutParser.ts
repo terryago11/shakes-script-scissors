@@ -69,7 +69,7 @@ export function parseWordCuts(paragraphs: DocxParagraph[], play: Play): WordImpo
 
   const names = new Set(play.castList.map(({ name }) => name.toUpperCase()));
   // The name the app gives a speaker can have no word in common with the printed one, or none may be printed
-  const isNames = (paragraph: string) => paragraph.replace("♪", "").split("&").every((name) => names.has(name.trim().toUpperCase()));
+  const isNames = (paragraph: string) => paragraph.replace(/♪|\[[^\]]*\]/g, "").split("&").every((name) => names.has(name.trim().toUpperCase()));
   const unplaced = transferHighlights(doc, script.words, alignment)
     .filter(({ paragraphs }) => !paragraphs.every(isNames))
     .map(({ text }) => text);

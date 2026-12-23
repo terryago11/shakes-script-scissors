@@ -1,4 +1,4 @@
-import type { Play } from "@/types/play";
+import type { Play, StageDirection } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CueScript, CueEntry } from "@/types/cut";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
@@ -94,8 +94,7 @@ export function buildCueScript(
       } else if (!inActorBlock) {
         // "Song." or "[A noise within:]" right above the actor's own words
         const next = view.slice(i + 1).find((other) => other.type === "speech" && other.resolved.status === "kept");
-        const opens = unit.heads ?? (unit.inlineSpeechId ? [wholeSpeechId(unit.inlineSpeechId)] : []);
-        if (next?.type !== "speech" || !isActors(next.resolved.speakers) || !opens.includes(wholeSpeechId(next.id))) continue;
+        if (next?.type !== "speech" || !isActors(next.resolved.speakers) || !standsAbove(unit, wholeSpeechId(next.id))) continue;
         pushCue();
       }
       entries.push({
@@ -115,6 +114,15 @@ export function buildCueScript(
     cutName: cut.name,
     entries,
   };
+}
+
+/** Whether a direction is about the speech below it: its heading, or printed inside it. */
+function standsAbove({ id, heads, inlineSpeechId }: StageDirection, speechId: string): boolean {
+  if (heads) return heads.includes(speechId);
+  if (inlineSpeechId) return wholeSpeechId(inlineSpeechId) === speechId;
+  // Between two lines the parser divides the speech: "X-emb-stg-0" is between "X-p0" and "X-p1"
+  const [, divided] = /^(.+)-emb-stg-\d+$/.exec(id) ?? [];
+  return Boolean(divided) && speechId.startsWith(`${divided}-p`);
 }
 
 /** The last three words of a speech, with the punctuation around them but no directions in brackets. */

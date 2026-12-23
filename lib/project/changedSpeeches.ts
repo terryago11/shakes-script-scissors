@@ -18,6 +18,8 @@ export interface ChangedSpeech {
   words?: Record<string, MovedWords[] | string>;
   /** The first line of a song that is a part of its own now, below its heading. The minutes of the song go there. */
   song?: number;
+  /** For a speech that began with a page heading: the unit before it. What followed the heading follows this unit now. */
+  unitBefore?: string;
 }
 
 /**
@@ -492,6 +494,7 @@ export const CHANGED_SPEECHES: Record<string, Record<string, ChangedSpeech>> = {
     },
     "sp-1766": { lines: "1766", words: { 1766: [[0, 1766, 0], [8, 1766, 7], [12, 1766, 9], [18, 1766, 14], [21, 1766, 16]] } },
     "sp-1767": {
+      unitBefore: "TNK-stg-59",
       lines: ["sp-1767-lb-0", "1767..1776"],
       words: {
         "sp-1767-lb-0": [[0, 1767, 0], [13, 1767, 0], [20, 1767, 6], [24, 1767, 8], [29, 1767, 11], [34, 1767, 14], [41, 1767, 19],
@@ -848,6 +851,7 @@ export const CHANGED_SINCE_2: typeof CHANGED_SPEECHES = {
     },
     "sp-1766": { lines: "1766" },
     "sp-1767": {
+      unitBefore: "TNK-stg-59",
       lines: ["sp-1767-lb-0", "1767..1776"],
       words: {
         "sp-1767-lb-0": [[0, 1767, 0], [13, 1767, 0], [43, 1768, 0], [77, 1769, 0], [101, 1770, 0], [134, 1770, 32],
