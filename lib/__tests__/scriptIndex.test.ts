@@ -3,7 +3,7 @@ import test from "node:test";
 import type { Cut } from "@/types/project";
 import { reassignSpeech } from "@/lib/cuts/editCut";
 import { expandScene } from "@/lib/cuts/expandUtils";
-import { buildEditIndex, buildSearchIndex } from "@/lib/cuts/scriptIndex";
+import { buildEditIndex, buildSearchIndex, findInScript } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves } from "@/lib/cuts/scriptView";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { moveEdit, updateEdits } from "@/lib/ui/EditNavContext";
@@ -19,13 +19,24 @@ const play = makePlay([[[
 const scene = play.acts[0].scenes[0];
 const viewOf = (cut: Cut) => buildSceneView(scene, cut, play.castList);
 const find = (cut: Cut, query: string, isClean = false) =>
-  buildSearchIndex(viewOf(cut), cut, isClean).filter((e) => e.text.toLowerCase().includes(query)).map((e) => e.selector);
+  findInScript(buildSearchIndex(viewOf(cut), cut, isClean), query).map((e) => e.selector);
 
 test("Find looks in lines, names and directions, and points at the line", () => {
   const cut = makeCut();
   assert.deepEqual(find(cut, "second"), ['[data-unit-id="a"][data-line-id="a-l2"]']);
   assert.deepEqual(find(cut, "ben"), ['[data-unit-id="b"]']);
   assert.deepEqual(find(cut, "exit"), ['[data-unit-id="out"]']);
+});
+
+test("Find takes straight quotes for curly ones, and letters without accents for those with", () => {
+  const index = ["’Tis bitter cold", "Of unimprovèd mettle", "“Give me your ‘hand’”"].map((text) => ({ text, unitId: text, selector: "" }));
+  const found = (query: string) => findInScript(index, query).map((e) => e.unitId);
+  assert.deepEqual(found("'tis"), ["’Tis bitter cold"]);
+  assert.deepEqual(found("’TIS "), ["’Tis bitter cold"]);
+  assert.deepEqual(found("unimproved mettle"), ["Of unimprovèd mettle"]);
+  assert.deepEqual(found("unimprovèd".normalize("NFD")), ["Of unimprovèd mettle"]);
+  assert.deepEqual(found("\"give me your 'hand'\""), ["“Give me your ‘hand’”"]);
+  assert.deepEqual(found(" "), []);
 });
 
 test("Find sees what the director added, and in Clean view only what is left", () => {

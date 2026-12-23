@@ -9,7 +9,7 @@ import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/proj
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEngine";
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
-import { buildEditIndex, buildSearchIndex, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
+import { buildEditIndex, buildSearchIndex, findInScript, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/cuts/scriptView";
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
@@ -318,11 +318,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     });
   }, [searchOpen, views, rightViews, sceneOrder, focusedSceneId, filteredCharacterIds, viewMode, shownCut, rightDiffCut]);
 
-  function findMatches(query: string): SearchEntry[] {
-    const wanted = query.trim().toLowerCase();
-    return wanted ? searchIndex.filter((e) => e.text.toLowerCase().includes(wanted)) : [];
-  }
-  const searchMatches = findMatches(searchQuery);
+  const searchMatches = findInScript(searchIndex, searchQuery);
   const clampedMatchIdx = searchMatches.length > 0 ? searchMatchIdx % searchMatches.length : 0;
 
   function showMatch(match: SearchEntry | undefined) {
@@ -340,7 +336,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   function handleSearchQueryChange(q: string) {
     setSearchQuery(q);
     setSearchMatchIdx(0);
-    showMatch(findMatches(q)[0]);
+    showMatch(findInScript(searchIndex, q)[0]);
   }
 
   // ── Edits ─────────────────────────────────────────────────────────────────

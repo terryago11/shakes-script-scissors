@@ -34,6 +34,15 @@ export function buildSearchIndex(items: ScriptItem[], cut: Cut, isClean: boolean
   });
 }
 
+const plain = (text: string) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase();
+
+/** Where the words stand, as anybody types them: "'tis" finds "’Tis", and "unimproved" finds "unimprovèd". */
+export function findInScript(index: SearchEntry[], query: string): SearchEntry[] {
+  const wanted = plain(query.trim());
+  return wanted ? index.filter((entry) => plain(entry.text).includes(wanted)) : [];
+}
+
 /** The units that a tool has changed, in reading order. Restore lists the changes of every tool. */
 export function buildEditIndex(items: ScriptItem[], cut: Cut, tool: EditTool): string[] {
   if (tool === "none") return [];
