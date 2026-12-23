@@ -3,6 +3,7 @@ import test from "node:test";
 import { isResolvedSpeech, resolveScene, savedStatus } from "@/lib/cuts/sceneUnits";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { importProjectFromJson } from "@/lib/project/projectIO";
+import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import type { EditOp } from "@/types/edit";
 import type { Cut, Project } from "@/types/project";
 import type { Play } from "@/types/play";
@@ -184,6 +185,19 @@ test("minutes added to a song that was one line in version 1 still count, once",
     assert.equal(Object.values(cut.lineSongOverrides!).length, 12);
     assert.ok(Math.abs(minutes(cut) - minutes({ ...cut, stageDurations: undefined }) - 3) < 0.001);
   }
+});
+
+test("a scene that a saved order does not have comes after the scene before it in the play", opts, async () => {
+  const play = await loadPlay("Lr");
+  const all = getEffectiveSceneOrder(play, makeCut());
+  const orderWithout = (missing: string[], order = all) => (
+    getEffectiveSceneOrder(play, makeCut({ sceneOrder: order.filter((id) => !missing.includes(id)) }))
+  );
+  // Version 1 did not have 4.4
+  assert.deepEqual(orderWithout(["Lr-a4-s4"]), all);
+  assert.deepEqual(orderWithout([all[0], "Lr-a4-s3", "Lr-a4-s4"]), all);
+  const moved = ["Lr-a4-s3", ...all.filter((id) => id !== "Lr-a4-s3" && id !== "Lr-a4-s4")];
+  assert.deepEqual(orderWithout([], moved).slice(0, 3), ["Lr-a4-s3", "Lr-a4-s4", all[0]]);
 });
 
 test("cast options of version 1 lose the actors who were deleted", () => {
