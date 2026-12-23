@@ -453,6 +453,13 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     }
   }
 
+  function goToScene(sceneId: string) {
+    const actId = actOfScene.get(sceneId)!.id;
+    if (collapsedActs.has(actId)) flushSync(() => toggleAct(actId));
+    setActiveSceneId(sceneId);
+    jumpToScene(sceneId);
+  }
+
   function toggleScene(sceneId: string) {
     setCollapsedScenes((prev) => {
       const next = new Set(prev);
@@ -608,7 +615,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
                 <button
                   key={scene.id}
                   disabled={isHidden}
-                  onClick={() => { setActiveSceneId(scene.id); jumpToScene(scene.id); setScenePickerOpen(false); }}
+                  onClick={() => { goToScene(scene.id); setScenePickerOpen(false); }}
                   className={`w-full flex items-center gap-3 px-4 py-1.5 text-left text-xs transition-colors ${
                     isHidden ? "text-stone-300 dark:text-stone-600 cursor-default"
                     : isActive ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400"
