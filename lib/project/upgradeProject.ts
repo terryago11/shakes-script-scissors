@@ -175,6 +175,20 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
   const movedLines = new Map(linesThen.map(({ id }): [string, Stretch[]] => [id, []]));
   const opsNow: Record<string, EditOp[]> = {};
   const addOp = (unitId: string, op: EditOp) => (opsNow[unitId] ??= []).push(op);
+  const withAddedWords = new Set<string>();
+  // Version 1 printed the words before a direction twice if it split the words after it. The first printing counts, or
+  // the second if the first was cut and nothing put in its place. How long these words were is not known here, so
+  // words that were cut count as all of them only if they reach past what was added to the second printing.
+  const [first, second] = before.flatMap((unit) => readPieces(unit).filter((piece) => piece.beforeDirection).map((piece) => ({
+    line: piece.line, isLast: isRepeated(piece), isCut: cut.cutMap[unit.id] === "cut",
+    ops: cut.speechEdits?.[unit.id]?.ops.filter((op) => op.lineId === piece.lineId) ?? [],
+  }))).filter(({ line }, _, all) => line === all.find(({ isLast }) => isLast)?.line);
+  const lastAdded = Math.max(...second?.ops.map((op) => (op.type === "insert" ? op.offset : -1)) ?? [], -1);
+  const isSecondUsed = Boolean(second && !second.isCut) && (first.isCut || (
+    lastAdded >= 0 && first.ops.every((op) => op.type === "cut") &&
+    first.ops.some((op) => op.type === "cut" && op.start <= 0 && op.end > lastAdded)
+  ));
+  const isUnused = (piece: Piece) => isRepeated(piece) ? !isSecondUsed : isSecondUsed && piece.beforeDirection && piece.line === second.line;
   const addedAfterFirstPart = Object.values(cut.insertions ?? {}).findLast(({ afterUnitId }) => afterUnitId === speechId);
   let place = speechId;
   for (const unit of before) {
@@ -182,14 +196,14 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
     if (addedAfterFirstPart && (unit.id === `${speechId}:s2` || unit.id.endsWith(":b:sd"))) place = addedAfterFirstPart.id;
     if (unit.type === "stage") place = directionNow(unit.id) ?? place;
     for (const piece of readPieces(unit)) {
-      const now = isRepeated(piece) ? [] : find(piece, 0, Infinity);
+      const now = isUnused(piece) ? [] : find(piece, 0, Infinity);
       parts.push(...now.map((stretch) => ({ ...stretch, oldPart: unit.id })));
       movedLines.set(piece.lineId, [...movedLines.get(piece.lineId) ?? [], ...now]);
-      place = now.at(-1)?.unitId ?? place;
+      if (!isRepeated(piece)) place = now.at(-1)?.unitId ?? place;
       for (const op of cut.speechEdits?.[unit.id]?.ops ?? []) {
         if (op.lineId !== piece.lineId) continue;
-        // Repeated words are gone, and with them what was cut there. What was added there goes to the words themselves.
-        if (isRepeated(piece) && (op.type === "cut" || cut.cutMap[unit.id] === "cut")) continue;
+        // What was cut in the printing that is gone goes with it. What was added there goes to the other one.
+        if (isUnused(piece) && (op.type === "cut" || cut.cutMap[unit.id] === "cut")) continue;
         if (op.type === "cut") {
           find(piece, op.start, op.end).forEach(({ unitId, lineId, start, end }) => addOp(unitId, { ...op, lineId, start, end }));
           continue;
@@ -199,8 +213,13 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
         const offset = Math.min(op.offset, piece.end - piece.start);
         const [next] = find(piece, offset, offset + 1);
         const [last] = find(piece, offset - 1, offset);
-        if (next && (next.start < next.end || !last)) addOp(next.unitId, { ...op, lineId: next.lineId, offset: next.start });
-        else if (last) addOp(last.unitId, { ...op, lineId: last.lineId, offset: last.end });
+        const [there, at] = next && (next.start < next.end || !last) ? [next, next.start] : [last, last?.end];
+        if (!there) continue;
+        // Someone who added words to both printings meant them once
+        const spot = `${there.unitId} ${there.lineId} ${at}`;
+        if (isUnused(piece) && withAddedWords.has(spot)) continue;
+        if (!isUnused(piece)) withAddedWords.add(spot);
+        addOp(there.unitId, { ...op, lineId: there.lineId, offset: at });
       }
     }
     places.set(unit.id, place);
@@ -217,11 +236,11 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
       return stretches ? choose(stretches).map(({ lineId }) => [lineId, value]) : [[id, value]];
     }))
   );
-  const perDirection = <T>(values: Record<string, T> | undefined) => {
+  const perDirection = <T>(values: Record<string, T> | undefined, ofRepeated = values) => {
     const old = before.filter((unit) => unit.type === "stage").map(({ id }) => id);
     return patch(values, Object.fromEntries([
       ...old.map((id) => [id, undefined]),
-      ...old.map((id) => [directionNow(id), values?.[id]]).filter(([id]) => id),
+      ...old.map((id) => [directionNow(id), values?.[id] ?? ofRepeated?.[id.replace(":a:sd", ":b:sd")]]).filter(([id]) => id),
     ]));
   };
   const ofOthers = <T>(values: Record<string, T> | undefined) => pick(values, (id) => !`${id}:`.startsWith(`${speechId}:`));
@@ -251,7 +270,7 @@ function moveSpeech(cut: Cut, speechId: string, { lines, words = {} }: ChangedSp
   return {
     ...cut,
     speechSplits: patch(cut.speechSplits, { [speechId]: newSplit }),
-    cutMap: perDirection(cutMap) ?? {},
+    cutMap: perDirection(cutMap, {}) ?? {},
     lineCutMap: patch(perLine(cut.lineCutMap), cutLines),
     speechEdits: patch(
       ofOthers(cut.speechEdits),

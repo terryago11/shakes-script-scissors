@@ -264,6 +264,34 @@ test("words and notes added to words that version 1 printed twice are not lost",
   assert.deepEqual(notes, { "sp-1281:s2": "aside" });
 });
 
+test("what was done to only one or to both of the printings of the same words is done once", opts, async () => {
+  const play = await loadPlay("Rom");
+  const add = (lineId: string, offset: number, text: string): EditOp => ({ type: "insert", lineId, offset, text });
+  const line = (first: EditOp[], second: EditOp[], cutMap: Cut["cutMap"] = {}) => whatIsLeft(play, divideNurse({
+    speechEdits: edits({ "sp-1281": first, "sp-1281:s2": second }), cutMap,
+  }), "sp-1281").lines[1285];
+  const [a, b] = ["ftln-1285:a", "ftln-1285:b"];
+  assert.equal(line([add(a, 7, "dear ")], [add(b, 7, "dear ")]), "of his dear skains-mates. And thou must stand");
+  assert.equal(line([], [add(b, 7, "dear "), add(b, 7, "old ")]), "of his dear old skains-mates. And thou must stand");
+  assert.equal(line([cutWords(a, 7, 19), add(a, 7, "cut-throats")], [cutWords(b, 7, 19), add(b, 7, "cut-throats")]),
+    "of his cut-throats. And thou must stand");
+  // Cut in the first printing only: version 1 still had them in the second
+  assert.equal(line([cutWords(a, 0, 20)], [add(b, 7, "dear ")]), "of his dear skains-mates. And thou must stand");
+  assert.equal(line([], [cutWords(b, 0, 7)], { "sp-1281": "cut" }), "skains-mates. thou must stand");
+  assert.equal(line([], [add(b, 7, "dear ")], { "sp-1281:s2": "cut" }), "of his skains-mates. And");
+  assert.equal(line([cutWords(a, 0, 20)], [cutWords(b, 0, 20)]), "And thou must stand");
+});
+
+test("new words for a direction that version 1 printed twice are kept, whichever printing has them", opts, async () => {
+  const play = await loadPlay("Rom");
+  const angrily = "To Peter, angrily.";
+  for (const id of ["ftln-1285:a:sd", "ftln-1285:b:sd"]) {
+    const cut = divideNurse({ sdTextEdits: { [id]: angrily } });
+    const shown = whatIsLeft(play, cut, "sp-1281").unitIds.map((unitId) => cut.sdTextEdits?.[unitId]).filter(Boolean);
+    assert.deepEqual(shown, [angrily], id);
+  }
+});
+
 test("a word added at the end of a part stays there when a later split made the part shorter", opts, async () => {
   const { lines } = whatIsLeft(await loadPlay("Rom"), divideNurse({
     speechEdits: edits({ "sp-1281:sn4": [{ type: "insert", lineId: "ftln-1285:a", offset: 13, text: " alone " }] }),
