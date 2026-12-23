@@ -5,6 +5,7 @@ import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
 import { buildSceneView, ORIGINAL_TEXT, pairViews, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
 import { importProjectFromJson } from "@/lib/project/projectIO";
+import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Play, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
@@ -191,7 +192,7 @@ test("saving and opening a project keeps everything in it", () => {
     deliveryNoteEdits: { s1: "" }, sceneSubdivisions: { "1.1": [{ id: "p", afterUnitId: "s1" }] } as never,
   };
   const project: Project = {
-    version: 2, id: "p", playId: "Ham", playTitle: "Hamlet", name: "N",
+    version: PROJECT_VERSION, id: "p", playId: "Ham", playTitle: "Hamlet", name: "N",
     settings: { wordsPerMinute: 130, quickChangeThresholdMinutes: 1, rehearsalMinBlockMinutes: 7, rehearsalMaxBlockMinutes: 45, minActorStageTimeMinutes: 3 },
     actors: [{ id: "1", name: "Ann", color: "#fff" }], assignments: [{ characterId: "A", actorId: "1" }],
     castOptions: [{ id: "o", name: "o", order: 1, assignments: [], desiredActorCount: 4, characterLinks: [["A", "B"]], createdAt: "x" }],

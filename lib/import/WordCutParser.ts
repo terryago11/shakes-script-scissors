@@ -59,14 +59,20 @@ export function parseWordCuts(paragraphs: DocxParagraph[], play: Play): WordImpo
   const alignment = alignWords(
     doc.words.map((w) => w.text),
     script.words.map((w) => w.text),
-    script.words.map((w, i, all) => Boolean(w.isLabel && !all[i - 1]?.isLabel))
+    script.words.map((w, i, all) => Boolean(w.isLabel && !all[i - 1]?.isLabel)),
+    doc.words.map((w, i) => i === 0 || doc.text.slice(doc.words[i - 1].end, w.start).includes("\n"))
   );
 
   const matched = alignment.toPlay.filter((j) => j !== -1).length;
   const matchRate = doc.words.length > 0 ? matched / doc.words.length : 0;
   if (matchRate < MIN_MATCH_RATE) return { code: "LOW_MATCH", matchRate };
 
-  const unplaced = transferHighlights(doc, script.words, alignment);
+  const names = new Set(play.castList.map(({ name }) => name.toUpperCase()));
+  // The name the app gives a speaker can have no word in common with the printed one, or none may be printed
+  const isNames = (paragraph: string) => paragraph.replace(/♪|\[[^\]]*\]/g, "").split("&").every((name) => names.has(name.trim().toUpperCase()));
+  const unplaced = transferHighlights(doc, script.words, alignment)
+    .filter(({ paragraphs }) => !paragraphs.every(isNames))
+    .map(({ text }) => text);
   return { matchRate, unplaced, ...collectCuts(script.units, script.lines) };
 }
 
@@ -147,12 +153,18 @@ function readPlay(play: Play) {
 
 // ---------- Carrying the highlighting over ----------
 
+interface Unplaced {
+  text: string;
+  /** The whole paragraphs that `text` is in */
+  paragraphs: string[];
+}
+
 /** Mark what is cut in the lines of the play. Returns the highlighted text that has no place there. */
 function transferHighlights(
   doc: HighlightedText,
   play: ScriptWord[],
   alignment: ReturnType<typeof alignWords>
-): string[] {
+): Unplaced[] {
   const { toPlay, toDocument } = alignment;
   const highlightedWord = doc.words.map(
     ({ start, end }) => doc.highlighted.slice(start, end).filter(Boolean).length * 2 > end - start
@@ -188,7 +200,7 @@ function transferHighlights(
     start = end;
   }
 
-  const unplaced: string[] = [];
+  const unplaced: Unplaced[] = [];
   for (const { start, end, near } of findGaps(alignment)) {
     const isHighlighted = highlightedWord.slice(start, end);
     if (!isHighlighted.includes(true)) continue;
@@ -215,7 +227,12 @@ function transferHighlights(
       const next = toPlay[i + 1];
       const { position } = doc.words[i];
       if (position < MAX_LABEL_WORDS && (play[next]?.isLabel || play[next - 1]?.isLabel)) last -= position + 1;
-      if (last >= first) unplaced.push(doc.text.slice(doc.words[first].start, doc.words[last].end).replace(/\s+/g, " "));
+      if (last < first) continue;
+      const [from, to] = [doc.words[first].start, doc.words[last].end];
+      unplaced.push({
+        text: doc.text.slice(from, to).replace(/\s+/g, " "),
+        paragraphs: doc.text.slice(doc.text.lastIndexOf("\n", from) + 1, doc.text.indexOf("\n", to)).split("\n").filter((p) => p.trim()),
+      });
     }
   }
   return unplaced;

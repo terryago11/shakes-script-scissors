@@ -4,6 +4,7 @@ import { Document, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, T
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { expandScene } from "@/lib/cuts/expandUtils";
+import { buildSceneView } from "@/lib/cuts/scriptView";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
 import { extractParagraphs, type DocxParagraph } from "@/lib/import/DocxHighlightExtractor";
@@ -152,6 +153,43 @@ test("coloured shading counts as highlighting, and cleared highlighting does not
   const styles: Array<Partial<IRunOptions>> = [{ highlight: "yellow" }, shading("FFFF00"), { highlight: "none" }, shading("auto"), shading("FFFFFF")];
   const paragraphs = await extractParagraphs(await wordFile(styles.map((style) => paragraph("«text»", style))));
   assert.deepEqual(paragraphs.map((p) => p.some((run) => run.isHighlighted)), [true, true, false, false, false]);
+});
+
+test("a speaker's name takes no word from the speech before, and is not reported as missing", opts, async () => {
+  // The play prints "FALSTAFF My lord. | CHIEF JUSTICE But since all is well", and the app says "Lord Chief Justice"
+  const cases = [["2H4", "sp-0432"], ["H8", "sp-0731"], ["Cym", "sp-3088"], ["TNK", "sp-0034"]];
+  for (const [playId, speechId] of cases) {
+    const real = await loadPlay(playId);
+    const items = real.acts.flatMap((act) => act.scenes.flatMap((scene) => buildSceneView(scene, makeCut(), real.castList)));
+    const paragraphs = items.flatMap((item) => {
+      if (item.type === "divider") return [];
+      const isHighlighted = item.type === "speech" && item.id.split(":")[0] === speechId;
+      const texts = item.type === "stage" ? [item.text] : [...item.isContinuation ? [] : [item.speaker], ...item.lines.map((line) => line.text)];
+      return texts.map((text) => [{ text, isHighlighted }]);
+    });
+    const { cuts, unplaced } = parse(real, paragraphs);
+    assert.deepEqual([Object.keys(cuts.cutMap)[0], unplaced], [speechId, []], playId);
+    assert.deepEqual(spoken(real, cuts), items.flatMap((item) => (
+      item.type === "speech" && item.id.split(":")[0] !== speechId ? item.lines.map((line) => line.text) : []
+    )), playId);
+  }
+});
+
+test("names that the app gave are not reported as missing, in capitals either", opts, async () => {
+  for (const [playId, name] of [
+    ["Ham", "LAERTES' FOLLOWERS"], ["AYL", "♪ FIRST LORD & SENIOR'S LORDS & JAQUES"],
+    ["1H4", "SIR JOHN FALSTAFF & BARDOLPH & PETO & GADSHILL [advancing]"],
+  ]) {
+    const real = await loadPlay(playId);
+    const paragraphs = await extractParagraphs(new File([new Uint8Array(await renderScriptDocx(real, makeCut(), "clean"))], "export.docx"));
+    const names = paragraphs.filter((p) => p.map((run) => run.text).join("").trim() === name);
+    assert.ok(names.length > 0, name);
+    for (const run of names.flat()) run.isHighlighted = true;
+    assert.deepEqual(parse(real, paragraphs).unplaced, []);
+    // New words right after the name are not in the play
+    paragraphs.splice(paragraphs.indexOf(names[0]) + 1, 0, [{ text: "Quite another thing that nobody wrote for any stage before today", isHighlighted: true }]);
+    assert.match(parse(real, paragraphs).unplaced.join(), /another thing that nobody wrote/);
+  }
 });
 
 test("the app's own Word export can be highlighted and imported", opts, async () => {

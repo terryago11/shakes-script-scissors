@@ -8,7 +8,7 @@ A short list of everything the app can do. The [User Guide](USER_GUIDE.md) expla
 
 | Feature | Details |
 |---------|---------|
-| **Installer** | macOS (Apple Silicon and Intel), Windows, and Linux (untested) |
+| **Installer** | macOS 13 or later (Apple Silicon and Intel), Windows, and Linux (untested) |
 | **Nothing else to install** | No terminal and no other programs needed |
 | **Works without internet** | All plays come with the app |
 | **Updates** | The app looks for a new version when it starts. On Windows and Linux it downloads it and asks whether to restart; if you choose Later, it installs the update when you quit. On macOS it takes you to the download page |

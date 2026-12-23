@@ -9,11 +9,13 @@ import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/proj
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEngine";
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
+import { wholeSpeechId } from "@/lib/cuts/expandUtils";
 import { buildEditIndex, buildSearchIndex, findInScript, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/cuts/scriptView";
 import { characterNames } from "@/lib/cuts/directionText";
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
+import PrefaceBlock from "./PrefaceBlock";
 import DiffView from "./DiffView";
 import DraftPickers from "./DraftPickers";
 import { useCutSelection } from "./useCutSelection";
@@ -352,7 +354,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
 
   /** The speech as the play has it, for any part of it on screen */
   function wholeSpeech(unitId: string): Speech | undefined {
-    const baseId = unitId.replace(/(?::(?:s2|sn\d+))+$/, "");
+    const baseId = wholeSpeechId(unitId);
     return play.acts.flatMap((a) => a.scenes.flatMap((sc) => sc.units))
       .find((u): u is Speech => u.type === "speech" && u.id === baseId);
   }
@@ -699,6 +701,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           />
         ) : (
           <div className={`px-4 pb-6 ${hasSceneBar ? "pt-12" : "pt-6"}`}>
+            {play.preface && viewMode === "standard" && !focusedSceneId && filteredCharacterIds.size === 0 && (
+              <PrefaceBlock preface={play.preface} />
+            )}
             {orderedGroups.map((group, i) => (
               <ActBlock
                 key={`${group.act.id}-${group.scenes[0].id}`}

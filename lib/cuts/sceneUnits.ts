@@ -2,7 +2,7 @@ import type { CountPair } from "@/types/cut";
 import type { Character, Line, Scene, ScriptUnit, Speech, StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { applyEditsToLine, segmentsToText } from "./applyEdits";
-import { continuedUnitId, expandScene } from "./expandUtils";
+import { continuedUnitId, expandScene, wholeSpeechId } from "./expandUtils";
 
 /**
  * What a cut leaves of each unit in a scene. This is the only place that reads `cutMap`,
@@ -169,17 +169,23 @@ export function resolveUnits(units: ScriptUnit[], cut: Cut): ResolvedUnit[] {
 
   // An inline direction such as "[To the King.]" goes when nothing around it is left to
   // say, unless it was cut or restored on its own. Entrances and exits stay: they still happen.
-  const keptSpeeches = new Set<string>();
-  const inlineIn = new Set<string>();
-  for (const r of resolved) {
-    if (r.unit.type === "stage" && r.unit.inlineSpeechId) inlineIn.add(baseSpeechId(r.unit.inlineSpeechId));
-    if (r.unit.type === "speech" && r.status === "kept") keptSpeeches.add(baseSpeechId(r.unit.id));
-  }
-  if (inlineIn.size === 0) return resolved;
-  return resolved.map((r) => {
-    if (r.unit.type !== "stage" || !r.unit.inlineSpeechId || cut.cutMap[r.unit.id]) return r;
-    if (r.unit.stageType === "entrance" || r.unit.stageType === "exit") return r;
-    return keptSpeeches.has(baseSpeechId(r.unit.inlineSpeechId)) ? r : { ...r, status: "cut" };
+  // A heading such as "Song." goes with the whole song, which can be the rest of the speech it is in.
+  const keptIds = resolved.flatMap((r) => (isResolvedSpeech(r) && r.status === "kept" ? [r.unit.id] : []));
+  const keptParts = new Set(keptIds.map(baseSpeechId));
+  const keptSpeeches = new Set(keptIds.map(wholeSpeechId));
+  const isRestKept = (speechId: string, at: number) =>
+    resolved.slice(at + 1).some((r) => isResolvedSpeech(r) && r.status === "kept" && wholeSpeechId(r.unit.id) === wholeSpeechId(speechId));
+  return resolved.map((r, at) => {
+    if (r.unit.type !== "stage" || cut.cutMap[r.unit.id]) return r;
+    const { heads, inlineSpeechId, stageType } = r.unit;
+    if (stageType === "entrance" || stageType === "exit") return r;
+    let isKept = true;
+    if (heads) isKept = heads.some((id) => keptSpeeches.has(id));
+    else if (inlineSpeechId) {
+      const isHeading = stageType === "business";
+      isKept = isHeading ? isRestKept(inlineSpeechId, at) : keptParts.has(baseSpeechId(inlineSpeechId));
+    }
+    return isKept ? r : { ...r, status: "cut" };
   });
 }
 

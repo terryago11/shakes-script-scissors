@@ -8,9 +8,6 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 
 | | What | Why |
 |---|---|---|
-| C6 | *The Two Noble Kinsmen* lacks its Epilogue and some lines of 3.5 | The file in `tei/` lost them when it was converted. Repairing it needs the original file from the Folger |
-| C7 | *The Two Noble Kinsmen*: a few songs stand in one line, with headings mixed in | Same cause |
-| C9 | *The Two Noble Kinsmen* has no asides and no directions inside speeches | Same cause |
 | C108 | Single lines and words cannot be cut with the keyboard alone | Whole speeches can. The text itself would have to become something the keyboard can move through. Left as it is, by decision |
 
 ## First round
@@ -91,7 +88,7 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 
 **Server and desktop app**
 
-- **C6** The Two Noble Kinsmen ends without its Epilogue, and the Jailer's Daughter's song and the Schoolmaster's blessing in 3.5 are missing from the script and the actors' sheets. **Still open.** `scripts/normalize-folger-tei.py:249`
+- **C6** The Two Noble Kinsmen ends without its Epilogue, and the Jailer's Daughter's song and the Schoolmaster's blessing in 3.5 are missing from the script and the actors' sheets. `scripts/normalize-folger-tei.py:249`
 
 ### Medium
 
@@ -180,9 +177,9 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 
 **Server and desktop app**
 
-- **C7** In The Two Noble Kinsmen the opening song is one huge line with the printed page heading 'ACT 1. SC. 1' in the middle of the lyrics, as if the Boy sings it. **Still open.** `scripts/normalize-folger-tei.py:287`
+- **C7** In The Two Noble Kinsmen the opening song is one huge line with the printed page heading 'ACT 1. SC. 1' in the middle of the lyrics, as if the Boy sings it. `scripts/normalize-folger-tei.py:287`
 - **C8** Export any Two Noble Kinsmen actor's cue script as PDF and the stage directions run down the page one word per line. `scripts/normalize-folger-tei.py:72`
-- **C9** The Two Noble Kinsmen has no asides, 'sings', 'within' or mid-speech exits at all, because they were stripped when the text was converted. **Still open.** `scripts/normalize-folger-tei.py:108`
+- **C9** The Two Noble Kinsmen has no asides, 'sings', 'within' or mid-speech exits at all, because they were stripped when the text was converted. `scripts/normalize-folger-tei.py:108`
 
 ### Low
 
@@ -430,6 +427,8 @@ The first round found 162 faults, each confirmed by a second reviewer. The later
 - *minor* · A new project of Pericles or All's Well shows '1 edit' although nothing was changed, and that speaker is crossed out
 - *minor* · Side by side hides that a filter is on, and with focus the page can be empty
 - *minor* · Switching line numbers off in Side by side changes only the left column
+- *minor* · A direction inside a speech, such as 'She spits at him' in Richard III, is missing from the cue script of the person it names if somebody else speaks
+- *minor* · The Two Noble Kinsmen: a speech cannot be divided after a dash, because the text has no space there
 
 ## Smallest casts
 
@@ -454,8 +453,50 @@ For the uncut text and a quick-change limit of 2 minutes. A smaller number is no
 | Julius Caesar | 16 | Troilus and Cressida | 17 |
 | King John | 15 | Twelfth Night | 14 |
 | King Lear | 13 | The Two Gentlemen of Verona | 10 |
-| Love's Labour's Lost | 17 | The Two Noble Kinsmen | 15 |
+| Love's Labour's Lost | 17 | The Two Noble Kinsmen | 14 |
 | Macbeth | 13 | The Winter's Tale | 12 |
+
+## Every word compared with the Folger's originals
+
+After the review, the text of all 38 plays was compared with the files the Folger Shakespeare Library publishes: about 837,000 spoken words and 39,000 words of stage directions. None is missing. Every play then went through the script view, the HTML and Word exports, all cue scripts (as PDF too), Line Buddy, the counts, Find, Presence, side by side and the Word import, uncut and with random cuts, and was compared with a result worked out separately.
+
+Found and fixed:
+
+- *wrong words* · "vvz" for "is" and "av" for "hence" in *Romeo and Juliet* 3.3, and a doubled "’s" in *King John* 3.1. They come from the DraCor files. "Shall" in *Hamlet* 3.2 is "shalt" now, as the Folger prints it today
+- *wrong result* · Cue scripts and Line Buddy leave out entrances and exits that name only the character's group: 470 of 10,130, in 31 plays
+- *minor* · Word import: "Lord" in "Lord Chief Justice" takes the last word of the speech before it ("My lord."), which then stays
+- *loses work, only for projects of 1.2.2* · *The Two Noble Kinsmen*: a song split before "Strew flowers" loses the cuts of its second half; cutting the stray name "SCHOOLMASTER" cuts "Ladies"; words printed twice go when only the first printing was cut
+
+- *minor* · Three lines have two directions, and the second stood too early, beside the first: *As You Like It* 2.7 ("To Lords. To Orlando."), *The Taming of the Shrew* 2.1 ("To Hortensio as Litio. To Lucentio as Cambio.") and *The Tempest* 1.2 ("To Miranda. To Ferdinand.")
+- *wrong result* · Four pieces of text have no speaker in the Folger either, so they were in nobody's lines and in no cue script. They have one now, going by the text beside them, and the Speaker tool can change it:
+  - *As You Like It* 4.2, the refrain of the song: "The rest shall bear this burden", so everyone there but the Second Lord, who sings the lines before it
+  - *As You Like It* 5.4, the wedding song: Hymen, who says "Whiles a wedlock hymn we sing"
+  - *Hamlet* 4.5, "Let her come in!" from within: Laertes' Followers, whom he sent out earlier in the scene to keep the door
+  - *The Tempest* 1.1, "Mercy on us!" and the other cries within: the Mariners, who have just gone off
+- *minor* · *The Two Noble Kinsmen* 4.1: the "others" who join in a shout could not be cast, because they are not in the Folger's list of characters
+- *minor* · The headings above songs ("Song."), "Apemantus’ grace." in *Timon of Athens* 1.2 and "spoken by Prospero" above the epilogue of *The Tempest* were left out
+
+- *minor* · *All's Well That Ends Well* 2.4: a reply of Parolles that is missing in the source looked like an empty speech. It shows "[…]" now
+- *minor* · Find did not find words after an opening quotation mark or bracket when they were typed with the mark, because the DraCor files have a space there ("“ keeping")
+
+A review of these changes found more, all fixed:
+
+- *wrong result* · Where a draft had already cut a song, its new heading "Song." stayed alone in the script. A heading goes with its song now, and comes back with it, also where it stands inside a speech (*The Winter's Tale* 4.4, *Timon of Athens* 1.2)
+- *loses work, only for projects saved with the unreleased version between 1.2.2 and this one* · Work on *The Two Noble Kinsmen* and on eight speeches of seven other plays moved to other words. These projects are converted now, like those of 1.2.2
+- *minor* · Minutes added to the song "Will you buy any tape" in *The Winter's Tale* 4.4 and to "Apemantus’ grace" went to the words before it
+- *minor* · In converted projects of *The Two Noble Kinsmen*, minutes of a line counted after its song mark was taken off, and did not count when the first line of a song was cut. A song that was marked by hand was listed line by line
+- *minor* · In converted projects, a comma added after "vvz" in *Romeo and Juliet* 3.3 had a space before it, and a direction put between the page heading "SCHOOLMASTER" and the speech below it went to the end of the speech
+- *minor* · A direction added after "A noise within:" in *Hamlet* 4.5 gave a warning that somebody speaks who is not on stage, and the cue script of Laertes' Followers lacked "A noise within:"
+- *minor* · Cue scripts lacked the direction between two lines of the actor's own speech when the lines before it were cut
+- *minor* · Word import listed names such as "LAERTES' FOLLOWERS" and "SIR JOHN FALSTAFF & BARDOLPH & PETO & GADSHILL [advancing]" as text that is not in the play
+
+The printed preface of *Troilus and Cressida* ("A never writer to an ever reader") can be read above Act 1 on the script page. It was a note to people who bought the book and was never spoken, so it is not in the counts, the exports or Find.
+
+Still open:
+
+- *minor* · Word import, *Cymbeline* 5.5: in a document that leaves out the note "reads" beside the Soothsayer's name, the first five words of the prophecy ("Whenas a lion's whelp") can get the highlighting of the same words in 5.4, and the other way round
+- *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, are shown in the opposite order
+- *minor* · 37 plays have a space after opening quotation marks and brackets ("“ keeping", "( In fair Verona"), in about 1,500 lines, because the DraCor files have it. Taking it out moves every word behind it, so saved projects would have to be converted for each of these lines
 
 ## Not tested
 

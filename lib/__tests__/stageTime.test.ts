@@ -229,13 +229,12 @@ test("names that the source has wrong are corrected", { skip: skipWithoutTexts }
   const listed = async (play: string, scene: string) => findMissingDirections(await loadPlay(play), makeCut()).get(scene);
   assert.equal((await listed("Rom", "Rom-a3-s5")), undefined, "it is Juliet who leaves last");
   assert.deepEqual((await listed("Cor", "Cor-a3-s1"))?.offStage, [], "Coriolanus is still there after the mutiny");
-  assert.equal(await listed("TNK", "TNK-a3-s1"), undefined, "Palamon comes out of his bush");
+  assert.deepEqual([...findMissingDirections(await loadPlay("TNK"), makeCut()).keys()], ["TNK-a2-s1", "TNK-a2-s2"], "Palamon and Arcite, who stay above");
   assert.equal(await listed("Cym", "Cym-a5-s2"), undefined);
   assert.equal(await listed("1H6", "1H6-a3-s1"), undefined);
   assert.equal(await listed("Ant", "Ant-a4-s2"), undefined);
   assert.equal((await listed("Oth", "Oth-a5-s2"))?.offStage.length, 0);
   assert.equal(await listed("Ant", "Ant-a4-s15"), undefined, "Cleopatra and her maids");
-  assert.equal(await listed("TNK", "TNK-a5-s4"), undefined, "Arcite is carried out");
   assert.ok((await listed("Rom", "Rom-a5-s3"))?.exit.includes("#SERVANTS.MONTAGUE.Balthasar_Rom"), "Balthasar comes on twice");
 });
 
@@ -253,4 +252,18 @@ test("whoever speaks after leaving is listed, unless a note says that they are h
   const divided = { ...splitSpeech(makeCut({ deliveryNoteEdits }), speech, "s3", 1) };
   assert.deepEqual(offStage(divided), [], "the second part has no note of its own");
   assert.deepEqual(offStage({ ...divided, speechReassignments: { "s3:s2": ["A", "B"] } }), ["A"], "it is another speech now");
+});
+
+test("a speech that begins with the direction \"A noise within\" is heard from off stage", () => {
+  const noted = (note: string) => {
+    const speech = makeSpeech("s3", "A", "one two|three four");
+    speech.lines[0].stageNote = note;
+    const units = [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "B", 10), makeDirection("out", "exit", ["A"]), speech, makeDirection("end", "exit", ["B"])];
+    return (cut: Partial<Cut> = {}) => findMissingDirections(makePlay([[units]]), makeCut(cut)).get("1.1")?.offStage ?? [];
+  };
+  assert.deepEqual(noted("A noise within:")(), []);
+  assert.deepEqual(noted("A noise within:")({ cutMap: { "s3-l1:sd": "cut" } }), ["A"]);
+  assert.deepEqual(noted("Aside.")(), ["A"]);
+  const bell = { id: "bell", afterUnitId: "s3-l1:sd", text: "Bell.", characters: [], stageType: "business" as const };
+  assert.deepEqual(noted("A noise within:")({ insertedSDs: { bell } }), [], "also when something was added after it");
 });

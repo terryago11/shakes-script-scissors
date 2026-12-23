@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import type { Play, Act, Scene, ScriptUnit, Speech, StageDirection, Character, Line } from "@/types/play";
+import { PREFACES } from "./prefaces";
 
 type XmlNode = Record<string, unknown>;
 
@@ -49,6 +50,31 @@ const CORRECTED_TYPE: Record<string, Record<string, string>> = {
   TNK: { "stg-3336.1": "exit" }, // 5.4 "Arcite’s body is carried out"
 };
 
+/** Lines with a mistake in the words: what stands there, and what the Folger's own text has */
+const CORRECTED_WORDS: Record<string, Record<string, [wrong: string, right: string]>> = {
+  Ant: { "ftln-1066": ["speak’st ", "speak’st. "] },
+  Cor: { "ftln-2022": ["'t", "’t"] },
+  Ham: { "ftln-2098": ["shall", "shalt"] },
+  JC: { "ftln-1134": ["harm's", "harm’s"] },
+  Jn: { "ftln-0984": ["’s ’s", "’s"] },
+  Oth: { "ftln-1517": ["'t", "’t"] },
+  Rom: { "ftln-2007": ["vvz", "is"], "ftln-2008": ["av", "hence"] }, // "How well my comfort is revived by this!" "Go hence"
+  Tro: { "ftln-0238": ["other's", "other’s"] },
+};
+
+/**
+ * Who speaks where the Folger names nobody, by the id of the first line. The text beside it says so:
+ *   AYL 4.2  "The rest shall bear this burden": everyone there but the Second Lord, who sang what comes before
+ *   AYL 5.4  "Whiles a wedlock hymn we sing", says Hymen
+ *   Ham 4.5  a voice within: Laertes sent his followers out earlier to keep the door
+ *   Tmp 1.1  a confused noise within: the Mariners have just gone off, crying "All lost!"
+ */
+const UNNAMED_SPEAKERS: Record<string, Record<string, string>> = {
+  AYL: { "ftln-2193": "#LORDS.SENIOR.0.1_AYL #LORDS.SENIOR_AYL #Jaques_AYL", "ftln-2778": "#Hymen_AYL" },
+  Ham: { "ftln-3075": "#FOLLOWERS.LAERTES_Ham" },
+  Tmp: { "ftln-0062": "#SAILORS_Tmp" },
+};
+
 export function correctSource(xml: string, playId: string): string {
   const setAttribute = (name: string, corrections: Record<string, string> = {}) => {
     for (const [id, value] of Object.entries(corrections)) {
@@ -58,6 +84,12 @@ export function correctSource(xml: string, playId: string): string {
   };
   setAttribute("who", CORRECTED_WHO[playId]);
   setAttribute("type", CORRECTED_TYPE[playId]);
+  for (const [id, [wrong, right]] of Object.entries(CORRECTED_WORDS[playId] ?? {})) {
+    xml = xml.replace(new RegExp(`xml:id="${id}"[^>]*>[^<]*`), (line) => line.replace(wrong, right));
+  }
+  for (const [id, who] of Object.entries(UNNAMED_SPEAKERS[playId] ?? {})) {
+    xml = xml.replace(new RegExp(`<sp>(?=(?:(?!</sp>)[^])*? xml:id="${id}")`), `<sp who="${who}">`);
+  }
   return xml;
 }
 
@@ -106,16 +138,27 @@ export function parseTei(xml: string, playId: string): Play {
     // Who sings the next speech, as far as the text just before it says
     const noSong = { singers: [] as string[], isAnnounced: false, goesOn: false };
     let song = noSong;
+    // The heading above the next speech, or above a song that can go on in the next one
+    let heading: StageDirection | undefined;
+    const addHeading = (node: unknown, direction: Omit<StageDirection, "type" | "id">) => {
+      heading = { type: "stage", id: getAttr(node, "@_xml:id")!, ...direction };
+      units.push(heading);
+    };
     // Shared verse line chain: accumulates text of part="I" lines so part="F"/"I"+prev
     // fragments can be indented proportionally. Resets per scene (shared lines don't span scenes).
     const partCtx = { accumulatedText: "" };
     for (const child of children) {
       const tagName = getTagName(child);
       if (tagName === "#text") continue; // whitespace between elements
-      if (tagName === "label") {
-        // <label>Song.</label>
-        const isSong = /\bsong\b|\bsings\b/i.test(extractAllText(getChildren(child)));
-        song = isSong ? { ...noSong, singers: [ANYONE] } : noSong;
+      if (tagName === "head") {
+        // "EPILOGUE, spoken by Prospero."
+        const directions = getChildren(child).filter((c) => getTagName(c) === "stage");
+        for (const stage of directions) addHeading(stage, readDirections(stage)[0]);
+      } else if (tagName === "label") {
+        // <label>Song.</label>, which has an id of its own: those of the directions must not move. The lines are marked as sung
+        const text = extractAllText(getChildren(child));
+        addHeading(child, { text, characters: [], stageType: "business" });
+        song = /\bsong\b|\bsings\b/i.test(text) ? { ...noSong, singers: [ANYONE] } : noSong;
       } else if (tagName === "stage") {
         // "The rest shall bear this burden:" stands before words that name no speaker
         const isAnnounced = /\bsong\b|\bburden\b/i.test(extractAllText(getChildren(child)));
@@ -135,6 +178,8 @@ export function parseTei(xml: string, playId: string): Play {
           const speechUnits = parseSpeech(child, playId, speechIndex, castList, isSung, partCtx);
           speechIndex++;
           units.push(...speechUnits);
+          if (heading?.heads && !isSung) heading = undefined;
+          if (heading) heading.heads = [...heading.heads ?? [], ...speechUnits.filter((unit) => unit.type === "speech").map(({ id }) => id)];
           const last = speechUnits.at(-1);
           if (isSung && last?.type === "speech" && last.lines.at(-1)?.isSong) {
             song = { singers: singers.length > 0 ? singers : speakers, isAnnounced: false, goesOn: true };
@@ -158,7 +203,7 @@ export function parseTei(xml: string, playId: string): Play {
     const isActInName = getAttr(topDiv, "@_type") === "act" && TOP_DIV_TYPES.includes(n);
     const divType = isActInName ? n : getAttr(topDiv, "@_type");
     const divChildren = getChildren(topDiv);
-    const divHeadText = extractText(findFirst(divChildren, "head")) ?? "";
+    const divHeadText = headingOf(divChildren);
 
     // Determine act identity based on divType
     let actId: string;
@@ -224,7 +269,6 @@ export function parseTei(xml: string, playId: string): Play {
           : isEpilogue ? "Epilogue"
           : isPrologue ? "Prologue"
           : `Scene ${sceneNum}`;
-        const sceneHeadText = extractText(findFirst(sceneChildren, "head")) || defaultTitle;
         const sceneId = isChorus
           ? `${actId}-chorus${chorusIdx++}`
           : isEpilogue
@@ -240,7 +284,7 @@ export function parseTei(xml: string, playId: string): Play {
         const scene: Scene = {
           id: sceneId,
           number: isSpecial ? 0 : sceneNum,
-          title: collapseWhitespace(sceneHeadText),
+          title: headingOf(sceneChildren) || defaultTitle,
           units,
         };
         if (isChorus) scene.sceneType = "chorus";
@@ -253,14 +297,26 @@ export function parseTei(xml: string, playId: string): Play {
     const act: Act = {
       id: actId,
       number: actNum,
-      title: collapseWhitespace(actTitle),
+      title: actTitle,
       scenes,
     };
     if (actDivType) act.divType = actDivType;
     acts.push(act);
   }
 
-  return { id: playId, title, acts, castList };
+  // Whoever speaks can be cast. The source leaves out the "others" of TNK 4.1
+  const speakers = acts.flatMap((act) => act.scenes).flatMap((scene) => scene.units)
+    .flatMap((unit) => (unit.type === "speech" ? unit.characterIds ?? [unit.characterId] : []));
+  for (const id of new Set(speakers)) {
+    if (!castList.some((c) => c.id === id)) castList.push({ id, name: characterIdToName(id, castList) });
+  }
+
+  return { id: playId, title, acts, castList, ...(PREFACES[playId] && { preface: PREFACES[playId] }) };
+}
+
+/** The heading of a div, without the direction in "EPILOGUE, spoken by Prospero." */
+function headingOf(children: unknown[]): string {
+  return collapseWhitespace(extractText(findFirst(children, "head"))).replace(/,$/, "");
 }
 
 const SCENE_DIV_TYPES = ["scene", "chorus", "epilogue", "prologue"];
@@ -345,13 +401,10 @@ function parseSpeech(
 
   const spChildren = getChildren(spNode);
   const speakerNode = findFirst(spChildren, "speaker");
-  const speakerTagName = speakerNode
-    ? extractAllText(getChildren(speakerNode)).trim()
-    : characterId.replace(/^#/, "").toUpperCase();
-
   // Use canonical name from castList (avoids alias names like GANYMEDE for Rosalind)
-  const castEntry = castList.find((c) => c.id === characterId);
-  const characterName = castEntry ? castEntry.name.toUpperCase() : speakerTagName;
+  const castName = castList.find((c) => c.id === characterId)?.name.toUpperCase();
+  const speakerTagName = speakerNode ? extractAllText(getChildren(speakerNode)).trim() : castName ?? "";
+  const characterName = castName ?? speakerTagName;
 
   // Segments: each embedded mid-speech <stage> creates a boundary.
   // segments[i] = lines for speech part i; embSds[i] = stage node emitted after segment i.
@@ -501,6 +554,15 @@ function parseSpeech(
         hasAnyLines = true;
       }
       partCtx.accumulatedText = "";
+    } else if (tag === "seg") {
+      // The Two Noble Kinsmen has each song or poem whole in a <seg>, so what follows is not sung
+      for (const line of extractLgLines(child, id, lineIndex, getAttr(child, "@_type") === "song", false)) {
+        segments[segments.length - 1].push(line);
+        lineIndex++;
+        hasAnyLines = true;
+      }
+      song = "none";
+      partCtx.accumulatedText = "";
     } else if (tag === "q") {
       // <q> quotation block — a song, other verse, or a prose letter split by <lb>
       if (getAttr(child, "@_type") === "song") song = "starts";
@@ -558,7 +620,8 @@ function parseSpeech(
       lines: [],
       lineCount: 0,
     };
-    if (deliveryNote) emptySpeech.deliveryNote = deliveryNote;
+    // A reply that is missing in the source: <gap reason="lost"/>
+    if (deliveryNote || containsTag(spChildren, "gap")) emptySpeech.deliveryNote = deliveryNote ?? "[…]";
     result.push(emptySpeech);
   }
 
@@ -867,10 +930,17 @@ function extractAllTextSkippingStages(nodes: unknown[]): string {
   return collapseWhitespace(rawText(nodes, ["lb", "speaker", "stage"]));
 }
 
+/** Tags whose text is not part of what is around them */
+const NOT_SPOKEN = ["lb", "speaker"];
+
 /** All text inside the nodes, skipping <lb> line-break markers and <speaker> tags. */
 function extractAllText(nodes: unknown[]): string {
+  return tidyText(rawText(nodes, NOT_SPOKEN));
+}
+
+function tidyText(raw: string): string {
   // The source has spaces just inside parentheses: "( reads)" → "(reads)", "the sons( Lucius" → "the sons (Lucius"
-  return collapseWhitespace(rawText(nodes, ["lb", "speaker"])).replace(/([^\s(])\(\s+/g, "$1 (").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
+  return collapseWhitespace(raw).replace(/([^\s(])\(\s+/g, "$1 (").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
 }
 
 function rawText(nodes: unknown[], skip: string[]): string {
@@ -888,26 +958,83 @@ function rawText(nodes: unknown[], skip: string[]): string {
 
 type StageNote = Pick<Line, "stageNote" | "stageNoteType" | "stageNoteCharacters">;
 
-/** Add a direction printed inside a line to what is noted for that line. */
+/** Add a direction printed inside a line to what is noted for that place in it. */
 function addToNote(note: StageNote, stage: unknown): StageNote {
   const text = extractAllText(getChildren(stage));
   if (text) note.stageNote = note.stageNote ? `${note.stageNote} ${text}` : text;
   const type = getAttr(stage, "@_type");
+  if (type === HEADING) note.stageNoteType = "business";
   if (type === "entrance" || type === "exit") {
     note.stageNoteType = type;
     note.stageNoteCharacters = charactersIn(stage);
+  } else if (!note.stageNoteType && charactersIn(stage).length > 0) {
+    note.stageNoteCharacters = [...new Set([...note.stageNoteCharacters ?? [], ...charactersIn(stage)])]; // "They kiss."
   }
   return note;
 }
 
-/** Put a direction in a line, between the words spoken before it and those after. */
-function placeStageNote(line: Line, note: StageNote, before: string, after: string) {
-  if (!note.stageNote) return;
+/** Stands for a <head> inside a song or poem, which is read as a direction above its first line */
+const HEADING = "heading";
+
+/** What a line is made of: words, and the directions between them */
+type LinePart = string | { stage: unknown };
+
+/**
+ * Put the directions of a line between the words they stand between. Two with no word between them are one.
+ * @param tidy makes the text from the words as they are in the source
+ */
+function placeDirections(line: Line, all: LinePart[], tidy: (raw: string) => string) {
+  const parts = all.filter((part) => typeof part === "string" || extractAllText(getChildren(part.stage)));
+  if (parts.every((part) => typeof part === "string")) return;
+  const first = parts.findIndex((part) => typeof part !== "string");
+  const notes: Array<{ wordsBefore: string; note: StageNote }> = [];
+  let words = ""; // all after the first direction
+  let isWordBetween = false;
+  for (const part of parts.slice(first)) {
+    if (typeof part === "string") {
+      words += part;
+      isWordBetween ||= /[\p{L}\p{N}]/u.test(part);
+      continue;
+    }
+    if (notes.length === 0 || isWordBetween) notes.push({ wordsBefore: words, note: {} });
+    addToNote(notes[notes.length - 1].note, part.stage);
+    isWordBetween = false;
+  }
+
+  const [{ note }, ...later] = notes;
+  const before = tidy(parts.slice(0, first).join(""));
+  const after = tidy(words);
   // Some closing brackets stand outside their direction: "<stage>( They kiss.</stage>) How now?"
-  const isBracketOutside = /^\([^)]*$/.test(note.stageNote) && after.startsWith(")");
+  const isBracketOutside = /^\([^)]*$/.test(note.stageNote!) && after.startsWith(")");
   Object.assign(line, note, { text: isBracketOutside ? after.slice(1).trimStart() : after });
   if (isBracketOutside) line.stageNote += ")";
   if (before) line.stageNotePre = before;
+  if (later.length === 0) return;
+  line.laterNotes = later.map(({ wordsBefore, note: { stageNote, ...rest } }, i) => {
+    const characters = wordsBefore.replace(/\s/g, "").length - (isBracketOutside ? 1 : 0);
+    return { ...rest, stageNote: stageNote!, at: placeAfter(line.text, characters), number: i + 2 };
+  });
+}
+
+/** Where the next word begins after so many characters of a text, spaces not counted */
+function placeAfter(text: string, characters: number): number {
+  let at = 0;
+  for (let left = characters; left > 0; at++) if (/\S/.test(text[at])) left--;
+  while (at < text.length && /\s/.test(text[at])) at++;
+  return at;
+}
+
+/** Add a direction that stands after a whole line. */
+function addDirectionAfter(line: Line, stage: unknown) {
+  if (!extractAllText(getChildren(stage))) return;
+  const last = line.laterNotes?.at(-1);
+  if (!line.stageNote) Object.assign(line, addToNote({}, stage), { stageNotePre: line.text, text: "" });
+  else if (!line.text) addToNote(line, stage);
+  else if (last?.at === line.text.length) addToNote(last, stage);
+  else {
+    const { stageNote, ...rest } = addToNote({}, stage);
+    line.laterNotes = [...line.laterNotes ?? [], { ...rest, stageNote: stageNote!, at: line.text.length, number: (last?.number ?? 1) + 1 }];
+  }
 }
 
 /** Everything spoken in a line, on both sides of a direction inside it. */
@@ -921,11 +1048,8 @@ function readVerseLine(node: unknown, id: string, ftln: number): Line | null {
   const text = extractAllTextSkippingStages(children);
   if (!text) return null;
   const line: Line = { id, ftln, text };
-  const at = children.findIndex((c) => getTagName(c) === "stage");
-  if (at !== -1) {
-    const note: StageNote = {};
-    children.filter((c) => getTagName(c) === "stage").forEach((c) => addToNote(note, c));
-    placeStageNote(line, note, extractAllText(children.slice(0, at)), extractAllText(children.slice(at).filter((c) => getTagName(c) !== "stage")));
+  if (children.some((c) => getTagName(c) === "stage")) {
+    placeDirections(line, children.map((c) => (getTagName(c) === "stage" ? { stage: c } : rawText([c], NOT_SPOKEN))), tidyText);
   }
   return line;
 }
@@ -940,14 +1064,18 @@ function readVerseLine(node: unknown, id: string, ftln: number): Line | null {
 function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, isSong: boolean, indent: boolean, stanzaPos = { n: 0 }): Line[] {
   const lines: Line[] = [];
   let lineIndex = startIndex;
+  let heading: unknown[] = []; // "Apemantus’ grace."
   for (const child of getChildren(lgNode)) {
     const tag = getTagName(child);
-    if (tag === "l") {
+    if (tag === "head") {
+      heading = [{ stage: getChildren(child), ":@": { "@_type": HEADING } }];
+    } else if (tag === "l") {
       const lineId = getAttr(child, "@_xml:id") || `${speechId}-lg-l-${lineIndex}`;
       const n = getAttr(child, "@_n") || "";
       const ftln = parseFtln(lineId, n);
-      const line = readVerseLine(child, lineId, ftln);
+      const line = readVerseLine({ l: [...heading, ...getChildren(child)] }, lineId, ftln);
       if (line) {
+        heading = [];
         if (isSong) line.isSong = true;
         if (indent && stanzaPos.n % 2 === 1) {
           line.poemIndent = true;
@@ -958,8 +1086,7 @@ function extractLgLines(lgNode: unknown, speechId: string, startIndex: number, i
       }
     } else if (tag === "stage" && lines.length > 0) {
       // A direction between two lines of a stanza follows the line before it
-      const line = lines[lines.length - 1];
-      placeStageNote(line, addToNote(line, child), allWords(line), "");
+      addDirectionAfter(lines[lines.length - 1], child);
     } else if (tag === "lg") {
       const nested = extractLgLines(child, speechId, lineIndex, isSong, indent, stanzaPos);
       for (const l of nested) { lines.push(l); lineIndex++; }
@@ -1016,26 +1143,24 @@ function splitProseByLb(
   const lines: Line[] = [];
   let currentLbId = start?.lineId ?? "";
   let currentFtln = start?.ftln ?? 0;
-  let currentText = "";
-  let note: StageNote = {};
-  // Text accumulated before the first inline stage on the current prose line — used for stageNotePre.
-  let textBeforeStage: string | undefined;
+  let parts: LinePart[] = [];
   let lineIndex = startIndex;
 
+  const wordsOf = (its: LinePart[]) => collapseWhitespace(its.filter((part) => typeof part === "string").join(""));
+
   function flush() {
-    const textAfter = collapseWhitespace(currentText);
-    const textBefore = collapseWhitespace(textBeforeStage ?? "");
-    if (textBefore || textAfter) {
-      const line: Line = { id: currentLbId || `${speechId}-t-${lineIndex}`, ftln: currentFtln, text: textBefore || textAfter };
-      if (isSong) line.isSong = true;
-      placeStageNote(line, note, textBefore, textAfter);
-      note = {};
-      lines.push(line);
-      lineIndex++;
-      currentLbId = ""; // this id is spent; any further text before the next <lb> needs its own
+    const text = wordsOf(parts);
+    if (!text) {
+      parts = parts.filter((part) => typeof part !== "string"); // a direction with no words beside it is about the next line
+      return;
     }
-    currentText = "";
-    textBeforeStage = undefined;
+    const line: Line = { id: currentLbId || `${speechId}-t-${lineIndex}`, ftln: currentFtln, text };
+    if (isSong) line.isSong = true;
+    if (parts.some((part) => typeof part !== "string")) placeDirections(line, parts, collapseWhitespace);
+    lines.push(line);
+    lineIndex++;
+    currentLbId = ""; // this id is spent; any further text before the next <lb> needs its own
+    parts = [];
   }
 
   function walk(children: unknown[]) {
@@ -1045,7 +1170,7 @@ function splitProseByLb(
       if (!tag) continue;
 
       if (tag === "#text") {
-        currentText += String((child as XmlNode)["#text"] || "");
+        parts.push(String((child as XmlNode)["#text"] || ""));
       } else if (tag === "lb") {
         // New line boundary — flush previous segment
         flush();
@@ -1053,12 +1178,8 @@ function splitProseByLb(
         currentFtln = parseFtln(currentLbId, getAttr(child, "@_n") || "");
       } else if (tag === "stage") {
         // Inline stage direction inside a prose paragraph (e.g. <stage type="delivery">To Helen.</stage>).
-        if (textBeforeStage === undefined) {
-          textBeforeStage = currentText;
-          currentText = "";
-        }
-        addToNote(note, child);
-        if (!textBeforeStage.trim()) isSong = singersIn(child).includes(ANYONE);
+        parts.push({ stage: child });
+        if (!wordsOf(parts.slice(0, parts.findIndex((part) => typeof part !== "string")))) isSong = singersIn(child).includes(ANYONE);
       } else if (tag === "l" || (["q", "lg", "ab"].includes(tag) && containsTag(getChildren(child), "l") && !containsTag(getChildren(child), "lb"))) {
         // Verse inside prose (<p><q type="song"><l>…</l></q></p>) — keep its own line structure.
         flush();
@@ -1072,7 +1193,7 @@ function splitProseByLb(
         walk(getChildren(child));
       } else {
         // Inline elements (e.g. <hi>, <w>, a short <q>) — extract their text
-        currentText += extractAllText(getChildren(child));
+        parts.push(extractAllText(getChildren(child)));
       }
     }
   }

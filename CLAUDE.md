@@ -60,7 +60,7 @@ unzip -o /tmp/TNK.zip -d /tmp/TNK_extracted
 python3 scripts/normalize-folger-tei.py /tmp/TNK_extracted/the-two-noble-kinsmen_XML_FolgerShakespeare/TNK.xml tei/the-two-noble-kinsmen.xml
 git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from Folger"
 ```
-Both updates should be done together.
+Both updates should be done together. The normalizer stops if any letter of the play would be lost. A changed text needs new entries in `CHANGED_SPEECHES`, like a parser change.
 
 ## Architecture
 
@@ -73,7 +73,8 @@ Both updates should be done together.
 | Path | Purpose |
 |------|---------|
 | `lib/folger/FolgerClient.ts` | Reads the TEI XML from the local files, or from DraCor when one is missing; `PLAYS` array maps `id` → `slug` |
-| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source |
+| `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source, `CORRECTED_WORDS` the few wrong words, and `UNNAMED_SPEAKERS` who says the four speeches that have no speaker there |
+| `lib/folger/prefaces.ts` | What was printed in front of a play without being part of it (*Troilus and Cressida*). `PrefaceBlock` on the script page shows it, and nothing else uses it |
 | `lib/folger/PlayCache.ts` | `loadPlay(playId)` — fetches, parses and caches a play (server-side LRU) |
 | `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself. A line left with only punctuation counts as cut. `LineCounter` numbers the lines of a scene; use it wherever a line number is shown |
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names ("ALL" when a speech was given to everyone on stage), "cont.", line numbers, songs, dividers; `marked` has the names where changes are shown (old one struck, new one added). Used by the editor and every script export. `pairViews` lines up two cuts for side by side |
@@ -110,7 +111,7 @@ Both updates should be done together.
 | `lib/cuts/countIntegrityCheck.ts` | `runCountIntegrityCheck(lineCounts)` — cross-checks characters, actors, the total, acts, scenes and parts of scenes against each other; called from `SceneDashboard` on every render; `console.error` on failure, never throws |
 | `lib/project/ProjectStore.tsx` | React context; all project mutations, undo and redo. Undo leaves the draft's name, `characterLinks` and `markedForRemoval` alone (`notUndone`) |
 | `lib/project/projectStorage.ts` | Reads and writes stored projects, and makes the backups of the home page. `StoredCopy` keeps tabs from overwriting each other. For a stored project that fails `ProjectSchema`, `loadProjectFromStorage` gives null and `readStoredText` still gives its text |
-| `lib/project/upgradeProject.ts` | Converts projects saved by an older version (`PROJECT_VERSION`), with two tables: `CHANGED_SPEECHES` (`changedSpeeches.ts`), every speech that version 1 read differently, its lines then and now, and where its words went; and `SPEECHES_WITH_DIRECTIONS` (`speechesWithDirections.ts`), every other speech with a stage direction inside, because its parts have ids of their own |
+| `lib/project/upgradeProject.ts` | Converts projects saved by an older version (`PROJECT_VERSION`), with two tables: `CHANGED_SPEECHES` (`changedSpeeches.ts`), every speech that version 1 read differently, its lines then and now, and where its words went; and `SPEECHES_WITH_DIRECTIONS` (`speechesWithDirections.ts`), every other speech with a stage direction inside, because its parts have ids of their own. `CHANGED_SINCE_2` is the first table for projects of version 2, which was never released |
 | `lib/project/castOptions.ts` | The rules for the cast and its saved options, as pure functions |
 | `lib/project/projectUtils.ts` | `generateId()`, `defaultColors`, `resolveCharacterName()`, `getEffectiveSceneOrder()`, `exportDateSuffix()` |
 | `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProject`) |
@@ -145,14 +146,16 @@ Both updates should be done together.
 
 ### `Play` (parsed from TEI, never stored)
 - `acts[]` → `scenes[]` → `units[]` (`Speech | StageDirection`)
+- `preface?`: a printed preface, only shown, never counted
 - `Act`: `id`, `number`, `title`, `scenes[]`, `divType?` (`"prologue"|"epilogue"|"induction"`)
 - `Scene`: `id`, `number`, `title`, `units[]`, `sceneType?` (`"chorus"|"epilogue"|"prologue"`)
 - `Speech`: `characterId`, `characterName`, `speakerTag` (raw `<speaker>` text), `deliveryNote?`, `lines[]`, `lineCount`
-- `StageDirection`: `id`, `text`, `characters[]`, `stageType?` (`"entrance"|"exit"|"business"|"delivery"`; dumbshow → `"business"` + `isDance: true`), `isSong?`, `isDance?`
-- `Line`: `id`, `ftln`, `text`, `isSong?`, `poemIndent?`, `partIndent?`, `partIndentChars?`, `stageNote?`, `stageNotePre?`
+- `StageDirection`: `id`, `text`, `characters[]`, `stageType?` (`"entrance"|"exit"|"business"|"delivery"`; dumbshow → `"business"` + `isDance: true`), `isSong?`, `isDance?`, `heads?` (of a heading such as "Song.": the speeches below it, with which it goes when they are cut; one inside a speech has none and goes with the rest of that speech)
+- `Line`: `id`, `ftln`, `text`, `isSong?`, `poemIndent?`, `partIndent?`, `partIndentChars?`, `stageNote?`, `stageNotePre?`, `laterNotes?`
   - `stageNote`: inline `<stage>` text extracted from a verse/prose line; `expandStageNotes` in `expandUtils.ts` splits the speech around it at render time
   - `stageNotePre`: the words *before* the inline `<stage>`. `text` then holds the words after it, and is empty when the direction ends the line. Code that reads raw `scene.units` must use both; `buildSceneView` already does
   - `stageNoteType`, `stageNoteCharacters`: what that direction does and whom it moves
+  - `laterNotes`: more directions in the same line, each with `at`, the character of `text` it stands before. Three lines have one
 
 ### `Project` (stored in localStorage, exported as `.sss.json`)
 - `name?` — display name distinct from `playTitle`

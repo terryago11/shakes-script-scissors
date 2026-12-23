@@ -36,7 +36,7 @@
     "docx": "^9.6.1",
     "dotenv": "^16.6.1",
     "electron-log": "^5.4.3",
-    "electron-updater": "^6.8.9",
+    "electron-updater": "^6.8.11",
     "fast-xml-parser": "^5.12.1",
     "iron-session": "^8.0.4",
     "jszip": "^3.10.1",
@@ -52,8 +52,8 @@
   },
   "devDependencies": {
     "@types/pdfkit": "^0.17.6",
-    "electron": "^41.10.3",
-    "electron-builder": "^26.15.3",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.1",
     "eslint": "^9.39.2",
     "eslint-config-next": "^16.2.4"

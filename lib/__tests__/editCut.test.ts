@@ -9,7 +9,7 @@ import { addSceneSplit, buildSceneEntries, getSplitUnitIds } from "@/lib/cuts/Sc
 import { isResolvedSpeech, resolveUnits } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
-import { allSpeeches, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, randomFrom, skipWithoutTexts } from "./helpers";
+import { allSpeeches, allUnits, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, randomFrom, skipWithoutTexts } from "./helpers";
 
 const opts = { skip: skipWithoutTexts };
 
@@ -78,6 +78,39 @@ test("splitting and merging never change what is spoken, by whom, or what is cut
     }
   }
   assert.ok(checked > 3000, `only ${checked} splits and merges checked`);
+});
+
+test("a line with two directions can be split at any word, and each direction stays before its own words", opts, async () => {
+  const { castList, ...play } = await loadPlay("AYL");
+  const speech = allUnits({ castList, ...play }).find((unit) => unit.id === "sp-1160")!;
+  const lineOf = (splitAtWordOffset?: number) => (
+    expandScene([speech], makeCut({ speechSplits: { "sp-1160": { splitAtLineIndex: 8, splitAtWordOffset } } }), castList).slice(1)
+      .map((unit) => (unit.type === "stage" ? `${unit.id} ${unit.text}` : `${unit.id} ${unit.lines[0].partIndentChars} ${unit.lines[0].text}`))
+  );
+  const [toLords, toOrlando] = ["To Lords.", "To Orlando."];
+  assert.deepEqual(lineOf(), [
+    `ftln-1168:sd ${toLords}`, "sp-1160:s2:sn0 6 Support him by the arm.", `ftln-1168:sd2 ${toOrlando}`, "sp-1160:s2:sn0:sn0 29 Give me your hand,",
+  ]);
+  assert.deepEqual(lineOf(11), [
+    `ftln-1168:a:sd ${toLords}`, "sp-1160:sn8 6 Support him", "sp-1160:s2 11 by the arm.",
+    `ftln-1168:b:sd2 ${toOrlando}`, "sp-1160:s2:sn0 22 Give me your hand,",
+  ]);
+  for (const offset of [23, 24]) {
+    assert.deepEqual(lineOf(offset), [
+      `ftln-1168:a:sd ${toLords}`, "sp-1160:sn8 6 Support him by the arm.", `ftln-1168:a:sd2 ${toOrlando}`, `sp-1160:s2 ${offset} Give me your hand,`,
+    ]);
+  }
+  assert.deepEqual(lineOf(31), [
+    `ftln-1168:a:sd ${toLords}`, "sp-1160:sn8 6 Support him by the arm.", `ftln-1168:a:sd2 ${toOrlando}`, "sp-1160:sn8:sn0 29 Give me",
+    "sp-1160:s2 31 your hand,",
+  ]);
+});
+
+test("what was added at the top of a scene stays there when the scene has a heading now", opts, async () => {
+  const { acts, castList } = await loadPlay("Tmp");
+  const bell = { id: "bell", afterUnitId: "before:sp-2344", text: "Bell.", characters: [], stageType: "business" as const };
+  const units = expandScene(acts.at(-1)!.scenes.at(-1)!.units, makeCut({ insertedSDs: { bell } }), castList);
+  assert.deepEqual(units.slice(0, 3).map((unit) => unit.id), ["bell", "stg-2343.2", "sp-2344"]);
 });
 
 test("a speech can be split three ways, and each part keeps its own speaker", opts, async () => {

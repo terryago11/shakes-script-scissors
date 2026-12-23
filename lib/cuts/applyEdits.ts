@@ -13,7 +13,7 @@ export type Segment =
   | { type: "insert"; text: string; op: AddedWords };
 
 /** Words that begin like this follow the word before them without a space: "," or "’s" */
-const FOLLOWS = /^(?:[.,;:!?)\]”—…]|[’'](?:(?:s|d|ll|re|ve|m)\b|(?!\p{L})))/u;
+export const FOLLOWS = /^(?:[.,;:!?)\]”—…]|[’'](?:(?:s|d|ll|re|ve|m)\b|(?!\p{L})))/u;
 /** Words that end like this have the next word right behind them: "(" */
 const LEADS = /[“‘([]$/;
 
