@@ -70,9 +70,18 @@ function upgradeCut(saved: Cut, speeches: Array<[id: string, speech: ChangedSpee
     return places.has(id) ? id : order.findLast((part) => isPartOf(part, speechId)) ?? speechId;
   };
   const placeOf = (id: string) => places.get(id) ?? id;
+  // Where the speech before a division was one that had been added and is gone, the pause was at the end of the scene
+  const pauses = { ...saved.pauses };
+  for (const [sceneId, splits] of Object.entries(saved.sceneSubdivisions ?? {})) {
+    splits.forEach(({ afterUnitId: id }, i) => {
+      const pause = pauses[`after:${sceneId}:p${i}`];
+      if (pause && !id.includes("sp-") && !insertions?.[id]) pauses[`after:${sceneId}`] ??= pause;
+    });
+  }
 
   return moveSceneSplits({
     ...cut,
+    pauses,
     insertions,
     insertedSDs: saved.insertedSDs && Object.fromEntries(
       directions.map((sd) => [sd.id, { ...sd, afterUnitId: placeOf(sd.afterUnitId) }])

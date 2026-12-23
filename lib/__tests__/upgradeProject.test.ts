@@ -283,6 +283,17 @@ test("a division after the second part of a speech stays after the speech when i
   assert.equal(computeStageTime(play, cut).pauseMinutes, 15);
 });
 
+test("an interval after an added speech that was removed again stays at the end of the scene", opts, async () => {
+  const play = await loadPlay("Mac");
+  const cut = open("Mac", makeCut({
+    sceneSubdivisions: { "Mac-a1-s5": [{ id: "d", afterUnitId: "removed" }] },
+    pauses: { "after:Mac-a1-s5:p0": { name: "Interval", minutes: 15 } },
+  }));
+  assert.deepEqual(divisions(play, cut, "Mac-a1-s5"), []);
+  assert.deepEqual(cut.pauses?.["after:Mac-a1-s5"], { name: "Interval", minutes: 15 });
+  assert.equal(computeStageTime(play, cut).pauseMinutes, 15);
+});
+
 test("the speeches with a direction inside are listed for old projects as the plays have them now", opts, async () => {
   for (const { id: playId } of PLAYS) {
     const play = await loadPlay(playId);
