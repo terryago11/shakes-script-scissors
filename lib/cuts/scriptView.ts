@@ -2,7 +2,7 @@ import type { Character, Line, Scene } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { applyEditsToLine, type Segment } from "./applyEdits";
-import { continuedUnitId } from "./expandUtils";
+import { continuedUnitId, wholeSpeechId } from "./expandUtils";
 import { StageTracker } from "./onStage";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
 import {
@@ -237,7 +237,7 @@ export interface ScriptRow {
 function sourceUnitId(item: ScriptItem): string | null {
   if (item.type === "divider" || item.resolved.isInsertion) return null;
   const id = item.type === "stage" ? item.resolved.unit.inlineSpeechId ?? item.id : item.id;
-  return id.replace(/(?::(?:s2|sn\d+))+$/, "");
+  return wholeSpeechId(id);
 }
 
 /** Gather the parts of each speech, with anything the director put between them. */

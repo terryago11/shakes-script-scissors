@@ -111,7 +111,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/cuts/countIntegrityCheck.ts` | `runCountIntegrityCheck(lineCounts)` — cross-checks characters, actors, the total, acts, scenes and parts of scenes against each other; called from `SceneDashboard` on every render; `console.error` on failure, never throws |
 | `lib/project/ProjectStore.tsx` | React context; all project mutations, undo and redo. Undo leaves the draft's name, `characterLinks` and `markedForRemoval` alone (`notUndone`) |
 | `lib/project/projectStorage.ts` | Reads and writes stored projects, and makes the backups of the home page. `StoredCopy` keeps tabs from overwriting each other. For a stored project that fails `ProjectSchema`, `loadProjectFromStorage` gives null and `readStoredText` still gives its text |
-| `lib/project/upgradeProject.ts` | Converts projects saved by an older version (`PROJECT_VERSION`), with two tables: `CHANGED_SPEECHES` (`changedSpeeches.ts`), every speech that version 1 read differently, its lines then and now, and where its words went; and `SPEECHES_WITH_DIRECTIONS` (`speechesWithDirections.ts`), every other speech with a stage direction inside, because its parts have ids of their own |
+| `lib/project/upgradeProject.ts` | Converts projects saved by an older version (`PROJECT_VERSION`), with two tables: `CHANGED_SPEECHES` (`changedSpeeches.ts`), every speech that version 1 read differently, its lines then and now, and where its words went; and `SPEECHES_WITH_DIRECTIONS` (`speechesWithDirections.ts`), every other speech with a stage direction inside, because its parts have ids of their own. `CHANGED_SINCE_2` is the first table for projects of version 2, which was never released |
 | `lib/project/castOptions.ts` | The rules for the cast and its saved options, as pure functions |
 | `lib/project/projectUtils.ts` | `generateId()`, `defaultColors`, `resolveCharacterName()`, `getEffectiveSceneOrder()`, `exportDateSuffix()` |
 | `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProject`) |
@@ -150,7 +150,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 - `Act`: `id`, `number`, `title`, `scenes[]`, `divType?` (`"prologue"|"epilogue"|"induction"`)
 - `Scene`: `id`, `number`, `title`, `units[]`, `sceneType?` (`"chorus"|"epilogue"|"prologue"`)
 - `Speech`: `characterId`, `characterName`, `speakerTag` (raw `<speaker>` text), `deliveryNote?`, `lines[]`, `lineCount`
-- `StageDirection`: `id`, `text`, `characters[]`, `stageType?` (`"entrance"|"exit"|"business"|"delivery"`; dumbshow → `"business"` + `isDance: true`), `isSong?`, `isDance?`
+- `StageDirection`: `id`, `text`, `characters[]`, `stageType?` (`"entrance"|"exit"|"business"|"delivery"`; dumbshow → `"business"` + `isDance: true`), `isSong?`, `isDance?`, `heads?` (of a heading such as "Song.": the speeches below it, with which it goes when they are cut)
 - `Line`: `id`, `ftln`, `text`, `isSong?`, `poemIndent?`, `partIndent?`, `partIndentChars?`, `stageNote?`, `stageNotePre?`, `laterNotes?`
   - `stageNote`: inline `<stage>` text extracted from a verse/prose line; `expandStageNotes` in `expandUtils.ts` splits the speech around it at render time
   - `stageNotePre`: the words *before* the inline `<stage>`. `text` then holds the words after it, and is empty when the direction ends the line. Code that reads raw `scene.units` must use both; `buildSceneView` already does

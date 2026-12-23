@@ -1,6 +1,7 @@
 import type { Play } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { wholeSpeechId } from "./expandUtils";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
 import { isResolvedSpeech, LineCounter, resolveScene, type ResolvedSpeech, type ResolvedUnit } from "./sceneUnits";
 
@@ -135,17 +136,16 @@ const OFF_STAGE_NOTE = /\b(within|beneath|under the stage|off ?-?stage)\b/i;
 function offStageVoices(scene: ResolvedUnit[], version: Version): Set<string> {
   const voices = new Set<string>();
   const divided = new Map<string, string>();
-  const wholeOf = (id: string) => id.replace(/(:(s2|sn\d+))+$/, "");
   let lastSpeech = "";
   let opening: string | undefined; // a speech can begin with its note: "[A noise within:] Let her come in!"
   for (const resolved of scene) {
     if (!isResolvedSpeech(resolved)) {
       const { inlineSpeechId, text } = resolved.unit;
-      opening = inlineSpeechId && isIn(resolved, version) && wholeOf(inlineSpeechId) !== lastSpeech ? text : undefined;
+      if (inlineSpeechId) opening = isIn(resolved, version) && wholeSpeechId(inlineSpeechId) !== lastSpeech ? text : undefined;
       continue;
     }
     const { id, deliveryNote: printed } = resolved.unit;
-    const wholeSpeech = wholeOf(id);
+    const wholeSpeech = wholeSpeechId(id);
     const note = (version === "original" ? printed : resolved.deliveryNote) ?? opening;
     lastSpeech = wholeSpeech;
     opening = undefined;

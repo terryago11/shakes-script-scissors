@@ -264,4 +264,6 @@ test("a speech that begins with the direction \"A noise within\" is heard from o
   assert.deepEqual(noted("A noise within:")(), []);
   assert.deepEqual(noted("A noise within:")({ cutMap: { "s3-l1:sd": "cut" } }), ["A"]);
   assert.deepEqual(noted("Aside.")(), ["A"]);
+  const bell = { id: "bell", afterUnitId: "s3-l1:sd", text: "Bell.", characters: [], stageType: "business" as const };
+  assert.deepEqual(noted("A noise within:")({ insertedSDs: { bell } }), [], "also when something was added after it");
 });

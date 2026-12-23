@@ -4,6 +4,7 @@ import { runCountIntegrityCheck } from "@/lib/cuts/countIntegrityCheck";
 import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
+import { resolveScene } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import type { Cut } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
@@ -46,6 +47,31 @@ test("a play has as many lines as are printed, and the headings agree with the n
     }
     assert.ok(runCountIntegrityCheck(lineCounts).ok, id);
   }
+});
+
+test("a heading such as \"Song.\" goes with the whole song, unless it was cut or restored alone", { skip: skipWithoutTexts }, async () => {
+  const songs: Record<string, number> = {};
+  for (const { id: playId } of PLAYS) {
+    const { acts, castList } = await loadPlay(playId);
+    for (const scene of acts.flatMap((act) => act.scenes)) {
+      const isShown = (id: string, cutMap: Cut["cutMap"], cut: Partial<Cut> = {}) => (
+        resolveScene(scene, makeCut({ cutMap, ...cut }), castList).find((r) => r.unit.id === id)!.status === "kept"
+      );
+      for (const unit of scene.units) {
+        if (unit.type !== "stage" || !unit.heads) continue;
+        const { id, heads } = unit;
+        songs[playId] = Math.max(songs[playId] ?? 0, heads.length);
+        const all = Object.fromEntries(heads.map((speechId) => [speechId, "cut" as const]));
+        assert.equal(isShown(id, all), false, `${playId} ${id}`);
+        assert.ok(isShown(id, { ...all, [heads.at(-1)!]: "kept" }), "one stanza is still sung");
+        assert.ok(isShown(id, { ...all, [id]: "kept" }), "restored alone");
+        assert.equal(isShown(id, { [id]: "cut" }), false, "cut alone");
+        const speechSplits = { [heads[0]]: { splitAtLineIndex: 1 } };
+        assert.ok(isShown(id, { ...all, [`${heads[0]}:s2`]: "kept" }, { speechSplits }), "the second part of a stanza is still sung");
+      }
+    }
+  }
+  assert.deepEqual([songs.AYL, songs.LLL, songs.Tmp], [2, 2, 1], "a song can go on in the next speech");
 });
 
 test("a line that a direction or a split divides counts once, where it begins", () => {

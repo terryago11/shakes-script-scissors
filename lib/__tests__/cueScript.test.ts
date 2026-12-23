@@ -62,6 +62,15 @@ test("a cue script has the entrances and exits of the actor's group", { skip: sk
   assert.equal(directions("#KNIGHTS.PALAMON.0.1_TNK", "TNK-a5-s4")[0], "Enter Guard with Palamon and his Knights");
 });
 
+test("a cue script has the heading or the direction right above the actor's own words", { skip: skipWithoutTexts }, async () => {
+  const followers = summary(cueScript(await loadPlay("Ham"), "#FOLLOWERS.LAERTES_Ham"));
+  assert.deepEqual(followers.slice(-3), ["cue: to your eye.", "stage: A noise within:", "lines: “ Let her come in!”"]);
+  const singer = summary(cueScript(await loadPlay("AYL"), "#LORDS.SENIOR.Amiens_AYL"));
+  const at = singer.findIndex((entry) => entry.startsWith("lines: Blow, blow"));
+  assert.equal(singer[at - 1], "stage: Song.");
+  assert.match(singer[at - 2], /^cue: /);
+});
+
 test("a cue script follows reassigned and shared speeches", () => {
   const play = makePlay([[[makeSpeech("s1", "A", "a b c"), makeSpeech("s2", "B", "given away"), makeSpeech("s3", ["A", "C"], "said together")]]]);
   const cut = makeCut({ speechReassignments: { s2: ["C"] } });

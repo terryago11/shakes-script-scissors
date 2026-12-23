@@ -109,6 +109,8 @@ export interface StageDirection {
   isDance?: boolean;
   /** Set on a direction taken from inside a speech: the id of the speech part it interrupts */
   inlineSpeechId?: string;
+  /** Set on a heading such as "Song.": the ids of the speeches it stands above. It goes when all of them are cut */
+  heads?: string[];
 }
 
 export interface Character {

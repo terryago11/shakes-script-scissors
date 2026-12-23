@@ -2,6 +2,7 @@ import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CueScript, CueEntry } from "@/types/cut";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { wholeSpeechId } from "./expandUtils";
 import { StageTracker } from "./onStage";
 import { buildSceneView, type ScriptSpeech } from "./scriptView";
 import { countWords, resolveScene } from "./sceneUnits";
@@ -54,7 +55,8 @@ export function buildCueScript(
     };
 
     const tracker = new StageTracker(resolveScene(scene, namedCut, play.castList));
-    for (const item of buildSceneView(scene, namedCut, play.castList)) {
+    const view = buildSceneView(scene, namedCut, play.castList);
+    for (const [i, item] of view.entries()) {
       if (item.type === "divider") continue;
       const { entered, left } = tracker.step(item.resolved);
       if (item.resolved.status === "cut") continue;
@@ -87,8 +89,14 @@ export function buildCueScript(
           pushCue();
           inActorBlock = unit.stageType === "entrance";
         }
-      } else if (isMove || !inActorBlock) {
+      } else if (isMove) {
         continue;
+      } else if (!inActorBlock) {
+        // "Song." or "[A noise within:]" right above the actor's own words
+        const next = view.slice(i + 1).find((other) => other.type === "speech" && other.resolved.status === "kept");
+        const opens = unit.heads ?? (unit.inlineSpeechId ? [wholeSpeechId(unit.inlineSpeechId)] : []);
+        if (next?.type !== "speech" || !isActors(next.resolved.speakers) || !opens.includes(wholeSpeechId(next.id))) continue;
+        pushCue();
       }
       entries.push({
         type: "stage",

@@ -471,10 +471,21 @@ Found and fixed:
 - *wrong result* · Four pieces of text have no speaker in the Folger either, so they were in nobody's lines and in no cue script. They have one now, going by the text beside them, and the Speaker tool can change it:
   - *As You Like It* 4.2, the refrain of the song: "The rest shall bear this burden", so everyone there but the Second Lord, who sings the lines before it
   - *As You Like It* 5.4, the wedding song: Hymen, who says "Whiles a wedlock hymn we sing"
-  - *Hamlet* 4.5, "Let her come in!" from within: Laertes' Followers, whom he has just sent out to keep the door
+  - *Hamlet* 4.5, "Let her come in!" from within: Laertes' Followers, whom he sent out earlier in the scene to keep the door
   - *The Tempest* 1.1, "Mercy on us!" and the other cries within: the Mariners, who have just gone off
 - *minor* · *The Two Noble Kinsmen* 4.1: the "others" who join in a shout could not be cast, because they are not in the Folger's list of characters
 - *minor* · The headings above songs ("Song."), "Apemantus’ grace." in *Timon of Athens* 1.2 and "spoken by Prospero" above the epilogue of *The Tempest* were left out
+
+- *minor* · *All's Well That Ends Well* 2.4: a reply of Parolles that is missing in the source looked like an empty speech. It shows "[…]" now
+- *minor* · Find did not find words after an opening quotation mark or bracket when they were typed with the mark, because the DraCor files have a space there ("“ keeping")
+
+A review of these changes found more, all fixed:
+
+- *wrong result* · Where a draft had already cut a song, its new heading "Song." stayed alone in the script. A heading goes with its song now, and comes back with it
+- *loses work, only for projects saved with the unreleased version between 1.2.2 and this one* · Work on *The Two Noble Kinsmen* and on eight speeches of seven other plays moved to other words. These projects are converted now, like those of 1.2.2
+- *minor* · Minutes added to the song "Will you buy any tape" in *The Winter's Tale* 4.4 and to "Apemantus’ grace" went to the words before it
+- *minor* · A direction added after "A noise within:" in *Hamlet* 4.5 gave a warning that somebody speaks who is not on stage, and the cue script of Laertes' Followers lacked "A noise within:"
+- *minor* · Word import listed names such as "LAERTES' FOLLOWERS" as text that is not in the play
 
 The printed preface of *Troilus and Cressida* ("A never writer to an ever reader") can be read above Act 1 on the script page. It was a note to people who bought the book and was never spoken, so it is not in the counts, the exports or Find.
 
@@ -482,6 +493,7 @@ Still open:
 
 - *minor* · Word import, *Cymbeline* 5.5: in a document that leaves out the note "reads" beside the Soothsayer's name, the first five words of the prophecy ("Whenas a lion's whelp") can get the highlighting of the same words in 5.4, and the other way round
 - *minor* · *Love's Labor's Lost* 4.3: "coming forward" and "To Longaville.", both at the start of one speech of the King, are shown in the opposite order
+- *minor* · 37 plays have a space after opening quotation marks and brackets ("“ keeping", "( In fair Verona"), about 1,500 places, because the DraCor files have it. Taking it out moves every word behind it, so saved projects would have to be converted for each of these lines
 
 ## Not tested
 

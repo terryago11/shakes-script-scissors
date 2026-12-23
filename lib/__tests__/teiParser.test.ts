@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { expandStageNotes } from "@/lib/cuts/expandUtils";
 import { fetchPlayXml } from "@/lib/folger/FolgerClient";
-import { characterIdToName, correctSource } from "@/lib/folger/TeiParser";
+import { characterIdToName, correctSource, parseTei } from "@/lib/folger/TeiParser";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import type { Play } from "@/types/play";
 import { allSpeeches, allUnits, loadPlay, PLAYS, skipWithoutTexts } from "./helpers";
 
 const opts = { skip: skipWithoutTexts };
@@ -146,6 +147,19 @@ test("the headings of songs and the preface that was printed with a play are the
   assert.equal(await shownBefore("WT", "Will you buy any tape"), "Song.");
   assert.equal(await shownBefore("Tim", "Immortal gods, I crave no pelf"), "Apemantus’ grace.");
   assert.equal(await shownBefore("Tmp", "Now my charms are all o’erthrown"), "spoken by Prospero.");
+  assert.equal((await loadPlay("Tmp")).acts.at(-1)!.scenes.at(-1)!.title, "EPILOGUE");
+  const grace = expandStageNotes(allUnits(await loadPlay("Tim"))).find((u) => u.id === "sp-0377-p0:sn7");
+  assert.ok(grace?.type === "speech" && !grace.lines[0].partIndent, "the first line below a heading stands at the margin");
+});
+
+test("a reply that the source lacks is shown as missing, and a direction without words hides nothing", opts, async () => {
+  const lost = allSpeeches(await loadPlay("AWW")).filter((speech) => speech.deliveryNote === "[…]");
+  assert.deepEqual(lost.map(({ id, lines }) => [id, lines.length]), [["sp-1243", 0]]);
+  const xml = await fetchPlayXml("Ham");
+  const changed = parseTei(xml.replace(/(xml:id="ftln-0062"[^>]*>[^,]*)/, "$1<stage></stage>"), "Ham");
+  const line = (play: Play) => allSpeeches(play).flatMap((s) => s.lines).find(({ id }) => id === "ftln-0062");
+  assert.notEqual(xml.indexOf('xml:id="ftln-0062"'), -1);
+  assert.deepEqual(line(changed), line(await loadPlay("Ham")));
 });
 
 test("a direction has both its brackets, and a space before them", opts, async () => {

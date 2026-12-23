@@ -67,10 +67,11 @@ export function parseWordCuts(paragraphs: DocxParagraph[], play: Play): WordImpo
   const matchRate = doc.words.length > 0 ? matched / doc.words.length : 0;
   if (matchRate < MIN_MATCH_RATE) return { code: "LOW_MATCH", matchRate };
 
-  const names = new Set(play.castList.map(({ name }) => name));
+  const names = new Set(play.castList.map(({ name }) => name.toUpperCase()));
   // The name the app gives a speaker can have no word in common with the printed one, or none may be printed
+  const isNames = (paragraph: string) => paragraph.replace("♪", "").split("&").every((name) => names.has(name.trim().toUpperCase()));
   const unplaced = transferHighlights(doc, script.words, alignment)
-    .filter(({ paragraph }) => !paragraph?.split(" & ").every((name) => names.has(name)))
+    .filter(({ paragraphs }) => !paragraphs.every(isNames))
     .map(({ text }) => text);
   return { matchRate, unplaced, ...collectCuts(script.units, script.lines) };
 }
@@ -154,8 +155,8 @@ function readPlay(play: Play) {
 
 interface Unplaced {
   text: string;
-  /** The whole paragraph, if all its words are in `text` */
-  paragraph?: string;
+  /** The whole paragraphs that `text` is in */
+  paragraphs: string[];
 }
 
 /** Mark what is cut in the lines of the play. Returns the highlighted text that has no place there. */
@@ -227,11 +228,10 @@ function transferHighlights(
       const { position } = doc.words[i];
       if (position < MAX_LABEL_WORDS && (play[next]?.isLabel || play[next - 1]?.isLabel)) last -= position + 1;
       if (last < first) continue;
-      const from = doc.words[first].start;
-      const isParagraph = doc.words[first].position === 0 && !doc.words[last + 1]?.position;
+      const [from, to] = [doc.words[first].start, doc.words[last].end];
       unplaced.push({
-        text: doc.text.slice(from, doc.words[last].end).replace(/\s+/g, " "),
-        paragraph: isParagraph ? doc.text.slice(from, doc.text.indexOf("\n", from)).trim() : undefined,
+        text: doc.text.slice(from, to).replace(/\s+/g, " "),
+        paragraphs: doc.text.slice(doc.text.lastIndexOf("\n", from) + 1, doc.text.indexOf("\n", to)).split("\n").filter((p) => p.trim()),
       });
     }
   }

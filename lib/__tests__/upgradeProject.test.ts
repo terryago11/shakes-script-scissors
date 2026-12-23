@@ -5,7 +5,7 @@ import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { PLAYS } from "@/lib/folger/FolgerClient";
-import { CHANGED_SPEECHES } from "@/lib/project/changedSpeeches";
+import { CHANGED_SINCE_2, CHANGED_SPEECHES } from "@/lib/project/changedSpeeches";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { SPEECHES_WITH_DIRECTIONS } from "@/lib/project/speechesWithDirections";
@@ -417,6 +417,58 @@ test("two directions that version 1 had as one go together when that one was cut
     assert.deepEqual(await shown(playId, lineId, { cutMap: { [old]: "cut" } }), []);
     assert.deepEqual(await shown(playId, lineId, { sdTextEdits: { [old]: "To both." } }), ["To both."]);
   }
+  // Version 1 printed the direction twice when the words after it were split
+  const speechSplits = { "sp-1160": { splitAtLineIndex: 8, splitAtWordOffset: 11 } };
+  assert.deepEqual(await shown("AYL", "ftln-1168", { speechSplits }), ["To Lords.", "To Orlando."]);
+  assert.deepEqual(await shown("AYL", "ftln-1168", { speechSplits, cutMap: { "ftln-1168:a:sd": "cut" } }), []);
+  assert.deepEqual(await shown("AYL", "ftln-1168", { speechSplits, sdTextEdits: { "ftln-1168:b:sd": "To both." } }), ["To both."]);
+});
+
+test("the minutes of a song go to the song where it has a heading now", opts, async () => {
+  for (const [playId, speechId, part] of [["WT", "sp-2196", "sp-2196:sn1"], ["Tim", "sp-0377-p0", "sp-0377-p0:sn7"]]) {
+    for (const version of [1, 2]) {
+      const { stageDurations } = openProject(playId, makeCut({ stageDurations: { [speechId]: 3, other: 1 } }), { version }).cuts[0];
+      assert.deepEqual(stageDurations, { [part]: 3, other: 1 });
+    }
+  }
+});
+
+test("a project saved by version 2 keeps its work on the words it was on", opts, async () => {
+  const openSecond = (playId: string, cut: Partial<Cut>) => openProject(playId, makeCut(cut), { version: 2 }).cuts[0];
+
+  // "[To Lords. To Orlando.] Support him by the arm. Give me your hand," is two parts now
+  const ayl = await loadPlay("AYL");
+  const orlando = openSecond("AYL", {
+    speechEdits: edits({ "sp-1160:sn8": [cutWords("ftln-1168", 24, 41), { type: "insert", lineId: "ftln-1168", offset: 24, text: "Come" }] }),
+    speechReassignments: { "sp-1160:sn8": ["#Jaques_AYL"] },
+    insertedSDs: { bell: { id: "bell", afterUnitId: "sp-1160:sn8", text: "Bell.", characters: [], stageType: "business" } },
+    sceneSubdivisions: { "AYL-a2-s7": [{ id: "half", afterUnitId: "sp-1160:sn8" }] },
+  });
+  const said = whatIsLeft(ayl, orlando, "sp-1160");
+  assert.equal(said.lines[1168], "Support him by the arm. Come,");
+  assert.deepEqual([said.speakers[1167], said.speakers[1168], said.speakers[1170]], ["#DukeSenior_AYL", "#Jaques_AYL", "#Jaques_AYL"]);
+  assert.deepEqual(said.unitIds.slice(said.unitIds.indexOf("bell") - 1).slice(0, 2), ["sp-1160:sn8:sn0", "bell"]);
+  assert.equal(orlando.sceneSubdivisions!["AYL-a2-s7"][0].afterUnitId, "sp-1160:sn8:sn0");
+
+  // Version 2 had this song of The Two Noble Kinsmen as one line. It could divide a speech more than once.
+  const tnk = await loadPlay("TNK");
+  const speechSplits = {
+    "sp-0034": { splitAtLineIndex: 0, splitAtWordOffset: 38 }, "sp-0034:s2": { splitAtLineIndex: 0, splitAtWordOffset: 40 },
+  };
+  const song = openSecond("TNK", {
+    speechSplits, cutMap: { "sp-0034:s2": "cut" }, speechEdits: edits({ "sp-0034:s2:s2": [cutWords("sp-0034-lb-0:b:b", 0, 6)] }),
+    speechReassignments: { "sp-0034:s2:s2": ["#Theseus_MND"] },
+  });
+  const sung = whatIsLeft(tnk, song, "sp-0034");
+  const uncut = whatIsLeft(tnk, makeCut(), "sp-0034");
+  assert.deepEqual(song.speechSplits, { "sp-0034": { splitAtLineIndex: 1 }, "sp-0034:s2": { splitAtLineIndex: 1, splitAtWordOffset: 7 } });
+  assert.equal(sung.lines[34], uncut.lines[34]);
+  assert.deepEqual([sung.lines[35], sung.lines[36], sung.lines[37]], [undefined, "hue;", uncut.lines[37]]);
+  assert.deepEqual([sung.speakers[34], sung.speakers[37]], [uncut.speakers[34], "#Theseus_MND"]);
+
+  // What did not change stays as it was saved
+  const { cutMap, speechSplits: kept } = openSecond("AYL", { cutMap: { "sp-0092": "cut" }, speechSplits: { "sp-0427": { splitAtLineIndex: 0, splitAtWordOffset: 0 } } });
+  assert.deepEqual([cutMap, kept], [{ "sp-0092": "cut" }, { "sp-0427": { splitAtLineIndex: 0, splitAtWordOffset: 0 } }]);
 });
 
 test("a word added at the end of a part stays there when a later split made the part shorter", opts, async () => {
@@ -528,6 +580,9 @@ test("the speeches with a direction inside are listed for old projects as the pl
       return [id, directions] as const;
     });
     assert.deepEqual(now, Object.fromEntries(listed.filter(([, directions]) => directions.length > 0)), playId);
+    for (const [id, { lines }] of Object.entries(CHANGED_SINCE_2[playId] ?? {})) {
+      assert.equal([lines].flat().at(-1), [CHANGED_SPEECHES[playId][id].lines].flat().at(-1), `${playId} ${id}`);
+    }
   }
 });
 

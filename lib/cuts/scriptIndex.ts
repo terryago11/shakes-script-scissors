@@ -36,7 +36,7 @@ export function buildSearchIndex(items: ScriptItem[], cut: Cut, isClean: boolean
 }
 
 const plain = (text: string) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase();
+  text.normalize("NFD").replace(/\p{M}/gu, "").replace(/(?<=[“‘([])\s+/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase();
 
 /** Where the words stand, as anybody types them: "'tis" finds "’Tis", and "unimproved" finds "unimprovèd". */
 export function findInScript(index: SearchEntry[], query: string): SearchEntry[] {

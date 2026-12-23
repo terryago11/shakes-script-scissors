@@ -175,6 +175,20 @@ test("a speaker's name takes no word from the speech before, and is not reported
   }
 });
 
+test("names that the app gave are not reported as missing, in capitals either", opts, async () => {
+  for (const [playId, name] of [["Ham", "LAERTES' FOLLOWERS"], ["AYL", "♪ FIRST LORD & SENIOR'S LORDS & JAQUES"]]) {
+    const real = await loadPlay(playId);
+    const paragraphs = await extractParagraphs(new File([new Uint8Array(await renderScriptDocx(real, makeCut(), "clean"))], "export.docx"));
+    const names = paragraphs.filter((p) => p.map((run) => run.text).join("").trim() === name);
+    assert.ok(names.length > 0, name);
+    for (const run of names.flat()) run.isHighlighted = true;
+    assert.deepEqual(parse(real, paragraphs).unplaced, []);
+    // New words right after the name are not in the play
+    paragraphs.splice(paragraphs.indexOf(names[0]) + 1, 0, [{ text: "Quite another thing that nobody wrote for any stage before today", isHighlighted: true }]);
+    assert.match(parse(real, paragraphs).unplaced.join(), /another thing that nobody wrote/);
+  }
+});
+
 test("the app's own Word export can be highlighted and imported", opts, async () => {
   const real = await loadPlay("Err");
   const scenes = real.acts.flatMap((act) => act.scenes);

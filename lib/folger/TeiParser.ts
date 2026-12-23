@@ -66,7 +66,7 @@ const CORRECTED_WORDS: Record<string, Record<string, [wrong: string, right: stri
  * Who speaks where the Folger names nobody, by the id of the first line. The text beside it says so:
  *   AYL 4.2  "The rest shall bear this burden": everyone there but the Second Lord, who sang what comes before
  *   AYL 5.4  "Whiles a wedlock hymn we sing", says Hymen
- *   Ham 4.5  a voice within, right after Laertes sent his followers out to keep the door
+ *   Ham 4.5  a voice within: Laertes sent his followers out earlier to keep the door
  *   Tmp 1.1  a confused noise within: the Mariners have just gone off, crying "All lost!"
  */
 const UNNAMED_SPEAKERS: Record<string, Record<string, string>> = {
@@ -138,6 +138,12 @@ export function parseTei(xml: string, playId: string): Play {
     // Who sings the next speech, as far as the text just before it says
     const noSong = { singers: [] as string[], isAnnounced: false, goesOn: false };
     let song = noSong;
+    // The heading above the next speech, or above a song that can go on in the next one
+    let heading: StageDirection | undefined;
+    const addHeading = (node: unknown, direction: Omit<StageDirection, "type" | "id">) => {
+      heading = { type: "stage", id: getAttr(node, "@_xml:id")!, ...direction };
+      units.push(heading);
+    };
     // Shared verse line chain: accumulates text of part="I" lines so part="F"/"I"+prev
     // fragments can be indented proportionally. Resets per scene (shared lines don't span scenes).
     const partCtx = { accumulatedText: "" };
@@ -147,11 +153,11 @@ export function parseTei(xml: string, playId: string): Play {
       if (tagName === "head") {
         // "EPILOGUE, spoken by Prospero."
         const directions = getChildren(child).filter((c) => getTagName(c) === "stage");
-        for (const stage of directions) units.push({ type: "stage", id: getAttr(stage, "@_xml:id")!, ...readDirections(stage)[0] });
+        for (const stage of directions) addHeading(stage, readDirections(stage)[0]);
       } else if (tagName === "label") {
         // <label>Song.</label>, which has an id of its own: those of the directions must not move. The lines are marked as sung
         const text = extractAllText(getChildren(child));
-        units.push({ type: "stage", id: getAttr(child, "@_xml:id")!, text, characters: [], stageType: "business" });
+        addHeading(child, { text, characters: [], stageType: "business" });
         song = /\bsong\b|\bsings\b/i.test(text) ? { ...noSong, singers: [ANYONE] } : noSong;
       } else if (tagName === "stage") {
         // "The rest shall bear this burden:" stands before words that name no speaker
@@ -172,6 +178,8 @@ export function parseTei(xml: string, playId: string): Play {
           const speechUnits = parseSpeech(child, playId, speechIndex, castList, isSung, partCtx);
           speechIndex++;
           units.push(...speechUnits);
+          if (heading?.heads && !isSung) heading = undefined;
+          if (heading) heading.heads = [...heading.heads ?? [], ...speechUnits.filter((unit) => unit.type === "speech").map(({ id }) => id)];
           const last = speechUnits.at(-1);
           if (isSung && last?.type === "speech" && last.lines.at(-1)?.isSong) {
             song = { singers: singers.length > 0 ? singers : speakers, isAnnounced: false, goesOn: true };
@@ -612,7 +620,8 @@ function parseSpeech(
       lines: [],
       lineCount: 0,
     };
-    if (deliveryNote) emptySpeech.deliveryNote = deliveryNote;
+    // A reply that is missing in the source: <gap reason="lost"/>
+    if (deliveryNote || containsTag(spChildren, "gap")) emptySpeech.deliveryNote = deliveryNote ?? "[…]";
     result.push(emptySpeech);
   }
 
@@ -974,7 +983,9 @@ type LinePart = string | { stage: unknown };
  * Put the directions of a line between the words they stand between. Two with no word between them are one.
  * @param tidy makes the text from the words as they are in the source
  */
-function placeDirections(line: Line, parts: LinePart[], tidy: (raw: string) => string) {
+function placeDirections(line: Line, all: LinePart[], tidy: (raw: string) => string) {
+  const parts = all.filter((part) => typeof part === "string" || extractAllText(getChildren(part.stage)));
+  if (parts.every((part) => typeof part === "string")) return;
   const first = parts.findIndex((part) => typeof part !== "string");
   const notes: Array<{ wordsBefore: string; note: StageNote }> = [];
   let words = ""; // all after the first direction

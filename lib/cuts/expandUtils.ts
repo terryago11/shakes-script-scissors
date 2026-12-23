@@ -23,6 +23,11 @@ export function continuedUnitId(unitId: string): string | null {
   return /^(.+):sn\d+$/.exec(unitId)?.[1] ?? null;
 }
 
+/** The id in the play of the speech that a unit is a part of */
+export function wholeSpeechId(unitId: string): string {
+  return unitId.replace(/(?::(?:s2|sn\d+))+$/, "");
+}
+
 /** Speeches and parts of speeches to try, in order, when an anchor names a unit that is not there. */
 function anchorFallbacks(unitId: string): string[] {
   const ids = [unitId]; // a speech that begins with its direction has only parts after it

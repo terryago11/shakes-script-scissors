@@ -29,13 +29,14 @@ test("Find looks in lines, names and directions, and points at the line", () => 
 });
 
 test("Find takes straight quotes for curly ones, and letters without accents for those with", () => {
-  const index = ["’Tis bitter cold", "Of unimprovèd mettle", "“Give me your ‘hand’”"].map((text) => ({ text, unitId: text, selector: "" }));
+  const index = ["’Tis bitter cold", "Of unimprovèd mettle", "“Give me your ‘hand’”", "“ O heavy lightness! ( he sighs)"].map((text) => ({ text, unitId: text, selector: "" }));
   const found = (query: string) => findInScript(index, query).map((e) => e.unitId);
   assert.deepEqual(found("'tis"), ["’Tis bitter cold"]);
   assert.deepEqual(found("’TIS "), ["’Tis bitter cold"]);
   assert.deepEqual(found("unimproved mettle"), ["Of unimprovèd mettle"]);
   assert.deepEqual(found("unimprovèd".normalize("NFD")), ["Of unimprovèd mettle"]);
   assert.deepEqual(found("\"give me your 'hand'\""), ["“Give me your ‘hand’”"]);
+  assert.deepEqual(found("\"O heavy lightness! (he"), ["“ O heavy lightness! ( he sighs)"], "the texts have spaces after opening marks");
   assert.deepEqual(found(" "), []);
 });
 
