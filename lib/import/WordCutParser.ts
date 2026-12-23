@@ -123,7 +123,8 @@ function readPlay(play: Play) {
   const words: ScriptWord[] = [];
   for (const source of play.acts.flatMap((act) => act.scenes.flatMap((scene) => scene.units))) {
     if (source.type === "speech") {
-      words.push(...wordsIn(source.speakerTag).map((w) => ({ ...w, isLabel: true })));
+      const label = `${source.speakerTag} ${source.deliveryNote ?? ""}`;
+      words.push(...wordsIn(label).map((w) => ({ ...w, isLabel: true })));
     }
     for (const unit of expandScene([source], NOTHING_CUT, play.castList)) {
       units.push(unit);

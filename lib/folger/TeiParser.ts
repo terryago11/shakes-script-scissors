@@ -309,8 +309,7 @@ function parseSpeech(
 
   const spChildren = getChildren(spNode);
   const speakerNode = findFirst(spChildren, "speaker");
-  // Start with verbatim speaker tag text
-  let speakerTagName = speakerNode
+  const speakerTagName = speakerNode
     ? extractAllText(getChildren(speakerNode)).trim()
     : characterId.replace(/^#/, "").toUpperCase();
 
@@ -354,16 +353,12 @@ function parseSpeech(
         const [entrance] = readDirections(child);
         result.push({ type: "stage", id: `${id}-entrance`, ...entrance, text: entrance.text.replace(/^,\s*/, "") });
       } else if (!hasAnyLines) {
-        // ── Pre-speech stage: absorb into speaker tag and capture delivery note ─
+        // ── Pre-speech stage: capture as delivery note ──────────────────────────
         // e.g. <stage type="location">, within</stage> → deliveryNote="[within]"
         const sdText = extractAllText(getChildren(child)).trim();
         if (sdText) {
           const noteText = sdText.startsWith(",") ? sdText.slice(1).trim() : sdText;
-          const formatted = `[${noteText}]`;
-          // Append to speakerTag so legacy/diagnostic uses still see it
-          speakerTagName += sdText.startsWith(",") ? `, ${formatted}` : ` ${formatted}`;
-          // Store separately for the UI to render inline after the character name
-          deliveryNote = (deliveryNote ? deliveryNote + " " : "") + formatted;
+          deliveryNote = `${deliveryNote ? `${deliveryNote} ` : ""}[${noteText}]`;
         }
       } else {
         // ── Mid-speech stage: split the speech here ─────────────────────────────

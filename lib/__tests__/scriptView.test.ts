@@ -33,6 +33,13 @@ test("a heading names whoever speaks now", () => {
   assert.equal(speech(cut, "s3").isContinuation, true);
 });
 
+test("a note beside the name of a group is printed once, and is no part of the name", { skip: skipWithoutTexts }, async () => {
+  const macbeth = await loadPlay("Mac");
+  const witches = buildSceneView(macbeth.acts[0].scenes[2], ORIGINAL_TEXT, macbeth.castList)
+    .find((i): i is ScriptSpeech => i.type === "speech" && i.id === "sp-0124")!;
+  assert.deepEqual([witches.speaker, witches.originalSpeaker, witches.deliveryNote], ["ALL", "ALL", "[dancing in a circle]"]);
+});
+
 test("side by side marks every kind of change, and only changes", () => {
   const changed = (cut: Cut) => pairViews(view(cut), view(ORIGINAL_TEXT)).filter((r) => r.isChanged).map((r) => r.key);
   assert.deepEqual(changed(makeCut()), []);

@@ -125,7 +125,8 @@ for (const [id, isOneParagraph] of [["Ham", true], ["Shr", false]] as const) {
       ...scene.units.flatMap((unit) => {
         if (unit.type === "stage") return [unit.text];
         const pieces = expandScene([unit], makeCut(), []).flatMap((u) => (u.type === "stage" ? [u.text] : u.lines.map((l) => mark(l.text))));
-        return isOneParagraph ? [`${unit.speakerTag}  ${pieces.join(" ")}`] : [unit.speakerTag, ...pieces];
+        const label = `${unit.speakerTag} ${unit.deliveryNote ?? ""}`;
+        return isOneParagraph ? [`${label} ${pieces.join(" ")}`] : [label, ...pieces];
       }),
     ]));
     const result = parse(real, paragraphs.map(runs));
