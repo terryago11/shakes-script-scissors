@@ -59,6 +59,7 @@ export default function RehearsalGroupings({
 
   // Show sub-scene toggle only when the active cut has director-defined subdivisions
   const hasSubdivisions = columnEntries?.some((e) => e.partCount > 1) ?? false;
+  const usesDirectorsParts = hasSubdivisions && rehearsalSubMode === "subscenes";
   const [actorSearch, setActorSearch] = useState("");
   const [collapsedActors, setCollapsedActors] = useState(new Set<string>());
 
@@ -123,7 +124,7 @@ export default function RehearsalGroupings({
   const bigScenes = longScenes.filter((ss) => countSpeakers(ss.sceneId) >= maxSpeakers * 0.8);
 
   // ── Build rehearsal blocks ────────────────────────────────────────────────────
-  const allSubScenes = divideScenes(rehearsalSubMode === "subscenes" ? "splits" : "entrances");
+  const allSubScenes = divideScenes(usesDirectorsParts ? "splits" : "entrances");
   const playingOrder = new Map(allSubScenes.map((ss, i) => [ss.id, i]));
   const blocks: RehearsalBlock[] = [
     ...buildRehearsalBlocks(allSubScenes.filter((ss) => !bigScenes.some((big) => big.sceneId === ss.sceneId)), {
@@ -313,8 +314,9 @@ export default function RehearsalGroupings({
         </div>
         <p className="text-xs text-stone-400 dark:text-stone-400 mb-1">
           {clusterMode === "actor"
-            ? "Scenes grouped by shared actors — reflects doubling. Scenes split at major entrances."
-            : "Scenes grouped by shared characters (including onstage non-speakers). Scenes split at major entrances."}
+            ? "Scenes grouped by shared actors — reflects doubling."
+            : "Scenes grouped by shared characters (including onstage non-speakers)."}{" "}
+          {usesDirectorsParts ? "Scenes divided into your parts." : "Scenes split at major entrances."}
         </p>
 
         {showHelp && (
@@ -325,6 +327,7 @@ export default function RehearsalGroupings({
               entrances (two or more characters entering at once after dialogue has already begun).
               This separates scenes that contain distinct dramatic units — for example, the mechanicals&apos;
               rehearsal and the lovers&apos; quarrel within a single act.
+              Once you have divided a scene yourself, you can choose Sub-scenes above to use your own parts instead.
             </p>
             <p>
               Sub-scenes are then grouped by <strong className="text-stone-600 dark:text-stone-300">cast overlap</strong> using
