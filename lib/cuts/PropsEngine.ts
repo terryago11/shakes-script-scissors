@@ -1,5 +1,6 @@
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
+import { buildSceneView } from "./scriptView";
 
 export interface PropReference {
   /** Matched keyword (lowercase) */
@@ -17,7 +18,7 @@ export interface PropReference {
   sceneId: string;
   actNum: number;
   sceneNum: number;
-  /** Scene-relative kept-line count at the point of this reference */
+  /** The number the script shows beside the line, or beside the last line before a direction */
   approxLine: number;
 }
 
@@ -108,78 +109,43 @@ function hasDemonstrativeContext(line: string, matchIndex: number): boolean {
   return /\b(this|the|thy|my|your|his|her|our|their|yon|yond)\s+\w*\s*$/i.test(before);
 }
 
+/** The props a text names, leaving out places that `accept` turns down. */
+function findProps(text: string, accept: (prop: string, index: number) => boolean = () => true): Set<string> {
+  return new Set(
+    [...text.matchAll(propPattern)]
+      .map((match) => ({ prop: canonicalize(match[1].toLowerCase()), index: match.index }))
+      .filter(({ prop, index }) => accept(prop, index))
+      .map(({ prop }) => prop)
+  );
+}
+
+/** Props named in what is left of the play after the cut. */
 export function scanProps(play: Play, cut: Cut): PropReference[] {
   const results: PropReference[] = [];
 
   for (const act of play.acts) {
-    const actNum = act.number ?? 0;
     for (const scene of act.scenes) {
-      const sceneNum = scene.number ?? 0;
+      const place = { sceneId: scene.id, actNum: act.number ?? 0, sceneNum: scene.number ?? 0 };
       let approxLine = 0;
 
-      for (const unit of scene.units) {
-        if (unit.type === "speech") {
-          if (cut.cutMap[unit.id] === "cut") continue;
-          approxLine += unit.lineCount;
-
-          // Scan speech lines for dialogue-embedded prop references
-          for (const line of unit.lines) {
-            const lineText = line.text;
-            if (!lineText) continue;
-            propPattern.lastIndex = 0;
-            const matchedInLine = new Set<string>();
-            let m: RegExpExecArray | null;
-            while ((m = propPattern.exec(lineText)) !== null) {
-              const keyword = m[1].toLowerCase();
-              const base = canonicalize(keyword);
-              if (matchedInLine.has(base)) continue;
-              // Only include if there's a physical-use signal on the same line
-              if (SPEECH_EXCLUDED.has(base)) continue;
-              const hasVerb = actionVerbPattern.test(lineText);
-              const hasDem = hasDemonstrativeContext(lineText, m.index);
-              if (hasVerb || hasDem) {
-                matchedInLine.add(base);
-                results.push({
-                  prop: base,
-                  source: "speech",
-                  confidence: hasVerb ? "high" : "low",
-                  sdText: "",
-                  sdId: "",
-                  lineText,
-                  lineId: line.id,
-                  characterName: unit.characterName,
-                  sceneId: scene.id,
-                  actNum,
-                  sceneNum,
-                  approxLine,
-                });
-              }
-            }
-          }
-        } else if (unit.type === "stage") {
-          if (cut.cutMap[unit.id] === "cut") continue;
-          // Reset regex lastIndex before exec loop
-          propPattern.lastIndex = 0;
-          const matched = new Set<string>();
-          let m: RegExpExecArray | null;
-          while ((m = propPattern.exec(unit.text)) !== null) {
-            // Normalise to singular base form for grouping
-            const keyword = m[1].toLowerCase();
-            const base = canonicalize(keyword);
-            // Use first matching keyword in the list for canonical form (singular)
-            if (!matched.has(base)) {
-              matched.add(base);
+      for (const item of buildSceneView(scene, cut, play.castList)) {
+        if (item.type === "speech") {
+          for (const { line, text, originalNumber } of item.lines) {
+            approxLine = originalNumber ?? approxLine;
+            // Only include if there's a physical-use signal on the same line
+            const hasVerb = actionVerbPattern.test(text);
+            const props = findProps(text, (prop, index) =>
+              !SPEECH_EXCLUDED.has(prop) && (hasVerb || hasDemonstrativeContext(text, index)));
+            for (const prop of props) {
               results.push({
-                prop: base,
-                source: "sd",
-                sdText: unit.text,
-                sdId: unit.id,
-                sceneId: scene.id,
-                actNum,
-                sceneNum,
-                approxLine,
+                ...place, prop, source: "speech", confidence: hasVerb ? "high" : "low",
+                sdText: "", sdId: "", lineText: text, lineId: line.id, characterName: item.speaker, approxLine,
               });
             }
+          }
+        } else if (item.type === "stage" && item.resolved.status === "kept") {
+          for (const prop of findProps(item.text)) {
+            results.push({ ...place, prop, source: "sd", sdText: item.text, sdId: item.id, approxLine });
           }
         }
       }

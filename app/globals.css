@@ -1,7 +1,13 @@
 @import "tailwindcss";
 
-/* Enable class-based dark mode — Tailwind v4 syntax */
-@custom-variant dark (&:where(.dark, .dark *));
+/* Class-based dark mode, on screen only: paper always gets the light colours */
+@custom-variant dark {
+  @media screen {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --font-serif: Georgia, Cambria, "Times New Roman", Times, serif;
@@ -124,9 +130,8 @@ html.renaissance textarea {
   border: 2px solid #6b3f1e !important;
 }
 
-/* Text justification: period column setting */
-html.renaissance p,
-html.renaissance .text-sm {
+/* Text justification: period column setting. On the body, so that whatever is centred or at the right stays there. */
+html.renaissance body {
   text-align: justify;
 }
 
@@ -136,8 +141,8 @@ html.renaissance em {
   color: #5c2010;
 }
 
-/* Ornamental section separators */
-html.renaissance .border-t::before {
+/* Ornamental section separators. Only on empty rules: elsewhere it pushes the content aside. */
+html.renaissance .border-t:empty::before {
   content: "❧ ";
   color: #8b1a1a;
   font-size: 0.85em;

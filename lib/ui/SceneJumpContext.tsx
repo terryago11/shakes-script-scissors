@@ -13,7 +13,7 @@ interface SceneJumpContextValue {
   activeSceneId: string;
   setActiveSceneId: (id: string) => void;
   jumpToScene: (sceneId: string) => void;
-  /** True while a programmatic scroll is in progress — suppress observer updates */
+  /** True from a jump until its scroll event. The scene jumped to may be too near the end to reach the top. */
   jumpingRef: React.RefObject<boolean>;
   /** Currently focused scene (show only this scene) */
   focusedSceneId: string | null;
@@ -42,14 +42,11 @@ export function SceneJumpProvider({ children }: { children: React.ReactNode }) {
   const [focusedSceneId, setFocusedSceneId] = useState<string | null>(null);
   const [hiddenSceneIds, setHiddenSceneIds] = useState<Set<string>>(new Set());
   const jumpingRef = useRef<boolean>(false);
-  const jumpTimeout = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const jumpToScene = useCallback((sceneId: string) => {
-    jumpingRef.current = true;
-    clearTimeout(jumpTimeout.current);
-    jumpTimeout.current = setTimeout(() => { jumpingRef.current = false; }, 900);
-    const el = document.getElementById(`scene-${sceneId}`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    const from = window.scrollY;
+    document.getElementById(`scene-${sceneId}`)?.scrollIntoView({ block: "start" });
+    jumpingRef.current = window.scrollY !== from;
   }, []);
 
   return (

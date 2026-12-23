@@ -12,6 +12,10 @@
 
 A tool for directors and dramaturgs to cut Shakespeare scripts for production. Load any of the 38 Folger texts of Shakespeare plays, edit (cut, insert, change speech titles, etc.), track before/after line/word counts and estimated running time, manage multiple cut versions, handle double-casting, generate export actor cue scripts, and see charts and stats on your cut — all from the app with no account required.
 
+<p align="center">
+  <img src="docs/demo.gif" width="800" alt="A 20-second clip: open Hamlet, cut lines and a whole speech, watch the line count and running time fall, and find the smallest cast" />
+</p>
+
 > **Entirely vibe-coded with [Claude Code](https://claude.ai/code).** Every line of code in this project was written by Claude — no manual coding, just conversation and iteration.
 
 ---
@@ -25,8 +29,8 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 | Platform | File to download |
 |----------|-----------------|
 | macOS (Apple Silicon — M1/M2/M3/M4) | `ShakesScriptScissors-<version>-arm64.dmg` |
-| macOS (Intel) | `ShakesScriptScissors-<version>-x64.dmg` |
-| Windows | `ShakesScriptScissors Setup <version>.exe` |
+| macOS (Intel) | `ShakesScriptScissors-<version>.dmg` |
+| Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux (**untested**) | `ShakesScriptScissors-<version>.AppImage` |
 
 ### macOS
@@ -36,7 +40,7 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 ### Windows
 1. Run the `.exe` installer. An install wizard will guide you through the setup and create desktop and Start Menu shortcuts.
 2. **First launch only**: Windows SmartScreen may show a warning. Click **More info** → **Run anyway**.
-3. **File association**: `.sss.json` project files are associated with the app — you can double-click them to open directly.
+3. To open a `.sss.json` project file, start the app and click **Open Project**.
 4. To uninstall: **Settings → Apps → Apps & features → ShakesScriptScissors → Uninstall**.
 
 ### Linux
@@ -49,7 +53,7 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 
 The desktop app runs the same Next.js server locally — no internet connection required after install (play texts are bundled). Authentication is disabled in the desktop build; the play selector opens directly.
 
-**Network access prompts**: The app may ask for local and/or remote network access on first launch — click **Allow**. The local prompt is for the built-in Next.js server (`localhost`); the remote prompt is for fetching play texts from dracor.org. Both are required.
+**Network access**: The built-in server answers only to your own computer (`localhost`). The app uses the internet only to check for new versions. If your computer still asks about network access on first launch, click **Allow**.
 
 ---
 
@@ -87,16 +91,24 @@ npm run dev
 # → http://localhost:3000
 ```
 
+The dev server only works on the computer it runs on. To let a team use the app, build and start it instead, with a password (see [Authentication](#authentication)):
+
+```bash
+npm run build   # once, and after every update
+npm start       # → http://localhost:3000, and the network address it prints
+```
+
 ---
 
 ## Scripts
 
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Start dev server at http://localhost:3000 |
+| `npm run dev` | Start dev server at http://localhost:3000, for this computer only |
 | `npm run build` | Production build |
+| `npm start` | Start the production build at http://localhost:3000, also for other computers on the network |
 | `npm run lint` | ESLint check |
-| `npm run validate` | Parse all 37 local TEI files and report line/character counts |
+| `npm run validate` | Check the text of all 38 plays and report line and character counts |
 | `npx tsc --noEmit` | TypeScript type check |
 
 ---
@@ -122,10 +134,10 @@ git commit -m "chore: update DraCor submodule"
 **The Two Noble Kinsmen (Folger source)** — re-download and re-normalize whenever the Folger Digital Texts are updated:
 
 ```bash
-curl -o /tmp/TNK-raw.xml https://www.folgerdigitaltexts.org/download/xml/TNK.xml
-python3 scripts/normalize-folger-tei.py /tmp/TNK-raw.xml shakedracor/tei/the-two-noble-kinsmen.xml
-cd shakedracor && git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from Folger" && cd ..
-git add shakedracor && git commit -m "chore: update TNK submodule ref"
+curl -L -o /tmp/TNK.zip https://flgr.sh/txtfssTNKxml
+unzip -o /tmp/TNK.zip -d /tmp/TNK_extracted
+python3 scripts/normalize-folger-tei.py /tmp/TNK_extracted/the-two-noble-kinsmen_XML_FolgerShakespeare/TNK.xml tei/the-two-noble-kinsmen.xml
+git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from Folger"
 ```
 
 Both updates should be done together whenever play texts are refreshed.
@@ -142,13 +154,13 @@ By default the app requires a team password at login (set via `SESSION_SECRET` a
 AUTH_DISABLED=true
 ```
 
-This bypasses the login gate and is safe when only running on `localhost`. Do **not** set this if the app is reachable from the network or hosted publicly — anyone could then access your projects.
+This bypasses the login gate and is safe when only running on `localhost`. Do **not** set this if the app is reachable from the network or hosted publicly — anyone could then use it. (Nobody sees your projects that way: they stay in your own browser.)
 
 ---
 
 ## Known Limitations
 
-**Song/dance duration is show-level only** — extra minutes assigned to a song or dance SD (via `+ time` in the script view) are added to the total show running time and each scene's duration in the Scenes & Pauses dashboard. They are *not* attributed to individual characters in the per-character stage-time panel, because on-stage tracking is driven by entrance/exit stage directions only and many Shakespeare scenes lack explicit entrance SDs. Treat song/dance durations as a show-level time budget.
+**Song/dance duration is show-level only** — extra minutes assigned to a song or dance SD (via `+ time` in Dashboard → Scenes & Pauses) are added to the total show running time and each scene's duration in the Scenes & Pauses dashboard. They are *not* attributed to individual characters in the per-character stage-time panel, because the text does not say who takes part in them. Treat song/dance durations as a show-level time budget.
 
 ---
 
@@ -157,3 +169,5 @@ This bypasses the login gate and is safe when only running on `localhost`. Do **
 See [`CLAUDE.md`](./CLAUDE.md) for architecture overview, data flow, type system, and development conventions.
 
 Play text licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (DraCor / Folger Editions). *The Two Noble Kinsmen* from Folger Digital Texts is licensed under [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/).
+
+The 1602 theme uses the fonts IM Fell English and IM Fell English SC (Igino Marini) and UnifrakturMaguntia (j. 'mach' wust and Peter Wiegel). They come with the app under the [SIL Open Font License 1.1](https://openfontlicense.org/).

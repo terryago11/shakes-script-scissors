@@ -21,7 +21,7 @@ const ROOT = join(__dir, '..');
 // API, then parse the embedded window.__SCRIPT__ JSON.
 
 const BASE = 'http://localhost:3000';
-const PASSWORD = 'shakeitup2026';
+const PASSWORD = process.env.APP_PASSWORD ?? ''; // never write a password into this file
 
 async function loginAndGetCookie() {
   const r = await fetch(`${BASE}/api/auth/login`, {

@@ -1,21 +1,25 @@
 "use client";
 
-import { useEffect, use, useRef, useState } from "react";
+import { useEffect, useEffectEvent, use, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { useProject, loadProjectFromStorage } from "@/lib/project/ProjectStore";
-import { exportProject, exportScriptHtml } from "@/lib/project/projectIO";
-import type { Cut } from "@/types/project";
-import type { Play } from "@/types/play";
+import { useProject } from "@/lib/project/ProjectStore";
+import { exportScriptHtml } from "@/lib/project/projectIO";
+import { damagedProjectTitle, exportStoredProjects, loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
+import type { Cut, Project } from "@/types/project";
 import SettingsModal from "@/components/SettingsModal/SettingsModal";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import { SceneJumpProvider, useSceneJump } from "@/lib/ui/SceneJumpContext";
 import { EditModeProvider, useEditMode, type EditTool } from "@/lib/ui/EditModeContext";
 import { EditNavProvider, useEditNav } from "@/lib/ui/EditNavContext";
+import { downloadExport } from "@/lib/ui/download";
+import { useAskBeforeUnload } from "@/lib/ui/useAskBeforeUnload";
 import { MetricProvider } from "@/lib/ui/MetricContext";
 import { ViewModeProvider, useViewMode, type ViewMode } from "@/lib/ui/ViewModeContext";
 import { SearchProvider, useSearch } from "@/lib/ui/SearchContext";
 import { AuditionModeProvider, useAuditionMode } from "@/lib/ui/AuditionModeContext";
+import { fetchPlay } from "@/lib/ui/usePlay";
+import { keepPlace } from "@/lib/ui/scriptPlace";
 
 // ─── Nav icons ────────────────────────────────────────────────────────────────
 
@@ -84,15 +88,41 @@ export default function ProjectLayout({
   const router = useRouter();
   const { project, activeCut, loadProject, dispatch } = useProject();
   const pathname = usePathname();
+  const [problem, setProblem] = useState<"missing" | "damaged" | null>(null);
 
   useEffect(() => {
     if (!project || project.id !== projectId) {
       const stored = loadProjectFromStorage(projectId);
       if (stored) loadProject(stored);
+      else setProblem(readStoredText(projectId) === null ? "missing" : "damaged");
     }
   }, [projectId, project, loadProject]);
 
   if (!project || project.id !== projectId) {
+    if (problem) {
+      return (
+        <div className="max-w-md mx-auto px-6 py-24 text-center text-sm text-stone-500 dark:text-stone-400">
+          <h1 className="mb-2 text-lg font-semibold text-stone-800 dark:text-stone-100">
+            {problem === "missing" ? "This project is not in this app" : damagedProjectTitle(projectId)}
+          </h1>
+          <p className="mb-6">
+            {problem === "missing"
+              ? "A project stays in the browser or desktop app it was made in, until that app’s data is cleared. If you have a backup file (.sss.json), open it from the home page."
+              : "What is stored for it cannot be read. If you have a backup file (.sss.json), open it from the home page."}
+          </p>
+          <div className="flex justify-center items-center gap-3">
+            <Link href="/" className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-medium transition-colors">
+              Go to the home page
+            </Link>
+            {problem === "damaged" && (
+              <button onClick={() => exportStoredProjects([projectId])} className="px-3 py-2 underline hover:text-stone-800 dark:hover:text-stone-200">
+                Download the damaged data
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex items-center justify-center min-h-screen text-stone-400 dark:text-stone-400">
         Loading project…
@@ -152,53 +182,52 @@ function ProjectNav({
   pathname,
   dispatch,
 }: {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  project: any;
+  project: Project;
   activeCut: Cut | null;
   projectId: string;
   isScriptPage: boolean;
   isCastingPage: boolean;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  router: any;
+  router: ReturnType<typeof useRouter>;
   pathname: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  dispatch: React.Dispatch<any>;
+  dispatch: ReturnType<typeof useProject>["dispatch"];
 }) {
   const { activeTool, setActiveTool } = useEditMode();
   const { showLineNumbers } = useViewMode();
   const audition = useAuditionMode();
-  // Destructure stable setter refs so the nav-guard effect dep array stays narrow.
-  const { on: auditionOn, dirty: auditionDirty, setOn, setDraft, setDirty, setPendingExitHref } = audition;
   const isDashboard = pathname.startsWith(`/projects/${projectId}/dashboard`);
 
-  // Audition Mode nav guard: when on, intercept clicks on nav <a> tags and confirm if dirty.
+  // Auditions: ask before closing the page, a link, or the browser's Back button drops unsaved changes
+  const hasUnsavedDraft = audition.draft !== null && audition.dirty;
+  useAskBeforeUnload(hasUnsavedDraft);
+  const askToLeave = useEffectEvent(audition.requestLeave);
   useEffect(() => {
-    if (!auditionOn) return;
+    if (!hasUnsavedDraft) return;
     function handleClick(e: MouseEvent) {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      const link = target.closest("a[href]");
-      if (!link) return;
-      const href = link.getAttribute("href") ?? "";
+      const href = (e.target as HTMLElement | null)?.closest("a[href]")?.getAttribute("href") ?? "";
       if (!href.startsWith(`/projects/${projectId}`) && href !== "/") return;
-      // Allow navigation to the casting page itself
       if (href === `/projects/${projectId}/casting`) return;
-      if (auditionDirty) {
-        e.preventDefault();
-        e.stopPropagation();
-        setPendingExitHref(href);
-        return;
-      }
-      setOn(false);
-      setDraft(null);
-      setDirty(false);
+      e.preventDefault();
+      e.stopPropagation();
+      askToLeave(() => router.push(href));
     }
+    function handleHistory(e: NavigateEvent) {
+      if (e.navigationType !== "traverse" || !e.cancelable) return;
+      e.preventDefault();
+      askToLeave(() => window.navigation.traverseTo(e.destination.key));
+    }
+    // Browsers from before 2026 may lack the Navigation API; there, Back leaves without asking
+    const navigation = "navigation" in window ? window.navigation : undefined;
     document.addEventListener("click", handleClick, true);
-    return () => document.removeEventListener("click", handleClick, true);
-  }, [auditionOn, auditionDirty, projectId, setOn, setDraft, setDirty, setPendingExitHref]);
+    navigation?.addEventListener("navigate", handleHistory);
+    return () => {
+      document.removeEventListener("click", handleClick, true);
+      navigation?.removeEventListener("navigate", handleHistory);
+    };
+  }, [hasUnsavedDraft, projectId, router]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportingHtml, setExportingHtml] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const [showSaveReminder, setShowSaveReminder] = useState(false);
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
@@ -214,7 +243,7 @@ function ProjectNav({
   }, [hamburgerOpen]);
 
   // Trigger easter egg whenever the Cut tool is exited (any exit path)
-  // Also show save reminder whenever any edit tool is exited back to "none"
+  // Also show save reminder whenever any edit tool is exited back to "none", until the next tool is picked
   const prevActiveTool = useRef<EditTool>("none");
   useEffect(() => {
     const prev = prevActiveTool.current;
@@ -222,79 +251,37 @@ function ProjectNav({
     if (prev === "cut" && activeTool !== "cut") {
       setEasterEggVisible(true);
     }
-    if (prev !== "none" && activeTool === "none") {
-      setShowSaveReminder(true);
-      const timer = setTimeout(() => setShowSaveReminder(false), 8000);
-      return () => clearTimeout(timer);
-    }
+    const left = prev !== "none" && activeTool === "none";
+    setShowSaveReminder(left);
+    if (!left) return;
+    const timer = setTimeout(() => setShowSaveReminder(false), 8000);
+    return () => clearTimeout(timer);
   }, [activeTool]);
 
-  function handleSettingsSave(updates: {
-    name?: string;
-    wordsPerMinute?: number;
-    quickChangeThresholdMinutes?: number;
-    rehearsalMinBlockMinutes?: number;
-    rehearsalMaxBlockMinutes?: number;
-    minActorStageTimeMinutes?: number;
-  }) {
-    if (updates.name !== undefined) {
-      dispatch({ type: "RENAME_PROJECT", name: updates.name });
-    }
-    const { wordsPerMinute, quickChangeThresholdMinutes, rehearsalMinBlockMinutes, rehearsalMaxBlockMinutes, minActorStageTimeMinutes } = updates;
-    if (wordsPerMinute !== undefined || quickChangeThresholdMinutes !== undefined ||
-        rehearsalMinBlockMinutes !== undefined || rehearsalMaxBlockMinutes !== undefined ||
-        minActorStageTimeMinutes !== undefined) {
-      dispatch({
-        type: "UPDATE_SETTINGS",
-        settings: {
-          ...(wordsPerMinute !== undefined ? { wordsPerMinute } : {}),
-          ...(quickChangeThresholdMinutes !== undefined ? { quickChangeThresholdMinutes } : {}),
-          ...(rehearsalMinBlockMinutes !== undefined ? { rehearsalMinBlockMinutes } : {}),
-          ...(rehearsalMaxBlockMinutes !== undefined ? { rehearsalMaxBlockMinutes } : {}),
-          ...(minActorStageTimeMinutes !== undefined ? { minActorStageTimeMinutes } : {}),
-        },
-      });
-    }
-  }
-
-  function handleExportJson() {
-    exportProject(project);
-  }
-
-  async function handleExportHtml() {
+  async function handleExportHtml(project: Project) {
     if (!activeCut) return;
     setExportingHtml(true);
+    setExportMessage(null);
     try {
-      const r = await fetch(`/api/play/${project.playId}`);
-      const play: Play = await r.json();
+      const play = await fetchPlay(project.playId);
       exportScriptHtml(play, activeCut, project.name, project.actors, project.assignments);
+    } catch (e) {
+      setExportMessage(`The HTML script was not exported. ${(e as Error).message}`);
     } finally {
       setExportingHtml(false);
     }
   }
 
-  async function handleExportDocx(viewMode: "clean" | "standard") {
+  async function handleExportDocx(project: Project, viewMode: "clean" | "standard") {
     if (!activeCut) return;
     setExportingDocx(true);
+    setExportMessage(null);
     try {
-      const r = await fetch(`/api/play/${project.playId}`);
-      const play: Play = await r.json();
-      const res = await fetch("/api/export/script-docx", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ play, cut: activeCut, viewMode, projectName: project.name || project.playTitle, showLineNumbers }),
+      await downloadExport("script-docx", {
+        playId: project.playId, cut: activeCut, viewMode, projectName: project.name, showLineNumbers,
       });
-      if (!res.ok) throw new Error("Export failed");
-      const blob = await res.blob();
-      const cdHeader = res.headers.get("Content-Disposition") ?? "";
-      const match = cdHeader.match(/filename\*=UTF-8''(.+)/);
-      const filename = match ? decodeURIComponent(match[1]) : `script_${viewMode}.docx`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+    } catch (e) {
+      setExportMessage(`The Word script was not exported. ${(e as Error).message}`);
     } finally {
       setExportingDocx(false);
     }
@@ -482,9 +469,7 @@ function ProjectNav({
         {settingsOpen && (
           <SettingsModal
             project={project}
-            onSave={handleSettingsSave}
             onClose={() => setSettingsOpen(false)}
-            onExportJson={handleExportJson}
             onExportHtml={handleExportHtml}
             exportingHtml={exportingHtml}
             onExportDocx={handleExportDocx}
@@ -499,34 +484,26 @@ function ProjectNav({
       )}
 
       {/* Auditions overlay — covers entire header when auditions are on (casting page only) */}
-      {isCastingPage && audition.on && (
+      {isCastingPage && audition.draft && (
         <div className="absolute inset-0 bg-blue-600 dark:bg-blue-800 border-b border-blue-700 dark:border-blue-900 z-10 flex items-center gap-3 px-4 overflow-x-auto">
           <span className="font-semibold text-white shrink-0 text-sm">Auditions</span>
-          {audition.draft && (
-            <span className="text-blue-200 text-xs shrink-0">
-              {audition.draft.order} · {audition.draft.name}
-            </span>
-          )}
-          {audition.pendingExitHref !== null ? (
+          <span className="text-blue-200 text-xs shrink-0">
+            {audition.draft.order} · {audition.draft.name}
+          </span>
+          {audition.leaveQuestion ? (
             <>
               <span className="text-white text-xs flex-1 whitespace-nowrap">
-                Lose unsaved changes to &ldquo;{audition.draft?.name}&rdquo;?
+                Lose unsaved changes to &ldquo;{audition.draft.name}&rdquo;?
               </span>
               <button
-                onClick={() => {
-                  const href = audition.pendingExitHref!;
-                  audition.setOn(false);
-                  audition.setDraft(null);
-                  audition.setDirty(false);
-                  audition.setPendingExitHref(null);
-                  if (href) router.push(href);
-                }}
+                onClick={audition.leaveQuestion.confirm}
                 className="text-xs px-2.5 py-1 rounded border border-red-400 bg-red-500 hover:bg-red-400 transition-colors shrink-0 text-white"
               >
                 Yes, exit
               </button>
               <button
-                onClick={() => audition.setPendingExitHref(null)}
+                key="stay" // so that the button just pressed becomes Cancel, and a second press loses nothing
+                onClick={audition.leaveQuestion.cancel}
                 className="text-xs px-2.5 py-1 rounded border border-blue-300 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
               >
                 Cancel
@@ -538,15 +515,8 @@ function ProjectNav({
                 Use &ldquo;Update Option&rdquo; to save casting changes to this option.
               </span>
               <button
-                onClick={() => {
-                  if (audition.dirty) {
-                    audition.setPendingExitHref("");
-                    return;
-                  }
-                  audition.setOn(false);
-                  audition.setDraft(null);
-                  audition.setDirty(false);
-                }}
+                key="stay"
+                onClick={() => audition.requestLeave()}
                 className="text-xs px-2.5 py-1 rounded border border-blue-400 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
               >
                 Exit Auditions ×
@@ -570,6 +540,17 @@ function ProjectNav({
           <button
             onClick={() => setShowSaveReminder(false)}
             className="ml-1 text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200 transition-colors text-base leading-none"
+            aria-label="Dismiss"
+          >✕</button>
+        </div>
+      )}
+
+      {exportMessage && (
+        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg border border-red-300 bg-red-50 text-red-800 shadow-lg dark:border-red-700 dark:bg-red-950/90 dark:text-red-200 text-sm">
+          <span>{exportMessage}</span>
+          <button
+            onClick={() => setExportMessage(null)}
+            className="ml-1 text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-200 transition-colors text-base leading-none"
             aria-label="Dismiss"
           >✕</button>
         </div>
@@ -623,7 +604,7 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
           {modeOptions.map(({ value, icon, label, desc }) => (
             <button
               key={value}
-              onClick={() => { setViewMode(value); router.push(`/projects/${projectId}`); setOpen(false); }}
+              onClick={() => { keepPlace(() => setViewMode(value)); router.push(`/projects/${projectId}`); setOpen(false); }}
               className={`w-full text-left px-3 py-2 text-sm transition-colors flex items-start gap-2 ${
                 viewMode === value ? "text-amber-800 bg-amber-50 dark:text-amber-300 dark:bg-amber-900/30" : "text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-800"
               }`}
@@ -640,7 +621,7 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
           ))}
           <div className="border-t border-stone-100 dark:border-stone-800 my-1" />
           <button
-            onClick={() => setShowLineNumbers(!showLineNumbers)}
+            onClick={() => keepPlace(() => setShowLineNumbers(!showLineNumbers))}
             className={`w-full text-left px-3 py-2 text-sm transition-colors flex items-center gap-2 ${
               showLineNumbers ? "text-amber-800 bg-amber-50 dark:text-amber-300 dark:bg-amber-900/30" : "text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-800"
             }`}
@@ -658,26 +639,14 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
 }
 
 function NavAuditionModeButton() {
-  const { on, setOn, setDraft, setDirty } = useAuditionMode();
-  const { project } = useProject();
+  const { draft, enter } = useAuditionMode();
 
   // When auditions are on the overlay (absolute inset-0) covers the header — this button is hidden.
-  if (on) return null;
+  if (draft) return null;
 
   return (
     <button
-      onClick={() => {
-        setOn(true);
-        // Auto-select active option (or first) when entering auditions
-        const options = project?.castOptions ?? [];
-        if (options.length > 0) {
-          const activeOpt = project?.activeCastOptionId
-            ? options.find((o) => o.id === project.activeCastOptionId) ?? options[0]
-            : options[0];
-          setDraft({ ...activeOpt, assignments: (project?.assignments ?? []).map((a) => ({ ...a })) });
-        }
-        setDirty(false);
-      }}
+      onClick={enter}
       className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:border-blue-300 dark:hover:border-blue-800 hover:text-blue-700 dark:hover:text-blue-400 transition-colors shrink-0"
       title="Auditions — compare and manage cast options"
     >
@@ -693,13 +662,14 @@ function NavEditModeButton({ onActivated }: { onActivated?: () => void }) {
   return (
     <button
       onClick={() => {
-        // Clean view is read-only; switch to standard before entering edit mode
-        if (viewMode === "clean") setViewMode("standard");
-        setActiveTool("cut");
+        keepPlace(() => {
+          setViewMode("standard"); // the other views are read-only
+          setActiveTool("cut");
+        });
         onActivated?.();
       }}
       className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800 hover:text-amber-700 dark:hover:text-amber-400 transition-colors shrink-0"
-      title={viewMode === "clean" ? "Enter edit mode (will switch to Standard view)" : "Enter edit mode"}
+      title={viewMode === "standard" ? "Enter edit mode" : "Enter edit mode (will switch to Standard view)"}
     >
       ✎ Edit
     </button>
@@ -713,33 +683,28 @@ const CUT_GUIDE = (
     <p><strong className="text-stone-200">Understand before you cut.</strong> Never remove a line you don&apos;t understand. Ask why the playwright put it there. What function does it serve in the story? If you don&apos;t know why it&apos;s there, you can&apos;t plan around its absence.</p>
     <p><strong className="text-stone-200">The Jenga principle.</strong> Every element in the play is there for a reason. Cutting one piece can destabilize the structure scenes later — callbacks, setups, rhythms, and character arcs can all depend on what seems like a throwaway line.</p>
     <p><strong className="text-stone-200">Know what you lose.</strong> A cut that saves five minutes may remove texture, thematic resonance, or a setup for a later payoff. Cuts must be justified — and you should be clear about what the production gains and loses.</p>
-    <p><strong className="text-stone-200">No single right answer.</strong> Different directors cut the same play very differently. Your cut reflects your production&apos;s interpretation. The Dashboard&apos;s Line Count and Time tabs help you track the impact as you go.</p>
+    <p><strong className="text-stone-200">No single right answer.</strong> Different directors cut the same play very differently. Your cut reflects your production&apos;s interpretation. Lines, Words and Time at the top of the Dashboard help you track the impact as you go.</p>
     <p><strong className="text-stone-200">Copyright.</strong> Shakespeare is public domain. For plays from the last ~80 years, cutting may require permission from the rights holder.</p>
     <p className="text-stone-500 italic">— adapted from Toby Malone &amp; Aili Huber, <em>Cutting Plays for Performance</em> (Routledge, 2022)</p>
   </div>
 );
 
 const TOOL_CONFIG: Record<Exclude<EditTool, "none">, { icon: string; label: string; desc: string; guide?: React.ReactNode }> = {
-  cut:      { icon: "✂\uFE0E",  label: "Cut",          desc: "Drag to select text — release to cut. Spans speeches freely.", guide: CUT_GUIDE },
+  cut:      { icon: "✂\uFE0E",  label: "Cut",          desc: "Drag to select text — release to cut. Spans speeches freely. On a touch screen, select text and then tap ✂ Cut selection. Use ✂ cut beside a name to cut the whole speech.", guide: CUT_GUIDE },
   insert:   { icon: "+",        label: "Insert",        desc: "Click between units to insert custom text, or click anywhere within a line to insert a word." },
   restore:  { icon: "↺",        label: "Restore",       desc: "Click ↩ on any speech to restore it. Use ↩ restore all on any scene header to restore every cut in that scene at once." },
   "edit-sds": { icon: "⊕",     label: "Edit SDs",      desc: "Edit character lists on entrance/exit SDs, sync exits/entrances, and insert new stage directions between units." },
   reassign: { icon: "⇄",        label: "Reassign",      desc: "Click a character name to reassign that speech to another character." },
-  split:    { icon: "⌥",        label: "Split/Indent",  desc: "Click anywhere within a line to split at a word, or click ✂ between lines for a clean split. Use ⇤/⊕ buttons on first/last lines of a speech to toggle shared-verse indentation." },
+  split:    { icon: "⌥",        label: "Split/Indent",  desc: "Click the word that the second part should begin with, or click ✂ to split between two lines. Use ⇤/⊕ buttons on first/last lines of a speech to toggle shared-verse indentation." },
   "song-dance": { icon: "♪⊛",  label: "Song/Dance",    desc: "Toggle ♪ song / ⊛ dance flags on existing stage directions. Click any line to toggle it as a sung line." },
 };
 
 function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setActiveTool: (t: EditTool) => void }) {
   const { dispatch, canUndo, canRedo } = useProject();
-  const { editIndex, editIndexIdx, navigateEdit } = useEditNav();
+  const { editCount, currentIndex, navigateEdit } = useEditNav();
   const [showHelp, setShowHelp] = useState(false);
   const tools = Object.entries(TOOL_CONFIG) as [Exclude<EditTool, "none">, typeof TOOL_CONFIG[Exclude<EditTool, "none">]][];
   const activeConfig = activeTool !== "none" ? TOOL_CONFIG[activeTool] : null;
-  const editTotal = editIndex.length;
-
-  function handleSetTool(tool: Exclude<EditTool, "none">) {
-    setActiveTool(tool);
-  }
 
   return (
     // overflow-x-auto allows horizontal scroll on narrow viewports so Done button stays accessible
@@ -750,7 +715,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
           {tools.map(([tool, cfg]) => (
             <button
               key={tool}
-              onClick={() => handleSetTool(tool)}
+              onClick={() => keepPlace(() => setActiveTool(tool))}
               className={`text-xs px-2.5 py-1 rounded transition-colors font-medium ${
                 activeTool === tool
                   ? "bg-white text-red-700 font-semibold"
@@ -787,7 +752,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
           </div>
         )}
 
-        {editTotal > 0 && (
+        {editCount > 0 && (
           <div className="flex items-center gap-1 shrink-0 ml-2 border-l border-red-600 dark:border-red-800 pl-2">
             <button
               onClick={() => navigateEdit(-1)}
@@ -797,7 +762,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
               <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 2L3 6l4 4"/></svg>
             </button>
             <span className="text-xs text-red-200 tabular-nums min-w-[4rem] text-center">
-              {editIndexIdx + 1} / {editTotal} edits
+              {currentIndex === null ? "" : `${currentIndex + 1} / `}{editCount} {editCount === 1 ? "edit" : "edits"}
             </span>
             <button
               onClick={() => navigateEdit(1)}
@@ -823,14 +788,14 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
             onClick={() => dispatch({ type: "REDO" })}
             disabled={!canRedo}
             className={`text-xs px-2 py-1 rounded transition-colors ${canRedo ? "text-red-200 hover:text-white hover:bg-red-600 dark:hover:bg-red-800" : "text-red-200/30 dark:text-red-300/25 cursor-not-allowed pointer-events-none"}`}
-            title="Redo (⌘⇧Z) — history clears when switching cuts or reloading"
+            title="Redo (⌘⇧Z or Ctrl+Y) — history clears when switching cuts or reloading"
           >
             ⟳ Redo
           </button>
 
           {/* Done button */}
           <button
-            onClick={() => setActiveTool("none")}
+            onClick={() => keepPlace(() => setActiveTool("none"))}
             className="text-xs text-red-200 dark:text-red-300 hover:text-white border border-red-500 dark:border-red-700 hover:border-red-300 dark:hover:border-red-500 px-3 py-1 rounded transition-colors"
             title="Exit edit mode (Esc)"
           >
@@ -874,33 +839,6 @@ function NavPrintButton({ onActivated }: { onActivated?: () => void }) {
         <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
         <rect x="6" y="14" width="12" height="8"/>
       </svg>
-    </button>
-  );
-}
-
-/** Focus-mode toggle button — stays in the navbar */
-function NavFocusButton() {
-  const { scenes, activeSceneId, focusedSceneId, setFocusedSceneId } = useSceneJump();
-  if (scenes.length === 0) return null;
-
-  const isFocused = !!focusedSceneId;
-
-  function handleFocusToggle() {
-    if (isFocused) setFocusedSceneId(null);
-    else if (activeSceneId) setFocusedSceneId(activeSceneId);
-  }
-
-  return (
-    <button
-      onClick={handleFocusToggle}
-      title={isFocused ? "Exit focus" : "Focus current scene"}
-      className={`text-sm px-1.5 py-1 rounded border transition-colors ${
-        isFocused
-          ? "bg-amber-100 border-amber-300 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/40 dark:border-amber-800 dark:text-amber-400"
-          : "border-stone-200 text-stone-400 hover:border-stone-300 hover:text-stone-600 dark:border-stone-700 dark:text-stone-400 dark:hover:border-stone-600 dark:hover:text-stone-300"
-      }`}
-    >
-      {isFocused ? "◉" : "○"}
     </button>
   );
 }

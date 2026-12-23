@@ -1,6 +1,6 @@
 export interface InsertedSD {
   id: string;
-  /** This SD appears in the unit stream immediately after this unit ID */
+  /** The unit this SD comes right after, or `sceneTop()` when it opens the scene */
   afterUnitId: string;
   text: string;
   characters: string[];

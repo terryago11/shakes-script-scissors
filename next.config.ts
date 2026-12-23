@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { execSync } from "child_process";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pkg = require("./package.json") as { version: string };
@@ -13,15 +14,30 @@ function getGitCommitDate(): string {
   }
 }
 
-const nextConfig: NextConfig = {
+const nextConfig = (phase: string): NextConfig => ({
   // Standalone output bundles a self-contained server for Electron packaging.
-  output: "standalone",
+  // "npm start" uses the ordinary build beside it, and would warn about this setting.
+  output: phase === PHASE_PRODUCTION_BUILD ? "standalone" : undefined,
+  // Otherwise "next dev" writes its own instructions into CLAUDE.md or AGENTS.md on every start.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   env: {
     NEXT_PUBLIC_COMMIT_DATE: getGitCommitDate(),
     NEXT_PUBLIC_APP_VERSION: pkg.version,
   },
   // Keep pdfkit external so its __dirname-based AFM font resolution works at runtime.
   serverExternalPackages: ["pdfkit"],
+  // lib/export/pdfText.ts opens these by path, which the standalone build does not notice.
+  outputFileTracingIncludes: {
+    "/api/export/*": [
+      "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf",
+      "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf",
+      "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Oblique.ttf",
+      "./node_modules/dejavu-fonts-ttf/LICENSE",
+    ],
+    // Copies of the fonts in app/layout.tsx must come with their licence.
+    "/login": ["./node_modules/@fontsource/*/LICENSE"],
+  },
   async headers() {
     return [
       {
@@ -35,6 +51,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-};
+});
 
 export default nextConfig;

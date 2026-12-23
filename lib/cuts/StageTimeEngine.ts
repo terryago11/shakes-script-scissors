@@ -1,11 +1,9 @@
-import type { Play, StageDirection, ScriptUnit } from "@/types/play";
-import type { Cut, ProjectSettings } from "@/types/project";
-import { expandSplits, expandInsertions } from "./expandUtils";
-import { getSubSceneId, buildSceneEntries } from "./SceneSubdivisionUtils";
+import type { Play } from "@/types/play";
+import type { ActorAssignment, Cut, ProjectSettings } from "@/types/project";
+import { buildSceneEntries } from "./SceneSubdivisionUtils";
+import { isResolvedSpeech, lineSongMinutes, resolveScene } from "./sceneUnits";
+import { cutMinutes, DEFAULT_WPM, StageTracker } from "./onStage";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
-
-const AVG_WORDS_PER_LINE = 8;
-const DEFAULT_WPM = 135;
 
 export interface SceneStageTime {
   sceneId: string;
@@ -15,8 +13,7 @@ export interface SceneStageTime {
   originalMinutes: number;
 }
 
-export interface CharacterStageTime {
-  characterId: string;
+export interface StageTime {
   /** On-stage minutes in the cut script */
   minutes: number;
   /** On-stage minutes in the uncut script */
@@ -25,95 +22,55 @@ export interface CharacterStageTime {
   scenes: SceneStageTime[];
 }
 
+export interface CharacterStageTime extends StageTime {
+  characterId: string;
+}
+
+export interface RunningTime {
+  minutes: number;
+  originalMinutes: number;
+}
+
+/** One speech, in the cut or in the uncut script, and everyone on stage during it */
+interface Moment extends RunningTime {
+  /** The scene, or the part of a subdivided scene */
+  sceneId: string;
+  characters: string[];
+}
+
 export interface StageTimeResult {
   byCharacter: Record<string, CharacterStageTime>;
+  /** What `byCharacter` is added up from, in playing order. For actors use `computeActorTime`. */
+  moments: Moment[];
+  /** Running time of each scene, and of each part of a subdivided scene. Leaves out pauses. */
+  byScene: Record<string, RunningTime>;
   totalMinutes: number;
   originalTotalMinutes: number;
   /** Total minutes added by pauses (already included in totalMinutes) */
   pauseMinutes: number;
-  /** Characters with kept speeches but no matching entrance or exit SD, or near-fully-cut */
+  /** Characters who come on but never exit, never speak, or speak very little */
   warnings: Array<{
     characterId: string;
-    type: "no-exit" | "no-entrance" | "entrance-only" | "few-lines";
+    type: "entrance-only" | "few-lines";
     lineCount?: number;
   }>;
 }
 
-/** Returns the effective character list for an SD, applying any overrides from the cut. */
-export function getEffectiveCharacters(sd: StageDirection, edits?: Record<string, string[]>): string[] {
-  return edits?.[sd.id] ?? sd.characters;
-}
-
-/**
- * Compute the set of characters on stage immediately before `sceneUnits[targetIndex]`.
- * Walks raw TEI units (cut-independent) so entrances/exits are tracked regardless of cut status.
- * Used by StageDirectionBlock to pre-fill the SD character chip editor for exit SDs.
- */
-export function getOnStageAtUnit(
-  sceneUnits: ScriptUnit[],
-  targetIndex: number,
-  edits?: Record<string, string[]>
-): Set<string> {
-  const onStage = new Set<string>();
-  for (let i = 0; i < targetIndex; i++) {
-    const unit = sceneUnits[i];
-    if (unit.type !== "stage") continue;
-    if (unit.stageType === "entrance") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        onStage.add(charId);
-      }
-    } else if (unit.stageType === "exit") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        onStage.delete(charId);
+/** Adds the moments up for each id. A moment counts once, however many of its characters share the id. */
+function timeOnStage(moments: Moment[], idOf: (charId: string) => string | undefined): Record<string, StageTime> {
+  const result: Record<string, StageTime> = {};
+  for (const { sceneId, characters, minutes, originalMinutes } of moments) {
+    for (const id of new Set(characters.map(idOf))) {
+      if (id === undefined) continue;
+      const total = (result[id] ??= { minutes: 0, originalMinutes: 0, scenes: [] });
+      if (total.scenes.at(-1)?.sceneId !== sceneId) total.scenes.push({ sceneId, minutes: 0, originalMinutes: 0 });
+      for (const time of [total, total.scenes.at(-1)!]) {
+        time.minutes += minutes;
+        time.originalMinutes += originalMinutes;
       }
     }
   }
-  return onStage;
-}
-
-/**
- * Returns characters expected to enter at sceneUnits[targetIndex] (an entrance SD):
- * chars who appear in exit SDs later in the scene but have no prior entrance SD before targetIndex.
- * Purely entrance/exit SD tracking — does not look at speakers.
- */
-export function getExpectedEntrantsAtUnit(
-  sceneUnits: ScriptUnit[],
-  targetIndex: number,
-  edits?: Record<string, string[]>
-): Set<string> {
-  // Collect chars who entered before targetIndex
-  const alreadyEntered = new Set<string>();
-  for (let i = 0; i < targetIndex; i++) {
-    const unit = sceneUnits[i];
-    if (unit.type === "stage" && unit.stageType === "entrance") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        alreadyEntered.add(charId);
-      }
-    }
-  }
-  // Collect chars who exit after targetIndex
-  const exitLater = new Set<string>();
-  for (let i = targetIndex + 1; i < sceneUnits.length; i++) {
-    const unit = sceneUnits[i];
-    if (unit.type === "stage" && unit.stageType === "exit") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        exitLater.add(charId);
-      }
-    }
-  }
-  // Suggest chars who exit later but haven't entered yet
-  const suggestions = new Set<string>();
-  for (const charId of exitLater) {
-    if (!alreadyEntered.has(charId)) suggestions.add(charId);
-  }
-  return suggestions;
-}
-
-function ensureChar(byChar: Record<string, CharacterStageTime>, charId: string): CharacterStageTime {
-  if (!byChar[charId]) {
-    byChar[charId] = { characterId: charId, minutes: 0, originalMinutes: 0, scenes: [] };
-  }
-  return byChar[charId];
+  return result;
 }
 
 export function computeStageTime(
@@ -122,279 +79,74 @@ export function computeStageTime(
   settings?: ProjectSettings
 ): StageTimeResult {
   const wpm = settings?.wordsPerMinute ?? DEFAULT_WPM;
-  const edits = cut.stageDirectionEdits;
 
-  const byCharacter: Record<string, CharacterStageTime> = {};
-  let totalMinutes = 0;
-  let originalTotalMinutes = 0;
+  const moments: Moment[] = [];
+  const show: RunningTime = { minutes: 0, originalMinutes: 0 };
+  const byScene: Record<string, RunningTime> = {};
 
-  // Per-scene minute accumulators: sceneId → charId → minutes
-  const sceneMinByChar: Record<string, Record<string, number>> = {};
-  const sceneOrigMinByChar: Record<string, Record<string, number>> = {};
-
-  // Effective scene order: custom order with any missing scenes appended
-  const effectiveSceneOrder = getEffectiveSceneOrder(play, cut);
-
-  // Build scene lookup
-  const sceneById = new Map<string, (typeof play.acts)[0]["scenes"][0]>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      sceneById.set(scene.id, scene);
-    }
-  }
-
-  for (const sceneId of effectiveSceneOrder) {
-    const scene = sceneById.get(sceneId);
-    if (!scene) continue;
-
-    // Expand splits and insertions so each part is attributed independently
-    const expandedUnits = expandInsertions(
-      expandSplits(scene.units, cut.speechSplits),
-      cut.insertions,
-      play.castList
-    );
-
-    // Build sub-scene tracking if this scene has subdivisions.
-    // On-stage state CARRIES ACROSS sub-scene boundaries (sub-scenes are within the same TEI scene).
-    const splits = cut.sceneSubdivisions?.[sceneId] ?? [];
-    const splitUnitIds = new Set(splits.map((s) => s.afterUnitId));
-    let currentPartIndex = 0;
-    // currentSceneKey = virtual sub-scene ID or real scene ID (when not subdivided)
-    let currentSceneKey = splits.length > 0 ? getSubSceneId(sceneId, 0) : sceneId;
-
-    // ── On-stage sets — populated ONLY by entrance/exit SDs, reset each scene ─
-    // onStageOrig: driven by original SD characters (sd.characters), unaffected by edits
-    // onStage:     driven by effective characters (edits override sd.characters for cut version)
-    const onStage = new Set<string>();
-    const onStageOrig = new Set<string>();
-
-    // ── Walk units in document order ─────────────────────────────────────────
-    for (const unit of expandedUnits) {
-      if (unit.type === "stage") {
-        if (unit.stageType === "entrance") {
-          // Original: always use the raw SD characters
-          for (const charId of unit.characters) {
-            onStageOrig.add(charId);
-          }
-          // Cut: skip if SD is cut (character never enters in cut version)
-          if ((cut.cutMap[unit.id] ?? "kept") !== "cut") {
-            for (const charId of getEffectiveCharacters(unit, edits)) {
-              onStage.add(charId);
-            }
-          }
-        } else if (unit.stageType === "exit") {
-          // Original: always use the raw SD characters
-          for (const charId of unit.characters) {
-            onStageOrig.delete(charId);
-          }
-          // Cut: skip if SD is cut (character stays on-stage in cut version)
-          if ((cut.cutMap[unit.id] ?? "kept") !== "cut") {
-            for (const charId of getEffectiveCharacters(unit, edits)) {
-              onStage.delete(charId);
-            }
-          }
-        }
-
-        // ── Song/dance duration — extra minutes added by the director ─────────
-        const sdDuration = cut.stageDurations?.[unit.id];
-        if (sdDuration && sdDuration > 0) {
-          // Add to cut running time + all on-stage characters (cut version)
-          const sdIsKept = (cut.cutMap[unit.id] ?? "kept") === "kept";
-          if (sdIsKept) {
-            totalMinutes += sdDuration;
-            if (!sceneMinByChar[currentSceneKey]) sceneMinByChar[currentSceneKey] = {};
-            for (const charId of onStage) {
-              const entry = ensureChar(byCharacter, charId);
-              entry.minutes += sdDuration;
-              sceneMinByChar[currentSceneKey][charId] = (sceneMinByChar[currentSceneKey][charId] ?? 0) + sdDuration;
-            }
-          }
-          // Always add to original running time (SD exists in the original play)
-          originalTotalMinutes += sdDuration;
-          if (!sceneOrigMinByChar[currentSceneKey]) sceneOrigMinByChar[currentSceneKey] = {};
-          for (const charId of onStageOrig) {
-            const entry = ensureChar(byCharacter, charId);
-            entry.originalMinutes += sdDuration;
-            sceneOrigMinByChar[currentSceneKey][charId] = (sceneOrigMinByChar[currentSceneKey][charId] ?? 0) + sdDuration;
-          }
-        }
-      } else if (unit.type === "speech") {
-        // ── Original: accumulate for all non-insertion speeches ────────────
-        // Insertions have no "original" — they're new text that didn't exist in the uncut play.
-        const isInsertion = !!(cut.insertions?.[unit.id]);
-        if (!isInsertion) {
-          const origMinutes = (unit.lineCount * AVG_WORDS_PER_LINE) / wpm;
-          originalTotalMinutes += origMinutes;
-          if (!sceneOrigMinByChar[currentSceneKey]) sceneOrigMinByChar[currentSceneKey] = {};
-          for (const charId of onStageOrig) {
-            const entry = ensureChar(byCharacter, charId);
-            entry.originalMinutes += origMinutes;
-            sceneOrigMinByChar[currentSceneKey][charId] = (sceneOrigMinByChar[currentSceneKey][charId] ?? 0) + origMinutes;
-          }
-        }
-
-        // ── Cut: only for kept speeches ────────────────────────────────────
-        const isKept = (cut.cutMap[unit.id] ?? "kept") === "kept";
-        if (!isKept) {
-          // Advance sub-scene key even for cut units (boundary tracking must stay in sync)
-          if (splitUnitIds.has(unit.id)) {
-            currentPartIndex++;
-            currentSceneKey = splits.length > 0 ? getSubSceneId(sceneId, currentPartIndex) : sceneId;
-          }
-          continue;
-        }
-
-        let keptLines = unit.lineCount;
-        if (cut.lineCutMap) {
-          const cutCount = unit.lines.filter((l) => cut.lineCutMap![l.id] === "cut").length;
-          keptLines = Math.max(0, unit.lineCount - cutCount);
-        }
-
-        const cutMinutes = (keptLines * AVG_WORDS_PER_LINE) / wpm;
-        totalMinutes += cutMinutes;
-
-        if (!sceneMinByChar[currentSceneKey]) sceneMinByChar[currentSceneKey] = {};
-        // Accumulate for ALL characters currently on stage (cut version)
-        for (const charId of onStage) {
-          const entry = ensureChar(byCharacter, charId);
-          entry.minutes += cutMinutes;
-          sceneMinByChar[currentSceneKey][charId] = (sceneMinByChar[currentSceneKey][charId] ?? 0) + cutMinutes;
-        }
-
-        // Extra duration for song/dance speeches (set from the Scenes & Pauses dashboard).
-        // Adds to total show/scene running time only — per-character attribution is not
-        // attempted since many Shakespeare scenes lack explicit entrance SDs.
-        const speechDuration = cut.stageDurations?.[unit.id];
-        if (speechDuration && speechDuration > 0) {
-          totalMinutes += speechDuration;
-          originalTotalMinutes += speechDuration;
-        }
-
-        // Per-line song durations (set via lineSongOverrides + stageDurations in dashboard).
-        // Adds to total/scene running time only (same policy as speech-level song durations).
-        if (cut.lineSongOverrides || cut.stageDurations) {
-          for (const line of unit.lines) {
-            const effectiveIsSong = cut.lineSongOverrides?.[line.id] ?? line.isSong ?? false;
-            if (!effectiveIsSong) continue;
-            const lineDuration = cut.stageDurations?.[line.id];
-            if (lineDuration && lineDuration > 0) {
-              totalMinutes += lineDuration;
-              originalTotalMinutes += lineDuration;
-            }
-          }
-        }
-      }
-
-      // Advance to the next sub-scene part after processing a boundary unit
-      // (on-stage state is NOT reset — sub-scenes are within the same TEI scene)
-      if (splitUnitIds.has(unit.id)) {
-        currentPartIndex++;
-        currentSceneKey = splits.length > 0 ? getSubSceneId(sceneId, currentPartIndex) : sceneId;
-      }
-    }
-    // Characters remaining in onStage at scene end are assumed to exit at scene end
-  }
-
-  // Build the full ordered list of scene keys (real IDs or virtual sub-scene IDs)
-  // This expands any subdivided scenes into their virtual sub-scene keys.
-  const allSceneKeys = effectiveSceneOrder.flatMap((realId) => {
-    const subdivSplits = cut.sceneSubdivisions?.[realId];
-    if (!subdivSplits?.length) return [realId];
-    return Array.from({ length: subdivSplits.length + 1 }, (_, i) => getSubSceneId(realId, i));
-  });
-
-  // Build per-scene SceneStageTime[] for each character
-  const allCharIds = new Set([
-    ...Object.keys(sceneMinByChar).flatMap((sid) => Object.keys(sceneMinByChar[sid])),
-    ...Object.keys(sceneOrigMinByChar).flatMap((sid) => Object.keys(sceneOrigMinByChar[sid])),
-  ]);
-  for (const charId of allCharIds) {
-    const entry = ensureChar(byCharacter, charId);
-    entry.scenes = allSceneKeys
-      .filter((sid) => (sceneMinByChar[sid]?.[charId] ?? 0) > 0 || (sceneOrigMinByChar[sid]?.[charId] ?? 0) > 0)
-      .map((sid) => ({
-        sceneId: sid,
-        minutes: sceneMinByChar[sid]?.[charId] ?? 0,
-        originalMinutes: sceneOrigMinByChar[sid]?.[charId] ?? 0,
-      }));
-  }
-
-  // Add pause minutes to cut running time only (original is unaffected).
-  // Pauses may be keyed after real scene IDs OR virtual sub-scene IDs.
-  let pauseMinutes = 0;
-  if (cut.pauses) {
-    const allSceneKeysSet = new Set(allSceneKeys);
-    for (const [key, pause] of Object.entries(cut.pauses)) {
-      const afterId = key.replace(/^after:/, "");
-      if (allSceneKeysSet.has(afterId)) {
-        pauseMinutes += pause.minutes;
-      }
-    }
-  }
-  totalMinutes += pauseMinutes;
-
-  // ── No-exit / no-entrance warning detection ──────────────────────────────
-  // Walk ALL scenes in the play (not just effectiveSceneOrder) so we catch every SD.
-  // A warning fires if a character has at least one kept speech but no matching entrance/exit SD.
+  // For the warnings: who enters, exits and speaks anywhere in the cut
   const exitedAnywhereChars = new Set<string>();
   const enteredAnywhereChars = new Set<string>();
   const speakingKeptChars = new Set<string>();
   const keptLinesByChar = new Map<string, number>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      for (const unit of scene.units) {
-        if (unit.type === "stage") {
-          // Only count SDs that are kept in the cut version
-          if ((cut.cutMap[unit.id] ?? "kept") !== "cut") {
-            if (unit.stageType === "exit") {
-              for (const charId of getEffectiveCharacters(unit, edits)) {
-                exitedAnywhereChars.add(charId);
-              }
-            } else if (unit.stageType === "entrance") {
-              for (const charId of getEffectiveCharacters(unit, edits)) {
-                enteredAnywhereChars.add(charId);
-              }
-            }
+
+  const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, scene])));
+  // Pauses can follow a whole scene or one of its parts. They add to the cut's running time only.
+  let pauseMinutes = 0;
+
+  for (const sceneId of getEffectiveSceneOrder(play, cut)) {
+    const scene = sceneById.get(sceneId);
+    if (!scene) continue;
+    pauseMinutes += cut.pauses?.[`after:${sceneId}`]?.minutes ?? 0;
+
+    // Who is on stage carries across the parts of a subdivided scene, not to the next scene
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    const originalStage = new StageTracker(units, "original");
+    const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
+
+    for (const part of buildSceneEntries(scene, cut, play)) {
+      pauseMinutes += part.pause?.minutes ?? 0;
+      for (const id of [sceneId, part.id]) byScene[id] ??= { minutes: 0, originalMinutes: 0 };
+      const running = new Set([show, byScene[sceneId], byScene[part.id]]);
+
+      for (const { id } of part.units) {
+        const resolved = resolvedById.get(id)!;
+        const kept = resolved.status === "kept";
+        const extra = Math.max(0, cut.stageDurations?.[id] ?? 0);
+        stage.step(resolved);
+        originalStage.step(resolved);
+        const minutes = cutMinutes(resolved, cut, wpm);
+        running.forEach((time) => { time.minutes += minutes; });
+
+        if (!isResolvedSpeech(resolved)) {
+          if (kept && resolved.unit.stageType === "entrance") resolved.characters.forEach((c) => enteredAnywhereChars.add(c));
+          if (kept && resolved.unit.stageType === "exit") resolved.characters.forEach((c) => exitedAnywhereChars.add(c));
+          if (!resolved.isInsertion) running.forEach((time) => { time.originalMinutes += extra; });
+          continue;
+        }
+
+        // Minutes added for songs and dances count towards the show, not towards characters
+        if (kept) {
+          moments.push({ sceneId: part.id, characters: [...stage.onStage], minutes: resolved.keptWords / wpm, originalMinutes: 0 });
+          for (const charId of resolved.speakers) {
+            if (!charId) continue; // some speeches in the source name no speaker
+            speakingKeptChars.add(charId);
+            keptLinesByChar.set(charId, (keptLinesByChar.get(charId) ?? 0) + resolved.lineCounts.afterCut);
           }
-        } else if (unit.type === "speech") {
-          // Skip speeches with empty/invalid characterId (data quality gaps in TEI)
-          if ((cut.cutMap[unit.id] ?? "kept") === "kept" && unit.characterId) {
-            const reassigned = cut.speechReassignments?.[unit.id];
-            const effectiveSpeakers =
-              reassigned && reassigned.length > 0 ? reassigned : [unit.characterId];
-            const keptLineCount = unit.lines.filter(
-              (l) => (cut.lineCutMap?.[l.id] ?? "kept") === "kept"
-            ).length;
-            for (const c of effectiveSpeakers) {
-              speakingKeptChars.add(c);
-              keptLinesByChar.set(c, (keptLinesByChar.get(c) ?? 0) + keptLineCount);
-            }
-          }
+        }
+        if (!resolved.isInsertion) {
+          const spoken = resolved.originalWords / wpm;
+          const songMinutes = resolved.unit.lines.reduce((sum, line) => sum + (line.isSecondHalf ? 0 : lineSongMinutes(line, cut)), 0);
+          running.forEach((time) => { time.originalMinutes += spoken + extra + songMinutes; });
+          moments.push({ sceneId: part.id, characters: [...originalStage.onStage], minutes: 0, originalMinutes: spoken });
         }
       }
     }
-  }
-  if (cut.insertedSDs) {
-    for (const sd of Object.values(cut.insertedSDs)) {
-      if ((cut.cutMap[sd.id] ?? "kept") === "cut") continue;
-      if (sd.stageType === "exit") {
-        for (const c of sd.characters ?? []) exitedAnywhereChars.add(c);
-      } else if (sd.stageType === "entrance") {
-        for (const c of sd.characters ?? []) enteredAnywhereChars.add(c);
-      }
-    }
+    // Anyone still on stage is assumed to leave when the scene ends
   }
 
   const warnings: StageTimeResult["warnings"] = [];
-  for (const charId of speakingKeptChars) {
-    if (!exitedAnywhereChars.has(charId)) {
-      warnings.push({ characterId: charId, type: "no-exit" });
-    }
-    if (!enteredAnywhereChars.has(charId)) {
-      warnings.push({ characterId: charId, type: "no-entrance" });
-    }
-  }
-
   // Presence-only: appear in kept SDs but have no kept speeches
   const sdChars = new Set([...enteredAnywhereChars, ...exitedAnywhereChars]);
   for (const charId of sdChars) {
@@ -411,7 +163,62 @@ export function computeStageTime(
     }
   }
 
-  return { byCharacter, totalMinutes, originalTotalMinutes, pauseMinutes, warnings };
+  const byCharacter = Object.fromEntries(
+    Object.entries(timeOnStage(moments, (charId) => charId)).map(([characterId, time]) => [characterId, { characterId, ...time }])
+  );
+
+  return {
+    byCharacter,
+    moments,
+    byScene,
+    totalMinutes: show.minutes + pauseMinutes,
+    originalTotalMinutes: show.originalMinutes,
+    pauseMinutes,
+    warnings,
+  };
+}
+
+/** Stage time of each actor, by actor id. While two of their characters are on stage together, it counts once. */
+export function computeActorTime(stageTime: StageTimeResult, assignments: ActorAssignment[]): Record<string, StageTime> {
+  const actorOf = new Map(assignments.map((a) => [a.characterId, a.actorId]));
+  return timeOnStage(stageTime.moments, (charId) => actorOf.get(charId));
+}
+
+/** Whose entrance or exit is not written in a scene */
+export interface MissingDirections {
+  /** No entrance at all: counted as there from the start. Or they exit again without having come back. */
+  entrance: string[];
+  /** No exit after an entrance: counted as there until they enter again or the scene ends */
+  exit: string[];
+  /** Speaks after leaving or before coming on, with no note such as "[within]": counted as off stage */
+  offStage: string[];
+}
+
+/** By scene id. Each is something the director should check, and perhaps settle by adding a direction. */
+export function findMissingDirections(play: Play, cut: Cut): Map<string, MissingDirections> {
+  const result = new Map<string, MissingDirections>();
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    const entrance = new Set(stage.onStage);
+    const exit = new Set<string>();
+    const offStage = new Set<string>();
+    for (const resolved of units) {
+      const { unexpected } = stage.step(resolved);
+      if (isResolvedSpeech(resolved)) {
+        if (resolved.status === "kept") stage.unannounced(resolved).forEach((id) => offStage.add(id));
+      } else {
+        const missing = resolved.unit.stageType === "entrance" ? exit : entrance;
+        // Whoever spoke since they left is on the third list already
+        unexpected.filter((id) => !offStage.has(id)).forEach((id) => missing.add(id));
+      }
+    }
+    stage.onStage.forEach((id) => exit.add(id));
+    if (entrance.size + exit.size + offStage.size > 0) {
+      result.set(scene.id, { entrance: [...entrance], exit: [...exit], offStage: [...offStage] });
+    }
+  }
+  return result;
 }
 
 /**
@@ -427,7 +234,6 @@ export function computePairwiseSharedMinutes(
   settings?: ProjectSettings,
 ): Map<string, Map<string, number>> {
   const wpm = settings?.wordsPerMinute ?? DEFAULT_WPM;
-  const edits = cut.stageDirectionEdits;
   const shared = new Map<string, Map<string, number>>();
 
   function addShared(a: string, b: string, minutes: number) {
@@ -437,39 +243,16 @@ export function computePairwiseSharedMinutes(
     inner.set(hi, (inner.get(hi) ?? 0) + minutes);
   }
 
-  const sceneById = new Map<string, (typeof play.acts)[0]["scenes"][0]>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) sceneById.set(scene.id, scene);
-  }
-
-  for (const sceneId of getEffectiveSceneOrder(play, cut)) {
-    const scene = sceneById.get(sceneId);
-    if (!scene) continue;
-    const onStage = new Set<string>();
-
-    for (const unit of scene.units) {
-      if (unit.type === "stage") {
-        if (unit.stageType === "entrance") {
-          for (const c of getEffectiveCharacters(unit, edits)) onStage.add(c);
-        } else if (unit.stageType === "exit") {
-          for (const c of getEffectiveCharacters(unit, edits)) onStage.delete(c);
-        }
-      } else if (unit.type === "speech") {
-        const isKept = (cut.cutMap[unit.id] ?? "kept") === "kept";
-        if (!isKept) continue;
-        let keptLines = unit.lineCount;
-        if (cut.lineCutMap) {
-          const cut_ = unit.lines.filter((l) => cut.lineCutMap![l.id] === "cut").length;
-          keptLines = Math.max(0, unit.lineCount - cut_);
-        }
-        const minutes = (keptLines * AVG_WORDS_PER_LINE) / wpm;
-        if (minutes <= 0) continue;
-        const list = Array.from(onStage);
-        for (let i = 0; i < list.length; i++) {
-          for (let j = i + 1; j < list.length; j++) {
-            addShared(list[i], list[j], minutes);
-          }
-        }
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    for (const resolved of units) {
+      stage.step(resolved);
+      if (!isResolvedSpeech(resolved) || resolved.status === "cut") continue;
+      const minutes = resolved.keptWords / wpm;
+      const list = Array.from(stage.onStage);
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) addShared(list[i], list[j], minutes);
       }
     }
   }
@@ -486,39 +269,21 @@ export function getSharedMinutes(
   return map.get(lo)?.get(hi) ?? 0;
 }
 
-/**
- * For each scene (or sub-scene part if subdivided), return the set of characters
- * that were on stage at any point during that scene — carrying entrance/exit state
- * across scenes within the same act.
- *
- * Key is the effective scene/sub-scene ID (same as EffectiveSceneEntry.id).
- * Only kept entrance/exit SDs are counted.
- */
+/** For each scene, and each part of a divided scene, the characters who are on stage at any point in it. */
 export function computeOnStageByScene(play: Play, cut: Cut): Map<string, Set<string>> {
   const result = new Map<string, Set<string>>();
-  const onStage = new Set<string>();
-  const edits = cut.stageDirectionEdits;
-
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      const entries = buildSceneEntries(scene, cut, play);
-      for (const entry of entries) {
-        const present = new Set<string>(onStage);
-        for (const unit of entry.units) {
-          if (unit.type !== "stage") continue;
-          if ((cut.cutMap[unit.id] ?? "kept") === "cut") continue;
-          const sd = unit as StageDirection;
-          const chars = getEffectiveCharacters(sd, edits);
-          if (sd.stageType === "entrance") {
-            for (const c of chars) { onStage.add(c); present.add(c); }
-          } else if (sd.stageType === "exit") {
-            for (const c of chars) onStage.delete(c);
-          }
-        }
-        result.set(entry.id, present);
-      }
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    const inScene = new Set<string>();
+    const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
+    for (const part of buildSceneEntries(scene, cut, play)) {
+      const present = new Set(stage.onStage);
+      for (const { id } of part.units) stage.step(resolvedById.get(id)!).entered.forEach((c) => present.add(c));
+      result.set(part.id, present);
+      present.forEach((c) => inScene.add(c));
     }
+    result.set(scene.id, inScene);
   }
-
   return result;
 }

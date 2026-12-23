@@ -9,7 +9,7 @@ import {
   type WordImportResult,
   type WordImportError,
 } from "@/lib/import/WordCutParser";
-import type { Play } from "@/types/play";
+import { fetchPlay } from "@/lib/ui/usePlay";
 
 interface Props {
   onCloseModal: () => void;
@@ -40,10 +40,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
     setPanelState({ phase: "parsing" });
     try {
       const [playRes, paragraphs] = await Promise.all([
-        fetch(`/api/play/${project.playId}`).then((r) => {
-          if (!r.ok) throw new Error("Could not load play data");
-          return r.json() as Promise<Play>;
-        }),
+        fetchPlay(project.playId),
         extractParagraphs(file),
       ]);
       const result = parseWordCuts(paragraphs, playRes);
@@ -55,7 +52,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
     } catch (e) {
       setPanelState({
         phase: "error",
-        error: { code: "PARSE_FAILED", message: String(e) },
+        error: { code: "PARSE_FAILED", message: e instanceof Error ? e.message : String(e) },
       });
     }
     // Reset file input so the same file can be re-uploaded after fixing issues
@@ -67,11 +64,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
     dispatch({
       type: "ADD_IMPORTED_CUT",
       name: cutName.trim() || "Word import",
-      cutData: {
-        cutMap: result.cutMap,
-        lineCutMap: result.lineCutMap,
-        speechEdits: result.speechEdits,
-      },
+      cutData: result.cuts,
     });
     setPanelState({ phase: "done" });
   }
@@ -95,7 +88,8 @@ export default function WordImportPanel({ onCloseModal }: Props) {
             <p className="text-stone-600 dark:text-stone-300">
               Upload a Word (.docx) file where you have{" "}
               <strong>highlighted</strong> the text you want to cut. The app
-              reads only the highlighting and creates a new draft.
+              reads only the highlighting, in any colour, and creates a new
+              draft.
             </p>
 
             <div>
@@ -110,15 +104,15 @@ export default function WordImportPanel({ onCloseModal }: Props) {
               <ul className="list-disc list-inside text-stone-500 dark:text-stone-400 space-y-0.5 ml-1">
                 <li>Stage directions (even if highlighted)</li>
                 <li>Speaker names and headings</li>
-                <li>New or inserted text</li>
                 <li>Word&apos;s tracked changes (strikethrough, balloons)</li>
-                <li>Any text that doesn&apos;t match this play&apos;s script</li>
+                <li>Any text that isn&apos;t in this play&apos;s script</li>
               </ul>
             </div>
 
             <p className="text-amber-600 dark:text-amber-400 font-medium">
-              ⚠ Risk: Text from non-Folger editions may not match and will be
-              skipped. Always review the summary after import.
+              ⚠ Risk: Text from non-Folger editions may not match. Highlighted
+              text that is not found in the play is listed before you create the
+              draft.
             </p>
           </div>
 
@@ -188,12 +182,9 @@ export default function WordImportPanel({ onCloseModal }: Props) {
               Import failed
             </p>
             <p className="text-red-600 dark:text-red-400">
-              {panelState.error.code === "NO_STRUCTURE" &&
-                'No Act or Scene headings found. The document must have clear "Act I / Scene 1" style headings.'}
-              {panelState.error.code === "LOW_MATCH" &&
-                `Only ${Math.round((panelState.error as Extract<WordImportError, { code: "LOW_MATCH" }>).matchRate * 100)}% of speeches matched ${project?.playTitle ?? "this play"}'s text. Check that the document is for the right play.`}
-              {panelState.error.code === "PARSE_FAILED" &&
-                `Could not read the file: ${(panelState.error as { code: "PARSE_FAILED"; message: string }).message}`}
+              {panelState.error.code === "LOW_MATCH"
+                ? `Only ${Math.round(panelState.error.matchRate * 100)}% of the words in this document are in ${project?.playTitle ?? "this play"}. Check that it is a script of this play, close to the Folger edition.`
+                : `Could not read the file: ${panelState.error.message}`}
             </p>
           </div>
           <button
@@ -254,19 +245,9 @@ function PreviewPanel({
   onBack: () => void;
   onCreate: () => void;
 }) {
-  const { stats, cutMap, lineCutMap, speechEdits } = result;
-  const { matchRate } = stats;
+  const { matchRate, speechesCut, linesCut, linesPartlyCut, unplaced } = result;
   const isAmber = matchRate < 0.7;
-
-  const fullyCut = Object.values(cutMap).filter((v) => v === "cut").length;
-  const lineCuts = Object.values(lineCutMap ?? {}).filter((v) => v === "cut").length;
-  const wordCutOps = Object.values(speechEdits ?? {}).reduce(
-    (n, se) => n + se.ops.filter((op) => op.type === "cut").length,
-    0
-  );
-  const speechesWithWordCuts = new Set(Object.keys(speechEdits ?? {})).size;
-
-  const [showSkipped, setShowSkipped] = useState(false);
+  const lines = (n: number) => `${n} line${n !== 1 ? "s" : ""}`;
 
   return (
     <div className="text-xs space-y-3">
@@ -284,60 +265,46 @@ function PreviewPanel({
 
       {isAmber && (
         <p className="text-amber-600 dark:text-amber-400">
-          Some speeches may use a different edition — review carefully.
+          Some of the text may come from another edition. Check the new draft
+          carefully.
         </p>
       )}
 
       {/* Summary */}
       <div className="space-y-1 text-stone-600 dark:text-stone-300">
-        {fullyCut > 0 && (
+        {speechesCut > 0 && (
           <p>
-            • {fullyCut} speech{fullyCut !== 1 ? "es" : ""} fully cut
+            • {speechesCut} speech{speechesCut !== 1 ? "es" : ""} cut in full
           </p>
         )}
-        {lineCuts > 0 && (
-          <p>
-            • {lineCuts} line{lineCuts !== 1 ? "s" : ""} cut within speeches
-          </p>
-        )}
-        {wordCutOps > 0 && (
-          <p>
-            • {wordCutOps} word-level cut{wordCutOps !== 1 ? "s" : ""} across{" "}
-            {speechesWithWordCuts} speech
-            {speechesWithWordCuts !== 1 ? "es" : ""}
-          </p>
-        )}
-        {fullyCut === 0 && lineCuts === 0 && wordCutOps === 0 && (
+        {linesCut > 0 && <p>• {lines(linesCut)} cut in other speeches</p>}
+        {linesPartlyCut > 0 && <p>• {lines(linesPartlyCut)} cut in part</p>}
+        {speechesCut + linesCut + linesPartlyCut === 0 && (
           <p className="text-stone-400 dark:text-stone-500">
-            No highlighted cuts detected.
+            {unplaced.length > 0
+              ? "Nothing was cut."
+              : "No highlighted speech found in this document."}
           </p>
         )}
       </div>
 
-      {/* Skipped highlights */}
-      {stats.highlightedButUnmatched > 0 && (
+      {unplaced.length > 0 && (
         <div className="space-y-1">
-          <button
-            onClick={() => setShowSkipped((v) => !v)}
-            className="text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 transition-colors"
-          >
-            {stats.highlightedButUnmatched} highlighted passage
-            {stats.highlightedButUnmatched !== 1 ? "s" : ""} skipped (couldn&apos;t
-            match) {showSkipped ? "▲" : "▼"}
-          </button>
-          {showSkipped && stats.skippedHighlights.length > 0 && (
-            <div className="mt-1 space-y-1 max-h-32 overflow-y-auto">
-              {stats.skippedHighlights.map((text, i) => (
-                <p
-                  key={i}
-                  className="text-stone-400 dark:text-stone-500 bg-stone-50 dark:bg-stone-800 px-2 py-1 rounded text-[10px] font-mono leading-relaxed"
-                >
-                  {text.slice(0, 160)}
-                  {text.length > 160 ? "…" : ""}
-                </p>
-              ))}
-            </div>
-          )}
+          <p className="text-amber-600 dark:text-amber-400">
+            {unplaced.length === 1
+              ? "1 highlighted passage was not found in the play, so nothing was cut for it. Check it against the script:"
+              : `${unplaced.length} highlighted passages were not found in the play, so nothing was cut for them. Check them against the script:`}
+          </p>
+          <div className="space-y-1 max-h-32 overflow-y-auto">
+            {unplaced.map((text, i) => (
+              <p
+                key={i}
+                className="text-stone-500 dark:text-stone-400 bg-stone-50 dark:bg-stone-800 px-2 py-1 rounded text-[10px] font-mono leading-relaxed"
+              >
+                {text}
+              </p>
+            ))}
+          </div>
         </div>
       )}
 

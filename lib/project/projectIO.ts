@@ -2,17 +2,20 @@ import { z } from "zod";
 import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
 import type { Play } from "@/types/play";
 import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
+import { sanitizeName } from "@/lib/export/fileNames";
 import { exportDateSuffix } from "@/lib/project/projectUtils";
+import { upgradeProject } from "@/lib/project/upgradeProject";
+import { saveFile } from "@/lib/ui/download";
 
 // --- Zod schema for validation on import ---
 
-const ActorSchema = z.object({
+export const ActorSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
 });
 
-const AssignmentSchema = z.object({
+export const AssignmentSchema = z.object({
   characterId: z.string(),
   actorId: z.string(),
 });
@@ -24,18 +27,28 @@ const CastOptionSchema = z.object({
   // actors was removed in v2 — actors live in project.actors (global pool)
   actors: z.array(ActorSchema).optional(),
   assignments: z.array(AssignmentSchema),
-  desiredActorCount: z.number().int().positive().optional(),
+  // Older versions could save 0 here; the project must still open
+  desiredActorCount: z.number().int().positive().optional().catch(undefined),
   characterLinks: z.array(z.tuple([z.string(), z.string()])).optional(),
+  aheadOfCast: z.boolean().optional(),
   createdAt: z.string(),
 }).transform(({ actors: _actors, ...rest }) => rest);
 
-const CutSchema = z.object({
+const SpeechEditSchema = z.object({
+  unitId: z.string(),
+  ops: z.array(z.discriminatedUnion("type", [
+    z.object({ type: z.literal("cut"), lineId: z.string(), start: z.number(), end: z.number() }),
+    z.object({ type: z.literal("insert"), lineId: z.string(), offset: z.number(), text: z.string() }),
+  ])),
+});
+
+export const CutSchema = z.object({
   id: z.string(),
   name: z.string(),
   createdAt: z.string(),
   cutMap: z.record(z.string(), z.enum(["cut", "kept"])),
   lineCutMap: z.record(z.string(), z.enum(["cut", "kept"])).optional(),
-  speechEdits: z.record(z.string(), z.unknown()).optional(),
+  speechEdits: z.record(z.string(), SpeechEditSchema).optional(),
   sceneOrder: z.array(z.string()).optional(),
   stageDirectionEdits: z.record(z.string(), z.array(z.string())).optional(),
   pauses: z.record(z.string(), z.object({ name: z.string(), minutes: z.number() })).optional(),
@@ -52,14 +65,19 @@ const CutSchema = z.object({
   // Group 15 additions:
   speechSplits: z.record(z.string(), z.object({
     splitAtLineIndex: z.number().int().nonnegative(),
+    splitAtWordOffset: z.number().int().nonnegative().optional(),
+    splitInStageNotePre: z.boolean().optional(),
     newCharacterId: z.string().optional(),
   })).optional(),
   insertions: z.record(z.string(), z.object({
     id: z.string(),
     afterUnitId: z.string(),
+    directlyAfter: z.boolean().optional(),
     characterId: z.string(),
     lines: z.array(z.object({ id: z.string(), text: z.string() })),
   })).optional(),
+  partIndentOverrides: z.record(z.string(), z.boolean()).optional(),
+  lineSongOverrides: z.record(z.string(), z.boolean()).optional(),
   stageDurations: z.record(z.string(), z.number()).optional(),
   sdTextEdits: z.record(z.string(), z.string()).optional(),
   deliveryNoteEdits: z.record(z.string(), z.string()).optional(),
@@ -85,7 +103,7 @@ const CutSchema = z.object({
   })).optional(),
 });
 
-const ProjectSchema = z.object({
+export const ProjectSchema = z.object({
   version: z.number(),
   id: z.string(),
   playId: z.string(),
@@ -94,6 +112,9 @@ const ProjectSchema = z.object({
   settings: z.object({
     wordsPerMinute: z.number(),
     quickChangeThresholdMinutes: z.number().optional(),
+    rehearsalMinBlockMinutes: z.number().optional(),
+    rehearsalMaxBlockMinutes: z.number().optional(),
+    minActorStageTimeMinutes: z.number().optional(),
   }).optional(),
   actors: z.array(ActorSchema),
   assignments: z.array(AssignmentSchema),
@@ -107,14 +128,11 @@ const ProjectSchema = z.object({
   updatedAt: z.string(),
 });
 
-/** Download the project as a JSON file */
-export function exportProject(project: Project): void {
-  const json = JSON.stringify(project, null, 2);
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  const displayName = project.name || project.playTitle;
-  const safeName = displayName.replace(/[^a-z0-9]/gi, "-").toLowerCase();
+export function download(content: string | Blob, type: string, fileName: string): void {
+  saveFile(new Blob([content], { type }), fileName);
+}
+
+export function projectFile(project: Project): { name: string; text: string } {
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, "0");
   const mm = String(now.getMonth() + 1).padStart(2, "0");
@@ -123,10 +141,16 @@ export function exportProject(project: Project): void {
   const min = String(now.getMinutes()).padStart(2, "0");
   const sss = String(now.getMilliseconds()).padStart(3, "0");
   const timestamp = `${dd}${mm}${yyyy}-${hh}${min}-${sss}`;
-  a.href = url;
-  a.download = `${safeName}+${timestamp}.sss.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+  return {
+    name: `${sanitizeName(project.name || project.playTitle)}+${timestamp}.sss.json`,
+    text: JSON.stringify(project, null, 2),
+  };
+}
+
+/** Download the project as a JSON file */
+export function exportProject(project: Project): void {
+  const file = projectFile(project);
+  download(file.text, "application/json", file.name);
 }
 
 /** Parse and validate a project from a JSON string (e.g. from file import) */
@@ -135,14 +159,18 @@ export function importProjectFromJson(json: string): Project {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error("Invalid JSON file");
+    // "Save all" makes a ZIP, and the names of the files in a ZIP can be read
+    const isZip = json.startsWith("PK") && json.includes(".sss.json");
+    throw new Error(isZip
+      ? "This is a ZIP file. Unzip it, then open one of the projects in it."
+      : "This file is not a project file, or it is damaged.");
   }
   const result = ProjectSchema.safeParse(parsed);
   if (!result.success) {
-    const issues = result.error.issues.map((i) => i.message).join(", ");
-    throw new Error(`Invalid project file: ${issues}`);
+    const { path, message } = result.error.issues[0];
+    throw new Error(`This file is not a project file, or it is damaged. (${[...path, message].join(" › ")})`);
   }
-  return result.data as Project;
+  return upgradeProject(result.data as Project);
 }
 
 /** Download the cut script as a self-contained HTML file */
@@ -154,16 +182,8 @@ export function exportScriptHtml(
   assignments?: ActorAssignment[]
 ): void {
   const html = generateScriptHtml(play, cut, projectName, actors, assignments);
-  const blob = new Blob([html], { type: "text/html" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  const displayName = projectName || play.title;
-  const safeName = displayName.replace(/[^a-z0-9]/gi, "-").toLowerCase();
-  const safeCut = cut.name.replace(/[^a-z0-9]/gi, "-").toLowerCase();
-  a.href = url;
-  a.download = `${safeName}-${safeCut}-${exportDateSuffix()}.html`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const fileName = `${sanitizeName(projectName || play.title)}-${sanitizeName(cut.name)}-${exportDateSuffix()}.html`;
+  download(html, "text/html", fileName);
 }
 
 /** Open a file picker and return the imported Project */

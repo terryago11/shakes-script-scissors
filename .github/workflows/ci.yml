@@ -13,7 +13,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        # No submodules needed — lint/tsc/build don't read TEI files
+        with:
+          submodules: recursive # the tests read the play texts
 
       - uses: actions/setup-node@v4
         with:
@@ -27,6 +28,18 @@ jobs:
 
       - name: TypeScript
         run: npx tsc --noEmit
+
+      - name: TypeScript (desktop app)
+        run: npm run electron:typecheck
+
+      - name: Tests
+        run: npm test
+
+      - name: Line counts
+        run: npm run audit-counts
+
+      - name: Play texts
+        run: npm run validate
 
       - name: Build
         run: npm run build

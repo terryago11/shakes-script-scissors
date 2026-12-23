@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { StageDirection } from "@/types/play";
+import type { Cut } from "@/types/project";
+import { buildActorSceneMatrix } from "@/components/Dashboard/SceneDashboard";
+import { computeCuts } from "@/lib/cuts/CutEngine";
+import { characterActivity } from "@/lib/cuts/characterActivity";
+import { expandScene } from "@/lib/cuts/expandUtils";
+import { scanProps } from "@/lib/cuts/PropsEngine";
+import { buildRehearsalBlocks, buildSubScenes, type SubScene } from "@/lib/cuts/rehearsalBlocks";
+import { addSceneSplit, buildSceneEntries, findUnitAtLine, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
+import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
+import { computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
+import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
+
+const settings = { wordsPerMinute: 100 };
+const isClose = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
+
+/** One scene: A and B come on, speak in turn; B sleeps through what C says. */
+const play = makePlay([[[
+  makeDirection("in", "entrance", ["A", "B"]),
+  makeSpeech("s1", "A", 100),
+  makeSpeech("s2", "B", 100),
+  makeDirection("out", "exit", ["A"]),
+  makeDirection("in2", "entrance", ["C", "D"]),
+  makeSpeech("s3", "C", 100),
+  makeSpeech("s4", "D", 100),
+]], [[makeDirection("in3", "entrance", ["A"]), makeSpeech("s5", "A", 100)]]]);
+const scene = play.acts[0].scenes[0];
+const units = (cut: Cut) => expandScene(scene.units, cut, play.castList);
+const divide = (cut: Cut, id: string, afterUnitId: string) => addSceneSplit(cut, "1.1", units(cut), { id, afterUnitId });
+const partUnits = (cut: Cut) => buildSceneEntries(scene, cut, play).map((part) => part.units.filter((u) => u.type === "speech").map((u) => u.id));
+
+test("a scene divided at a later place first reads the same as one divided in order", () => {
+  const cut = divide(divide(makeCut(), "late", "s3"), "early", "s1");
+  assert.deepEqual(partUnits(cut), [["s1"], ["s2", "s3"], ["s4"]]);
+  assert.deepEqual(buildSceneEntries(scene, cut, play).map((p) => p.splitId), [undefined, "early", "late"]);
+  assert.equal(divide(cut, "again", "s1"), cut, "dividing twice in one place changes nothing");
+});
+
+const interval = { name: "Interval", minutes: 15 };
+/** The last speech before each pause inside the scene. */
+const pausesBySpeech = (cut: Cut) => buildSceneEntries(scene, cut, play)
+  .filter((part) => part.pause)
+  .map((part) => part.units.filter((u) => u.type === "speech").at(-1)!.id);
+
+test("a pause stays where it is when a scene is divided further or joined up", () => {
+  const once = divide(makeCut({ pauses: { "after:1.1": interval, "after:2.1": interval } }), "late", "s3");
+  const paused = { ...once, pauses: { ...once.pauses, "after:1.1:p0": interval } };
+  isClose(computeStageTime(play, paused, settings).pauseMinutes, 45);
+
+  const twice = divide(paused, "early", "s1");
+  assert.deepEqual(pausesBySpeech(twice), ["s3"]);
+  isClose(computeStageTime(play, twice, settings).pauseMinutes, 45);
+
+  assert.deepEqual(removeSceneSplit(twice, "1.1", units(twice), "early"), paused);
+  const joined = removeSceneSplit(removeSceneSplit(twice, "1.1", units(twice), "late"), "1.1", units(twice), "early");
+  assert.deepEqual(joined.pauses, { "after:1.1": interval, "after:2.1": interval }, "only the pause at a removed division goes");
+  assert.equal(joined.sceneSubdivisions, undefined);
+});
+
+test("a pause belongs to its division, also where an older project saved the divisions in another order", () => {
+  const saved = makeCut({
+    sceneSubdivisions: { "1.1": [{ id: "late", afterUnitId: "s3" }, { id: "early", afterUnitId: "s1" }] },
+    pauses: { "after:1.1:p0": interval },
+  });
+  assert.deepEqual(pausesBySpeech(saved), ["s3"]);
+  assert.deepEqual(buildSceneEntries(scene, saved, play).map((part) => part.pauseAfter), ["1.1:p1", "1.1:p0", "1.1"]);
+  assert.deepEqual(pausesBySpeech(divide(saved, "middle", "s2")), ["s3"]);
+  assert.deepEqual(pausesBySpeech(removeSceneSplit(saved, "1.1", units(saved), "early")), ["s3"]);
+  assert.deepEqual(pausesBySpeech(removeSceneSplit(saved, "1.1", units(saved), "late")), []);
+});
+
+test("an actor is listed for the scenes they are in after the cuts, also without a line", () => {
+  const actors = ["Ann", "Bob"].map((name) => ({ id: name, name, color: "#3b82f6" }));
+  const assignments = [{ characterId: "A", actorId: "Ann" }, { characterId: "B", actorId: "Bob" }];
+  const scenesOf = (cut: Cut) => {
+    const parts = play.acts.flatMap((act) => act.scenes.flatMap((s) => buildSceneEntries(s, cut, play)));
+    const { lineCounts } = computeCuts(play, cut, assignments, actors);
+    const matrix = buildActorSceneMatrix(lineCounts.byUnit, parts, computeStageTime(play, cut, settings), findMissingDirections(play, cut), actors, assignments,
+      new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, buildSubScenes(s, cut, 100, play.castList, "none")[0]?.charSet ?? new Set()]))));
+    return Object.fromEntries([...matrix].map(([actorId, scenes]) => [actorId, [...scenes].map(([id, { lines, minutes }]) => [id, lines, minutes])]));
+  };
+  assert.deepEqual(scenesOf(makeCut()), { Ann: [["1.1", 1, 2], ["2.1", 1, 1]], Bob: [["1.1", 1, 4]] });
+  assert.deepEqual(scenesOf(divide(makeCut({ cutMap: { s2: "cut", s5: "cut" } }), "split", "s3")), { Ann: [["1.1", 1, 1]], Bob: [["1.1", 0, 3]] });
+  assert.deepEqual(scenesOf(makeCut({ cutMap: { s2: "cut" }, stageDirectionEdits: { in: ["A"] } })).Bob, [], "out of the directions and without a line");
+  assert.deepEqual(scenesOf(makeCut({ cutMap: { s1: "cut", s2: "cut", s5: "cut" } })).Ann, [["1.1", 0, 0]], "comes on, but nobody speaks before the exit");
+});
+
+test("scene times add up to the running time, with dances and divided scenes", () => {
+  const jig: StageDirection = { ...makeDirection("jig", "business"), isDance: true };
+  const cut = divide(makeCut({
+    cutMap: { s2: "cut" }, stageDurations: { jig: 10 }, pauses: { "after:1.1": { name: "Interval", minutes: 20 } },
+    insertedSDs: { jig: { ...jig, afterUnitId: "s4", stageType: "business" } },
+  }), "split", "s2");
+  const time = computeStageTime(play, cut, settings);
+  isClose(time.byScene["1.1"].minutes, 13);
+  isClose(time.byScene["1.1"].originalMinutes, 4);
+  isClose(time.byScene["1.1:p0"].minutes, 1);
+  isClose(time.byScene["1.1:p1"].minutes, 12);
+  isClose(time.byScene["1.1"].minutes + time.byScene["2.1"].minutes + time.pauseMinutes, time.totalMinutes);
+  assert.equal(computeOnStageByScene(play, cut).get("1.1")!.size, 4, "the panel still knows the scene when it is divided");
+});
+
+test("missing entrances and exits are reported for each scene, although the time is assumed", () => {
+  const forgotten = makePlay([[
+    [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 5), makeDirection("out", "exit", ["A", "B"])],
+    [makeSpeech("s2", "A", 5), makeSpeech("s3", "B", 5), makeDirection("in2", "entrance", ["B"]), makeSpeech("s4", "B", 5), makeDirection("out2", "exit", ["A"])],
+  ]]);
+  const missing = (cut = {}) => [...findMissingDirections(forgotten, makeCut(cut))].map(([id, kinds]) => `${id} ${Object.entries(kinds).map(([kind, ids]) => ids.length > 0 ? `${kind} ${ids}` : []).flat().join(", ")}`);
+  assert.deepEqual(missing(), ["1.2 entrance A, exit B, offStage B"], "B speaks before coming on, and leaves the first scene but not the second");
+  assert.deepEqual(missing({ sceneSubdivisions: { "1.2": [{ id: "x", afterUnitId: "s2" }] } }), ["1.2 entrance A, exit B, offStage B"]);
+  const settled = { stageDirectionEdits: { in2: ["A", "B"], out2: ["A", "B"] }, deliveryNoteEdits: { s2: "[within]", s3: "[Within, calling]" } };
+  assert.deepEqual(missing(settled), [], "the director has added them");
+  assert.deepEqual(missing({ cutMap: { out: "cut" } }), ["1.1 exit A,B", "1.2 entrance A, exit B, offStage B"], "a cut exit is a missing one");
+  assert.deepEqual(missing({ cutMap: { s2: "cut", s3: "cut", in2: "cut", s4: "cut", out2: "cut" } }), []);
+});
+
+test("rehearsal parts call everyone on stage or speaking, and nobody who was cut", () => {
+  const called = (cut: Cut, divideAt?: "splits" | "none") => buildSubScenes(scene, cut, 100, play.castList, divideAt).map((s) => [...s.charSet].sort().join(""));
+  assert.deepEqual(called(makeCut()), ["AB", "BCD"]);
+  assert.deepEqual(called(divide(makeCut(), "x", "s2"), "splits"), ["AB", "BCD"], "B stays on, asleep");
+  assert.deepEqual(called(divide(makeCut(), "x", "s3"), "none"), ["ABCD"]);
+  assert.deepEqual(called(makeCut({ cutMap: { s4: "cut" }, stageDirectionEdits: { in2: ["C"] } })), ["ABC"], "D has nothing left");
+  assert.deepEqual(called(makeCut({ insertions: { n: { id: "n", afterUnitId: "s4", characterId: "E", lines: [{ id: "l", text: "hey" }] } } })), ["ABE", "BCDE"], "E has no entrance");
+  const half = makeCut({ speechSplits: { s1: { splitAtLineIndex: 0, splitAtWordOffset: 50, newCharacterId: "F" } } });
+  assert.deepEqual(called(half), ["ABF", "BCDF"]);
+});
+
+test("suggested divisions never fall inside a speech", { skip: skipWithoutTexts }, async () => {
+  const pericles = await loadPlay("Per");
+  let suggested = 0;
+  for (const s of pericles.acts.flatMap((a) => a.scenes)) {
+    const all = expandScene(s.units, makeCut(), pericles.castList);
+    for (const { splitAfterUnitId } of buildSubScenes(s, makeCut(), 135, pericles.castList)) {
+      if (!splitAfterUnitId) continue;
+      suggested++;
+      const at = all.findIndex((u) => u.id === splitAfterUnitId);
+      const next = all.slice(at + 1).find((u) => u.type === "speech")!;
+      assert.doesNotMatch(next.id, /:sn\d+$/, `${s.id} after ${splitAfterUnitId}`);
+    }
+  }
+  assert.ok(suggested > 0);
+});
+
+test("a block of several scenes stays within the longest rehearsal", () => {
+  const sub = (sceneId: string, minutes: number): SubScene =>
+    ({ id: sceneId, sceneId, partIdx: 0, totalParts: 1, charSet: new Set(["A"]), minutes });
+  const lengths = (minutes: number[]) => buildRehearsalBlocks(minutes.map((m, i) => sub(`${i}`, m)), { minMinutes: 5, maxMinutes: 30 })
+    .map((b) => b.subScenes.map((s) => s.minutes));
+  assert.deepEqual(lengths([15, 22]), []);
+  assert.deepEqual(lengths([25, 10, 15, 4, 40, 3, 3]), [[10, 15, 4], [3, 3]]);
+});
+
+test("a line number means the line the script shows it beside", () => {
+  const cut = makeCut({
+    speechSplits: { s1: { splitAtLineIndex: 0, splitAtWordOffset: 20 } },
+    insertions: { n: { id: "n", afterUnitId: "s1:s2", characterId: "B", lines: [{ id: "l", text: "new" }] } },
+  });
+  const view = buildSceneView(scene, cut, play.castList);
+  const numberOf = (id: string) => view.find((i): i is ScriptSpeech => i.id === id)!.lines[0].originalNumber!;
+  assert.equal(findUnitAtLine(view, 1), "s1:s2", "both halves of a printed line are line 1");
+  for (const id of ["s2", "s3", "s4"]) assert.equal(findUnitAtLine(view, numberOf(id)), id);
+  assert.equal(findUnitAtLine(view, 5), null);
+});
+
+test("a character's remaining speeches follow reassignment and line-by-line cuts", () => {
+  const cut = makeCut({
+    cutMap: { in2: "cut", s4: "cut" }, speechReassignments: { s3: ["D"], s1: ["B"] }, lineCutMap: { "s2-l1": "cut" },
+    stageDirectionEdits: { in: ["B"] },
+  });
+  const activity = characterActivity(play, cut);
+  assert.equal(activity.get("C")!.speeches, 0, "C gave the speech away");
+  assert.equal(activity.get("C")!.directions.length, 0);
+  assert.equal(activity.get("D")!.speeches, 1, "D lost one and was given another");
+  assert.equal(activity.get("B")!.speeches, 1);
+  assert.deepEqual(activity.get("B")!.directions.map((d) => d.type), ["entrance"]);
+  assert.equal(activity.get("A")!.speeches, 1);
+});
+
+test("the props list follows the cut, added directions and the script's line numbers", () => {
+  const armed = makePlay([[[
+    { ...makeDirection("in", "entrance", ["A"]), text: "Enter A with a torch" },
+    makeSpeech("s1", "A", "Good evening|Take this sword and go|Or bring the dagger"),
+  ]]]);
+  const found = (cut: Cut) => scanProps(armed, cut).map((r) => `${r.prop} ${r.approxLine}`).sort();
+  assert.deepEqual(found(makeCut()), ["dagger 3", "sword 2", "torch 0"]);
+  assert.deepEqual(found(makeCut({
+    speechEdits: { s1: { unitId: "s1", ops: [{ type: "cut", lineId: "s1-l2", start: 0, end: 15 }] } },
+    lineCutMap: { "s1-l3": "cut" }, sdTextEdits: { in: "Enter A with a lantern" },
+    insertedSDs: { cup: { id: "cup", afterUnitId: "s1", text: "She lifts a goblet", characters: [], stageType: "business" } },
+  })), ["goblet 3", "lantern 0"]);
+});
+
+test("Titania is called for the part she sleeps through", { skip: skipWithoutTexts }, async () => {
+  const dream = await loadPlay("MND");
+  const s = dream.acts[1].scenes[1];
+  const all = expandScene(s.units, makeCut(), dream.castList);
+  const lovers = all.findIndex((u) => u.type === "stage" && u.stageType === "entrance" && /Lysander/.test(u.text));
+  const cut = addSceneSplit(makeCut(), s.id, all, { id: "x", afterUnitId: all[lovers - 1].id });
+  const [, second] = buildSubScenes(s, cut, 135, dream.castList, "splits");
+  assert.ok([...second.charSet].some((id) => /Titania/.test(id)));
+});

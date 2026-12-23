@@ -24,7 +24,12 @@ exports.default = async function afterPack(context) {
   const standaloneTarget = path.join(resourcesDir, "standalone");
 
   await mkdir(standaloneTarget, { recursive: true });
-  await cp(standaloneSource, standaloneTarget, { recursive: true, force: true });
+  await cp(standaloneSource, standaloneTarget, {
+    recursive: true,
+    force: true,
+    // Next.js puts a copy of .env there, with the password settings of whoever builds the app.
+    filter: (source) => !path.basename(source).startsWith(".env"),
+  });
   await cp(staticSource, path.join(standaloneTarget, ".next", "static"), {
     recursive: true,
     force: true,

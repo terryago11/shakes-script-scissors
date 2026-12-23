@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Character, StageDirection } from "@/types/play";
+import type { Cut } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
@@ -10,29 +11,28 @@ import { resolveCharacterName } from "@/lib/project/projectUtils";
 interface Props {
   stage: StageDirection;
   status: "kept" | "cut";
-  onToggle: (() => void) | null;
+  /** The cut being shown. Not always the active one: side by side can show any two. */
+  cut: Cut;
+  /** Leave both out to make the block read-only */
+  onCut?: () => void;
+  onRestore?: () => void;
   castList: Character[];
   /** Characters computed to be on stage just before this exit SD — enables the Sync exits button */
   onStageAtSd?: Set<string>;
-  /** Characters who speak after this entrance SD but aren't yet on stage — enables Sync entrances button */
-  entranceSuggestionsAtSd?: Set<string>;
-  /** When true, render stage.text as-is without applying sdTextEdits (used by DiffView's original column) */
-  ignoreTextEdits?: boolean;
+  /** People with no entrance in the scene who have not spoken or left before this one — enables ⟳ sync entrances */
+  couldEnter?: Set<string>;
 }
 
-export default function StageDirectionBlock({ stage, status, onToggle, castList, onStageAtSd, entranceSuggestionsAtSd, ignoreTextEdits }: Props) {
-  const { activeCut, dispatch } = useProject();
+export default function StageDirectionBlock({ stage, status, cut, onCut, onRestore, castList, onStageAtSd, couldEnter }: Props) {
+  const { dispatch } = useProject();
   const { activeTool } = useEditMode();
   const { viewMode } = useViewMode();
 
   const isCut = status === "cut";
-  const readonly = onToggle === null;
+  const readonly = !onCut;
 
-  // Effective text: use sdTextEdits override unless caller requests the raw original
-  const effectiveText = ignoreTextEdits
-    ? stage.text
-    : (activeCut?.sdTextEdits?.[stage.id] ?? stage.text);
-  const hasTextEdit = !ignoreTextEdits && !!activeCut?.sdTextEdits?.[stage.id];
+  const effectiveText = cut.sdTextEdits?.[stage.id] ?? stage.text;
+  const hasTextEdit = !!cut.sdTextEdits?.[stage.id];
 
   // Inline text-edit state (only active in edit-sds mode)
   const [isEditingText, setIsEditingText] = useState(false);
@@ -44,7 +44,9 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
   }
 
   function commitTextEdit() {
-    dispatch({ type: "SET_SD_TEXT", stageId: stage.id, text: draftText });
+    if (draftText !== effectiveText) {
+      dispatch({ type: "SET_SD_TEXT", stageId: stage.id, text: draftText === stage.text ? null : draftText });
+    }
     setIsEditingText(false);
   }
 
@@ -65,7 +67,7 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
   const showInteractiveChips = !readonly && showChips && activeTool === "edit-sds";
 
   const effectiveChars: string[] = (showChips || showInteractiveChips)
-    ? (activeCut?.stageDirectionEdits?.[stage.id] ?? stage.characters)
+    ? (cut.stageDirectionEdits?.[stage.id] ?? stage.characters)
     : stage.characters;
 
   // Characters removed from the original SD (were in original, now removed)
@@ -79,13 +81,13 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
     : [];
 
   function charName(id: string): string {
-    return resolveCharacterName(id, activeCut?.characterAliases, castList);
+    return resolveCharacterName(id, cut.characterAliases, castList);
   }
 
   function removeChar(charId: string) {
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: effectiveChars.filter((c) => c !== charId),
     });
   }
@@ -93,7 +95,7 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
   function restoreChar(charId: string) {
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...effectiveChars, charId],
     });
   }
@@ -102,7 +104,7 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
     if (!charId) return;
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...effectiveChars, charId],
     });
   }
@@ -117,24 +119,24 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
     if (!onStageAtSd) return;
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...onStageAtSd],
     });
   }
 
-  // Sync entrances: show on entrance SDs in SD Chars mode when suggestions are known.
+  // Sync entrances: show on entrance SDs in SD Chars mode when somebody lacks an entrance.
   const showSyncEntrances =
     showInteractiveChips &&
     stage.stageType === "entrance" &&
-    (entranceSuggestionsAtSd?.size ?? 0) > 0;
+    (couldEnter?.size ?? 0) > 0;
 
   function handleSyncEntrances() {
-    if (!entranceSuggestionsAtSd) return;
-    // Merge suggestions with existing effective chars (don't overwrite what's already listed)
-    const merged = new Set([...effectiveChars, ...entranceSuggestionsAtSd]);
+    if (!couldEnter) return;
+    // Keep whoever is listed already
+    const merged = new Set([...effectiveChars, ...couldEnter]);
     dispatch({
       type: "SET_SD_CHARACTERS",
-      stageId: stage.id,
+      stage,
       characters: [...merged],
     });
   }
@@ -142,23 +144,23 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
   const hasChipUI = showChips && (effectiveChars.length > 0 || removedChars.length > 0 || addableChars.length > 0 || showAutoFill || showSyncEntrances);
 
   // Song / dance detection — apply sdFlagOverrides on top of TEI values
-  const flagOverride = activeCut?.sdFlagOverrides?.[stage.id];
+  const flagOverride = cut.sdFlagOverrides?.[stage.id];
   const isSong = flagOverride?.isSong ?? stage.isSong ?? false;
   const isDance = flagOverride?.isDance ?? stage.isDance ?? false;
   const isSpecial = isSong || isDance;
 
   // Duration set in the Scenes & Pauses dashboard — show read-only badge in script
-  const currentDuration = isSpecial ? activeCut?.stageDurations?.[stage.id] : undefined;
+  const currentDuration = isSpecial ? cut.stageDurations?.[stage.id] : undefined;
 
   // Song/Dance tool active — flag toggle buttons on non-cut SDs
   const showFlagToggles = !readonly && !isCut && activeTool === "song-dance";
 
   function toggleSong() {
-    dispatch({ type: "SET_SD_FLAGS", sdId: stage.id, isSong: !isSong, isDance });
+    dispatch({ type: "SET_SD_FLAGS", stage, isSong: !isSong, isDance });
   }
 
   function toggleDance() {
-    dispatch({ type: "SET_SD_FLAGS", sdId: stage.id, isSong, isDance: !isDance });
+    dispatch({ type: "SET_SD_FLAGS", stage, isSong, isDance: !isDance });
   }
 
   // Derive text color for the SD based on type
@@ -288,7 +290,7 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
                   </span>
                 </span>
               )}
-              {/* Sync entrances from forward-scan (interactive only) */}
+              {/* Sync entrances (interactive only) */}
               {showSyncEntrances && (
                 <span className="relative group/sync-ent inline-block">
                   <button
@@ -298,7 +300,7 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
                     ⟳ sync entrances
                   </button>
                   <span className="absolute bottom-full left-0 mb-1 hidden group-hover/sync-ent:block bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-nowrap z-50 shadow-lg pointer-events-none">
-                    Adds characters who exit later in the scene but have no prior entrance SD
+                    Adds the characters for whom the scene has no entrance, unless they have already spoken
                   </span>
                 </span>
               )}
@@ -312,7 +314,7 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
                 >
                   <option value="">+ add</option>
                   {addableChars.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                    <option key={c.id} value={c.id}>{charName(c.id)}</option>
                   ))}
                 </select>
               )}
@@ -351,7 +353,7 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
         {!readonly && activeTool === "edit-sds" && !isCut && (
           <div className="flex flex-col gap-1 shrink-0 self-center">
             <button
-              onClick={() => dispatch({ type: "TOGGLE_UNIT", unitId: stage.id })}
+              onClick={onCut}
               className="text-xs px-2 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-400 hover:bg-red-50 hover:text-red-600 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-500 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all"
               title="Cut this stage direction entirely (use Restore tool or undo to recover)"
             >
@@ -361,9 +363,9 @@ export default function StageDirectionBlock({ stage, status, onToggle, castList,
         )}
         {!readonly && activeTool === "restore" && (
           <div className="flex flex-col gap-1 shrink-0 self-center">
-            {isCut && (
+            {isCut && onRestore && (
               <button
-                onClick={onToggle ?? undefined}
+                onClick={onRestore}
                 className="text-xs px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all"
                 title="Restore stage direction"
               >

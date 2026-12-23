@@ -1,10 +1,11 @@
 /**
  * scripts/audit-counts.ts
  *
- * 6-pass count audit harness. Loads a representative play, constructs synthetic Cut
+ * 9-pass count audit harness. Loads a representative play, constructs synthetic Cut
  * variants covering every interpretive surface (cutMap / lineCutMap / speechEdits /
- * speechReassignments), runs CutEngine + the integrity check on each, and prints a
- * pass/fail table.
+ * speechReassignments / speechSplits / sceneSubdivisions), runs CutEngine + the integrity
+ * check on each, compares the lines of each scene with the printed text and with the script
+ * on screen, and prints a pass/fail table.
  *
  * The integrity check runs in production too (logged from SceneDashboard); this script
  * is the offline regression harness — extend with new passes when a new count surface
@@ -34,7 +35,11 @@ const { runCountIntegrityCheck } = (await jiti.import(
   "@/lib/cuts/countIntegrityCheck"
 )) as typeof import("../lib/cuts/countIntegrityCheck");
 
-import type { Play } from "../types/play";
+const { buildSceneView } = (await jiti.import(
+  "@/lib/cuts/scriptView"
+)) as typeof import("../lib/cuts/scriptView");
+
+import type { Play, Speech } from "../types/play";
 import type { Cut } from "../types/project";
 import type { SpeechEdit } from "../types/edit";
 
@@ -59,25 +64,55 @@ interface PassResult {
   firstFew: string[];
 }
 
+/**
+ * The lines of each scene, counted again without the engine: as many as are printed, however the cut
+ * divides them, and what the script shows of them, each once for whoever speaks it.
+ */
+function compareWithPage(play: Play, cut: Cut, byScene: Record<string, { lines: { original: number; afterCut: number } }>): string[] {
+  return play.acts.flatMap((act) => act.scenes).flatMap((scene) => {
+    const printed = new Set(scene.units.flatMap((unit) => (unit.type === "speech" ? unit.lines.map((l) => l.id) : [])));
+    const left = new Set<string>();
+    let lastNumber = 0;
+    for (const item of buildSceneView(scene, cut, play.castList)) {
+      if (item.type !== "speech") continue;
+      for (const { line, text, originalNumber } of item.lines) {
+        if (text) left.add(`${line.id.split(":")[0]} ${[...item.resolved.speakers].sort()}`);
+        lastNumber = Math.max(lastNumber, originalNumber ?? 0);
+      }
+    }
+    const { original, afterCut } = byScene[scene.id].lines;
+    return [
+      ...(original === printed.size && original === lastNumber ? [] : [`  - ${scene.id}: ${original} lines, but ${printed.size} are printed and the last is ${lastNumber}`]),
+      ...(afterCut === left.size ? [] : [`  - ${scene.id}: ${afterCut} lines left, but the script shows ${left.size}`]),
+    ];
+  });
+}
+
+/** Everyone is cast, each actor in several parts */
+const ACTORS = Array.from({ length: 8 }, (_, i) => ({ id: `actor${i}`, name: `Actor ${i}`, color: "" }));
+
 function runPass(play: Play, name: string, description: string, build: () => Cut): PassResult {
   const cut = build();
-  const { lineCounts } = computeCuts(play, cut, [], []);
+  const assignments = play.castList.map(({ id }, i) => ({ characterId: id, actorId: ACTORS[i % ACTORS.length].id }));
+  const { lineCounts } = computeCuts(play, cut, assignments, ACTORS);
   const report = runCountIntegrityCheck(lineCounts);
+  const problems = [
+    ...report.discrepancies.map((d) => `  - ${d.id} ${d.field} (${d.source}): expected ${d.expected}, got ${d.actual}`),
+    ...compareWithPage(play, cut, lineCounts.byScene),
+  ];
   return {
     name,
     description,
-    ok: report.ok,
+    ok: report.ok && problems.length === 0,
     charsChecked: report.charsChecked,
-    discrepancyCount: report.discrepancies.length,
+    discrepancyCount: problems.length,
     totals: {
       origLines: lineCounts.total.original,
       afterLines: lineCounts.total.afterCut,
       origWords: lineCounts.words.total.original,
       afterWords: lineCounts.words.total.afterCut,
     },
-    firstFew: report.discrepancies.slice(0, 5).map(
-      (d) => `  - ${d.charId} ${d.field} (${d.source}): expected ${d.expected}, got ${d.actual}`,
-    ),
+    firstFew: problems.slice(0, 5),
   };
 }
 
@@ -109,6 +144,8 @@ interface SpeechRef {
   characterId: string;
   firstLineId: string;
   firstLineLength: number;
+  /** With the space after it */
+  firstWordLength: number;
 }
 function findSpeechWithLines(play: Play, count: number): SpeechRef[] {
   const out: SpeechRef[] = [];
@@ -116,7 +153,10 @@ function findSpeechWithLines(play: Play, count: number): SpeechRef[] {
     if (unit.type !== "speech" || unit.lines.length === 0) continue;
     const firstLine = unit.lines[0];
     if (firstLine.text.length < 10) continue;
-    out.push({ unitId: unit.id, characterId: unit.characterId, firstLineId: firstLine.id, firstLineLength: firstLine.text.length });
+    out.push({
+      unitId: unit.id, characterId: unit.characterId, firstLineId: firstLine.id,
+      firstLineLength: firstLine.text.length, firstWordLength: firstLine.text.indexOf(" ") + 1,
+    });
     if (out.length >= count) return out;
   }
   return out;
@@ -197,6 +237,42 @@ async function main() {
     return cut;
   }));
 
+  // Speeches with a direction inside a line, between its words
+  const interrupted = getAllUnitsInOrder(play).filter((u): u is Speech => u.type === "speech" && u.lines.some((l) => l.stageNotePre && l.text));
+  const secondHalf = (speech: Speech) => `${speech.id}:sn${speech.lines.findIndex((l) => l.stageNote)}`;
+
+  passes.push(runPass(play, "P7", "Lines divided by directions and by splits in the middle", () => {
+    const cut = emptyCut("P7");
+    cut.speechSplits = Object.fromEntries(speechRefs.map((ref) => [ref.unitId, { splitAtLineIndex: 0, splitAtWordOffset: ref.firstWordLength }]));
+    for (const ref of speechRefs.slice(0, 3)) cut.cutMap[ref.unitId] = "cut"; // only the words after the split are left
+    return cut;
+  }));
+
+  passes.push(runPass(play, "P8", "The two halves of a line given to different speakers, or one half cut", () => {
+    const cut = emptyCut("P8");
+    cut.speechReassignments = Object.fromEntries(interrupted.filter((_, i) => i % 2 === 0).map((s) => [secondHalf(s), [altChar ?? s.characterId]]));
+    for (const speech of interrupted.filter((_, i) => i % 3 === 0)) cut.cutMap[secondHalf(speech)] = "cut";
+    return cut;
+  }));
+
+  passes.push(runPass(play, "P9", "Scenes divided between the two halves of a line", () => {
+    const cut = emptyCut("P9");
+    cut.sceneSubdivisions = {};
+    for (const scene of play.acts.flatMap((act) => act.scenes)) {
+      const speech = interrupted.find((s) => scene.units.includes(s));
+      if (speech) cut.sceneSubdivisions[scene.id] = [{ id: `split-${scene.id}`, afterUnitId: speech.id }];
+    }
+    return cut;
+  }));
+
+  // The length of the full text is the same in every draft
+  for (const pass of passes) {
+    const [uncut, { origLines, origWords }] = [passes[0].totals, pass.totals];
+    if (origLines === uncut.origLines && origWords === uncut.origWords) continue;
+    pass.ok = false;
+    pass.firstFew.unshift(`  - the full text has ${origLines} lines and ${origWords} words, not ${uncut.origLines} and ${uncut.origWords}`);
+  }
+
   const LINE = "─".repeat(86);
   console.log(LINE);
   console.log(
@@ -215,8 +291,8 @@ async function main() {
     );
     if (!p.ok) {
       for (const line of p.firstFew) console.log(line);
-      if (p.discrepancyCount > p.firstFew.length) {
-        console.log(`  ... ${p.discrepancyCount - p.firstFew.length} more`);
+      if (p.discrepancyCount > 5) {
+        console.log(`  ... ${p.discrepancyCount - 5} more`);
       }
     }
   }

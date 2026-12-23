@@ -6,6 +6,9 @@ import type { Actor, ActorAssignment } from "@/types/project";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
+import type { MissingDirections as Missing } from "@/lib/cuts/StageTimeEngine";
+import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
 export interface CharSceneData {
   linesOrig: number;
@@ -26,6 +29,8 @@ interface Props {
   cellMatrix: Map<string, Map<string, CharSceneData>>;
   /** Per-character stage-time data (for Time metric) */
   stageTimeByChar: Record<string, CharacterStageTime>;
+  /** By real scene ID */
+  missingDirections: Map<string, Missing>;
   pauses?: Record<string, { name: string; minutes: number }>;
   metric: "lines" | "words" | "time";
   /** Scene IDs where all speeches are cut (dim these rows) */
@@ -34,7 +39,7 @@ interface Props {
   characterAliases?: Record<string, string>;
   /** Which view to render — controlled by parent tab selection */
   viewType: "table" | "chart";
-  /** Actual scene durations (wordsAfterCut / wpm) for correct row totals in time metric */
+  /** Running time of each scene, for correct row totals in time metric */
   sceneTimings?: Map<string, number>;
   /** Scene-level line totals from CutEngine (de-duplicated; avoids multi-speaker inflation) */
   sceneLineTotals?: Map<string, number>;
@@ -46,14 +51,6 @@ interface Props {
   columnEntries?: EffectiveSceneEntry[];
 }
 
-function fmtMins(m: number): string {
-  if (m <= 0) return "";
-  if (m < 1) return `${Math.round(m * 60)}s`;
-  const mins = Math.floor(m);
-  const secs = Math.round((m - mins) * 60);
-  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
-}
-
 export default function DashboardMatrix({
   effectiveSceneOrder,
   sceneById,
@@ -63,6 +60,7 @@ export default function DashboardMatrix({
   assignments,
   cellMatrix,
   stageTimeByChar,
+  missingDirections,
   pauses,
   metric,
   cutSceneIds,
@@ -94,34 +92,32 @@ export default function DashboardMatrix({
     actorToChars.get(a.actorId)!.push(a.characterId);
   }
 
-  const charById = new Map(characters.map((c) => [c.id, c]));
   const castCharIds = new Set(assignments.map((a) => a.characterId));
 
-  // Determine which characters appear in at least one scene
+  // Determine which characters appear in at least one scene, before or after the cut
   const activeCharIds = new Set<string>();
   for (const [charId, sceneMap] of cellMatrix) {
     for (const data of sceneMap.values()) {
-      if (data.linesOrig > 0) {
+      if (data.linesOrig > 0 || data.linesAfterCut > 0) {
         activeCharIds.add(charId);
         break;
       }
     }
   }
   for (const [charId, ct] of Object.entries(stageTimeByChar)) {
-    if (ct.originalMinutes > 0) activeCharIds.add(charId);
+    // Not a group that only stage directions name, such as "Attendants"
+    if ((ct.originalMinutes > 0 || ct.minutes > 0) && characters.some((c) => c.id === charId)) activeCharIds.add(charId);
   }
 
   // Build column groups: cast characters grouped by actor, then uncast
   const colGroups: Array<{ actor: Actor | null; charIds: string[] }> = [];
   for (const actor of actors) {
-    const charIds = (actorToChars.get(actor.id) ?? []).filter(
-      (id) => activeCharIds.has(id) && charById.has(id)
-    );
+    const charIds = (actorToChars.get(actor.id) ?? []).filter((id) => activeCharIds.has(id));
     if (charIds.length > 0) colGroups.push({ actor, charIds });
   }
-  const uncastCharIds = characters
-    .filter((c) => activeCharIds.has(c.id) && !castCharIds.has(c.id))
-    .map((c) => c.id);
+  // Speakers the cast list leaves out come last, so that the columns add up to the total
+  const uncastCharIds = [...new Set([...characters.map((c) => c.id), ...activeCharIds])]
+    .filter((id) => activeCharIds.has(id) && !castCharIds.has(id));
   if (uncastCharIds.length > 0) colGroups.push({ actor: null, charIds: uncastCharIds });
 
   const orderedCharIds = colGroups.flatMap((g) => g.charIds);
@@ -134,14 +130,18 @@ export default function DashboardMatrix({
     );
   }
 
+  /** Some speeches in the source name no speaker */
+  function nameOf(charId: string): string {
+    return charId ? resolveCharacterName(charId, characterAliases, characters) : "Unattributed";
+  }
+
+  function isUncertain(charId: string, sceneId: string): boolean {
+    const missing = missingDirections.get(columnEntryMap.get(sceneId)?.realSceneId ?? sceneId);
+    return metric === "time" && Object.values(missing ?? {}).flat().includes(charId);
+  }
+
   function charHasPresence(charId: string, sceneId: string): boolean {
-    if (metric === "time") {
-      const entry = stageTimeByChar[charId];
-      return (entry?.scenes.find((s) => s.sceneId === sceneId)?.minutes ?? 0) > 0;
-    }
-    const data = cellMatrix.get(charId)?.get(sceneId);
-    if (!data) return false;
-    return metric === "words" ? data.wordsAfterCut > 0 : data.linesAfterCut > 0;
+    return getCellValue(charId, sceneId) > 0;
   }
 
   function getCellValue(charId: string, sceneId: string): number {
@@ -156,7 +156,7 @@ export default function DashboardMatrix({
 
   function formatValue(val: number): string {
     if (val <= 0) return "";
-    if (metric === "time") return fmtMins(val);
+    if (metric === "time") return formatMinutesSeconds(val);
     return val.toLocaleString();
   }
 
@@ -261,7 +261,7 @@ export default function DashboardMatrix({
     return (
       <div className="max-w-2xl space-y-1.5">
         {charTotals.map(({ charId, total, actor }) => {
-          const charDisplayName = resolveCharacterName(charId, characterAliases, characters);
+          const charDisplayName = nameOf(charId);
           const barPct = (total / maxTotal) * 100;
           return (
             <div key={charId} className="flex items-center gap-3">
@@ -313,7 +313,7 @@ export default function DashboardMatrix({
                   Scenes with{" "}
                   <span className="font-medium">
                     {[...filterCharIds]
-                      .map((id) => resolveCharacterName(id, characterAliases, characters))
+                      .map(nameOf)
                       .join(", ")}
                   </span>
                 </span>
@@ -416,7 +416,7 @@ export default function DashboardMatrix({
                 Scene
               </th>
               {visibleCharIds.map((charId) => {
-                const charDisplayName = resolveCharacterName(charId, characterAliases, characters);
+                const charDisplayName = nameOf(charId);
                 const actorId = charToActor.get(charId);
                 const actor = actorId ? actors.find((a) => a.id === actorId) : null;
                 const isFiltered = filterCharIds.has(charId);
@@ -464,8 +464,7 @@ export default function DashboardMatrix({
 
               const subLabel = entry?.label ?? "";
               const isCut = cutSceneIds.has(sceneId);
-              const pauseKey = `after:${sceneId}`;
-              const pause = pauses?.[pauseKey];
+              const pause = pauses?.[`after:${entry?.pauseAfter ?? sceneId}`];
               const rowTotal = getRowTotal(sceneId);
               const isSceneFiltered = filterSceneIds.has(sceneId);
 
@@ -527,7 +526,7 @@ export default function DashboardMatrix({
                           }`}
                           title={
                             present
-                              ? `${resolveCharacterName(charId, characterAliases, characters)}: ${display}${metric === "time" ? " on stage" : ` ${metric}`}`
+                              ? `${nameOf(charId)}: ${display}${metric === "time" ? " on stage" : ` ${metric}`}${isUncertain(charId, sceneId) ? `, ${UNCERTAIN_TIME}` : ""}`
                               : undefined
                           }
                         >
@@ -539,7 +538,7 @@ export default function DashboardMatrix({
                                 color: actor ? actor.color : "#78716c",
                               }}
                             >
-                              {display}
+                              {display}{isUncertain(charId, sceneId) && " ⚠"}
                             </span>
                           ) : (
                             <span className="text-stone-200 dark:text-stone-700 text-xs">·</span>

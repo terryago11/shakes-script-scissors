@@ -1,21 +1,22 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Dialog from "@/components/Dialog";
 import type { Project, CastOption } from "@/types/project";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
-import type { LineCounts } from "@/types/cut";
-import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
-import { characterIdToName } from "@/lib/folger/TeiParser";
+import { computeCuts } from "@/lib/cuts/CutEngine";
+import { computeActorTime, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import { resolveCharacterName } from "@/lib/project/projectUtils";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 
 type Metric = "words" | "lines" | "time";
 
 interface Props {
   project: Project;
   play: Play;
-  activeCut: Cut | null;
-  lineCounts: LineCounts | null;
-  stageTime: StageTimeResult | null;
+  activeCut: Cut;
+  stageTime: StageTimeResult;
   onClose: () => void;
 }
 
@@ -23,56 +24,20 @@ type SortDir = "asc" | "desc";
 type SortKey = "actor" | "col0" | "col1" | "col2";
 
 interface ActorRow {
+  id: string;
   name: string;
   cols: Array<{ chars: string[]; value: number } | null>;
 }
 
-function getActorStats(
-  option: CastOption,
-  actorId: string,
-  metric: Metric,
-  lineCounts: LineCounts | null,
-  stageTime: StageTimeResult | null,
-  activeCut: Cut | null,
-  play: Play,
-): { chars: string[]; value: number } | null {
-  const charIds = (option.assignments ?? [])
-    .filter((a) => a.actorId === actorId)
-    .map((a) => a.characterId);
-  if (charIds.length === 0) return null;
-  const chars = [
-    ...new Set(
-      charIds.map(
-        (id) =>
-          activeCut?.characterAliases?.[id] ??
-          play.castList.find((c) => c.id === id)?.name ??
-          characterIdToName(id)
-      )
-    ),
-  ];
-  let value = 0;
-  for (const id of charIds) {
-    if (metric === "words") {
-      value += lineCounts?.words?.byCharacter[id]?.afterCut ?? 0;
-    } else if (metric === "lines") {
-      value += lineCounts?.byCharacter[id]?.afterCut ?? 0;
-    } else {
-      value += stageTime?.byCharacter[id]?.minutes ?? 0;
-    }
-  }
-  return { chars, value };
-}
-
 function formatValue(v: number, metric: Metric): string {
-  if (metric === "time") return `${v.toFixed(1)} min`;
-  return v.toLocaleString();
+  return metric === "time" ? formatMinutes(v) : v.toLocaleString();
 }
 
 const NONE = "__none__";
 
 const METRIC_LABELS: Record<Metric, string> = { words: "Words", lines: "Lines", time: "Time" };
 
-export default function CompareCastOptions({ project, play, activeCut, lineCounts, stageTime, onClose }: Props) {
+export default function CompareCastOptions({ project, play, activeCut, stageTime, onClose }: Props) {
   const options = project.castOptions ?? [];
   const defaultFirst = project.activeCastOptionId
     ? Math.max(0, options.findIndex((o) => o.id === project.activeCastOptionId))
@@ -80,7 +45,7 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
 
   const [cols, setCols] = useState<[string, string, string]>([
     options[defaultFirst]?.id ?? NONE,
-    options[defaultFirst + 1]?.id ?? NONE,
+    (options[defaultFirst + 1] ?? options[defaultFirst - 1])?.id ?? NONE,
     NONE,
   ]);
   const [metric, setMetric] = useState<Metric>("words");
@@ -92,12 +57,31 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
   );
   const activeCols = selectedOptions.filter(Boolean) as CastOption[];
 
+  const countsByOption = useMemo(
+    () => new Map(project.castOptions?.map((o) => [o.id, computeCuts(play, activeCut, o.assignments, project.actors).lineCounts])),
+    [project.castOptions, play, activeCut, project.actors]
+  );
+  const timeByOption = useMemo(
+    () => new Map(project.castOptions?.map((o) => [o.id, computeActorTime(stageTime, o.assignments)])),
+    [project.castOptions, stageTime]
+  );
+
+  function actorStats(option: CastOption, actorId: string): { chars: string[]; value: number } | null {
+    const charIds = option.assignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
+    if (charIds.length === 0) return null;
+    const counts = countsByOption.get(option.id)!;
+    return {
+      chars: [...new Set(charIds.map((id) => resolveCharacterName(id, activeCut.characterAliases, play.castList)))],
+      value: metric === "words" ? counts.words.byActor[actorId].afterCut
+        : metric === "lines" ? counts.byActor[actorId].afterCut
+        : timeByOption.get(option.id)![actorId]?.minutes ?? 0,
+    };
+  }
+
   const rows: ActorRow[] = project.actors.map((actor) => ({
+    id: actor.id,
     name: actor.name,
-    cols: selectedOptions.map((opt) => {
-      if (!opt) return null;
-      return getActorStats(opt, actor.id, metric, lineCounts, stageTime, activeCut, play);
-    }),
+    cols: selectedOptions.map((opt) => (opt ? actorStats(opt, actor.id) : null)),
   }));
 
   // Max value per active column for bar scaling
@@ -111,23 +95,16 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
     [rows, metric]
   );
 
-  function sortRows(r: ActorRow[]) {
-    return [...r].sort((a, b) => {
-      let cmp = 0;
-      if (sortKey === "actor") {
-        cmp = a.name.localeCompare(b.name);
-      } else {
-        const colIdx = sortKey === "col0" ? 0 : sortKey === "col1" ? 1 : 2;
-        const va = a.cols[colIdx]?.value ?? -1;
-        const vb = b.cols[colIdx]?.value ?? -1;
-        if (va === -1 && vb === -1) cmp = a.name.localeCompare(b.name);
-        else if (va === -1) cmp = 1;
-        else if (vb === -1) cmp = -1;
-        else cmp = vb - va;
-      }
-      return sortDir === "asc" ? cmp : -cmp;
-    });
-  }
+  const byName = (a: ActorRow, b: ActorRow) => a.name.localeCompare(b.name);
+  const direction = sortDir === "asc" ? 1 : -1;
+  const sorted = [...rows].sort((a, b) => {
+    if (sortKey === "actor") return direction * byName(a, b);
+    const column = Number(sortKey.slice(3));
+    const [va, vb] = [a.cols[column]?.value, b.cols[column]?.value];
+    // Actors without a part in this option come last either way
+    if (va === undefined || vb === undefined) return Number(va === undefined) - Number(vb === undefined) || byName(a, b);
+    return direction * (va - vb) || byName(a, b);
+  });
 
   function handleHeaderClick(key: SortKey) {
     if (sortKey === key) {
@@ -138,11 +115,9 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
     }
   }
 
-  const sorted = sortRows(rows);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200 dark:border-stone-700 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+    <Dialog label="Compare Cast Options" onClose={onClose} className="max-w-4xl">
+      <div className="max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-stone-200 dark:border-stone-700">
           <h2 className="text-lg font-bold text-stone-800 dark:text-stone-100 flex-1">Compare Cast Options</h2>
@@ -163,7 +138,7 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
                   <span className="relative group/tip ml-0.5">
                     <span className="text-[9px] opacity-60 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
                     <span className="absolute bottom-full right-0 mb-1 hidden group-hover/tip:block w-52 bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none font-normal normal-case tracking-normal">
-                      Each kept line counts as 1. Partial lines (e.g. half-lines shared between characters) each count as 1 full line.
+                      Each kept line counts as 1. When two characters share a line, it counts once for each. A line that a stage direction interrupts, or that you split, still counts as 1.
                     </span>
                   </span>
                 )}
@@ -183,8 +158,9 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
         <div className="flex gap-3 px-5 py-3 border-b border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/60">
           {cols.map((colId, ci) => (
             <div key={ci} className="flex-1">
-              <label className="block text-xs text-stone-400 dark:text-stone-500 mb-1">Column {ci + 1}</label>
+              <label htmlFor={`compare-${ci}`} className="block text-xs text-stone-400 dark:text-stone-500 mb-1">Column {ci + 1}</label>
               <select
+                id={`compare-${ci}`}
                 value={colId}
                 onChange={(e) => {
                   const next = [...cols] as [string, string, string];
@@ -239,7 +215,7 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
               <tbody>
                 {sorted.map((row, ri) => (
                   <tr
-                    key={row.name}
+                    key={row.id}
                     className={ri % 2 === 0 ? "bg-white dark:bg-stone-900" : "bg-stone-50 dark:bg-stone-800/50"}
                   >
                     <td className="px-3 py-2 font-medium text-stone-700 dark:text-stone-200 whitespace-nowrap">
@@ -277,6 +253,6 @@ export default function CompareCastOptions({ project, play, activeCut, lineCount
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

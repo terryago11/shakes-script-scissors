@@ -41,6 +41,7 @@ export interface Speech {
   /** Raw text from the TEI <speaker> tag verbatim, e.g. "GHOST OF HAMLET'S FATHER " */
   speakerTag: string;
   lines: Line[];
+  /** How many `lines` there are. For what to show use `computeCuts`: a direction inside a line makes two of it here. */
   lineCount: number;
   /** True when the speech contains <lg> stanza children (e.g. a sung song) */
   isSong?: boolean;
@@ -64,13 +65,16 @@ export interface Line {
    *  Used for proportional ch-based indent so the fragment visually "completes" the line. */
   partIndentChars?: number;
   /** Inline stage direction extracted from a <stage> element inside this verse/prose line.
-   *  When stageNotePre is also set, the SD is mid-line: stageNotePre is the spoken text
-   *  before the SD, and `text` is the spoken text after it.
-   *  When stageNotePre is absent, the SD leads the line (text = after) or trails it (text = before). */
+   *  `text` is what is spoken after it: empty when the direction ends the line. */
   stageNote?: string;
-  /** Spoken text before the inline <stage> within this line.
-   *  Only set when the SD is mid-line (before-text AND after-text are both non-empty). */
+  /** What is spoken before the inline direction. Absent when the direction starts the line. */
   stageNotePre?: string;
+  /** Set by expandStageNotes: the words after an inline direction, where the ones before it have the same id */
+  isSecondHalf?: boolean;
+  /** What the inline direction does, when the text says so (an exit in the middle of a speech) */
+  stageNoteType?: StageDirection["stageType"];
+  /** Character IDs the inline direction moves */
+  stageNoteCharacters?: string[];
 }
 
 export interface StageDirection {
@@ -82,6 +86,8 @@ export interface StageDirection {
   stageType?: "entrance" | "exit" | "business" | "delivery" | "mixed";
   isSong?: boolean;
   isDance?: boolean;
+  /** Set on a direction taken from inside a speech: the id of the speech part it interrupts */
+  inlineSpeechId?: string;
 }
 
 export interface Character {

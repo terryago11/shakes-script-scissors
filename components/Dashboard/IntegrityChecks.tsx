@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-function RemnantSdList({ remnantSds }: { remnantSds: Array<{ text: string; actTitle: string; sceneTitle: string }> }) {
+function RemnantSdList({ remnantSds }: { remnantSds: DirectionMention[] }) {
   return (
     <>
       {remnantSds.map(({ text, actTitle, sceneTitle }, i) => (
@@ -22,191 +22,18 @@ function RemnantSdList({ remnantSds }: { remnantSds: Array<{ text: string; actTi
 }
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
-import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import type { MissingDirections as Missing, StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { characterIdToName } from "@/lib/folger/TeiParser";
 import { scanProps } from "@/lib/cuts/PropsEngine";
 import type { PropReference } from "@/lib/cuts/PropsEngine";
-
-interface SdLocation {
-  actTitle: string;
-  sceneTitle: string;
-  approxLine: number;
-}
-
-interface CharDetail {
-  characterId: string;
-  charName: string;
-  /** Acts/scenes where this character has kept speeches */
-  appearances: Array<{ actTitle: string; sceneTitle: string }>;
-  /** Locations of the complementary SD type that already exists */
-  existingSds: SdLocation[];
-  existingSdLabel: string; // "entrance" or "exit"
-}
+import { characterActivity, type CharacterActivity, type DirectionMention } from "@/lib/cuts/characterActivity";
+import MissingDirections, { countMissing } from "@/components/MissingDirections";
 
 interface SimpleCharDetail {
   characterId: string;
   charName: string;
   lineCount?: number;
-}
-
-/** Walk the play to find all SDs of the given type that list charId, with their
- *  approximate scene-relative line position (kept lines before the SD in that scene). */
-function findSdsForChar(
-  play: Play,
-  activeCut: Cut,
-  charId: string,
-  sdType: "entrance" | "exit",
-): SdLocation[] {
-  const results: SdLocation[] = [];
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      let keptLines = 0;
-      for (const unit of scene.units) {
-        if (unit.type === "stage" && unit.stageType === sdType) {
-          const chars = activeCut.stageDirectionEdits?.[unit.id] ?? unit.characters;
-          if (chars.includes(charId)) {
-            results.push({ actTitle: act.title, sceneTitle: scene.title, approxLine: keptLines });
-          }
-        } else if (unit.type === "speech" && (activeCut.cutMap[unit.id] ?? "kept") === "kept") {
-          keptLines += unit.lineCount;
-        }
-      }
-    }
-  }
-  return results;
-}
-
-function buildCharDetails(
-  play: Play,
-  activeCut: Cut,
-  characterIds: string[],
-  /** The SD type that IS missing (so we look for the opposite one as "existing") */
-  missingType: "exit" | "entrance",
-  characterAliases?: Record<string, string>,
-): CharDetail[] {
-  const existingType = missingType === "exit" ? "entrance" : "exit";
-  return characterIds.map((charId) => {
-    const charName = resolveCharacterName(charId, characterAliases, play.castList);
-
-    const appearances: Array<{ actTitle: string; sceneTitle: string }> = [];
-    const seenScenes = new Set<string>();
-    for (const act of play.acts) {
-      for (const scene of act.scenes) {
-        if (seenScenes.has(scene.id)) continue;
-        const hasKeptSpeech = scene.units.some(
-          (u) =>
-            u.type === "speech" &&
-            u.characterId === charId &&
-            (activeCut.cutMap[u.id] ?? "kept") === "kept"
-        );
-        if (hasKeptSpeech) {
-          seenScenes.add(scene.id);
-          appearances.push({ actTitle: act.title, sceneTitle: scene.title });
-        }
-      }
-    }
-
-    const existingSds = findSdsForChar(play, activeCut, charId, existingType);
-
-    return { characterId: charId, charName, appearances, existingSds, existingSdLabel: existingType };
-  });
-}
-
-function WarningSection({
-  title,
-  description,
-  chars,
-}: {
-  title: string;
-  description: string;
-  chars: CharDetail[];
-}) {
-  const [expandedChars, setExpandedChars] = useState<Set<string>>(new Set());
-
-  function toggleChar(charId: string) {
-    setExpandedChars((prev) => {
-      const next = new Set(prev);
-      if (next.has(charId)) next.delete(charId);
-      else next.add(charId);
-      return next;
-    });
-  }
-
-  if (chars.length === 0) return null;
-
-  return (
-    <div className="min-w-0">
-      <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1">
-        {title}
-      </h2>
-      <p className="text-xs text-stone-400 dark:text-stone-400 mb-3">{description}</p>
-      <div className="space-y-2">
-        {chars.map(({ characterId, charName, appearances, existingSds, existingSdLabel }) => {
-          const isExpanded = expandedChars.has(characterId);
-          return (
-            <div
-              key={characterId}
-              className="rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-xs overflow-hidden"
-            >
-              <button
-                onClick={() => toggleChar(characterId)}
-                className="w-full flex items-center gap-2 px-3 py-2 text-left text-amber-800 dark:text-amber-200 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
-              >
-                <span className="text-amber-500 shrink-0">⚠</span>
-                <span className="flex-1 min-w-0 truncate">{charName}</span>
-                <span className="text-amber-400 dark:text-amber-500 shrink-0 font-normal">
-                  {appearances.length}sc
-                </span>
-                <span className="text-amber-400 dark:text-amber-500 shrink-0 ml-1">{isExpanded ? "▲" : "▼"}</span>
-              </button>
-              {isExpanded && (
-                <div className="border-t border-amber-200 dark:border-amber-800 px-3 py-2 space-y-2">
-                  {/* Scenes where character speaks */}
-                  <div>
-                    <div className="text-amber-500 dark:text-amber-400 font-medium mb-1">Speaks in</div>
-                    <div className="space-y-0.5">
-                      {appearances.map(({ actTitle, sceneTitle }, i) => (
-                        <div key={i} className="flex gap-1.5 text-amber-700 dark:text-amber-300">
-                          <span className="text-amber-400 dark:text-amber-500 shrink-0">{actTitle}</span>
-                          <span className="text-amber-300 dark:text-amber-600">›</span>
-                          <span>{sceneTitle}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  {/* Existing complementary SDs */}
-                  {existingSds.length > 0 ? (
-                    <div>
-                      <div className="text-amber-500 dark:text-amber-400 font-medium mb-1 capitalize">
-                        Known {existingSdLabel}s
-                      </div>
-                      <div className="space-y-0.5">
-                        {existingSds.map(({ actTitle, sceneTitle, approxLine }, i) => (
-                          <div key={i} className="flex gap-1.5 text-amber-700 dark:text-amber-300">
-                            <span className="text-amber-400 dark:text-amber-500 shrink-0">{actTitle}</span>
-                            <span className="text-amber-300 dark:text-amber-600">›</span>
-                            <span className="flex-1">{sceneTitle}</span>
-                            {approxLine > 0 && (
-                              <span className="text-amber-400 dark:text-amber-500 shrink-0 tabular-nums">~l.{approxLine}</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-amber-500 dark:text-amber-400 italic">
-                      No {existingSdLabel} SD found either — both are missing.
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 // Pronouns and collective words used in SDs to refer to characters
@@ -373,18 +200,21 @@ function NearCutSection({
 }
 
 function EntranceExitSection({
-  noExitChars,
-  noEntranceChars,
+  missingDirections,
   presenceOnlyChars,
   fewLinesChars,
+  play,
+  characterAliases,
 }: {
-  noExitChars: CharDetail[];
-  noEntranceChars: CharDetail[];
+  missingDirections: Map<string, Missing>;
   presenceOnlyChars: SimpleCharDetail[];
   fewLinesChars: SimpleCharDetail[];
+  play: Play;
+  characterAliases?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
-  const issueCount = noExitChars.length + noEntranceChars.length + presenceOnlyChars.length + fewLinesChars.length;
+  const missingCount = countMissing(missingDirections);
+  const issueCount = missingCount + presenceOnlyChars.length + fewLinesChars.length;
   const hasIssues = issueCount > 0;
 
   return (
@@ -407,18 +237,12 @@ function EntranceExitSection({
         <div className="mt-3">
           {hasIssues ? (
             <div className="space-y-6">
-              {(noExitChars.length > 0 || noEntranceChars.length > 0) && (
-                <div className="grid grid-cols-2 gap-8">
-                  <WarningSection
-                    title="Missing Exit Stage Directions"
-                    description="These characters have kept speeches but no paired exit SD. Their stage time accumulates until end of scene — add a corresponding SD as needed."
-                    chars={noExitChars}
-                  />
-                  <WarningSection
-                    title="Missing Entrance Stage Directions"
-                    description="These characters have kept speeches but no paired entrance SD. Their stage time accumulates from start of scene — add a corresponding SD as needed."
-                    chars={noEntranceChars}
-                  />
+              {missingCount > 0 && (
+                <div>
+                  <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1">
+                    Missing Entrances and Exits
+                  </h2>
+                  <MissingDirections play={play} missing={missingDirections} characterAliases={characterAliases} />
                 </div>
               )}
               {(presenceOnlyChars.length > 0 || fewLinesChars.length > 0) && (
@@ -574,9 +398,9 @@ function PropsSection({ refs }: { refs: PropReference[] }) {
                       className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 border border-stone-200 dark:border-stone-700 cursor-default"
                     />
                   ))}
-                  {highRefs.map((r) => (
+                  {highRefs.map((r, i) => (
                     <PropContextBadge
-                      key={r.lineId}
+                      key={`${r.lineId}-${i}`}
                       label={`Act ${r.actNum}.${r.sceneNum} ~l.${r.approxLine}`}
                       text={r.lineText ?? ""}
                       keyword={prop}
@@ -584,9 +408,9 @@ function PropsSection({ refs }: { refs: PropReference[] }) {
                       className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 cursor-default"
                     />
                   ))}
-                  {lowRefs.map((r) => (
+                  {lowRefs.map((r, i) => (
                     <PropContextBadge
-                      key={r.lineId}
+                      key={`${r.lineId}-${i}`}
                       label={`Act ${r.actNum}.${r.sceneNum} ~l.${r.approxLine}`}
                       text={r.lineText ?? ""}
                       keyword={prop}
@@ -651,7 +475,7 @@ function NameDiagnosticsTable({
 
   const rows = allIds.map((id) => {
     const castName = play.castList.find((c) => c.id === id)?.name ?? null;
-    const idNorm = characterIdToName(id);
+    const idNorm = characterIdToName(id, play.castList);
     const resolved = resolveCharacterName(id, characterAliases, play.castList);
     const sdEntries = sdEntriesMap.get(id);
     return {
@@ -742,7 +566,7 @@ function NameDiagnosticsTable({
 interface FullyRemovedChar {
   charId: string;
   charName: string;
-  remnantSds: Array<{ text: string; actTitle: string; sceneTitle: string }>;
+  remnantSds: DirectionMention[];
 }
 
 interface MarkedChar {
@@ -750,23 +574,16 @@ interface MarkedChar {
   charName: string;
   speechesRemaining: number;
   sdsRemaining: number;
-  isFullyCut: boolean;
-  remnantSds: Array<{ text: string; actTitle: string; sceneTitle: string }>;
+  remnantSds: DirectionMention[];
 }
 
 function RemovedFlaggedSection({
   fullyRemovedChars,
-  markedForRemoval,
-  play,
-  activeCut,
-  characterAliases,
+  markedChars,
   onToggleMarked,
 }: {
   fullyRemovedChars: FullyRemovedChar[];
-  markedForRemoval: string[];
-  play: Play;
-  activeCut: Cut;
-  characterAliases?: Record<string, string>;
+  markedChars: MarkedChar[];
   onToggleMarked?: (charId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -780,40 +597,12 @@ function RemovedFlaggedSection({
     });
   }
 
-  const markedSet = new Set(markedForRemoval);
-  const fullyCutSet = new Set(fullyRemovedChars.map((c) => c.charId));
-
-  // Build marked-but-not-fully-cut entries
-  const markedChars: MarkedChar[] = markedForRemoval.map((charId) => {
-    const charName = resolveCharacterName(charId, characterAliases, play.castList);
-    let speechesRemaining = 0;
-    let sdsRemaining = 0;
-    const remnantSds: MarkedChar["remnantSds"] = [];
-    for (const act of play.acts) {
-      for (const scene of act.scenes) {
-        for (const unit of scene.units) {
-          if (unit.type === "speech" && unit.characterId === charId) {
-            if ((activeCut.cutMap[unit.id] ?? "kept") === "kept") speechesRemaining++;
-          } else if (unit.type === "stage") {
-            const chars = activeCut.stageDirectionEdits?.[unit.id] ?? unit.characters;
-            if (chars.includes(charId)) {
-              if ((unit.stageType === "entrance" || unit.stageType === "exit") &&
-                  (activeCut.cutMap[unit.id] ?? "kept") !== "cut") sdsRemaining++;
-              if (activeCut.cutMap[unit.id] !== "cut") {
-                remnantSds.push({ text: unit.text.trim(), actTitle: act.title, sceneTitle: scene.title });
-              }
-            }
-          }
-        }
-      }
-    }
-    return { charId, charName, speechesRemaining, sdsRemaining, isFullyCut: fullyCutSet.has(charId), remnantSds };
-  });
+  const markedSet = new Set(markedChars.map((c) => c.charId));
 
   // Combine: marked chars first, then auto-detected fully cut (not already in marked list)
   const autoDetectedChars = fullyRemovedChars.filter((c) => !markedSet.has(c.charId));
   const totalCount = markedChars.length + autoDetectedChars.length;
-  const hasRemnants = [...markedChars, ...autoDetectedChars.map(c => ({ ...c, remnantSds: c.remnantSds }))].some((c) => c.remnantSds.length > 0);
+  const hasRemnants = [...markedChars, ...autoDetectedChars].some((c) => c.remnantSds.length > 0);
 
   return (
     <div className="mt-6 border-t border-stone-200 dark:border-stone-700 pt-4">
@@ -849,10 +638,10 @@ function RemovedFlaggedSection({
               </p>
 
               {/* Marked characters */}
-              {markedChars.map(({ charId, charName, speechesRemaining, sdsRemaining, isFullyCut, remnantSds }) => {
+              {markedChars.map(({ charId, charName, speechesRemaining, sdsRemaining, remnantSds }) => {
                 const isExpanded = expandedChars.has(charId);
                 const fullyDone = speechesRemaining === 0 && sdsRemaining === 0;
-                const statusPill = isFullyCut || fullyDone
+                const statusPill = fullyDone
                   ? "⚑ Marked · ✓ Fully cut"
                   : "⚑ Marked";
                 const hasRemnantSds = remnantSds.length > 0;
@@ -865,7 +654,7 @@ function RemovedFlaggedSection({
                       <span className="text-amber-500 shrink-0">⚑</span>
                       <span className="flex-1 min-w-0 truncate">{charName}</span>
                       <span className={`text-[10px] px-1.5 py-0.5 rounded font-normal shrink-0 ${
-                        isFullyCut || fullyDone
+                        fullyDone
                           ? "bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400"
                           : "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400"
                       }`}>
@@ -889,7 +678,7 @@ function RemovedFlaggedSection({
                         </button>
                       )}
                     </div>
-                    {!(isFullyCut || fullyDone) && (
+                    {!fullyDone && (
                       <div className="border-t border-amber-200 dark:border-amber-800 px-3 py-2 space-y-1">
                         <div className={`flex items-center gap-1.5 ${speechesRemaining === 0 ? "text-green-600 dark:text-green-400" : "text-amber-600 dark:text-amber-400"}`}>
                           <span>{speechesRemaining === 0 ? "✓" : "○"}</span>
@@ -966,105 +755,59 @@ interface Props {
   play: Play;
   activeCut: Cut;
   stageTime: StageTimeResult;
+  /** Scene ID → characters who speak there with no stage time */
+  missingDirections: Map<string, Missing>;
+  /** Characters with nothing left to do in the cut */
+  fullyCut: Set<string>;
   characterAliases?: Record<string, string>;
   onToggleMarkedForRemoval?: (characterId: string) => void;
 }
 
-export default function IntegrityChecks({ play, activeCut, stageTime, characterAliases, onToggleMarkedForRemoval }: Props) {
-  const noExitIds = stageTime.warnings
-    .filter((w) => w.type === "no-exit")
-    .map((w) => w.characterId);
-  const noEntranceIds = stageTime.warnings
-    .filter((w) => w.type === "no-entrance")
-    .map((w) => w.characterId);
-
-  const noExitChars = buildCharDetails(play, activeCut, noExitIds, "exit", characterAliases);
-  const noEntranceChars = buildCharDetails(play, activeCut, noEntranceIds, "entrance", characterAliases);
+export default function IntegrityChecks({ play, activeCut, stageTime, missingDirections, fullyCut, characterAliases, onToggleMarkedForRemoval }: Props) {
+  const activity = characterActivity(play, activeCut);
+  const nameOf = (charId: string) => resolveCharacterName(charId, characterAliases, play.castList);
+  const movements = (charId: string) => activity.get(charId)?.directions.filter((d) => d.type !== "other") ?? [];
 
   const presenceOnlyChars: SimpleCharDetail[] = stageTime.warnings
     .filter((w) => w.type === "entrance-only")
     .map((w) => ({
       characterId: w.characterId,
-      charName: resolveCharacterName(w.characterId, characterAliases, play.castList),
+      charName: nameOf(w.characterId),
     }));
 
   const fewLinesChars: SimpleCharDetail[] = stageTime.warnings
     .filter((w) => w.type === "few-lines")
     .map((w) => ({
       characterId: w.characterId,
-      charName: resolveCharacterName(w.characterId, characterAliases, play.castList),
+      charName: nameOf(w.characterId),
       lineCount: w.lineCount,
     }));
 
-  // Compute fully-removed characters and any SD remnants
-  const fullyRemovedChars: FullyRemovedChar[] = [];
-  {
-    const speechesByChar = new Map<string, string[]>();
-    const entranceExitSdsByChar = new Map<string, string[]>();
-    const speakingCharIds = new Set<string>();
+  const fullyRemovedChars: FullyRemovedChar[] = [...activity]
+    .filter(([charId, a]) => a.speaksInOriginal && fullyCut.has(charId))
+    .map(([charId, a]) => ({ charId, charName: nameOf(charId), remnantSds: a.directions }))
+    .sort((a, b) => a.charName.localeCompare(b.charName));
 
-    for (const act of play.acts) {
-      for (const scene of act.scenes) {
-        for (const unit of scene.units) {
-          if (unit.type === "speech") {
-            speakingCharIds.add(unit.characterId);
-            const arr = speechesByChar.get(unit.characterId) ?? [];
-            arr.push(unit.id);
-            speechesByChar.set(unit.characterId, arr);
-          } else if (unit.type === "stage" && (unit.stageType === "entrance" || unit.stageType === "exit")) {
-            const chars = activeCut.stageDirectionEdits?.[unit.id] ?? unit.characters;
-            for (const charId of chars) {
-              const arr = entranceExitSdsByChar.get(charId) ?? [];
-              arr.push(unit.id);
-              entranceExitSdsByChar.set(charId, arr);
-            }
-          }
-        }
-      }
-    }
-
-    for (const charId of speakingCharIds) {
-      const speeches = speechesByChar.get(charId) ?? [];
-      const entranceExitSds = entranceExitSdsByChar.get(charId) ?? [];
-      const allSpeechesCut = speeches.length > 0 && speeches.every((id) => activeCut.cutMap[id] === "cut");
-      const allEntranceExitSdsCut = entranceExitSds.every((id) => activeCut.cutMap[id] === "cut");
-      if (!allSpeechesCut || !allEntranceExitSdsCut) continue;
-
-      const remnantSds: FullyRemovedChar["remnantSds"] = [];
-      for (const act of play.acts) {
-        for (const scene of act.scenes) {
-          for (const unit of scene.units) {
-            if (unit.type === "stage") {
-              const chars = activeCut.stageDirectionEdits?.[unit.id] ?? unit.characters;
-              if (chars.includes(charId) && activeCut.cutMap[unit.id] !== "cut") {
-                remnantSds.push({ text: unit.text.trim(), actTitle: act.title, sceneTitle: scene.title });
-              }
-            }
-          }
-        }
-      }
-
-      const charName = resolveCharacterName(charId, characterAliases, play.castList);
-      fullyRemovedChars.push({ charId, charName, remnantSds });
-    }
-
-    fullyRemovedChars.sort((a, b) => a.charName.localeCompare(b.charName));
-  }
+  const markedChars: MarkedChar[] = (activeCut.markedForRemoval ?? []).map((charId) => ({
+    charId,
+    charName: nameOf(charId),
+    speechesRemaining: activity.get(charId)?.speeches ?? 0,
+    sdsRemaining: movements(charId).length,
+    remnantSds: activity.get(charId)?.directions ?? [],
+  }));
 
   return (
     <div>
       <EntranceExitSection
-        noExitChars={noExitChars}
-        noEntranceChars={noEntranceChars}
+        missingDirections={missingDirections}
         presenceOnlyChars={presenceOnlyChars}
         fewLinesChars={fewLinesChars}
+        play={play}
+        characterAliases={characterAliases}
       />
       <RemovedFlaggedSection
         fullyRemovedChars={fullyRemovedChars}
-        markedForRemoval={activeCut.markedForRemoval ?? []}
-        play={play}
-        activeCut={activeCut}
-        characterAliases={characterAliases}
+        markedChars={markedChars}
         onToggleMarked={onToggleMarkedForRemoval}
       />
       <NameDiagnosticsTable play={play} characterAliases={characterAliases} />

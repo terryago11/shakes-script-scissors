@@ -18,10 +18,12 @@ export interface CastOption {
   order: number;
   /** Actors live in project.actors (global pool). Cast options only vary assignments. */
   assignments: ActorAssignment[];
-  /** Per-option desired actor count for Suggest. Absent = use naturalMinimum. */
+  /** Per-option desired actor count for Suggest. Absent = as few as possible. */
   desiredActorCount?: number;
-  /** Must-double character pairs for this option (IDs in lexicographic order). */
+  /** Must-double pairs of this option (IDs in lexicographic order). Absent = the cut's pairs apply. */
   characterLinks?: Array<[string, string]>;
+  /** The chosen option was updated in Auditions, and the cast does not have the changes yet. */
+  aheadOfCast?: boolean;
   createdAt: string;
 }
 
@@ -84,7 +86,10 @@ export interface Cut {
   sceneOrder?: string[];
   /** stageId → effective character list (full override of StageDirection.characters) */
   stageDirectionEdits?: Record<string, string[]>;
-  /** Named pauses inserted after specific scenes. Key format: "after:{sceneId}" */
+  /**
+   * Named pauses. Key format: "after:{sceneId}" for one after a scene, "after:{sceneId}:p{i}" for one
+   * inside it, at split `i` of `sceneSubdivisions[sceneId]` as saved.
+   */
   pauses?: Record<string, { name: string; minutes: number }>;
   /**
    * unitId → speaker override: replaces the full set of speakers for that speech.
@@ -98,6 +103,7 @@ export interface Cut {
   /**
    * Director-specified pairs of characters that must share the same actor.
    * Each entry is [charIdA, charIdB] (IDs stored in sorted order).
+   * They belong to the cast, which all cuts share: a change goes to every cut.
    * Overrides quick-change constraints in the Suggest algorithm — use to
    * encode dramaturgical choices (e.g. Theseus/Oberon) before running Suggest.
    */
@@ -108,6 +114,7 @@ export interface Cut {
    * Speech splits: divides a Speech into two independently cuttable parts.
    * Part 1 keeps the original unitId. Part 2 uses "${unitId}:s2".
    * lines[0..splitAtLineIndex-1] = part 1; lines[splitAtLineIndex..] = part 2.
+   * Part 2 can have its own entry under "${unitId}:s2", which makes a third part.
    */
   speechSplits?: Record<string, {
     /** Part 2 starts at this index into speech.lines[] */
@@ -118,6 +125,8 @@ export interface Cut {
      * When absent the split is a clean line-boundary split (existing behaviour).
      */
     splitAtWordOffset?: number;
+    /** True when that offset is in the words before the line's inline stage direction */
+    splitInStageNotePre?: boolean;
     /** If set, Part 2 is attributed to this character instead of the original */
     newCharacterId?: string;
   }>;
@@ -160,7 +169,8 @@ export interface Cut {
   deliveryNoteEdits?: Record<string, string>;
   /**
    * Scene sub-divisions: splits a scene into A/B/C sub-parts for planning purposes.
-   * Key = real scene ID. Value = ordered array of split points (each defines where a new part begins).
+   * Key = real scene ID. Value = split points (each defines where a new part begins). Version 1
+   * saved them in the order they were made, so read them with `buildSceneEntries`.
    * N splits → N+1 parts, labelled A, B, C, …
    * Sub-scenes are always displayed in canonical order (A before B before C).
    * Virtual sub-scene IDs use the format "${realSceneId}:p${partIndex}".

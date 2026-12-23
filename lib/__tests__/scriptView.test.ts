@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import JSZip from "jszip";
+import { generateScriptHtml } from "@/lib/cuts/HtmlExporter";
+import { buildSceneView, ORIGINAL_TEXT, pairViews, type ScriptSpeech } from "@/lib/cuts/scriptView";
+import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
+import { importProjectFromJson } from "@/lib/project/projectIO";
+import type { Play, Speech } from "@/types/play";
+import type { Cut, Project } from "@/types/project";
+import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
+
+const play = makePlay([[[
+  makeDirection("in", "entrance", ["A", "B"]),
+  makeSpeech("s1", "A", "one|two|three"),
+  makeSpeech("s2", ["A", "B"], "four|five"),
+  makeSpeech("s3", "B", "six"),
+]]]);
+const view = (cut: Cut) => buildSceneView(play.acts[0].scenes[0], cut, play.castList);
+const speech = (cut: Cut, id: string) => view(cut).find((item): item is ScriptSpeech => item.type === "speech" && item.id === id)!;
+
+test("standard line numbers match the uncut text; clean ones count what is left", () => {
+  const cut = makeCut({
+    lineCutMap: { "s1-l2": "cut" },
+    insertions: { new: { id: "new", afterUnitId: "s1", characterId: "B", lines: [{ id: "n1", text: "added" }] } },
+  });
+  assert.deepEqual(speech(cut, "s1").lines.map((l) => [l.originalNumber, l.keptNumber]), [[1, 1], [2, null], [3, 2]]);
+  assert.deepEqual(speech(cut, "new").lines.map((l) => [l.originalNumber, l.keptNumber]), [[null, 3]]);
+  assert.deepEqual(speech(cut, "s3").lines.map((l) => [l.originalNumber, l.keptNumber]), [[6, 6]]);
+});
+
+test("a heading names whoever speaks now", () => {
+  const cut = makeCut({ speechReassignments: { s2: ["B"] }, characterAliases: { B: "Banquo" } });
+  assert.equal(speech(cut, "s2").speaker, "Banquo");
+  assert.equal(speech(cut, "s2").originalSpeaker, "A & B");
+  assert.equal(speech(cut, "s3").isContinuation, true);
+});
+
+test("a speech given to everyone on stage is for ALL, and no other", () => {
+  const given = (to: string[], more: Partial<Cut> = {}) => makeCut({ speechReassignments: { s3: to }, ...more });
+  const heading = (cut: Cut) => [speech(cut, "s3").speaker, speech(cut, "s3").originalSpeaker];
+  assert.deepEqual(heading(given(["B", "A"])), ["ALL", "B"]);
+  assert.deepEqual(heading(given(["__ALL__"])), ["ALL", "B"], "as old projects saved it");
+  assert.deepEqual(heading(given(["A", "B"], { stageDirectionEdits: { in: ["A", "B", "C"] } })), ["ALL", "B"], "C is not in the cast list");
+  assert.deepEqual(heading(given(["A", "B", "C"])), ["A & B & C", "B"]);
+  assert.deepEqual(heading(given(["A"], { stageDirectionEdits: { in: ["A"] } })), ["A", "B"]);
+  assert.equal(speech(makeCut(), "s2").speaker, "A & B", "the text's own heading stays");
+  assert.match(exportedPage(play, given(["A", "B"]), "clean"), /ALL<\/div>/);
+});
+
+test("a note beside the name of a group is printed once, and is no part of the name", { skip: skipWithoutTexts }, async () => {
+  const macbeth = await loadPlay("Mac");
+  const witches = buildSceneView(macbeth.acts[0].scenes[2], ORIGINAL_TEXT, macbeth.castList)
+    .find((i): i is ScriptSpeech => i.type === "speech" && i.id === "sp-0124")!;
+  assert.deepEqual([witches.speaker, witches.originalSpeaker, witches.deliveryNote], ["ALL", "ALL", "[dancing in a circle]"]);
+});
+
+test("side by side marks every kind of change, and only changes", () => {
+  const changed = (cut: Cut) => pairViews(view(cut), view(ORIGINAL_TEXT)).filter((r) => r.isChanged).map((r) => r.key);
+  assert.deepEqual(changed(makeCut()), []);
+  assert.deepEqual(changed(makeCut({ cutMap: { s1: "cut" } })), ["s1"]);
+  assert.deepEqual(changed(makeCut({ speechReassignments: { s1: ["B"] } })), ["s1"]);
+  assert.deepEqual(changed(makeCut({ sdTextEdits: { in: "They enter." } })), ["in"]);
+  assert.deepEqual(changed(makeCut({ speechSplits: { s1: { splitAtLineIndex: 1 } } })), [], "a split alone reads the same");
+  assert.deepEqual(changed(makeCut({ insertedSDs: { bell: { id: "bell", afterUnitId: "s1", text: "Bell.", characters: [], stageType: "business" } } })), ["bell"]);
+});
+
+test("an untouched play lines up with itself, row by row", { skip: skipWithoutTexts }, async () => {
+  for (const { id } of PLAYS) {
+    const real = await loadPlay(id);
+    for (const scene of real.acts.flatMap((a) => a.scenes)) {
+      const items = buildSceneView(scene, ORIGINAL_TEXT, real.castList);
+      const rows = pairViews(items, items);
+      assert.ok(rows.every((r) => !r.isChanged && r.left.length === r.right.length), `${id} ${scene.id}`);
+      assert.equal(rows.flatMap((r) => r.left).length, items.length, `${id} ${scene.id}`);
+    }
+  }
+});
+
+/** What the script of the exported HTML fills in: the page after a click on one of its views, or the list of characters. */
+function exportedPage(source: Play, cut: Cut, mode: "clean" | "standard" | "diff" | "characters", cast: Partial<Project> = {}): string {
+  const html = generateScriptHtml(source, cut, undefined, cast.actors, cast.assignments);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const script = { innerHTML: "" };
+  const window: { SSS?: { setMode: (mode: string) => void; clearFilter: () => void } } = {};
+  new Function("window", "document", scripts.join("\n"))(window, { addEventListener() {}, querySelectorAll: () => [], getElementById: () => script });
+  if (mode === "characters") window.SSS!.clearFilter();
+  else window.SSS!.setMode(mode);
+  return script.innerHTML;
+}
+
+test("the exported HTML prints the note of a speech without a named speaker, and does not give it to the one before", () => {
+  const noise = { ...makeSpeech("s2", "", "Mercy on us!"), deliveryNote: "[within]" };
+  const storm = (nobody: Speech) => makePlay([[[makeSpeech("s1", "A", "one"), nobody, makeSpeech("s3", "B", "three")]]]);
+  const headings = (source: Play, mode: "clean" | "standard" | "diff") => (
+    [...exportedPage(source, makeCut(), mode).matchAll(/<div class="char-name[^>]*>(.*?)<\/div>/g)].map((m) => m[1].replace(/<.*?>/g, "").trim())
+  );
+  for (const mode of ["clean", "standard"] as const) {
+    assert.deepEqual(headings(storm(noise), mode), ["A", "[within]", "B"]);
+    assert.deepEqual(headings(storm({ ...noise, deliveryNote: undefined }), mode), ["A", "B"]);
+  }
+  assert.deepEqual(headings(storm(noise), "diff"), ["A", "A", "[within]", "[within]", "B", "B"]);
+  assert.deepEqual([...exportedPage(storm(noise), makeCut(), "characters").matchAll(/data-char="(.*?)"/g)].map((m) => m[1]), ["A", "B"]);
+});
+
+test("the original side of the exported comparison keeps the indents of the uncut play", () => {
+  const shared = makePlay([[[makeSpeech("s1", "A", "one"), makeSpeech("s2", "B", "two|three")]]]);
+  const line = (shared.acts[0].scenes[0].units[1] as Speech).lines[0];
+  Object.assign(line, { partIndent: true, partIndentChars: 19 });
+  const cut = makeCut({ partIndentOverrides: { "s2-l1": false, "s2-l2": true } });
+  const indents = [...exportedPage(shared, cut, "diff").matchAll(/<div(?: style="padding-left:(\d+)ch")?><span class="line-num">/g)].map((m) => Number(m[1] ?? 0));
+  assert.deepEqual(indents, [0, 0, 0, 10, 19, 0], "s1 on both sides, then the two lines of s2 as they are now and as they were");
+});
+
+test("two actors with the same name each have their own part of the exported list of characters", () => {
+  const actors = ["#111111", "#222222"].map((color, i) => ({ id: `${i}`, name: "Dana Lee", color }));
+  const list = exportedPage(play, makeCut(), "characters", { actors, assignments: [{ characterId: "A", actorId: "0" }, { characterId: "B", actorId: "1" }] });
+  assert.deepEqual([...list.matchAll(/panel-section" style="color:(.*?)">(.*?)</g)].map((m) => m.slice(1)), [["#111111", "Dana Lee"], ["#222222", "Dana Lee"]]);
+});
+
+test("the exported comparison heads both sides alike where nothing changed", () => {
+  const twice = makePlay([[[makeSpeech("s1", "A", "one"), makeSpeech("s2", "A", "two"), makeSpeech("s3", "B", "three"), makeSpeech("s4", "A", "four")]]]);
+  const headings = (cut: Cut) => [...exportedPage(twice, cut, "diff").matchAll(/<div class="char-name[^>]*>(.*?)<\/div>/g)].map((m) => m[1]);
+  assert.deepEqual(headings(makeCut()), ["A", "A", "(cont.)", "(cont.)", "B", "B", "A", "A"]);
+  assert.deepEqual(headings(makeCut({ cutMap: { s3: "cut" } })), ["A", "A", "(cont.)", "(cont.)", "B", "(cont.)", "A"]);
+  assert.deepEqual(headings(makeCut({ deliveryNoteEdits: { s2: "[aside]" } })).slice(2, 4), [`A <span class="name-note">[aside]</span>`, "(cont.)"]);
+});
+
+test("the standard exports show who a speech was taken from, and a cut speech under its own name", async () => {
+  const marked = (change: Partial<Cut>) => {
+    const cut = makeCut({ characterAliases: { A: "Al", B: "Bea" }, ...change });
+    const names = (id: string) => speech(cut, id).marked.map(({ type, text }) => [type, text]);
+    return { cut, names };
+  };
+  const given = marked({ speechReassignments: { s3: ["A", "B"], s2: ["A"] } });
+  assert.deepEqual(given.names("s1"), [["kept", "Al"]]);
+  assert.deepEqual(given.names("s2"), [["cut", "Al & Bea"], ["insert", "Al"]], "also when the same person spoke before");
+  const givenAndCut = marked({ speechReassignments: { s2: ["C"] }, cutMap: { s2: "cut" } });
+  assert.deepEqual(givenAndCut.names("s2"), [["cut", "Al & Bea"]]);
+  assert.deepEqual(givenAndCut.names("s3"), [["kept", "Bea"]]);
+  assert.deepEqual(marked({ speechReassignments: { s2: ["B"] } }).names("s3"), [], "no name where the same person goes on");
+
+  for (const [{ cut }, html, word] of [
+    [given, "<del>Al &amp; Bea</del> <ins>Al</ins>", ["-AL &amp; BEA", " ", "AL"]],
+    [givenAndCut, "<del>Al &amp; Bea</del>", ["-AL &amp; BEA"]],
+  ] as const) {
+    assert.ok(exportedPage(play, cut, "standard").includes(`<div class="char-name">${html}</div>`));
+    const file = await JSZip.loadAsync(await renderScriptDocx(play, cut, "standard"));
+    const paragraphs = (await file.file("word/document.xml")!.async("string")).split("</w:p>");
+    const heading = paragraphs[paragraphs.findIndex((p) => p.includes(">four<")) - 1];
+    const runs = heading.split("</w:r>").flatMap((run) => /<w:t[^>]*>([^<]*)/.exec(run)?.slice(1).map((text) => (run.includes("<w:strike") ? "-" : "") + text) ?? []);
+    assert.deepEqual(runs, word);
+  }
+});
+
+test("the header of a Word script has the play's title once, also when the project is called the same", async () => {
+  const header = async (projectName?: string) => {
+    const file = await JSZip.loadAsync(await renderScriptDocx(play, makeCut(), "clean", projectName));
+    return (await file.file(/word\/header\d\.xml/)[0].async("string")).replace(/<[^>]+>/g, "").split(" | ").slice(0, -1);
+  };
+  assert.deepEqual(await header(), ["Test Play", "Test cut"]);
+  assert.deepEqual(await header("Test Play"), ["Test Play", "Test cut"]);
+  assert.deepEqual(await header("Winter Tour"), ["Winter Tour", "Test Play", "Test cut"]);
+});
+
+test("exports survive awkward names and pasted control characters", async () => {
+  const cut = makeCut({
+    name: `</script><script>alert(1)</script>`,
+    characterAliases: { A: `Al" onclick="alert(1)` },
+    speechEdits: { s1: { unitId: "s1", ops: [{ type: "insert", lineId: "s1-l1", offset: 3, text: "pasted\u000b\u0001" }] } },
+  });
+  assert.ok(!generateScriptHtml(play, cut).includes("<script>alert(1)"));
+  assert.ok((await renderScriptDocx(play, cut, "standard")).length > 0);
+});
+
+test("the exported HTML names its three views as the app does", () => {
+  const names = [...generateScriptHtml(play, makeCut()).matchAll(/class="mode-btn.*>(.+)<\/button>/g)].map((m) => m[1]);
+  assert.deepEqual(names, ["Clean", "Standard", "Side by side"]);
+});
+
+test("saving and opening a project keeps everything in it", () => {
+  const cut: Required<Omit<Cut, "id" | "name" | "createdAt">> & Cut = {
+    id: "c", name: "n", createdAt: "x", cutMap: { s1: "cut" }, lineCutMap: { l1: "cut" },
+    speechEdits: { s2: { unitId: "s2", ops: [{ type: "cut", lineId: "l2", start: 0, end: 1 }] } },
+    sceneOrder: ["1.1"], stageDirectionEdits: { in: ["A"] }, pauses: { "after:1.1": { name: "Interval", minutes: 15 } },
+    speechReassignments: { s2: ["A"] }, characterAliases: { A: "Al" }, characterLinks: [["A", "B"]], markedForRemoval: ["A"],
+    speechSplits: { s1: { splitAtLineIndex: 0, splitAtWordOffset: 2, splitInStageNotePre: true, newCharacterId: "B" } },
+    insertions: { i: { id: "i", afterUnitId: "s1", characterId: "A", lines: [{ id: "l", text: "t" }], directlyAfter: true } as never },
+    partIndentOverrides: { l1: false }, stageDurations: { in: 2 },
+    insertedSDs: { d: { id: "d", afterUnitId: "s1", text: "t", characters: [], stageType: "entrance" } },
+    sdFlagOverrides: { in: { isSong: false } }, lineSongOverrides: { l1: true }, sdTextEdits: { in: "t" },
+    deliveryNoteEdits: { s1: "" }, sceneSubdivisions: { "1.1": [{ id: "p", afterUnitId: "s1" }] } as never,
+  };
+  const project: Project = {
+    version: 2, id: "p", playId: "Ham", playTitle: "Hamlet", name: "N",
+    settings: { wordsPerMinute: 130, quickChangeThresholdMinutes: 1, rehearsalMinBlockMinutes: 7, rehearsalMaxBlockMinutes: 45, minActorStageTimeMinutes: 3 },
+    actors: [{ id: "1", name: "Ann", color: "#fff" }], assignments: [{ characterId: "A", actorId: "1" }],
+    castOptions: [{ id: "o", name: "o", order: 1, assignments: [], desiredActorCount: 4, characterLinks: [["A", "B"]], createdAt: "x" }],
+    activeCastOptionId: "o", cuts: [cut], activeCutId: "c", actDescriptions: { 1: "a" }, sceneDescriptions: { "1.1": "s" }, createdAt: "x", updatedAt: "y",
+  };
+  const opened = importProjectFromJson(JSON.stringify(project));
+  assert.deepEqual(opened.cuts, project.cuts);
+  assert.deepEqual({ ...opened, cuts: null, updatedAt: null }, { ...project, cuts: null, updatedAt: null });
+});
+
+test("a deleted delivery note stays deleted on every part of the speech", () => {
+  const speech = { ...makeSpeech("a", "A", "one|two|three"), deliveryNote: "aside" };
+  speech.lines[2].stageNote = "Exit B";
+  const scene = makePlay([[[speech]]]).acts[0].scenes[0];
+  const notes = (cut: Cut) => buildSceneView(scene, cut, []).flatMap((i) => (i.type === "speech" ? [i.deliveryNote ?? ""] : []));
+  const split = { speechSplits: { a: { splitAtLineIndex: 1 } } };
+  assert.deepEqual(notes(makeCut(split)), ["aside", "", ""]);
+  assert.deepEqual(notes(makeCut({ ...split, deliveryNoteEdits: { a: "" } })), ["", "", ""]);
+});

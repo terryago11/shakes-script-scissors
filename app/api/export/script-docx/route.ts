@@ -1,43 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
-import { renderScriptDocx, type ScriptDocxViewMode } from "@/lib/export/renderScriptDocx";
-import { sanitizeName } from "@/lib/export/cueScriptPdf";
+import { z } from "zod";
+import { ExportRequest, exportRoute } from "@/lib/export/exportRoute";
+import { sanitizeName } from "@/lib/export/fileNames";
+import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
 import { exportDateSuffix } from "@/lib/project/projectUtils";
-import type { Play } from "@/types/play";
-import type { Cut } from "@/types/project";
 
-interface RequestBody {
-  play: Play;
-  cut: Cut;
-  viewMode: ScriptDocxViewMode;
-  projectName?: string;
-  showLineNumbers?: boolean;
-}
+const ScriptRequest = ExportRequest.extend({
+  viewMode: z.enum(["clean", "standard"]),
+  projectName: z.string().optional(),
+  showLineNumbers: z.boolean().optional(),
+});
 
-export async function POST(req: NextRequest) {
-  let body: RequestBody;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const { play, cut, viewMode, projectName, showLineNumbers } = body;
-  if (!play || !cut || !viewMode) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-  }
-  if (viewMode !== "clean" && viewMode !== "standard") {
-    return NextResponse.json({ error: "Invalid viewMode" }, { status: 400 });
-  }
-
-  const docxBuffer = await renderScriptDocx(play, cut, viewMode, projectName, showLineNumbers);
-  const filename = `${sanitizeName(play.title)}_${sanitizeName(cut.name)}_${viewMode}_${exportDateSuffix()}.docx`;
-
-  return new NextResponse(new Uint8Array(docxBuffer), {
-    status: 200,
-    headers: {
-      "Content-Type":
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
-    },
-  });
-}
+export const POST = exportRoute(ScriptRequest, async ({ cut, viewMode, projectName, showLineNumbers }, play) => ({
+  name: `${sanitizeName(play.title)}_${sanitizeName(cut.name)}_${viewMode}_${exportDateSuffix()}.docx`,
+  type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  data: await renderScriptDocx(play, cut, viewMode, projectName, showLineNumbers),
+}));

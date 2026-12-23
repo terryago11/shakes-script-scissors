@@ -1,8 +1,28 @@
 # User Guide — ShakesScriptScissors
 
-A full feature walkthrough for directors and dramaturgs using the tool in production.
+A walk through the whole app for directors and dramaturgs.
 
 > **Haven't set up the app yet?** [Download the desktop app](https://github.com/terryago11/shakes-script-scissors/releases/latest) — no terminal required. Or see the [Setup Guide](SETUP.md) for step-by-step source instructions, or the [Developer Setup in the README](../README.md#developer-setup) if you're comfortable with a terminal.
+>
+> **First time here?** Start with [Getting Started](GETTING_STARTED.md). It takes you from an empty app to your first cue script.
+
+Two words to know:
+
+- A **project** is your production: the play, your actors, who plays whom, and one or more drafts.
+- A **draft** is one version of the script. In a few places the app calls a draft a "cut", for example on the **Create cut** button.
+
+**I want to…**
+
+| | |
+|---|---|
+| cut lines or words | [Making cuts](#making-cuts) |
+| see how long the show runs | [Running time](#running-time) |
+| try a second version of the script | [Managing Cuts (Versions)](#5-managing-cuts-versions) |
+| cast the play, with actors who double | [Casting and Doubling](#7-casting-and-doubling) |
+| add an interval, or play the scenes in another order | [Scenes & Pauses](#tab-1--scenes--pauses) |
+| give the actors their parts | [Cue scripts](#cue-scripts) |
+| send the script to someone who doesn't have the app | [HTML export](#html-export), [Word export](#word-export-docx) |
+| make sure my work is safe | [Saving and Opening Projects](#11-saving-and-opening-projects) |
 
 ---
 
@@ -19,35 +39,56 @@ A full feature walkthrough for directors and dramaturgs using the tool in produc
 9. [Exporting and Importing](#9-exporting-and-importing)
 10. [Settings](#10-settings)
 11. [Saving and Opening Projects](#11-saving-and-opening-projects)
+12. [Authentication](#12-authentication)
 
 ---
 
 ## 1. The Script Editor
 
-The script editor is the main working view. It shows the full play divided by act and scene.
+The Script page shows the whole play, by act and scene. It opens when you create or open a project.
 
-**Navigation**
-- The **scene jumper** (nav bar centre) lets you jump directly to any act and scene. Non-standard structural divisions are labelled: `pr` = prologue, `ep` = epilogue, `in` = induction, `ch` = chorus.
-- Click any **act header** to collapse or expand that act.
-- Click any **scene header** to collapse or expand that scene.
+**The bar at the top**, from left to right:
 
-**Focus mode**
-- Click the **⊙** button on any scene header to enter focus mode — only that scene is visible, and the Line Count panel scopes to that scene only. Click **⊙** again to exit.
+| | |
+|---|---|
+| The scissors | Back to the home page, with all your projects |
+| Your project's name | The [Dashboard](#8-scene-dashboard): scenes, pauses, charts, rehearsals |
+| **Script** | A menu with the ways to show the script (see [View Modes](#6-view-modes)). On another page, pick one to go back to the script |
+| **Casting** | Your actors and who plays whom |
+| **Cue Scripts** | Each actor's own part |
+| **✎ Edit** | Cut and change the text |
+| The magnifying glass | Find in the script |
+| The printer | Print the script as you see it |
+| **⚙** | [Settings](#10-settings): drafts, saving and exporting |
 
-**Character filter**
-- In the **Line Count panel** (right sidebar), click any character or actor name to filter the script to scenes where they appear. The scene jumper greys out irrelevant scenes.
+On a small screen, the bar shows icons without names, and Edit, Find and Print are in the **☰** menu.
 
-**Indicators**
-- ♪ violet/italic — a sung line or song stage direction
-- ⊛ cyan — a dance or dumbshow stage direction
-- `[within]` after a character name — a delivery qualifier (e.g. speaking offstage)
-- `[To Orlando.]` as a stage direction block between speech parts — inline delivery stage notes (e.g. `<stage>To Orlando.</stage>` embedded inside a line in the TEI) are expanded into a proper stage direction, splitting the speech into a first part, the stage direction, and a continuation below
+**Go to a scene**
+- The strip under the bar shows where you are, for example "ACT 1 · Scene 1". Click it to open the list of scenes, and pick one. In the list, `pr` is a prologue, `ep` an epilogue, `in` an induction and `ch` a chorus.
+- Click the heading of an act or a scene to fold it away. Click it again to open it.
 
-**Finding text**
-- Press **Cmd+F** (Mac) or **Ctrl+F** (Windows/Linux), or click the **🔍 magnifying glass** button in the nav bar, to open the floating search bar.
-- Type any text to search dialogue, character names, stage directions, delivery notes, and inserted stage directions. In Clean mode, cut content is excluded from results.
-- Use the **↑ ↓** buttons or **Enter / Shift+Enter** to step through matches. The current match is highlighted and scrolled into view.
-- Press **Esc** or click **×** to close.
+**Work on one scene (focus)**
+- Click the small circle at the left end of the strip. Only the current scene is shown, and the panel on the right counts only that scene. Click the circle again to see the whole play.
+
+**See one character's part**
+- In the panel on the right, under **Lines** or **Words**, click a character or an actor. The script then shows only their own speeches and the stage directions that involve them. The list of scenes greys out the scenes where they say nothing.
+- Click **Clear filter** to see everything again.
+
+**Who is on stage**
+- Click **On Stage** at the top of the panel on the right. It lists who is on stage at some point in the scene you are reading, and who plays them.
+
+**Find words**
+1. Press **Cmd+F** (Mac) or **Ctrl+F** (Windows, Linux), or click the magnifying glass.
+2. Type. Find looks through speeches, names and stage directions. In the Clean view it leaves out what is cut.
+3. Press **Enter** for the next match and **Shift+Enter** for the one before, or use the arrows.
+4. Press **Esc** to close.
+
+Plain quotes and letters without accents are enough: 'tis finds ’Tis, and unimproved finds unimprovèd.
+
+**Signs in the script**
+- ♪ and violet text: sung
+- ⊛ in cyan: danced, or a dumb show
+- *within* or *aside* beside a name: how the speech is spoken
 
 ---
 
@@ -55,286 +96,372 @@ The script editor is the main working view. It shows the full play divided by ac
 
 ### Entering edit mode
 
-Click **✎ Edit** in the nav bar. The nav bar turns red — you are now in **Cut** mode.
+Click **✎ Edit**. The bar turns red, and the **✂ Cut** tool is ready.
 
 ### The edit toolbar (red bar)
 
-The toolbar shows the active tool. Switch tools using the buttons:
-- **✂ Cut** — drag to select and cut text
-- **↺ Restore** — click to restore a cut speech or stage direction
-- **⇄ Reassign** — reassign a speech to a different character
-- **✂⊙ Split** — split a speech at a line boundary (optionally reassigning the second half)
-- **+ Insert** — insert new text after a speech
-- **W Edit** — click individual words to cut or insert them
-- **✕ Done** (or press Esc) — exit edit mode
+| Tool | What it does |
+|------|--------------|
+| **✂ Cut** | Cut anything, from one word to several speeches |
+| **+ Insert** | Add words to a line, or a whole new speech |
+| **↺ Restore** | Bring back what you cut or changed |
+| **⊕ Edit SDs** | Cut, reword or add stage directions, and choose who enters and exits ("SD" is short for stage direction) |
+| **⇄ Reassign** | Give a speech to another character |
+| **⌥ Split/Indent** | Divide a speech in two, or indent a shared line of verse |
+| **♪⊛ Song/Dance** | Mark what is sung or danced |
 
-**Undo/Redo**: the toolbar includes ↩ ↪ buttons (up to 20 steps).
-
-**Edit navigation**: when a tool is active and you have made edits, a **← N / total edits →** counter appears in the toolbar. Click the arrows to jump between edits in document order — the script scrolls to each one and expands any collapsed act or scene automatically. The count and pool update as you make or restore edits. The counter is hidden in **none** / **Done** mode.
-
-**Help**: click **?** in the toolbar for tool-specific instructions. The Cut tool `?` also shows a "How to cut a play" guide.
+- **?** explains the tool you are using. For the Cut tool it also has advice on how to cut a play.
+- **‹ 3 / 12 edits ›** takes you from one of this tool's changes to the next. With Restore it goes through all changes. You see it once there is something to go to.
+- **⟲ Undo** and **⟳ Redo**, or **Cmd/Ctrl+Z** and **Cmd/Ctrl+Shift+Z** (or **Ctrl+Y**), go back and forward up to 20 steps. The steps are forgotten when you change to another draft or reload the page.
+- **✕ Done**, or **Esc**, leaves edit mode. Your changes are already saved.
 
 ### Making cuts
 
-**Drag to cut**: in Cut mode, click and drag across any text — from a single word to whole speeches across a scene. The selection highlights in red; release to cut.
+**With the mouse**: with **✂ Cut** chosen, drag across the text and let go. That text is cut: it turns red and is struck through. You can drag across several speeches, and let go beside the text: the cut ends in the line where the pointer is. Stage directions in between are not cut; use **⊕ Edit SDs** for those.
 
-A speech with some words or lines cut shows in amber (partially cut) rather than full strikethrough.
+**A whole speech**: point at the speech and click **✂ cut** beside the speaker's name.
 
-**Restore a cut**: switch to **Restore** mode, then click **↩** on any cut speech to restore it.
+**On a touch screen**: select the text as you normally would, then tap **✂ Cut selection** at the bottom right.
 
-**Restore all in a scene**: click the **↺ restore all** button in the scene header (visible in edit mode) to remove all cuts in that scene.
+Beside each name you see how many lines the speech has, such as "(8L)". After a cut it reads "5 / 8L": five of eight lines are left.
+
+### Restoring
+
+1. Choose **↺ Restore**.
+2. Click **↩ restore** beside the name of a cut or changed speech, or beside a cut stage direction.
+
+**↩ restore** brings the whole speech back as it was printed: words you cut or added, the speaker and the note beside the name. To undo only the last thing you did, use **⟲ Undo**.
+
+**↩ restore all**, in the heading of a scene, restores every cut in that scene. What you added there stays.
 
 ### Stage directions
 
-Stage directions can be cut or restored the same way as speeches. Entrance and exit SDs affect the on-stage tracking and stage time calculations — see [Line Counts and Running Time](#4-line-counts-and-running-time).
+Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 
-**SD character list**: hover a stage direction to reveal the character chip list. Click **+** to add a character; click **×** on a chip to remove one. Use **⟳ sync exits** to pre-fill an exit SD's character list from on-stage tracking. Use **⟳ sync entrances** (on entrance SDs) to do the same for entrances.
+- **✂ cut** cuts the direction. To bring it back, use **↺ Restore**.
+- **✎** changes its words. Press **Enter** or click elsewhere to save, or **Esc** to cancel. The direction is then marked "edited". To go back to the printed words, choose **↺ Restore** and click **↩ restore text**.
 
-**Edit SDs tool**: in Edit mode, select **Edit SDs** from the toolbar. A thin hover strip appears between every pair of units in the scene — click it to open the **Insert SD** modal where you can create a new song or dance stage direction (type custom text, select characters, set ♪/⊛ flags). Inserted SDs appear with a green left border and can be edited or removed via buttons that appear in Edit SDs mode. You can also toggle the ♪ or ⊛ flag on any *existing* SD in the play — useful when the TEI doesn't mark a moment as a song or dance but your production treats it as one.
+**Who enters and who exits**: under each entrance and exit are the names of the people it moves. They decide who is on stage, and so [stage time](#running-time), clashes in [Casting](#7-casting-and-doubling) and quick changes.
 
-**Rewriting SD text**: with **Edit SDs** active, a ✎ button appears next to every stage direction's text. Click it to open an inline editor pre-filled with the current wording — type your revised text, then press **Enter** or click away to save. Rewritten SDs display with a green left border and small "edited" badge in Standard and Diff views; in Clean view they appear without any indicator. The original TEI text is preserved and can be restored at any time by switching to the **Restore** tool and clicking **↩ restore text** on the SD. Rewrites carry through to cue scripts and HTML/Word exports.
+- Click a name to take that person out. Click the struck-through name to put them back.
+- Pick someone from the **+ add** list to bring them in.
+- **⟳ sync exits**, on an exit, fills in everyone who is on stage at that moment.
+- **⟳ sync entrances**, on an entrance, adds the people for whom the scene has no entrance, unless they have already spoken.
+
+**Add a stage direction**: point at the gap between two speeches, or above the first one of the scene, and click **+ Insert SD**. Write the direction. From words such as Enter, Exit or Exeunt, and from the names in it, the app chooses the type (**Business**, **Entrance**, **Exit** or **Delivery**) and the characters. Check them, change them if you need to, and click **Insert**. After “They exit” or “Exeunt” you choose the characters yourself. The new direction is marked "inserted". With **⊕ Edit SDs** chosen, it has **✎ edit** and **✕ remove** buttons.
+
+**The note beside a name**, such as *aside*: click **✎** to change it, or **+ note** to add one.
 
 ### Speech reassignment
 
-In **Reassign** mode, hover a character name to reveal a **⇄** icon. Click it to open a dropdown of characters in the cast — select a new character to re-attribute the speech. The original name appears with red strikethrough; the new name appears in green. Hover **↩ restore** to undo the reassignment.
+1. Choose **⇄ Reassign**.
+2. Click the speaker's name.
+3. Click the name in the box and choose another character. You can also add a second speaker with **＋ add**, or give the speech to everyone on stage with **→ ALL**.
+4. Click **✓**.
 
-Reassignments affect only the **after-cut** line counts — the original counts stay with the original character.
+The old name is struck through in red, and the new one is green. A speech for everyone on stage is headed "ALL" in the script and in every export. **↺ orig** in the same box goes back to the printed speaker. In the counts, the lines left now belong to the new speaker, and the original count stays with the old one.
+
+⚠ beside a name in the list means that this character never enters in your draft.
 
 ### Splitting speeches
 
-In **Split** mode, hover a line boundary (between two lines) to reveal a **✂ split** button. Clicking it splits the speech into two parts at that line. Part 2 can optionally be reassigned to a different character at split time. A **⊙ merge** button on the split block restores both parts.
+1. Choose **⌥ Split/Indent**.
+2. Click the word that the second part should begin with. It can also be a word you added; words you added before it stay in the first part. To split between two lines, click the **✂** that appears between them.
+3. To give one part to someone else, choose **⇄ Reassign** and click its speaker's name.
+
+To join a part to the one before it, point at it and click **↩ merge**. This also works when the part is cut.
+
+The arrow buttons on the first and last line of a speech (**⊕⇥** and **⇤**) indent the line, or take the indent away, to show that two speakers share a line of verse.
 
 ### Inserting text
 
-In **Insert** mode, a **+ insert** button appears after each speech. Click it to open the insertion modal — enter text, choose a character from the cast, and confirm. Insertions appear with a green left border and "inserted" badge. They are included in line/word counts and cue scripts.
+**A new speech**: choose **+ Insert**, point at the gap between two speeches, or above the first one of the scene, and click **+ Insert here**. Choose the character, write the lines, and click **Insert**. The speech is marked "inserted" and has a green edge. While **+ Insert** is chosen, **✎ edit** and **✕ remove** are beside it. New speeches count in line counts, running time and cue scripts.
+
+To add words to a line that is there already, see [Word-Level Editing](#3-word-level-editing).
+
+If a scene is divided into parts, what you insert above a "Part B" line stays above it, in Part A.
+
+### Songs and dances
+
+Choose **♪⊛ Song/Dance**. Click **♪ song** or **⊛ dance** under a stage direction to mark it, and again to unmark it. Click a line to mark it as sung, and again to unmark it.
+
+To say how long a song or a dance lasts, see [Running time](#running-time).
 
 ---
 
 ## 3. Word-Level Editing
 
-In **W Edit** mode, individual words within a line become clickable.
+- **Cut a word**: choose **✂ Cut** and drag across it.
+- **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. The app adds the spaces around them. Added words are green and underlined.
+- **Change words you added**: with **+ Insert** chosen, click them.
+- **Remove words you added**: with **+ Insert** chosen, point at them and click the small **×**.
+- **Replace words**: cut them, choose **+ Insert**, and click on what you cut. What you type goes in its place. This also works on a whole line or a whole speech that is cut: then only the words you type are spoken.
 
-- **Cut a word**: click a word to mark it for removal (strikethrough).
-- **Insert a word**: click the space between words to open an insertion popover. Type the new word and confirm.
-- **Remove an inserted word**: hover the inserted word to reveal a **×** button.
-- **Edit an inserted word**: click the inserted word to re-open its popover pre-filled with the current text.
-
-Word edits accumulate as a track-changes record per speech. They are visible in Standard and Diff view modes; Clean view shows the edited text as plain prose.
+The Standard view shows cut and added words. The Clean view shows the finished text.
 
 ---
 
 ## 4. Line Counts and Running Time
 
-The **Line Count panel** is the right sidebar on desktop, or the drawer opened by the floating **≡ Info** pill (visible on mobile and tablet).
+The panel on the right of the script shows what is left after your cuts. On a small screen, tap **≡ Info** at the bottom left to open it.
 
 ### Tabs
 
-- **Lines** — spoken line counts before and after cuts, per character and per actor.
-- **Words** — word counts (useful for prose-heavy plays).
-- **Time** — estimated on-stage time per character and total show duration.
+- **Lines** — lines left, and lines in the full text, for the play and for each actor and character
+- **Words** — the same in words, which says more in plays with much prose
+- **Time** — the running time of the show, and how long each actor and character is on stage
 
-**Colour key**: Amber = baseline / unchanged · Red = cut · Green = addition (e.g. a character added to a stage direction)
+Red means less than in the full text, and green means more. Someone's time on stage grows, for example, when you add them to an entrance.
+
+A line that two speakers share counts once for each of them. A line that is partly cut still counts as one, and so does a line that a stage direction interrupts or that you split in the middle. If you give the two halves to different speakers, each of them has a line.
 
 ### Running time
 
-Time is calculated from entrance and exit stage directions, not just from speeches. Each character accumulates time from when they enter to when they exit. Characters currently on stage all accumulate time simultaneously while a speech is being delivered.
+The running time is the number of words left, divided by the **Words per minute** in ⚙ Settings, plus the time you add for songs, dances and pauses. Settings has buttons for common speeds: **Slow** 100, **Amateur** 130, **Default** 135, **Experienced** 150, **Professional** 180. Time a scene or two in rehearsal and set the speed of your own company.
 
-**Words per minute** sets the base rate; adjust it in ⚙ Settings. The tool ships with common theatre rates:
-- Slow: 100 wpm
-- Amateur: 130 wpm
-- Default: 135 wpm
-- Experienced: 150 wpm
-- Professional: 180 wpm
+**Songs and dances** take longer than their words. To add minutes:
 
-**Song and dance duration**: hover a ♪ or ⊛ stage direction to reveal a **+ time** button. Enter an estimated number of minutes; this is added to the total running time and scene durations (but not attributed to individual characters' on-stage time).
+1. Open the Dashboard (click your project's name) and choose **Scenes & Pauses**.
+2. Under the scene, find the violet or cyan bar with the song or dance, and click **+ time**.
+3. Type the minutes and press **Enter**.
 
-**Intermissions**: add named pauses between scenes from the Dashboard → Scenes & Pauses tab. Pause durations are included in total running time.
+If a song or dance has no bar, mark it first with the [♪⊛ Song/Dance](#songs-and-dances) tool. These minutes count for the scene and the show, but not for each person's time on stage.
 
-### Scene-relative line numbers
+**Intervals** are added on the same page; see [Scenes & Pauses](#tab-1--scenes--pauses).
 
-A small right-aligned line number appears every 5 lines in each scene, making it easy to cross-reference with physical scripts:
-- **Standard mode** — numbers count all lines (including cut ones), so they match the uncut text.
-- **Clean mode** — numbers count only kept lines.
-- **Diff mode** — each column has its own counter.
+**Time on stage** runs from a character's entrance to their exit, whether or not they speak. It follows the entrances and exits written in the script. Someone in a scene with no entrance counts as on stage from its start, and someone with no exit until its end. Nobody is carried over to the next scene. An actor who plays two people on stage at the same moment has that moment counted once.
 
-**Toggling line numbers**: open the Script nav dropdown (next to the play title in the nav bar) and click **Line numbers** to toggle them on or off. The preference persists across navigation and page refresh. The same toggle controls the script view and the Word export.
+**Missing entrances and exits.** Many scenes leave some of them out. The app then assumes the rule above, and warns you, because you may want to write the direction yourself. Brutus and Cassius in *Julius Caesar* 4.3 are an example: the scene never says that they enter. When you choose **Time** on the Dashboard, a notice with ⚠ says how many directions are missing; click it to see who and where. The same ⚠ stands beside the time in a scene that depends on one, under Scenes & Pauses, Matrix and Rehearsal. Totals for the whole play do not carry it. The notice has three lists:
+
+- **No written entrance**: counted as on stage from the start of the scene, or as off stage if they had left it before.
+- **No written exit**: counted as on stage until they enter again or the scene ends.
+- **Speaks after leaving or before entering**: counted as off stage while they speak.
+
+To add a direction:
+
+1. Open the scene in the script, and choose **✎ Edit**, then **⊕ Edit SDs**.
+2. On an entrance or exit in the right place, pick the character from the **+ add** list.
+3. If there is none, point at the gap where it belongs, click **+ Insert SD** and write it, for example “Enter Brutus and Cassius”. Check that **Entrance** or **Exit** and the right characters are chosen. For someone who is on from the start, use the gap above the first speech.
+
+If someone is only heard from off stage, click **+ note** beside their name in the script and write *[within]*. They then need no entrance.
+
+### Line numbers
+
+Every fifth line of a scene has a number at the right, to compare with a printed script.
+
+- **Standard** counts all lines, also the cut ones, so the numbers match the full text.
+- **Clean** counts only the lines that are left, and the lines you added.
+- **Side by side** has separate numbers in each column.
+
+To hide them, open the **Script** menu and click **Line numbers**. The same choice is used for the Word export.
 
 ---
 
 ## 5. Managing Cuts (Versions)
 
-A project can hold many cuts — different versions of the script. Examples: "First pass", "Matinee", "Touring", "Director's cut".
+A project can hold several drafts of the script, such as "First pass", "Matinee" and "Touring". A new project has one, called "Draft 1".
 
-**Switching cuts**: open ⚙ Settings → the Cut selector shows all cuts; click to switch.
+Open **⚙** Settings and look under **Draft**:
 
-**Each cut stores independently**:
-- Word-level cuts
-- Stage direction character list edits
-- Scene ordering
-- Actor assignments
-- Character aliases
-- Character links
-- Song/dance durations
-- Intermissions (pauses)
+- **Change to another draft**: pick it from the list. The page behind Settings changes at once.
+- **Rename**: click **Rename**, type the new name and press **Enter**.
+- **Start another draft**: click **+ New** and type a name. Under **Start from**, choose **Blank (no cuts)**, or **Clone from:** one of your drafts to carry on from there. Click **Create**.
+- **Delete**: click **Delete** and confirm. A deleted draft cannot be brought back. The last draft of a project cannot be deleted.
 
-**Actions**:
-- **Rename**: double-click a cut name in the selector.
-- **Duplicate**: click the copy icon. The duplicate gets a new name and inherits all marks, assignments, and aliases.
-- **Delete**: click the trash icon (requires confirmation).
+**Each draft has its own**:
+- cuts, added words and speeches, splits and speakers
+- stage directions, and who enters and exits
+- order of scenes, scenes divided into parts, and pauses
+- minutes for songs and dances
+- names you gave to characters
+- characters marked for removal
+
+**All drafts share**:
+- the actors, the cast and the must-double pairs. To keep more than one cast, save each as a cast option in [Auditions](#auditions--comparing-cast-options)
+- the notes on acts and scenes in the Dashboard
+- the settings
 
 ---
 
 ## 6. View Modes
 
-Switch modes from the **dropdown in the nav bar** (next to the play title):
+Open the **Script** menu and choose:
 
-- **Standard** — shows all text; cuts appear with red strikethrough. The default working view.
-- **Clean** — hides cut speeches and stage directions; shows only the surviving script. Useful for reading through the cut.
-- **Diff** — side-by-side: the cut version (left) next to the original (right). Useful for reviewing what changed.
+- **Standard** — the whole text, with your cuts struck through in red. This is the view to work in.
+- **Clean** — only what is left. Use it to read your version through.
+- **Side by side** — your version on the left, the original text on the right. The **Left** and **Right** lists at the top change what each side shows, so you can also compare two drafts. Pauses stand in the column of the draft that has them. The two lists and the list of scenes stay in sight while you scroll. The panel on the right is hidden here.
 
-The same dropdown also contains a **Line numbers** toggle (indicated by a `#` icon). Clicking it turns every-5th-line numbers on or off for both the script view and Word exports. The setting is saved to `localStorage` and persists across navigation and refresh.
+**Line numbers**, in the same menu, turns the numbers on and off.
 
-All three modes support export as HTML for sharing with collaborators.
+Clean and Side by side are for reading. If you click **✎ Edit** there, the app changes to Standard.
 
 ---
 
 ## 7. Casting and Doubling
 
-Open **Casting** from the nav bar (the person icon).
+Click **Casting** in the bar. Your actors are at the top, warnings come next, and there is a card for each character below.
+
+The cast belongs to the project: all drafts share it. To keep more than one, see [Auditions](#auditions--comparing-cast-options).
 
 ### Assigning actors
 
-Each character card shows the character name and their cut line/word/time counts. Use the actor dropdown on each card to assign an actor.
+1. Type a name in the **Actor name…** box and click **Add Actor**. Do this for each actor.
+2. On a character's card, open the list that says **Unassigned** and pick an actor.
 
-- **⚠ prefix** in the dropdown — a warning that this actor is already assigned to a character who is on stage at the same time. Assigning them will create a conflict.
-- **⚠ N badge** on a character card — N of this character's simultaneous-stage partners share the same assigned actor.
+The app helps you to double:
+
+- **⚠** before a name in the list means that this actor already plays someone who meets this character on stage. It also appears when both speak in a scene and one of them does so while off stage, so that the script does not say whether they meet.
+- **Doubling Conflicts**, above the cards, lists every actor who has to be two people on stage at the same time. It also lists an actor whose two characters both speak in a scene while one of them is off stage, because the script does not say whether they meet.
+- **▸ … can also play**, on a card, lists the parts that would fit this actor, and the parts that would clash.
+
+A card also shows how many lines and words the character has, and how long they are on stage. Characters you cut completely are grey.
 
 ### Adding and managing actors
 
-Actors appear in the left column. Click **+ Add actor** to add one. Click an actor's name to rename it inline. Click the **×** button (with confirmation) to delete an actor and remove all their assignments.
-
-Click **Unassign all** to clear every character-to-actor assignment at once. An inline confirmation bar appears before the action executes. In Audition Mode, this clears assignments in the current draft only without affecting the saved cast option.
+- **Rename**: click the actor's name.
+- **Change the colour**: click the coloured dot.
+- **Remove**: click **✕**. If the actor has parts, you are asked first. They are also taken out of every cast option.
+- **Sort**: by name, lines, words, stage time or first appearance.
+- **Unassign all** takes all parts away from all actors, after you confirm. Outside Auditions this cannot be undone.
+- **⚠** beside an actor's name means less time on stage than the minimum in ⚙ Settings.
 
 ### Character aliases
 
-Hover a character name on a card to reveal a pencil icon. Click it to open an inline input — type a new display name and press Enter. The alias applies to this cut only. The original TEI name appears in muted text below when an alias is active.
+To call a character something else in your production, click the name on the card or the pencil beside it, type the new one and press **Enter**. The printed name stays beside it in brackets. The new name appears in the script, the cue scripts and the exports of this draft.
+
+### Marking a character for removal
+
+On the character's card, point at the name and click **⚑** beside it. The character turns grey, Suggest leaves them out, and they cause no conflicts or quick-change warnings. If they had an actor, it stays noted for when you click the flag again. Nothing is cut by this. Dashboard → **Integrity** lists the speeches and directions they still have.
 
 ### Character links
 
-Below the line-count area on each character card, sky-blue pills show characters linked to this one. Click **+ link** to open a select of unlinked characters. Links tell the Suggest algorithm these two characters must share the same actor — useful for artistic doubling decisions you've already made.
+If two characters must be played by the same actor, such as Theseus and Oberon, click **+ must double** on one card and choose the other character. **Suggest** will then give both to one actor. Click **×** on the pair to undo it.
 
-### Suggesting a minimum cast
+In Auditions, the pairs you change belong to the cast option you are working on. When you choose that option for the project, they become the pairs of every draft.
 
-Click **Suggest**. The tool uses graph colouring (Welsh–Powell algorithm) to find the minimum number of actors, respecting:
-- Simultaneous on-stage constraints (from entrance/exit SDs)
-- Quick-change timing (gaps below your threshold are forbidden pairs)
-- Character links (hard same-actor overrides)
+### Suggesting a small cast
 
-**Desired actor count**: before running, you can enter a target number of actors. The algorithm shows the natural minimum for reference. If your target is *below* the minimum, groups are merged (least shared stage-time first) and a forced-conflict panel lists the pairs that share an actor despite overlapping on stage. If your target is *above* the minimum, large groups are split into solos.
+**Suggest** works out how few actors can play the script as you cut it.
 
-A preview panel shows the suggested groupings. Click **Apply** to create the actors and assignments, or **Dismiss** to discard.
+1. Click **Suggest**. The box shows the fewest actors it found ("fewest found"). Very rarely, one actor fewer would also have worked.
+2. To aim for another number, type it under **Desired # of actors**. The number counts everyone, also actors who are already cast.
+3. Click **Suggest**. If you already have actors, choose instead:
+   - **Replace** — cast every part again. Your actors are used first, and more are added if needed. The cast you had stays available in Auditions.
+   - **Extend** — keep the cast. The parts nobody plays yet go to your actors where they fit, and then to new ones.
+4. Read the preview, and click **Apply** or **Dismiss**.
 
-### Audition Mode — comparing cast options
+Suggest never gives one actor two characters who are on stage together, who leave too little time to change, or who both speak in a scene where one of them is off stage (then nobody can tell whether they meet). Must-double pairs always go together, unless you use Extend and the two are already cast with different actors. Characters with the same name, such as a messenger in two acts, share an actor where that causes no clash and costs no extra actor. If you ask for as many actors as there are characters, they go to different actors.
 
-**Audition Mode** lets you save and compare named casting configurations (e.g. "lean", "expanded", "star vehicle") without committing changes to your project.
+If you ask for fewer actors than the fewest found, some of this cannot be avoided. Suggest then looks for a cast whose characters share little time on stage. It does not try every possible cast, so you may still find a better one by hand. The preview lists the pairs that share an actor although they meet, and the quick changes that leave too little time. If you ask for more actors than there are parts, it says so.
 
-1. Click **Auditions** in the nav bar (visible when you are on the Casting page). The nav bar turns blue — you are now in Audition Mode.
-2. The chip bar shows all saved cast options. Click a chip to load that option's assignments into the editor. The current option is highlighted.
-3. Make assignment changes as normal — they go into the draft only, not into the project.
-4. Click **Update Option** (enabled when the draft has unsaved changes) to persist your edits back to that option.
-5. Click **+ New Option** to save the current draft state as a new named option.
-6. Click **Choose casting option: [name]** to apply the current draft to the project and exit Audition Mode.
-7. Click **Exit Auditions ×** (or navigate away) to exit without changing the project. If the draft has unsaved changes, an inline confirmation bar appears — click "Yes, exit" to discard or "Cancel" to stay.
-8. Click **Compare** to open a side-by-side modal comparing up to 3 options at once; switch between Words / Lines / Time metrics; click column headers to sort.
+### Missing entrances and exits
 
-> **Tip:** Actors are a global pool — all cast options share the same actor names and colours. Only assignments (and optional per-option must-double links) differ between options.
+The app knows who meets whom only from entrances and exits. Where the script leaves one out, it assumes that the character is there from the start of the scene or until its end. A notice under **Doubling Conflicts** lists these characters scene by scene. It is the same list as on the Dashboard; [Running time](#running-time) says what it means and how to add a direction.
+
+### Auditions — comparing cast options
+
+In **Auditions** you try out casts without changing the one you have. Each cast you keep is a **cast option**, such as "Lean" or "Twelve actors". All options use the same actors.
+
+1. On the Casting page, click **Auditions** in the bar. The bar turns blue. The first time, your present cast is saved as an option.
+2. Give parts to actors as usual. Nothing is kept until you say so, with one of the buttons in the blue box.
+3. Then choose:
+   - **+ New Option** — keep this cast under a new name
+   - **Update Option** — save the changes in the option you started from
+   - **Choose casting option: …** — save it, make it the project's cast, and leave Auditions
+4. Click another option in the blue box to see that one. ✓ marks the option that is the project's cast.
+5. **Exit Auditions ×** leaves without changing the project's cast.
+
+If you have unsaved changes, the app asks before it drops them. The browser also asks when you reload or close the page.
+
+**Compare** puts up to three options side by side, by **Words**, **Lines** or **Time**. Click a heading to sort.
+
+Changes you make on the Casting page outside Auditions are saved in the option with the ✓ too.
 
 ### Download Casting Sheet
 
-In Audition Mode, click **Download Casting Sheet** to save a blank casting worksheet as a `.pdf` file directly to your Downloads folder — no print dialog, no browser tab. The sheet shows:
-- **Characters section**: one card per character with line/word/time stats and a blank underline for handwriting in the actor's name.
-- **Actors section**: one card per actor with their name and colour swatch, plus blank ruled rows for writing in character assignments.
-
-Because the sheet is always blank, it is safe to download at any point in the casting process without revealing current draft assignments. Open the PDF in any viewer and print from there.
+In Auditions, click **Download Casting Sheet** to get a PDF to print and write on. It has a card for each character still in the draft, with their lines, words and time on stage and a blank line for the actor's name, and a card for each actor with room for their parts. It never shows who is cast as whom, so you can hand it out while you are deciding. It does show must-double pairs.
 
 ### Quick-change warnings
 
-When an actor exits as one character and re-enters as another with insufficient time for a costume change, a warning card appears:
+When an actor leaves as one character and comes back as another too soon, you see a card such as:
 
 ```
-[Actor] exits as [Char A] → enters as [Char B]  (X.Xm gap)
-  Act 1, scene 2: ~l.47 → Act 1, scene 4: ~l.0
+⚡ Ben Jones   First Witch → Duncan   0s gap
+   Act 1, scene 1: ~l.13 → Act 1, scene 2: at the start
 ```
 
-The quick-change threshold is set in ⚙ Settings (default: 2 minutes).
+The first line says who has to change, and how long they have. The second says where they leave and where they come back, counted in lines of the full text. You set how much time is enough in ⚙ Settings, under **Quick-change threshold (minutes)**. It starts at 2.
 
 ### The `?` help panel
 
-Click **?** in the Casting page header for an explanation of the graph-colouring algorithm, quick-change threshold, character links, and the three kinds of doubling (deficiency / virtuoso / emergency).
+**?** beside **Suggest** explains how the suggestion works and has some background on doubling in Shakespeare.
 
 ---
 
 ## 8. Scene Dashboard
 
-Open **Dashboard** by clicking the play title in the nav bar (or the grid icon).
+Click your project's name in the bar. At the top, choose **Lines**, **Words** or **Time**: most of the numbers on the page follow that choice. On the right is the running time of the show, with the original time once you have cut something.
 
 ### Tab 1 — Scenes & Pauses
 
-Lists all scenes with their cut-only line/word/time counts. Actor presence chips show which actors appear in each scene.
+All scenes in playing order, with their length and the actors who are in them.
 
-**Reorder scenes**: grab the **⠿** handle and drag a scene to a new position. The script editor reflects the new order. An amber drop indicator shows where the scene will land.
+- **Add an interval**: click **+ Add pause** below a scene. Give it a name and a length in minutes, and click **Save**. Pauses count in the running time.
+- **Change the order of scenes**: drag a scene by its **⠿** handle. An amber line shows where it will go. The script, the counts and the exports follow the new order.
+- **Add a note**: point at an act or a scene and click **+ add note**. Notes are for you: they also appear in the Matrix and Rehearsal tabs, but in no export.
+- **Add time for a song or a dance**: click **+ time** on the violet or cyan bar below the scene.
 
-**Insert a pause**: click the **⏸** button between two scenes to add a named intermission. Enter a name (e.g. "Interval") and duration in minutes. Pauses are included in total running time.
+**Divide a long scene into parts**, for rehearsal or to put an interval in the middle:
 
-**Split a scene into sub-parts (A/B/C)**: click the **✂ Split** button on a scene row (visible on hover). Enter a scene-relative line number, review the 2-line context preview, and click **Split here**. The scene expands into A/B/C sub-rows showing per-part counts. You can add up to 3 parts (A/B/C) per scene.
+1. Click the small icon beside the scene's name. When you point at it, it says "Subdivide scene by line no".
+2. Type the number of the last line of the first part, as the Standard view shows it. The box shows where Part B would begin.
+3. Click **Split here**. A scene can have up to three parts: A, B and C.
 
-- To remove a sub-part: click the **×** button on a B or C sub-row. Removing a split merges that part back into the one above it; any pause after that sub-part is also removed.
-- Pauses can be inserted after any sub-part using the **⏸** button between sub-rows.
-- Sub-scene dividers (amber horizontal rules labelled "Part B", "Part C") appear automatically in the script editor in all three view modes.
+Where several people come on together, the app suggests a place to divide: "2 natural subdivisions detected". Click it, then click **Apply split here**.
 
-**Production notes**: hover any act or scene row to reveal a pencil icon. Click it to type a short note — for example "Interval after this scene (front-of-house cue)" or "Battle sequence: coordinate with fights director before tech". Notes are saved per project and visible in the Scenes & Pauses tab at all times; they do not appear in exported HTML, Word, or cue script files.
+Click **×** on Part B or C to join it to the part above. A pause between the two is removed as well. In the script, a line marked "Part B" shows where the part begins.
 
 ### Tab 2 — Matrix
 
-A character × scene grid showing cut-only values (lines, words, or time — set by the metric toggle in the dashboard header).
+A table of scenes and characters, with the lines, words or time of each character in each scene. Characters with an actor stand under the actor's name.
 
-- **Actor-grouped headers**: cast characters are grouped under their actor's name.
-- **Sub-scene columns**: when a scene is subdivided, it expands to A/B/C sub-columns with amber label badges in the column headers.
-- **Column click**: filter visible rows to scenes where that character appears. Click again to clear.
-- **Row total**: right-edge column shows each character's total across all scenes.
-- **Column total**: footer row shows each scene's total across all characters.
-- **Table / Chart toggle**: Chart view shows horizontal bars per character sorted by total descending. Switch to **Presence** mode for the Tableau-style character presence chart (see Charts tab below).
+- Click a character or an actor to see only their scenes.
+- Click a scene to see only the characters in it.
+- You can choose several of each. Click one again, or **Clear**, to go back.
 
-### Tab 2B — Charts · Presence mode
+A dot means that the character has nothing in that scene. ⚠ beside a time means that an entrance or exit is missing there, so the time is not certain. A few speeches in the original texts name no speaker; they stand under "Unattributed".
 
-Switch the Charts tab toggle to **Presence** for a Tableau-style two-panel visualization:
+### Tab 3 — Charts
 
-- **By line number** (upper panel): one swimlane row per character, grouped by actor. Each speech appears as a colored bar positioned at its Folger through-line number, so you can see the temporal flow of who speaks when across the whole play. Act headers span the top; act boundary dividers mark the transitions. Click any character name to filter — their bars stay highlighted while all others dim. The same filter applies to the scene strips below.
-- **By scene** (lower panel): one row per scene, each strip proportionally sized to the scene's line count (longest scene = full width). Speech segments are colored by actor. Click any scene label to filter the swimlane above to only the characters who appear in that scene. Click again to clear.
+- **Bar** — one bar for each character, the largest part first.
+- **Presence** — when each character speaks:
+  - **By line number** has a row for each character, from the start of the play to the end, in the order your draft plays the scenes. If you move a scene into another act, its act gets a second heading there.
+  - **By scene** has a row for each scene, longer for longer scenes.
+  - Solid colour is what is left, and pale is what you cut. Point at a piece for details.
+  - Click characters and scenes to pick them out. You can pick several of each. **Clear filters** undoes it.
 
-Both filters are mutually exclusive — selecting a scene clears any character selection and vice versa.
+### Tab 4 — Rehearsal
 
-### Tab 3 — Rehearsal
+- **By Actor** — each actor's scenes after your cuts, for planning calls. Scenes where they are on stage without speaking are listed too, with "no lines". Type in **Filter actors/characters…** to find one.
+- **Suggested Rehearsal Blocks** — scenes that need mostly the same people, grouped so that you call as few people as possible. Each block shows its length, the actors to call and the scenes. **★ Full company** is a block that needs everyone.
+  - **By character** or **By actor**: choose **By actor** once the play is cast, so that doubling is taken into account.
+  - **Scenes** or **Sub-scenes** appears once you have divided a scene. **Sub-scenes** plans with your parts. Otherwise the app itself divides a scene wherever several people come on together, so "Part B" in a block need not be your Part B.
+  - Set the shortest and longest block in ⚙ Settings, under **Rehearsal block duration (minutes)**.
 
-Two sections side by side:
+### Tab 5 — Props
 
-- **By Actor**: each actor's scenes with cut-only counts and totals.
-- **Suggested Rehearsal Blocks**: scenes grouped by shared cast using hierarchical clustering. Shows scene range, total duration, actor chips, and per-scene breakdown.
+A first list of props for your stage manager, found in the stage directions and the speeches of the current draft. Grey marks come from stage directions, and are reliable. Amber marks come from speeches, and are guesses: a solid edge is more likely than a dashed one. Point at a mark to read the words around it. Check the list before you use it.
 
-When director-defined sub-parts exist, a **Scenes / Sub-scenes** pill toggle appears in the Suggested Rehearsal Blocks header. In **Sub-scenes** mode the algorithm treats each A/B/C part as an independent unit — useful for scheduling rehearsals at sub-scene granularity once you've divided longer scenes.
+### Tab 6 — Integrity
 
-### Tab 4 — Integrity
+Loose ends in the draft. Click a heading to open it.
 
-Flags potential data gaps in the TEI source:
-
-- **Missing Exit SDs**: characters with kept speeches but no exit SD.
-- **Missing Entrance SDs**: characters with kept speeches but no entrance SD.
-
-Each warning card is expandable and shows the scenes involved and the approximate line number of the nearest complementary SD.
-
-**Props tab**: an algorithmic props list useful as a starting point for the stage manager. Scans both stage directions (reliable — grey badges) and speech text (heuristic — amber badges). Dialogue refs carry a confidence signal: solid border = action verb detected on the same line (high confidence); dashed border = demonstrative/possessive context only (lower confidence). Large set pieces (bed, table, throne, coffin) are excluded from dialogue detection and only shown when explicitly called for in a stage direction. Hover any badge for a 5-word context snippet with the matched keyword in bold. Plurals are consolidated (sword + swords → sword). Treat all results as a starting point — verify before finalising your props list.
-
-**Name Diagnostics** (collapsible): a developer/dramaturg table showing every character's name from each source — TEI ID, cast list, raw speaker tag, ID-normalized fallback, SD references, and resolved display name. Sky-blue rows have an active alias.
+- **Entrance/Exit Checks**
+  - *Missing Entrances and Exits*: scene by scene, the same list as in the notice. [Running time](#running-time) says how to add them.
+  - *Presence-only*: characters who come on but have nothing left to say.
+  - *Nearly cut*: characters with fewer than 10 lines left.
+- **Removed / Flagged Characters** — characters you marked for removal or cut completely, and what is still left of them. **× Unmark** takes the mark away.
+- **Name Diagnostics** — a table for tracing where a character's name comes from.
 
 ---
 
@@ -342,155 +469,138 @@ Each warning card is expandable and shows the scenes involved and the approximat
 
 ### HTML export
 
-From the **⚙ gear** menu → **Export HTML**: downloads a self-contained HTML file that collaborators can open in any browser without the app.
+Open **⚙** Settings and, under **Export**, click **HTML**. You get one file that anyone can open in a browser, without the app. In it they can:
 
-The file embeds the full play data and a vanilla-JS mini-app with:
-- Three view modes: Clean, Standard, Diff
-- Character filter sidebar (grouped by actor)
-- Scene jump, sticky top bar, print button
+- change between **Clean**, **Standard** and **Side by side**
+- click a character on the right to see only that part
+- jump to a scene, and print
+
+They cannot change the text, and the file cannot be opened in the app again. To pass on a project to work on, send the [project file](#11-saving-and-opening-projects).
 
 ### Word export (.docx)
 
-From the **⚙ gear** menu → **Export as Word**: exports the full current cut as a `.docx` file.
+1. Open **⚙** Settings and, under **Export**, click **Word**.
+2. Choose **Clean** (only what is left) or **Standard** (cuts struck through in red, additions in green).
+3. Choose whether you want **Line numbers**.
+4. Click **Download Anyway**.
 
-1. Click **Export as Word** — an amber warning panel expands.
-2. Choose the view mode:
-   - **Clean** — cuts hidden; only the surviving script is included.
-   - **Standard** — cuts shown with red strikethrough; inserted text underlined in green; word-level cuts/insertions marked individually; original speaker struck through in red with new speaker in green for reassigned speeches.
-3. Check or uncheck **Line numbers** to include or omit the every-5th-line scene-relative counter in the export. This checkbox is synced with the Script nav dropdown toggle.
-4. Click **Download Anyway** to download the file.
+The document begins with the list of characters. Those you cut completely are struck through. Each act starts on a new page.
 
-Both modes include:
-- **Characters section** at the top of the document — fully-cut characters shown in grey strikethrough; aliased characters show alias in green + original in grey.
-- **Song/dance indicators** — ♪ violet prefix on song speeches and SDs; ⊛ cyan prefix on dance SDs; song lines rendered in violet italic.
-- **Line numbers** *(optional)* — scene-relative, every 5th line (Standard counts all lines; Clean counts only kept lines); toggle on or off via the **Line numbers** checkbox or the Script nav dropdown.
-- **Header** — right-aligned `project | play | cut | dd-mm-yyyy--hh-mm` on every page.
-- **Page numbers** — centred in the footer.
-- **Timestamp filename** — `PlayTitle_CutName_mode_dd-mm-yyyy--hh-mm.docx`.
-
-Note: the `.docx` is a one-way export — it cannot be re-imported into Shakespeare Script Scissors.
+Changes that you make in Word do not come back into the app. The one exception is highlighted text, which can be imported as cuts.
 
 ### Importing cuts from Word *(experimental)*
 
-Directors who work by highlighting text in a Word document can import that `.docx` directly as a new cut:
+If you marked your cuts in a Word document by highlighting them, the app can read them into a new draft.
 
-1. Open ⚙ Settings → click **Import cut from pre-existing Word doc (experimental)**.
-2. Read the explanation and check "I understand" to unlock the file picker.
-3. Select your `.docx` file — the app parses it immediately.
-4. Review the **preview panel**:
-   - A green or amber badge shows the match rate (% of speeches matched to this play's text).
-   - Counts of fully cut speeches and word-level cuts are shown.
-   - Any highlighted passages that could not be matched are listed in a collapsible section — review these to spot edition mismatches.
-5. Enter a name for the cut and click **Create cut**.
-6. Click **View in script →** to close the modal and go straight to the new cut.
+1. Open **⚙** Settings and click **Import cut from pre-existing Word doc (experimental)**.
+2. Read the explanation, tick **I understand — only highlighted text will be imported as cuts**, and click **Continue →**.
+3. Click **↑ Choose .docx file** and pick your document.
+4. Read the summary. It tells you how much of the document matches the play and what will be cut, and it lists any highlighted text that was not found in the play. Nothing is cut for that text, so check it by hand.
+5. Give the draft a name, and click **Create cut**.
+6. Click **View in script →**.
 
-**What is read**: highlighted text only — converted to word-level cuts.
+Your other drafts are not changed.
 
-**What is ignored**: stage directions (even if highlighted), speaker names and headings, new or inserted text, Word's tracked changes (strikethrough/balloon), and any text that cannot be matched to this play's Folger edition.
+**The layout does not matter.** The app finds the place by the words. Speeches in paragraphs or line by line, names beside or above the text, tables, another order of scenes, or only a few scenes all work.
 
-**Requirements**:
-- The document must have clear "Act I / Scene 1" style headings — the tool hard-rejects documents with no Act or Scene structure.
-- Match rate < 40% → hard reject (wrong play or wrong edition).
-- Match rate 40–69% → amber warning (some text may use a different edition — review carefully).
-- Match rate ≥ 70% → green (proceed normally).
+**What counts as a cut**: highlighted text, in any colour, and nothing else. Highlighted stage directions, names and headings are left out, and so are Word's tracked changes. Where your document has a different word from the play in the same place, highlighting it cuts the play's word.
+
+**How well it matches**: green means that most of the document is in the play. Amber means that much of it is not, perhaps because it follows another edition, so check the draft with care. If less than 40% matches, the document is refused; it is probably another play.
 
 ### Cue scripts
 
-From the nav bar → **Cue Scripts** page:
+A cue script has one actor's lines, each with the last few words of the speech before it, and the stage directions that concern them. Click **Cue Scripts** in the bar.
 
-1. Select an actor from the dropdown to preview their cue script.
-2. Click **Print / Save PDF** to print or save that actor's script. (A printer icon in the main nav bar also triggers printing from the script view.)
-3. Click **Export Line Buddy** (next to Print) to download just that actor's interactive HTML drill file directly — no ZIP needed.
-4. Click **Download All as ZIP** to generate server-side PDFs for every actor at once as a single ZIP file.
-5. Click **All Line Buddies (ZIP)** to download one Line Buddy HTML file per actor in a single ZIP.
+1. Choose the actor from the list. Their script appears below.
+2. Click **Print / Save PDF** to print it, or to save it from the print window.
 
-**Searching the preview**: Press **Cmd+F** (Mac) or **Ctrl+F** (Windows/Linux), or click the magnifying-glass button, to open a search bar — matches are highlighted amber in the cue script preview. Press **Esc** or click **×** to close.
+For everyone at once, click **Download All as ZIP**. You get a PDF for each actor.
 
-Each actor's cue script shows:
-- Their character(s) at the top
-- All their lines, preceded by the last few words of the preceding speech (the "cue")
-- Entrance and exit stage directions mentioning their characters
-- Non-entrance/exit stage directions that fall within their on-stage blocks
-- Song speeches in violet italic; song/dance stage directions with ♪/⊛ prefixes
+To search the script on the page, press **Cmd+F** or **Ctrl+F**.
 
-Print settings: `@page` headers (play title and cut name top-left, actor name top-right), footer (page number, timestamp, tool attribution).
+**Names in other alphabets**: the PDFs can print Latin, Greek, Cyrillic, Hebrew and Arabic letters. Others, such as Chinese or Japanese, appear as □, and the app tells you which. For those actors, use **Print / Save PDF**.
 
 ### Line Buddy — interactive cue-card drill
 
-**Line Buddy** is a self-contained HTML app for memorising lines scene by scene. Open any actor's HTML file in a browser — no internet connection needed.
+Line Buddy is a page for learning lines. It shows the cues and hides the actor's lines until they ask for them. It opens in any browser, also on a phone, and needs no internet connection.
 
-**Layout**: all content of the current scene is shown as a column of blocks. Cues (the last few words of the preceding speech) and stage directions are always visible; the actor's lines start hidden and are revealed one at a time.
+On the Cue Scripts page, click **Export Line Buddy** for the actor you have chosen, or **All Line Buddies (ZIP)** for everyone, and send each actor their file.
 
-**Navigation**:
-- **Space** or **→** — reveal the next lines block; after all lines in a scene are revealed, advances to the next scene
-- **←** — go back one lines block (re-hides it)
-- **`[`** / **`]`** — jump to the previous / next scene
-- **`g`** — focus the scene jump dropdown to skip to any scene directly
+How the actor uses it:
 
-The sticky header shows the current act and scene title, prev/next scene buttons, and the scene jump dropdown. Progress shows "N / M lines" within the current scene. Lines without a preceding speech (e.g. the opening of a scene) show "— Beginning —" as the cue.
-
-**Song/dance**: song speeches are rendered in violet italic; song stage directions are prefixed with ♪ (violet), dance stage directions with ⊛ (cyan).
-
-**Download**: "Export Line Buddy" (per-actor, no ZIP) or "All Line Buddies (ZIP)" (all actors at once) on the Cue Scripts page.
+- **Reveal ▼**, **Space** or **→** shows the next speech, and goes on to the next scene after the last one
+- **←** goes one step back
+- **[** and **]** go to the scene before and the next scene
+- the list at the top, or **g**, goes to any scene
 
 ---
 
 ## 10. Settings
 
-Click the **⚙ gear** icon in the nav bar.
+Click **⚙** at the right of the bar. Drafts and the theme change at once. Click **Save** to keep the rest, or **Cancel** to drop it. Saving the project and exporting keep it too.
 
-| Setting | Description |
-|---------|-------------|
-| Project name | Optional display name for this production (e.g. "2026 Tour") |
-| Words per minute | Base rate for running-time calculations |
-| Quick-change threshold | Minimum costume-change time in minutes (default: 2.0) |
-| Theme | **Light** / **Dark** / **Auto** (follows OS) / **1602** — a Renaissance printing-press theme with parchment background and period typography; toggle also available on the home and login pages via the ☼ ☽ □ ✒ buttons |
-| Save Project (.sss.json) | Download the project file to disk — your durable backup |
-| Export as HTML | Download a self-contained HTML file of the full cut script (one-way, cannot be re-imported) |
-| Export as Word | Download the full cut as `.docx` (Clean or Standard mode); one-way export — see [Exporting](#9-exporting) |
+| Setting | What it does |
+|---------|--------------|
+| **Project name** | The name of your production, such as "2026 Tour". Leave it empty to use the title of the play |
+| **Draft** | Change to another draft, or rename, delete and add drafts. See [Managing Cuts (Versions)](#5-managing-cuts-versions) |
+| **Theme** | **Light**, **Dark**, **Auto** (as your computer is set) or **1602**, which looks like an old printed book. You can also change it on the home page |
+| **Save Project (.sss.json)** | Saves your project as a file on your computer. This is your backup |
+| **HTML**, **Word** | Export the script. See [Exporting and Importing](#9-exporting-and-importing) |
+| **Import cut from pre-existing Word doc** | Makes a new draft from the highlighting in a Word document |
+| **Words per minute** | How fast your company speaks. All times depend on it. It starts at 135 |
+| **Quick-change threshold (minutes)** | Changes shorter than this are listed in Casting. It starts at 2 |
+| **Rehearsal block duration (minutes)** | The shortest and longest block that the Rehearsal tab suggests. It starts at 5 and 60 |
+| **Min actor stage time (minutes)** | Actors with less time on stage get a ⚠ in Casting. It starts at 10. Set it to 0 for no warnings |
 
 ---
 
 ## 11. Saving and Opening Projects
 
-**Auto-save**: every change is automatically saved to the app's localStorage. If you close and reopen the app, your work is still there — *as long as you use the same device and haven't cleared app data.*
+**The app saves every change by itself**, but only on this computer and in this browser. Keep a file as well.
 
-**Backup file**: click ⚙ → **Save Project** to download a `.sss.json` file. Keep this as your portable backup — re-export after every session.
+**Save a file**: open **⚙** Settings and click **Save Project (.sss.json)**. Do this at the end of each session, and keep the file somewhere safe, such as a cloud folder. The file holds everything: all drafts, actors, cast options and settings.
 
-**Open a project**: from the home page, click **Open Project** and select your `.sss.json` file, or drag it onto the home page.
+**Open a file**: on the home page, click **↑ Open Project** and choose the `.sss.json` file. If the project is already in the app and the two are different, you are asked what to do:
+
+- **Keep both** opens the file as a separate project, with "(from file)" after its name.
+- **Replace** puts the file in place of the project in the app, and the version in the app is lost.
+- **Cancel** changes nothing.
+
+The question shows when each was last changed, and which is newer.
+
+**Work with someone else**: send them the project file. Two people cannot work on one project at the same time.
+
+**The home page** lists the projects in the app. Click one to open it. **↓ Save** saves its file, and **× Delete** removes it after you confirm. **↓ Save all** puts all of them in one ZIP file; unzip it before you open a project from it. **Delete all** removes every project.
+
+A project that can no longer be read has "(damaged)" after its name. **↓ Save** still saves its data, and you can open your last backup in its place.
+
+**More than one tab**: you can have the script open in one tab and Casting in another. Each picks up what the other saves.
 
 ### ⚠️ Storage risks
 
-App localStorage is **ephemeral**. Your work will be lost if any of the following happen:
+You lose the projects in the app if:
 
-- You clear app data or cookies (web: "Clear browsing data" in browser settings; desktop: reinstall)
-- You open the app in a private / incognito window (web only — storage is wiped when the window closes)
-- You switch to a different device (or a different browser, on web)
-- Storage quotas are enforced and old data is evicted
-- The app is reinstalled or the computer is wiped
+- you clear your browser's data, or the browser clears it because the disk is full
+- you worked in a private or incognito window, and close it
+- you change to another computer or another browser
+- the computer is wiped
 
-**Treat auto-save as a convenience, not a backup.** Download a `.sss.json` file regularly via ⚙ → **Save Project**, and store it somewhere safe (cloud storage, email, USB).
+So save a file regularly.
 
-**Multiple projects**: the home page lists all projects currently stored in the app. Click a project card to open it.
+If the app has no room left, a red notice says that your latest changes are not saved. Click **Download backup** in the notice first, or **↓ Save** on the home page: both have your latest changes. Then delete projects you no longer need on the home page.
 
 ---
 
 ## 12. Authentication
 
-By default the app shows a password login page. This protects the tool when running on a shared or networked machine.
+If you use the app on a shared server, it may ask for the team password. Type it and click **Sign in**. The desktop app has no password.
 
-**For personal/local-only use**, authentication can be turned off entirely. Add the following line to your `.env` file and restart the server:
-
-```
-AUTH_DISABLED=true
-```
-
-When `AUTH_DISABLED=true` is set, the login page is bypassed and the home page opens directly. Only use this when the app is running on `localhost` and is not reachable from the network. See [Setup Guide](SETUP.md) for full configuration instructions.
+If you run the server yourself, the [Setup Guide](SETUP.md) says how to set the password, or how to turn the login off on your own computer.
 
 ---
 
 ## Next steps
 
-- See [Features Reference](FEATURES.md) for a complete list of capabilities, keyboard shortcuts, and file format details.
-- Use the **?** button in the Edit toolbar for cutting methodology guidance.
-- Use the **?** button in the Casting page for doubling methodology guidance.
+- See the [Features Reference](FEATURES.md) for a short list of everything the app can do, and all keyboard shortcuts.
+- Click **?** in the red Edit toolbar for advice on cutting a play.
+- Click **?** on the Casting page for background on doubling.

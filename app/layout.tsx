@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
+import "@fontsource/im-fell-english/400.css";
+import "@fontsource/im-fell-english/400-italic.css";
+import "@fontsource/im-fell-english-sc/400.css";
+import "@fontsource/unifrakturmaguntia/400.css";
 import "./globals.css";
 import { ProjectProvider } from "@/lib/project/ProjectStore";
 import { ThemeProvider } from "@/lib/ui/ThemeContext";
+import UnsavedNotice from "@/components/UnsavedNotice";
 
 export const metadata: Metadata = {
   title: "ShakesScriptScissors",
@@ -18,19 +23,12 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link
-          href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=UnifrakturMaguntia&display=swap"
-          rel="stylesheet"
-          precedence="default"
-        />
-      </head>
       <body className="min-h-screen font-sans bg-white dark:bg-stone-950 dark:text-stone-100">
         <ThemeProvider>
-          <ProjectProvider>{children}</ProjectProvider>
+          <ProjectProvider>
+            {children}
+            <UnsavedNotice />
+          </ProjectProvider>
         </ThemeProvider>
       </body>
     </html>

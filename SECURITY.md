@@ -38,8 +38,10 @@ ShakesScriptScissors is a **client-side-first** application with a minimal Next.
 
 | Route | Auth required | Notes |
 |-------|--------------|-------|
-| `GET /api/plays` | No | Returns static list of play IDs and titles |
-| `GET /api/play/[playId]` | No | Returns parsed TEI play data; `playId` validated against allowlist — unknown IDs return 404 |
+| `GET /api/plays` | Yes, when a password is set | Returns static list of play IDs and titles |
+| `GET /api/play/[playId]` | Yes, when a password is set | Returns parsed TEI play data; `playId` validated against allowlist — unknown IDs return 404 |
+| `POST /api/export/*` (casting sheet, cue scripts, Line Buddy, Word) | Yes, when a password is set | Returns the file; the body is checked against a schema, and nothing is kept |
+| `/api/auth/login`, `/api/auth/me` | No | Log in, and ask whether this browser is logged in |
 
 **Allowlist protection**: The `playId` parameter in `/api/play/[playId]` is validated against the `PLAYS` array in `FolgerClient.ts` before any external request is made. Arbitrary URLs cannot be injected.
 
@@ -53,11 +55,18 @@ ShakesScriptScissors is a **client-side-first** application with a minimal Next.
 
 ### Authentication
 
-An optional local password mechanism (`iron-session` + `bcryptjs`) can be enabled for deployments that want to restrict access. This is not enabled in the default configuration.
+The web version asks for a team password (`iron-session` + `bcryptjs`), and every page and API route needs a login, unless `AUTH_DISABLED=true` is set. Without a `SESSION_SECRET` of at least 32 characters nobody can log in, and the login page says what is missing. Guessing is limited in two ways:
+
+- After 10 wrong passwords, a browser or address has to wait 15 minutes.
+- Someone who guesses can invent an address for every request. So passwords from browsers that have never logged in are checked one at a time, with a pause of one second after each wrong one, and when 20 are waiting the app asks the others to try again later.
+
+A browser that has logged in before (it keeps the cookie `sss_browser` for a year) does not wait for the others, so guessing cannot keep a team out. While someone keeps sending guesses, though, a new browser may not get its turn. Without a proxy in front of the app, a guesser can also pretend to have a particular address and use up its ten attempts, which stops new browsers at that address for 15 minutes. Behind a proxy, make sure that it passes on `X-Forwarded-For`; otherwise all visitors share one address. A pause is no help for a password that can be guessed in a few thousand tries, such as a play and a year: choose one as the setup guide describes.
+
+The desktop app has no password, and its server answers only to the computer it runs on.
 
 ### Dependencies
 
-Dependencies are audited with `npm audit`. Run `npm audit fix` to apply available fixes. As of the most recent review, **0 known vulnerabilities** are present in production dependencies.
+Dependencies are audited with `npm audit`. Run `npm audit fix` to apply available fixes. As of the most recent review (December 2026), one moderate issue remains in production dependencies: `semver`, used by `electron-updater` to read version numbers from this project's own releases.
 
 ### Known Limitations
 

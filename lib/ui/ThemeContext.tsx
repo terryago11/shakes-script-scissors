@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect } from "react";
+import { readSetting, saveSetting } from "./browserSetting";
 
 export type Theme = "light" | "dark" | "auto" | "1602";
 
@@ -31,9 +32,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener("change", handleChange);
   }, []);
 
-  // Read persisted theme from localStorage on mount
+  // Read the saved theme on mount
   useEffect(() => {
-    const stored = localStorage.getItem("sss_theme") as Theme | null;
+    const stored = readSetting("sss_theme") as Theme | null;
     if (stored && ["light", "dark", "auto", "1602"].includes(stored)) {
       setThemeState(stored);
     }
@@ -41,7 +42,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   function setTheme(t: Theme) {
     setThemeState(t);
-    localStorage.setItem("sss_theme", t);
+    saveSetting("sss_theme", t);
   }
 
   const isDark = theme === "dark" || (theme === "auto" && systemDark);

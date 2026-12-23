@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { readSetting, saveSetting } from "./browserSetting";
 
 export type ViewMode = "standard" | "clean" | "diff";
 
@@ -16,23 +17,24 @@ export function ViewModeProvider({
   forceValue,
 }: {
   children: React.ReactNode;
-  /** When set, this value is used instead of internal state — useful for nested diff columns */
+  /** A column of Side by side: this view, with everything else as on the page around it */
   forceValue?: ViewMode;
 }) {
+  const outer = useContext(ViewModeContext);
   const [viewMode, setViewMode] = useState<ViewMode>("standard");
   const [showLineNumbers, setShowLineNumbersState] = useState(() => {
     if (typeof window === "undefined") return true;
-    return localStorage.getItem("showLineNumbers") !== "false";
+    return readSetting("showLineNumbers") !== "false";
   });
 
   const setShowLineNumbers = useCallback((v: boolean) => {
-    localStorage.setItem("showLineNumbers", String(v));
+    saveSetting("showLineNumbers", String(v));
     setShowLineNumbersState(v);
   }, []);
 
   const value = useMemo(
-    () => ({ viewMode: forceValue ?? viewMode, setViewMode, showLineNumbers, setShowLineNumbers }),
-    [forceValue, viewMode, showLineNumbers, setViewMode, setShowLineNumbers]
+    () => (forceValue ? { ...outer, viewMode: forceValue } : { viewMode, setViewMode, showLineNumbers, setShowLineNumbers }),
+    [outer, forceValue, viewMode, showLineNumbers, setViewMode, setShowLineNumbers]
   );
 
   return (

@@ -6,20 +6,25 @@ Deep-dive notes on internals. See [CLAUDE.md](../CLAUDE.md) for dev commands, ke
 
 ```
 app/
-  page.tsx                ← home page; "Open Project" file import + cached-project list
+  page.tsx                ← home page; "Open Project" file import (asks before replacing a stored project) + stored-project list
   projects/[projectId]/
-    layout.tsx            ← nav bar (Save Project, view-mode dropdown, scene jumper), CutSelector
+    layout.tsx            ← loads the project; nav bar (Settings, view-mode dropdown, edit tools)
     page.tsx              ← ScriptEditor (main cutting view)
     casting/              ← CastingManager (actor-character assignments + conflict detection)
-    dashboard/            ← SceneDashboard (3-tab view: Scenes & Pauses, Matrix, Rehearsal)
+    dashboard/            ← SceneDashboard (tabs below)
     export/               ← ExportMenu + CueScriptDocument (print cue scripts)
-  view/page.tsx           ← read-only shared view (loads project from URL hash)
 
 components/
+  Dialog.tsx                ← base for modal dialogs (native <dialog>: Escape, focus containment, focus return)
+  MissingDirections.tsx     ← warning on the Dashboard and Casting: who has no written entrance or exit in which scene
+  UnsavedNotice.tsx         ← shown on every page while the last edits could not be saved
   ScriptEditor/
-    ScriptEditor.tsx        ← orchestrates play, computes cuts + stage time; view-mode switch; [Info]/[On Stage] sidebar tabs
+    ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; strip with the scene list and focus mode; [Info]/[On Stage] sidebar tabs
+    useCutSelection.ts      ← turns a mouse or touch selection into cuts
+    DraftPickers.tsx        ← side by side: the bar with the Left and Right lists
+    LineNumber.tsx          ← the number beside every fifth line, for printed and added speeches
     ActBlock.tsx            ← collapsible act; filters by character/focus
-    SceneBlock.tsx          ← collapsible scene, focus mode, restore-all button
+    SceneBlock.tsx          ← collapsible scene, insert zones, restore-all button
     SpeechBlock.tsx         ← speech unit, line-level cuts, word-level edits, speech reassignment, running line counter
     StageDirectionBlock.tsx ← SD display; entrance/exit show character chips (add/remove)
     DiffView.tsx            ← side-by-side diff: modified (left) vs original (right)
@@ -29,25 +34,37 @@ components/
     CharacterRow.tsx        ← single character row with bar chart
     ActorRow.tsx            ← single actor row with bar chart
   CastingManager/
-    CastingManager.tsx      ← builds simultaneous-pairs map, computes conflict warnings; actor rename/delete; suggest cast; ? help
+    CastingManager.tsx      ← the cast or the draft on trial, conflict warnings, actors; ? help
+    AuditionBar.tsx         ← saved options, Update Option, + New Option, Choose
+    SuggestPanel.tsx        ← suggested cast and its preview
     CharacterCard.tsx       ← actor dropdown with ⚠ conflicts; cut counts; alias editing; character link pills
   Dashboard/
     SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
     SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
-    DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals; Table/Chart
-    PresenceChart.tsx       ← Tableau-style presence chart; play-level FTLN swimlane + scene-level strips; cross-linked filters
-    RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side-by-side)
-    IntegrityChecks.tsx     ← no-exit/no-entrance/presence-only/few-lines warning cards; Removed/Flagged Characters section; Name Diagnostics table
+    DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals
+    PresenceChart.tsx       ← Tableau-style presence chart; a row for each character along the whole play, in playing order (`lib/cuts/presence.ts`) + scene-level strips; cross-linked filters
+    RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
+    IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters; Removed/Flagged Characters section; Name Diagnostics table
 ```
+
+## Saving (`lib/project/projectStorage.ts`)
+
+Every edit is saved to `localStorage` at once. `StoredCopy` remembers the stored text its tab last read or wrote, so different text there means that another tab saved. The tab then takes that version over (`SYNC`): on the `storage` event, when it becomes visible, and before every edit. `save` never writes over text the tab has not taken over. When a save fails, the edits stay in memory, `UnsavedNotice` offers a backup, and the save is tried again at the next edit, at a change in another tab, and when a project is deleted.
+
+The home page lists the open project from memory while its edits are not stored, and its backups have them too (`exportStoredProjects`).
+
+Stored projects are checked against `ProjectSchema` in `projectIO.ts`, the same check as for files. One that fails is shown as damaged: its text stays in storage and can be downloaded, and nothing is deleted. So the schema must accept everything an earlier version could store.
 
 ## TEI Parsing Notes
 
 The DraCor TEI format uses:
 - `<l xml:id="ftln-N">` for verse lines
 - `<p xml:id="p-N"><lb xml:id="ftln-N"/>text</p>` for prose (multiple `<lb>` per `<p>` = multiple lines)
-- `<lg xml:id="stz-N">` for stanzas/songs (contains `<l>` children)
+- `<lg xml:id="stz-N">` for stanzas (contains `<l>` children)
+- Songs: a `Song` label or head, a "sings" direction or `type="song"` starts one; a rhyme scheme alone does not. It lasts until the next direction or prose, and goes on in the next speech when that is a stanza too or has the same singers
 - `<l part="I|F" prev="#ftln-N">` — shared verse lines split across speakers; `part="I"` (no prev) starts the chain, `part="I"+prev` marks middle fragments, `part="F"` closes it; `partIndentChars` stores cumulative preceding-text length for proportional indentation
-- `<stage>` inside `<sp>`: pre-first-line stages become `Speech.deliveryNote`; stages between lines split the speech into multiple Speech + SD units; `<stage>` **inside** `<l>` or `<p>/<lb>` become `Line.stageNote` (extracted via `extractAllTextSkippingStages`)
+- `<stage>` inside `<sp>`: pre-first-line stages become `Speech.deliveryNote`, but an entrance there becomes a direction of its own (`{speechId}-entrance`); stages between lines split the speech into multiple Speech + SD units; `<stage>` **inside** `<l>` or `<p>/<lb>` become `Line.stageNote` with its type and characters. `Line.stageNotePre` holds the words before it and `Line.text` those after it, which is empty when the direction ends the line. `expandStageNotes` makes units of them
+- How speeches divide is part of what saved projects store. A parser change that divides one differently needs an entry in `CHANGED_SPEECHES` (`lib/project/changedSpeeches.ts`) and a new `PROJECT_VERSION`. The conversion of old projects lays out each speech with a direction inside as version 1 did and as the app does now, and moves only the work on parts that version 1 showed. Work that version 1 saved but did not show is dropped
 - Top-level body divs: `act`, `prologue`, `epilogue`, `induction` — `divType` on `Act` distinguishes non-act structural divs
 - Scene-level div types: `scene`, `chorus`, `epilogue`, `prologue` — `sceneType` on `Scene`
 - `<sp who="#CharId_PlayId">` for speeches; `<castItem sameAs="#CharId_PlayId">` for cast list
@@ -57,7 +74,7 @@ The DraCor TEI format uses:
 
 `fast-xml-parser` configured with `preserveOrder: true`.
 
-**Two `<castItem>` formats**: `<role><name>King Claudius</name></role>` (named) vs `<role>A Lord</role>` (minor). TEI-authored names used verbatim; `normalizeCharacterName` only applied as ID-stem fallback.
+**Two `<castItem>` formats**: `<role><name>King Claudius</name></role>` (named) vs `<role>A Lord</role>` (minor). TEI-authored names used verbatim; others get a name made from their id (`characterIdToName`).
 
 **Known DraCor data gaps**: Some exit SDs omit characters (e.g. "All but Hamlet exit"). Fix per-production via SD character editor.
 
@@ -65,23 +82,36 @@ The DraCor TEI format uses:
 
 ## Stage Time Engine (`lib/cuts/StageTimeEngine.ts`)
 
-On-stage tracking uses **entrance/exit SDs only** — no fallback from speech presence.
+Who is on stage is worked out for each scene on its own, always by `StageTracker` in `lib/cuts/onStage.ts`:
 
-- `onStageOrig`: driven by `sd.characters` (raw TEI, unaffected by edits)
-- `onStage`: driven by `getEffectiveCharacters(sd, edits)` (applies `stageDirectionEdits`)
+1. **Entrance and exit directions** bring people on and take them off.
+2. **No entrance: on from the start.** Whoever is in a scene that has no entrance for them is assumed to be on stage when it starts, such as Brutus and Cassius in *Julius Caesar* 4.3, or Juliet in the tomb.
+3. **No exit: on until the end.** Whoever has no exit is assumed to stay until the scene ends. Nobody is carried over to the next scene.
+
+What that means in practice:
+
+- "In a scene" means that they speak there, or that their first direction is an exit. Being named in another direction is not enough.
+- Whoever has an entrance is on stage from there, also when they call out before it (Macbeth in 2.2). Whoever has left is off stage until their next entrance, also when they speak.
+- A speech with the note "[within]", "[beneath]" or "[off stage]" is heard from off stage and puts nobody on. Notes the director edits count too.
+- Members move with their group: "Enter Watch" brings on the First Watchman, unless an entrance names him. "The Watch exits" takes him off. When only some of a group leave ("Cassius exits with some of the Plebeians"), whoever still speaks or leaves later stayed. The ids of the texts say who belongs to which group (`#WATCHMEN.0.1_Rom` to `#WATCHMEN_Rom`).
+- The rules apply to the script after the cut. If a speaker's entrance is cut, they are on from the start. A silent character whose entrance is cut is not there, unless an exit of theirs is left.
+- The original time follows the same rules in the uncut text, without the director's edits.
+
+**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene, whoever enters while on stage or exits while off it, because a direction in between is missing, and whoever speaks while off stage without a note that says so, such as the Jailer after his exit in *The Two Noble Kinsmen* 5.2. The Dashboard, its Integrity tab and the Casting page show the list, and the times of a scene that depend on a missing direction carry a ⚠; totals do not. Once the director adds the direction or the note, the warning goes. An entrance can be inserted above the first speech of a scene (`sceneTop`). `speakersOffStage` lists everyone who speaks from off stage, with or without a note.
+
 - Time accumulates for **all characters on stage** per speech, not just the speaker
 - Adding a character to an SD → their cut stage time increases; original unchanged
 - Removing → cut stage time decreases; original unchanged
 
-`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `totalMinutes`/`originalTotalMinutes`, `warnings` (`"no-exit"|"no-entrance"` — filtered to non-empty `characterId`).
+`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
 
 ## Count Audit Harness (`scripts/audit-counts.ts`)
 
 CutEngine is the single source of truth for every line/word count exposed to UI. Two layers protect that invariant:
 
-1. **Runtime check** — `lib/cuts/countIntegrityCheck.ts` runs on every dashboard render. It cross-checks that `lineCounts.byCharacterByScene` and `lineCounts.byUnit` reconcile with the canonical `byCharacter` / `words.byCharacter` totals. On failure it logs `[CountIntegrity]` to the console with the discrepancy list — it does **not** throw, so a regression surfaces in dev/QA without crashing user dashboards.
+1. **Runtime check** — `lib/cuts/countIntegrityCheck.ts` runs on every dashboard render. It cross-checks the counts of characters by unit and by scene, of actors by unit, of the whole play by unit, act and scene, and of the parts of scenes against the totals. On failure it logs `[CountIntegrity]` to the console with the discrepancy list — it does **not** throw, so a regression surfaces in dev/QA without crashing user dashboards.
 
-2. **Offline regression harness** — `scripts/audit-counts.ts` (run via `npm run audit-counts`) loads Hamlet, builds 6 synthetic Cut variants covering the matrix below, runs `computeCuts` + `runCountIntegrityCheck` on each, and exits non-zero on any discrepancy:
+2. **Offline regression harness** — `scripts/audit-counts.ts` (run via `npm run audit-counts`) loads Hamlet, builds 9 synthetic Cut variants covering the matrix below, runs `computeCuts` + `runCountIntegrityCheck` on each, and exits non-zero on any discrepancy:
 
 | Pass | Cut state |
 |------|-----------|
@@ -91,56 +121,81 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 | P4 | Word-level edits (`speechEdits`) |
 | P5 | Reassignments (`speechReassignments`) |
 | P6 | Combined |
+| P7 | Speeches split in the middle of a line |
+| P8 | Halves of a line given to different speakers, or one half cut |
+| P9 | Scenes divided between the halves of a line |
 
-**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add a 7th/8th pass if a new cut surface is introduced. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
+In every pass the audit also counts the printed lines itself and compares them with the counts and with `buildSceneView`. The length of the full text must be the same in every pass.
 
-## Doubling Conflict Detection (`CastingManager.tsx`)
+A printed line is one line. `ResolvedSpeech.lineCounts` holds the lines of a unit. Never use `lines.length` or `lineCount` of a part: the halves of a divided line would count twice.
 
-`computeSimultaneousMap` walks entrance/exit SDs → `Map<charId, Set<charId>>` of characters ever simultaneously on stage.
-- `conflictCount` badge (⚠ N) = N simultaneous partners sharing the same actor
-- Actor dropdown shows `⚠ ActorName` as pre-warning before assignment
+**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add another pass if a new cut surface is introduced. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
+
+## Doubling Limits (`lib/cuts/CastingUtils.ts`)
+
+`computeDoublingLimits(play, cut, settings)` gives, for each pair of characters who should not share an actor, the reason. The Casting page (conflict list, ⚠ badges, dropdown warnings, "can also play" lists) and Suggest all use it, so they cannot disagree.
+
+| Reason | Meaning |
+|--------|---------|
+| `together` | They are on stage at the same time, by the rules under [Stage Time Engine](#stage-time-engine-libcutsstagetimeenginets) |
+| `unplaced` | Both speak in a scene where one of them speaks from off stage (`speakersOffStage`), so the text does not say whether they meet |
+| `quickChange` | One enters less than the quick-change threshold after the other exits |
 
 ### Quick-change warnings (`lib/cuts/QuickChangeEngine.ts`)
 
-`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). Each `QuickChangeWarning` carries exit/enter scene IDs, act/scene numbers, `exitApproxLine`/`enterApproxLine` (scene-relative original-text line count), and `gapMinutes`.
-
-`exitApproxLine` counts all speech `lineCount`s in the scene up to exit regardless of cut status — matches uncut script for physical reference.
+`computeQuickChanges` detects turnaround gaps below `settings.quickChangeThresholdMinutes` (default 2.0 min). A gap starts when the last character an actor has on stage leaves it, and ends at the actor's next entrance; when that is the same character, there is nothing to change. Each `QuickChangeWarning` carries the two characters, `exitLocation`/`enterLocation` (`Act 1, scene 2: ~l.47`, or `at the start`) and `gapMinutes`. The line number counts every speech of the scene up to that point regardless of cut status, to match the printed text.
 
 ## Minimum Cast Suggestion (`lib/cuts/CastingUtils.ts`)
 
-Welsh–Powell greedy graph colouring:
+`suggestMinimumCast(chars, limits, options)`, graph colouring (DSATUR):
 
-1. `buildForbiddenPairs(play, cut, settings)` — walks cut play tracking cumulative minutes; pairs with gap < threshold are forbidden
-2. Sort characters descending by simultaneous-pair count, tie-break by line count
-3. Union-find merges `sameActorPairs` (existing assignments + character links) into groups
-4. Greedy colouring — lowest slot not used by any simultaneous/forbidden neighbour
-5. Prefer least-loaded slot among valid options to balance cast
+1. Characters who must share an actor (`links`) become one part, whatever the limits say. Characters of the same name, such as a messenger in two acts, become one part too, but only where that breaks no limit and costs no extra actor
+2. With `alreadyCast`, what an actor plays already is one part that never moves. The other parts can go to these actors too (`joins`), or to new ones (`groups`). `chars` must hold everyone, also those already cast, and `desiredActorCount` counts all actors
+3. The other parts: `shareOut` searches for one number of actors. Next is always the part that can go to the fewest actors. Parts that clash with fewer others than there are actors always find a place, so they go last. When nobody can take a part, it steps back to the last part that is in the way, until everything was tried or `MAX_LOOKS` is reached. It tries two orders: the actor with the fewest lines first, then the first who fits. Then the same with one actor fewer. This gives `fewestActors`. In all 38 uncut plays no smaller cast is possible. Compared with an exhaustive search (December 2026), Replace was one actor too high in 1 of 8,351 cut scripts, and Extend in 19 of 33,404 casts. So the page says "fewest found", not "minimum"
+4. Fewer actors wanted: merge the two groups with the least shared time, again and again. Then move one part at a time to the actor where it costs least, for as long as that lowers the shared minutes or, where they are equal, the number of limits. Parts already cast stay, linked parts move together, and no actor is left without a part. More wanted: the actor with most parts gives up their second largest; when there are no more parts, characters with one name are separated
+5. `conflicts` lists every doubled pair who meet, or may. For the costume changes, `SuggestPanel` runs `computeQuickChanges` on the suggested cast, so its preview lists what the page will show after Apply
+
+## Cast and Cast Options (`lib/project/castOptions.ts`)
+
+- The cast is `project.assignments`. The chosen option (`activeCastOptionId`) is its saved copy: `setCast` writes every change on the Casting page to both
+- Audition Mode works on a draft, held in memory by `AuditionModeContext`: a saved option plus the unsaved changes. The draft reaches its option with Update Option, a new option with + New Option, and the cast only with Choose. Leaving drops it
+- Update Option on the chosen option leaves the cast alone and marks the option `aheadOfCast` until it is chosen again or the two are the same again (`checkAhead`). If the cast is changed in the meantime, it is no longer that option, and is saved as "Working cast" when Auditions next opens
+- An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to every cut
+- Another tab can remove an actor who has parts in a draft. `partsOf` leaves such parts out of the draft, and `dropPartsOfGone` takes them out when an option is saved
+
+## Word Import (`lib/import/`)
+
+`alignWords` pairs the words of a document with the words of the play, so the layout of the document does not matter. Phrases of six words that occur once in both texts are paired first; matches grow back to the start of their speech and then outward; the longest common runs fill what is left. Speaker names and stage directions are paired too, so that they are recognised and left alone. `parseWordCuts` then cuts exactly the highlighted words and lists the highlighted text that it did not find.
 
 ## Character Aliases
 
-Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Play` data. Propagated via `resolveCharacterName()`. Alias editing: hover name → pencil → inline input → Enter/blur. Cleared by deleting the key. Cloned when duplicating a cut.
+Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Play` data. Propagated via `resolveCharacterName()`. Alias editing: click the name, or the pencil that shows on the card → inline input → Enter/blur. Cleared by deleting the key. Cloned when duplicating a cut.
 
 ## Character Links
 
-Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). `TOGGLE_CHARACTER_LINK` store action. Links feed into `handleSuggest` as `sameActorPairs` — overrides quick-change forbidden pairs (encodes dramaturgical decision).
+Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). The pairs belong to the cast, so `TOGGLE_CHARACTER_LINK` changes the pair in every cut, and a new or imported cut starts with the pairs of the active one. Links feed into `suggestMinimumCast` as `links` and override every doubling limit (encodes dramaturgical decision). Links and `markedForRemoval` are part of the cut, but Undo and Redo leave them alone (`notUndone` in `ProjectStore.tsx`): those are on the Script page, which shows neither.
 
 ## Scene Dashboard Tabs
 
-**Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; ⏸ inserts named intermissions with durations.
+**Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; **+ Add pause** inserts named intermissions with durations. A scene can be divided into parts: `ADD_SCENE_SPLIT` and `REMOVE_SCENE_SPLIT` carry the expanded units of the scene (`sceneUnits`), and pauses at divisions get new keys when the divisions change.
 
-**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. Table/Chart toggle (Chart = horizontal bars by total descending). `buildCharSceneMatrix` in `SceneDashboard.tsx` re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. CutEngine is the sole place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
+**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in `SceneDashboard.tsx` re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. CutEngine is the sole place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
 
-**Tab 3 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (consecutive scenes sharing ≥1 actor, multi-scene only).
+**Tab 3 — Charts** (`PresenceChart.tsx` and the bars in `SceneDashboard.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
 
-**Tab 4 — Integrity** (`IntegrityChecks.tsx`): Missing Exit/Entrance SD cards with expandable scene lists and `~l.N` locations. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
+**Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours; a long scene with most of the cast is a block of its own).
+
+**Tab 5 — Props**: prop words found by `scanProps`.
+
+**Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only and nearly cut characters. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
 
 ## Speech Reassignment
 
-`Cut.speechReassignments?: Record<unitId, characterId>`. Hover name → `⇄` icon → dropdown. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
+`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
 
 ## Running Line Counter
 
-Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean mode: kept lines only. Diff mode: left = kept, right = all. `SceneBlock` pre-computes `speechStartLines: Map<unitId, offset>`; `SpeechBlock` receives `speechLineOffset`.
+Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean and Side by side: the lines left, added lines included. `LineNumber.tsx` shows it for printed and added speeches. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
 
 ## MetricContext (`lib/ui/MetricContext.tsx`)
 
@@ -148,7 +203,7 @@ Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: coun
 
 ## Character ID Normalization
 
-`characterIdToName(id)` in `TeiParser.ts` — fallback for characters in SDs with no `<castItem>` entry (e.g. `#PLAYERS_Ham` → readable name).
+`characterIdToName(id, castList)` in `TeiParser.ts` — fallback for characters in SDs with no `<castItem>` entry (e.g. `#PLAYERS_Ham` → readable name).
 
 ---
 

@@ -1,26 +1,32 @@
 "use client";
 
 import { useState, useRef, useEffect, Fragment } from "react";
-import type { Character, Speech } from "@/types/play";
-import type { LineWithStatus } from "@/types/cut";
-import type { SpeechEdit } from "@/types/edit";
-import { applyEditsToLine } from "@/lib/cuts/applyEdits";
+import type { AddedWords, EditOp } from "@/types/edit";
+import type { Character, ScriptUnit, Speech } from "@/types/play";
+import type { Cut } from "@/types/project";
+import type { ScriptSpeech } from "@/lib/cuts/scriptView";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
+import { caretAt } from "@/lib/ui/caret";
+import { textBefore } from "@/lib/cuts/resolveSelection";
 import { getWordGaps } from "@/lib/ui/textUtils";
+import LineNumber from "./LineNumber";
 
 interface Props {
-  speech: Speech;
-  status: "kept" | "cut";
+  /** The speech as this cut has it: speaker, lines, numbering */
+  item: ScriptSpeech;
+  /** The cut being shown. Not always the active one: side by side can show any two. */
+  cut: Cut;
   actorColor?: string;
-  onToggle: (() => void) | null;
-  lineStatuses?: LineWithStatus[];
-  speechEdit?: SpeechEdit;
-  onClearEdits?: (unitId: string) => void;
-  isContinuation?: boolean;
+  /** Cut the whole speech */
+  onCut?: () => void;
+  /** Undo everything changed in this speech. Leave out to make the block read-only. */
+  onRestore?: () => void;
+  /** The expanded units of the scene, which editing needs as context */
+  sceneUnits?: ScriptUnit[];
   /** Cast list for the reassign dropdown */
   castList?: Character[];
   /**
@@ -34,114 +40,68 @@ interface Props {
   /** Characters currently on stage at this speech (for → ALL in chip editor) */
   onStageAtSpeech?: Set<string>;
   onReassign?: (unitId: string, characterIds: string[] | null) => void;
-  /** Scene-relative line offset for this speech (for running line counter every 5 lines) */
-  speechLineOffset?: number;
   /** Cut-level character display-name aliases */
   characterAliases?: Record<string, string>;
-  /** "part1" = dashed bottom border; "part2" = merge button + "cont." label */
-  splitRole?: "part1" | "part2";
-  /** Called when user clicks a split zone between lines or within a line */
-  onSplit?: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
-  /** Called when user merges Part 2 back; receives the Part 2 line IDs for cleanup */
-  onMerge?: (unitId: string, part2LineIds: string[]) => void;
+  /** It was split, and the next part comes after it: dashed bottom border */
+  isSplit?: boolean;
+  /** The next part begins at this line, or at the word that has this character of the line as shown */
+  onSplit?: (unitId: string, atLineIndex: number, shownAt?: number) => void;
+  /** Joins a later part of a split speech to the part before it. Only later parts have this. */
+  onMerge?: (unitId: string) => void;
 }
 
 export default function SpeechBlock({
-  speech,
-  status,
+  item,
+  cut,
   actorColor,
-  onToggle,
-  lineStatuses,
-  speechEdit,
-  onClearEdits,
-  isContinuation,
+  onCut,
+  onRestore,
+  sceneUnits = [],
   castList,
   speechReassignedTo,
   charsWithEntrance,
   onStageAtSpeech,
   onReassign,
-  speechLineOffset,
   characterAliases,
-  splitRole,
+  isSplit,
   onSplit,
   onMerge,
 }: Props) {
-  const { viewMode, showLineNumbers } = useViewMode();
+  const { viewMode } = useViewMode();
   const { activeTool } = useEditMode();
-  const { activeCut, dispatch } = useProject();
+  const { dispatch } = useProject();
   const { metric } = useMetric();
-  const isCut = status === "cut";
-  const readonly = onToggle === null;
+  const { isContinuation } = item;
+  const speech = item.resolved.unit;
+  const speechEdit = cut.speechEdits?.[speech.id];
+  const isCut = item.resolved.status === "cut";
+  const readonly = !onRestore;
   const [showReassign, setShowReassign] = useState(false);
   const [isEditingDeliveryNote, setIsEditingDeliveryNote] = useState(false);
   const [draftDeliveryNote, setDraftDeliveryNote] = useState("");
 
-  // Word-insert popover state (Insert tool) — includes click coordinates for fixed positioning.
-  // editOpIndex: if set, editing an existing insert op; if undefined, creating a new one.
-  const [wordInsertState, setWordInsertState] = useState<{ lineId: string; offset: number; popoverX: number; popoverY: number; editOpIndex?: number } | null>(null);
-  const [wordInsertText, setWordInsertText] = useState("");
-
   const isClean = viewMode === "clean";
+  const canInsertWords = !readonly && activeTool === "insert";
+
+  // The box to type words in, where the click was. `at`: as `setWords` takes it.
+  const [wordBox, setWordBox] = useState<{ lineId: string; at: number | AddedWords; text: string; x: number; y: number } | null>(null);
+  if (wordBox) {
+    // It closes when what it was opened for is gone: after Undo, for example, or with another tool
+    const { lineId, at } = wordBox;
+    const isThere = item.lines.some((l) => l.line.id === lineId) && (typeof at === "number" || speechEdit?.ops.includes(at));
+    if (!canInsertWords || !isThere) setWordBox(null);
+  }
 
   // In clean mode, hide cut speeches entirely
   if (isCut && viewMode === "clean") return null;
 
-  const lineStatusMap = new Map<string, "kept" | "cut">();
-  if (lineStatuses) {
-    for (const ls of lineStatuses) lineStatusMap.set(ls.lineId, ls.status);
-  }
-  const hasLineCuts = lineStatuses ? lineStatuses.some((ls) => ls.status === "cut") : false;
-  const hasWordEdits = speechEdit ? speechEdit.ops.length > 0 : false;
-  const effectiveDeliveryNote: string | undefined =
-    activeCut?.deliveryNoteEdits != null && speech.id in activeCut.deliveryNoteEdits
-      ? activeCut.deliveryNoteEdits[speech.id] || undefined
-      : speech.deliveryNote;
-  const hasDeliveryNoteEdit =
-    activeCut?.deliveryNoteEdits != null && speech.id in activeCut.deliveryNoteEdits;
+  const hasLineCuts = speech.lines.some((l) => cut.lineCutMap?.[l.id] === "cut");
+  const hasWordEdits = (speechEdit?.ops.length ?? 0) > 0;
+  const effectiveDeliveryNote = item.deliveryNote;
+  const hasDeliveryNoteEdit = cut.deliveryNoteEdits?.[speech.id] !== undefined;
 
-  const keptLineCount = lineStatuses
-    ? lineStatuses.filter((ls) => ls.status === "kept").length
-    : speech.lineCount;
-  void keptLineCount;
-
-  // Word counts (for words metric display)
-  const totalWords = speech.lines.reduce((sum, line) => {
-    return sum + line.text.trim().split(/\s+/).filter(Boolean).length;
-  }, 0);
-
-  const keptWords = isCut
-    ? 0
-    : speech.lines.reduce((sum, line) => {
-        const lineStatus = lineStatusMap.get(line.id) ?? "kept";
-        if (lineStatus === "cut") return sum;
-        const ops = speechEdit?.ops ?? [];
-        if (ops.length > 0) {
-          const segs = applyEditsToLine(line.id, line.text, ops);
-          return sum + segs
-            .filter((s) => s.type === "kept" || s.type === "insert")
-            .reduce((ws, s) => ws + s.text.trim().split(/\s+/).filter(Boolean).length, 0);
-        }
-        return sum + line.text.trim().split(/\s+/).filter(Boolean).length;
-      }, 0);
-
-  // Effective line count: a line is only kept if it still has content after word-level ops
-  const keptLines = isCut
-    ? 0
-    : speech.lines.reduce((sum, line) => {
-        const lineStatus = lineStatusMap.get(line.id) ?? "kept";
-        if (lineStatus === "cut") return sum;
-        const ops = speechEdit?.ops ?? [];
-        if (ops.length > 0) {
-          const segs = applyEditsToLine(line.id, line.text, ops);
-          const keptText = segs.filter((s) => s.type !== "cut").map((s) => s.text).join("").trim();
-          return keptText.length > 0 ? sum + 1 : sum;
-        }
-        return sum + 1;
-      }, 0);
-
-  const hasCuts = isCut || hasLineCuts || hasWordEdits;
-  const displayOriginal = metric === "lines" ? speech.lineCount : totalWords;
-  const displayKept = metric === "lines" ? keptLines : keptWords;
+  const { lineCounts, originalWords, keptWords } = item.resolved;
+  const displayed = metric === "lines" ? lineCounts : { original: originalWords, afterCut: keptWords };
   const metricLabel = metric === "lines" ? "L" : "W";
 
   const canReassign = !readonly && activeTool === "reassign" && !!onReassign && !!castList && castList.length > 0;
@@ -166,7 +126,7 @@ export default function SpeechBlock({
     );
   const effectiveSpeakers: string[] = hasReassignment ? speechReassignedTo! : originalSpeakers;
 
-  // "ALL" display: tag-based (original TEI says ALL) OR director-set __ALL__ sentinel (legacy)
+  // The chip editor opens as one "ALL" chip: the text says ALL, or the __ALL__ sentinel (legacy)
   const isAllByTag = /\bALL\b/i.test(speech.speakerTag);
   const isAllSpeech = isAllByTag ? !hasReassignment : isAllOverride;
 
@@ -175,33 +135,17 @@ export default function SpeechBlock({
     resolveCharacterName(id, characterAliases, castList ?? [])
   );
 
-  // Auto-ALL: if the effective speaker list exactly matches all on-stage cast members,
-  // display as ALL regardless of how speakers were set (→ ALL button or manual adds).
-  // On-stage set is filtered to castList members so non-speaking extras are excluded.
-  const onStageFiltered = onStageAtSpeech
-    ? [...onStageAtSpeech].filter((id) => (castList ?? []).some((c) => c.id === id))
-    : [];
-  const isAutoAll =
-    onStageFiltered.length > 1 &&
-    effectiveSpeakers.length === onStageFiltered.length &&
-    effectiveSpeakers.every((id) => onStageAtSpeech!.has(id));
-
-  // isDisplayAll: show violet ALL badge — tag-based, legacy sentinel, or auto-detected
-  const isDisplayAll = isAllSpeech || isAutoAll;
-
   // Song speech: at least one line is a sung line (from a non-poem <lg> stanza)
-  const isSongSpeech = speech.isSong === true;
+  const isSongSpeech = item.hasSong;
   // Duration added in the Scenes & Pauses dashboard for this song
-  const stageDuration = isSongSpeech && !isCut ? (activeCut?.stageDurations?.[speech.id] ?? null) : null;
-  // Line-level song overrides (Song/Dance tool)
-  const lineSongOverrides = activeCut?.lineSongOverrides;
+  const stageDuration = isSongSpeech && !isCut ? (cut.stageDurations?.[speech.id] ?? null) : null;
 
   // Per-cut partIndent overrides
-  const partIndentOverrides = activeCut?.partIndentOverrides;
+  const partIndentOverrides = cut.partIndentOverrides;
 
   // In clean mode with reassignment, show the new speaker name(s) directly
   const effectiveSpeakerName = isClean && hasReassignment
-    ? (isDisplayAll ? "ALL" : resolvedEffectiveNames.join(" & "))
+    ? resolvedEffectiveNames.join(" & ")
     : resolvedSpeakerName;
 
   // Shared name-rendering pieces — used for single-speaker non-reassigned display
@@ -213,86 +157,69 @@ export default function SpeechBlock({
     ? <span className="font-normal italic normal-case tracking-normal text-stone-300 dark:text-stone-600">{effectiveSpeakerName.toLowerCase()} cont.</span>
     : <>{effectiveSpeakerName}</>;
 
-  // Running line counter: every 5 lines, show scene-relative line number.
-  // Standard mode counts ALL lines (cut or kept) so numbers match the full original text.
-  // Clean/diff modes count only KEPT lines in the current cut.
-  const countAllLines = viewMode === "standard";
-  const lineNumMap = new Map<string, number | null>();
-  if (speechLineOffset != null) {
-    let keptCount = 0;
-    for (const line of speech.lines) {
-      const ls = lineStatusMap.get(line.id) ?? "kept";
-      const shouldCount = countAllLines ? true : (!isCut && ls === "kept");
-      if (shouldCount) {
-        keptCount++;
-        const lineNum = speechLineOffset + keptCount;
-        lineNumMap.set(line.id, lineNum % 5 === 0 ? lineNum : null);
-      } else {
-        lineNumMap.set(line.id, null);
-      }
-    }
-  }
-
-  // Split zones shown when Split tool is active (word-level gaps within lines + ✂ between lines)
-  const canSplit = !readonly && activeTool === "split" && !isCut && !!onSplit && viewMode !== "diff";
-
-  // Word-insert and word-split: show word gap zones within lines
-  const showWordGapsInMode = !readonly && !isCut && viewMode !== "diff" &&
-    (activeTool === "insert" || activeTool === "split");
+  // Split tool: ✂ between lines, and a click in a line splits at that word
+  const canSplit = !readonly && activeTool === "split" && !isCut && !!onSplit;
 
   function startDeliveryNoteEdit() {
     setDraftDeliveryNote(effectiveDeliveryNote ?? "");
     setIsEditingDeliveryNote(true);
   }
   function commitDeliveryNoteEdit() {
-    dispatch({ type: "SET_DELIVERY_NOTE", speechId: speech.id, text: draftDeliveryNote.trim() });
+    const text = draftDeliveryNote.trim();
+    if (text !== (effectiveDeliveryNote ?? "")) {
+      dispatch({ type: "SET_DELIVERY_NOTE", speechId: speech.id, text: text === (speech.deliveryNote ?? "") ? null : text });
+    }
     setIsEditingDeliveryNote(false);
   }
 
-  function confirmWordInsert(lineId: string, offset: number) {
-    if (!wordInsertText.trim()) return;
-    // Add a leading space when the character before the insert offset is not already a space
-    // (e.g. inserting after the last word, where there is no trailing space in the kept segment).
-    const lineText = speech.lines.find((l) => l.id === lineId)?.text ?? "";
-    const needsLeadingSpace = offset > 0 && lineText[offset - 1] !== " ";
-    const text = (needsLeadingSpace ? " " : "") + wordInsertText.trim() + " ";
-    // If editing an existing insert, remove the old op first then add the replacement
-    if (wordInsertState?.editOpIndex !== undefined) {
-      dispatch({ type: "REMOVE_EDIT_OP", unitId: speech.id, opIndex: wordInsertState.editOpIndex });
-    }
-    dispatch({ type: "BULK_ADD_EDIT_OPS", ops: [{ unitId: speech.id, op: { type: "insert", lineId, offset, text } }] });
-    setWordInsertText("");
-    setWordInsertState(null);
+  function openWordBox(e: React.MouseEvent, lineId: string, at: number | AddedWords) {
+    e.stopPropagation();
+    setWordBox({ lineId, at, text: typeof at === "object" ? at.text.trim() : "", x: e.clientX, y: e.clientY });
+  }
+  function saveWordBox() {
+    const { line, text: spoken } = item.lines.find((l) => l.line.id === wordBox?.lineId) ?? {};
+    const typed = wordBox?.text.trim();
+    if (!wordBox || !line || !typed) return;
+    // Where no words are left, what is typed takes the place of the whole line, its full stop included
+    if (isCut || !spoken) {
+      const ops: EditOp[] = [
+        { type: "cut", lineId: line.id, start: 0, end: line.text.length },
+        { type: "insert", lineId: line.id, offset: line.text.length - 0.5, text: typed },
+      ];
+      dispatch({ type: "APPLY_CUTS", sceneUnits, unitIds: [], ops: ops.map((op) => ({ unitId: speech.id, op })) });
+    } else dispatch({ type: "SET_WORDS", unitId: speech.id, line, at: wordBox.at, typed });
+    setWordBox(null);
   }
 
-  /** Detect character offset from a mouse click using browser caret APIs, then snap to nearest word boundary. */
-  function getLineClickOffset(e: React.MouseEvent, text: string): number {
-    let charOffset = 0;
-    if (document.caretRangeFromPoint) {
-      const range = document.caretRangeFromPoint(e.clientX, e.clientY);
-      charOffset = range?.startOffset ?? 0;
-    } else if ("caretPositionFromPoint" in document) {
-      const pos = (document as unknown as { caretPositionFromPoint: (x: number, y: number) => { offset: number } | null }).caretPositionFromPoint(e.clientX, e.clientY);
-      charOffset = pos?.offset ?? 0;
-    } else {
-      const rect = (e.target as HTMLElement).getBoundingClientRect();
-      charOffset = Math.round(((e.clientX - rect.left) / rect.width) * text.length);
-    }
-    // Snap to nearest word boundary
-    const gaps = getWordGaps(text);
-    return gaps.reduce((best, g) =>
-      Math.abs(g.offset - charOffset) < Math.abs(best - charOffset) ? g.offset : best, 0);
+  /** The character of a line that was clicked, as an offset into its text. */
+  function clickedCharacter(e: React.MouseEvent): number {
+    const caret = caretAt(e.clientX, e.clientY);
+    const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
+    return caret && lineEl ? textBefore(lineEl, caret.node, caret.offset) : 0;
+  }
+  /** The word boundary nearest to a click on a line. */
+  function clickedWordStart(e: React.MouseEvent, text: string): number {
+    const clicked = clickedCharacter(e);
+    return getWordGaps(text).reduce((best, { offset }) =>
+      Math.abs(offset - clicked) < Math.abs(best - clicked) ? offset : best, 0);
+  }
+  /** The start of the word that was clicked, as an offset into the line as shown: with its cut and added words. */
+  function clickedWord(e: React.MouseEvent): number {
+    const caret = caretAt(e.clientX, e.clientY);
+    const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
+    if (!caret || !lineEl) return 0;
+    return textBefore(lineEl, caret.node, caret.node.textContent!.slice(0, caret.offset).search(/\S*$/), true);
   }
 
   return (
-    <div className={`group flex gap-3 py-2 px-2 rounded ${splitRole === "part1" && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
-      {/* Actor color bar */}
+    <div data-unit-id={speech.id} className={`group relative py-2 pr-2 pl-6 rounded ${isSplit && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
+      {/* Actor color bar. In a row with the words, it would draw the highlight away from the line beside it. */}
       <div
-        className={`w-1 rounded-full shrink-0 mt-1 ${isCut ? "opacity-30" : ""}`}
-        style={{ backgroundColor: actorColor || "#d1d5db", minHeight: "1.25rem" }}
+        className={`absolute left-2 top-3 bottom-2 w-1 rounded-full ${isCut ? "opacity-30" : ""}`}
+        style={{ backgroundColor: actorColor || "#d1d5db" }}
       />
 
-      <div className="flex-1 min-w-0">
+      <div>
         {/* Character name header — hidden in clean view when this speech continues the same character */}
         <div className={`flex items-center gap-1.5 mb-1 min-w-0 flex-wrap ${isClean && isContinuation ? "hidden" : ""}`}>
           {/* Song indicator */}
@@ -327,7 +254,7 @@ export default function SpeechBlock({
               />
             ) : (
               /* Hover affordance — click to open chip editor */
-              <span
+              <button
                 className="group/charname relative shrink-0 cursor-pointer rounded px-0.5 -mx-0.5 border border-transparent hover:border-stone-300 hover:bg-stone-50 dark:hover:border-stone-600 dark:hover:bg-stone-800 transition-colors flex items-center gap-1 flex-wrap"
                 onClick={(e) => { e.stopPropagation(); setShowReassign(true); }}
                 title="Click to edit speakers for this speech"
@@ -339,8 +266,8 @@ export default function SpeechBlock({
                   originalSpeakers={originalSpeakers}
                   effectiveSpeakers={effectiveSpeakers}
                   hasReassignment={hasReassignment}
-                  isDisplayAll={isDisplayAll}
-                  isAllByTag={isAllByTag}
+                  groupName={item.isGroup ? item.speaker : null}
+                  originalGroupName={isAllByTag ? item.originalSpeaker : null}
                   actorColor={actorColor}
                   castList={castList ?? []}
                   characterAliases={characterAliases}
@@ -351,7 +278,7 @@ export default function SpeechBlock({
                   nameColorStyle={nameColorStyle}
                   nameContent={nameContent}
                 />
-              </span>
+              </button>
             )
           ) : (
             /* ── NOT IN REASSIGN TOOL ─────────────────────────────────────────────────── */
@@ -360,8 +287,8 @@ export default function SpeechBlock({
                 originalSpeakers={originalSpeakers}
                 effectiveSpeakers={effectiveSpeakers}
                 hasReassignment={hasReassignment}
-                isDisplayAll={isDisplayAll}
-                isAllByTag={isAllByTag}
+                groupName={item.isGroup ? item.speaker : null}
+                originalGroupName={isAllByTag ? item.originalSpeaker : null}
                 actorColor={actorColor}
                 castList={castList ?? []}
                 characterAliases={characterAliases}
@@ -379,7 +306,7 @@ export default function SpeechBlock({
           {!isCut && !isContinuation && (() => {
             const canEdit = !readonly && activeTool === "edit-sds";
             const dotColor = hasDeliveryNoteEdit && !isClean
-              ? (!speech.deliveryNote && !!activeCut?.deliveryNoteEdits?.[speech.id]
+              ? (!speech.deliveryNote && !!cut.deliveryNoteEdits?.[speech.id]
                   ? "bg-green-500"   // added where none existed
                   : "bg-red-500")    // edited or removed an existing TEI note
               : null;
@@ -441,23 +368,20 @@ export default function SpeechBlock({
             return null;
           })()}
 
-          {/* Part 2 badge — "split" indicator; hidden in clean view; "cont." only if isContinuation covers it */}
-          {splitRole === "part2" && !isCut && !isContinuation && !isClean && (
+          {/* "split" badge of a later part; hidden in clean view; "cont." only if isContinuation covers it */}
+          {onMerge && !isCut && !isContinuation && !isClean && (
             <span className="text-[10px] text-stone-400 dark:text-stone-500 italic font-normal normal-case tracking-normal shrink-0">
               split
             </span>
           )}
 
-          {!isContinuation && (
+          {/* The rest of a line that began before a direction or a split has no line of its own */}
+          {!isContinuation && (displayed.original > 0 || displayed.afterCut > 0) && (
             <span className="text-xs font-normal text-stone-400 dark:text-stone-400 normal-case tracking-normal shrink-0">
-              {hasCuts && displayKept < displayOriginal ? (
-                isClean ? (
-                  `(${displayKept.toLocaleString()}${metricLabel})`
-                ) : (
-                  <><span className="text-amber-600">{displayKept.toLocaleString()}</span><span> / {displayOriginal.toLocaleString()}{metricLabel}</span></>
-                )
+              {displayed.afterCut < displayed.original && !isClean ? (
+                <><span className="text-red-700 dark:text-red-400">{displayed.afterCut.toLocaleString()}</span><span> / {displayed.original.toLocaleString()}{metricLabel}</span></>
               ) : (
-                `(${displayOriginal.toLocaleString()}${metricLabel})`
+                `(${displayed.afterCut.toLocaleString()}${metricLabel})`
               )}
             </span>
           )}
@@ -468,15 +392,23 @@ export default function SpeechBlock({
             </span>
           )}
 
+          {/* Selecting text needs a mouse or a finger. This cuts the speech from the keyboard too. */}
+          {!readonly && onCut && activeTool === "cut" && !isCut && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onCut(); }}
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-400 hover:bg-red-50 hover:text-red-600 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-500 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all shrink-0 select-none"
+              title="Cut this speech"
+            >
+              ✂ cut
+            </button>
+          )}
+
           {/* Restore button — only visible in Restore mode; always-shown (not hover-only) */}
           {!readonly && activeTool === "restore" && (isCut || hasWordEdits || hasLineCuts || hasReassignment || hasDeliveryNoteEdit) && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (isCut) { onToggle?.(); }
-                if (hasWordEdits || hasLineCuts) { onClearEdits?.(speech.id); }
-                if (hasReassignment) { onReassign?.(speech.id, null); }
-                if (hasDeliveryNoteEdit) { dispatch({ type: "SET_DELIVERY_NOTE", speechId: speech.id, text: null }); }
+                onRestore?.();
               }}
               className="text-xs px-1.5 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all shrink-0"
               title="Restore this speech"
@@ -485,14 +417,14 @@ export default function SpeechBlock({
             </button>
           )}
 
-          {/* Part 2 merge button — only shown in Split tool mode */}
-          {splitRole === "part2" && !isCut && !!onMerge && activeTool === "split" && (
+          {/* Merge button — only shown in Split tool mode. A part that is cut can be merged too. */}
+          {onMerge && activeTool === "split" && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onMerge!(speech.id, speech.lines.map((l) => l.id));
+                onMerge(speech.id);
               }}
-              className="opacity-0 group-hover:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700 transition-all shrink-0"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700 transition-all shrink-0"
               title="Merge Part 2 back into Part 1"
             >
               ↩ merge
@@ -508,14 +440,12 @@ export default function SpeechBlock({
               : "text-red-400 opacity-60 line-through"
             : "text-stone-800 dark:text-stone-100"
         }`}>
-          {speech.lines.flatMap((line, lineIndex) => {
-            const lineStatus = lineStatusMap.get(line.id) ?? "kept";
-            const isLineCut = !isCut && lineStatus === "cut";
-            // Per-line song: TEI value overridden by lineSongOverrides
-            const effectiveLineSong = lineSongOverrides?.[line.id] ?? line.isSong ?? false;
+          {item.lines.flatMap((scriptLine, lineIndex) => {
+            const { line } = scriptLine;
+            const isLineCut = !isCut && !scriptLine.text;
+            const effectiveLineSong = scriptLine.isSong;
             const isLineSong = !isCut && !isLineCut && effectiveLineSong;
-            // Duration badge for song lines with a set duration
-            const lineSongDuration = isLineSong ? (activeCut?.stageDurations?.[line.id] ?? null) : null;
+            const { songMinutes } = scriptLine;
             // Poem B-rhyme indent
             const isLinePoem = !isCut && !isLineCut && line.poemIndent === true;
             // Shared-verse indent — respects per-cut override
@@ -526,68 +456,42 @@ export default function SpeechBlock({
             // In clean mode, skip cut lines entirely
             if (isLineCut && viewMode === "clean") return [];
 
-            const ops = speechEdit?.ops ?? [];
-            const hasOpsOnLine = ops.some((op) => op.lineId === line.id);
-            const segments = (!isCut && !isLineCut && hasOpsOnLine)
-              ? applyEditsToLine(line.id, line.text, ops)
-              : null;
-
-            const lineNum = lineNumMap.get(line.id) ?? null;
-
-            // Pre-compute insert ops for this line (in offset order) for edit/remove feature
-            const insertOpsForLine = ops
-              .map((op, opIdx) => ({ op, opIdx }))
-              .filter((x): x is { op: { type: "insert"; lineId: string; offset: number; text: string }; opIdx: number } =>
-                x.op.type === "insert" && x.op.lineId === line.id)
-              .sort((a, b) => a.op.offset - b.op.offset);
-
-            // Build standard segment content
-            let insertSegCount = 0;
-            const standardContent = segments ? (
-              segments.map((seg, i) => {
-                if (seg.type === "kept") return <span key={i}>{seg.text}</span>;
-                if (seg.type === "cut") {
-                  if (isClean) return null;
-                  return viewMode === "diff"
-                    ? <del key={i} className="text-red-500 bg-red-50 dark:bg-red-950/50 rounded">{seg.text}</del>
-                    : <del key={i} className="text-red-400 opacity-60">{seg.text}</del>;
-                }
-                if (seg.type === "insert") {
-                  const insInfo = insertOpsForLine[insertSegCount++];
-                  const opIdx = insInfo?.opIdx ?? -1;
-                  // In clean mode: render as plain text (no green styling)
-                  if (isClean) return <span key={i} data-inserted="true">{seg.text}</span>;
-                  const canEditIns = activeTool === "insert" && !readonly && opIdx >= 0;
-                  const insContent = viewMode === "diff"
-                    ? <ins className="text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/50 no-underline rounded px-0.5">{seg.text}</ins>
-                    : <ins className="text-green-600 dark:text-green-400 no-underline underline decoration-green-400">{seg.text}</ins>;
-                  if (!canEditIns) return <span key={i} data-inserted="true">{insContent}</span>;
-                  return (
-                    <span key={i} data-inserted="true" className="relative group/ins">
-                      <span
-                        className="cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setWordInsertState({ lineId: line.id, offset: insInfo.op.offset, popoverX: e.clientX, popoverY: e.clientY, editOpIndex: opIdx });
-                          setWordInsertText((insInfo.op.text ?? "").trimEnd());
-                        }}
-                        title="Click to edit this inserted word"
-                      >{insContent}</span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          dispatch({ type: "REMOVE_EDIT_OP", unitId: speech.id, opIndex: opIdx });
-                        }}
-                        className="absolute -top-2.5 -right-1 opacity-0 group-hover/ins:opacity-100 text-[9px] w-3.5 h-3.5 flex items-center justify-center bg-red-100 dark:bg-red-900/50 text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 rounded-full leading-none transition-opacity"
-                        title="Remove this inserted word"
-                      >×</button>
-                    </span>
-                  );
-                }
-              })
-            ) : (
-              line.text
-            );
+            const lineContent = isCut || isLineCut ? line.text : scriptLine.segments.map((segment, i) => {
+              if (segment.type === "kept") return <span key={i}>{segment.text}</span>;
+              if (segment.type === "cut") {
+                if (isClean) return null;
+                const last = segment.start + segment.text.length - 1;
+                return (
+                  <del
+                    key={i}
+                    className={viewMode === "diff" ? "text-red-500 bg-red-50 dark:bg-red-950/50 rounded" : "text-red-400 opacity-60"}
+                    onClick={canInsertWords ? (e) => openWordBox(e, line.id, Math.min(Math.max(clickedCharacter(e), segment.start), last) + 0.5) : undefined}
+                  >{segment.text}</del>
+                );
+              }
+              if (isClean) return <span key={i} data-inserted="true">{segment.text}</span>;
+              const words = viewMode === "diff"
+                ? <ins className="text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/50 no-underline rounded px-0.5">{segment.text}</ins>
+                : <ins className="text-green-600 dark:text-green-400 no-underline underline decoration-green-400">{segment.text}</ins>;
+              if (!canInsertWords) return <span key={i} data-inserted="true">{words}</span>;
+              return (
+                <span key={i} data-inserted="true" className="relative group/ins">
+                  <span
+                    className="cursor-pointer"
+                    onClick={(e) => openWordBox(e, line.id, segment.op)}
+                    title="Click to edit this inserted word"
+                  >{words}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dispatch({ type: "REMOVE_WORDS", unitId: speech.id, words: segment.op });
+                    }}
+                    className="absolute -top-2.5 -right-1 opacity-0 group-hover/ins:opacity-100 text-[9px] w-3.5 h-3.5 flex items-center justify-center bg-red-100 dark:bg-red-900/50 text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 rounded-full leading-none transition-opacity"
+                    title="Remove this inserted word"
+                  >×</button>
+                </span>
+              );
+            });
 
             // partIndent toggle — Split mode: show on first OR last line of this speech (not just TEI-marked)
             const isFirstLine = lineIndex === 0;
@@ -598,27 +502,26 @@ export default function SpeechBlock({
             const isManuallyAdded = partIndentOverrides?.[line.id] === true;
 
             // Song/Dance tool: click a line to toggle its sung status
-            const canToggleLineSong = !readonly && !isCut && !isLineCut && activeTool === "song-dance" && viewMode !== "diff";
+            const canToggleLineSong = !readonly && !isCut && !isLineCut && activeTool === "song-dance";
             const lineSongClickHandler = canToggleLineSong
               ? (e: React.MouseEvent) => {
                   e.stopPropagation();
-                  dispatch({ type: "TOGGLE_LINE_SONG", lineId: line.id, currentValue: effectiveLineSong });
+                  dispatch({ type: "SET_LINE_SONG", unitId: speech.id, line, isSong: !effectiveLineSong });
                 }
               : undefined;
 
-            // Click handler for line text — insert mode: open word-insert popover;
-            // split mode: split at clicked word boundary (clean lines without existing ops only)
-            const canInteractWithLine = showWordGapsInMode && !isLineCut && !hasOpsOnLine;
-            const lineClickHandler = canInteractWithLine
+            // Insert: a click on the line opens the word box. Split: it splits at that word.
+            const canClickWord = canInsertWords || (canSplit && !isLineCut);
+            const lineClickHandler = canClickWord
               ? (e: React.MouseEvent<HTMLSpanElement>) => {
-                  e.stopPropagation();
-                  const offset = getLineClickOffset(e, line.text);
-                  if (activeTool === "insert") {
-                    setWordInsertState({ lineId: line.id, offset, popoverX: e.clientX, popoverY: e.clientY });
-                    setWordInsertText("");
-                  } else if (activeTool === "split" && onSplit && offset > 0 && offset < line.text.length) {
-                    onSplit(speech.id, lineIndex, offset);
+                  if (canInsertWords) {
+                    if (!isCut && !isLineCut) return openWordBox(e, line.id, clickedWordStart(e, line.text));
+                    // No words are left, so typed words go in the place of the last one. Its full stop may not be cut.
+                    return openWordBox(e, line.id, Math.max(line.text.search(/[^\p{L}\p{N}]*$/u), 1) - 0.5);
                   }
+                  e.stopPropagation();
+                  const isBesideWords = e.target === e.currentTarget;
+                  if (!isBesideWords) onSplit!(speech.id, lineIndex, clickedWord(e));
                 }
               : undefined;
 
@@ -627,7 +530,7 @@ export default function SpeechBlock({
                 key={line.id}
                 data-line-id={line.id}
                 data-unit-id={speech.id}
-                data-cut={isCut ? "true" : undefined}
+                data-uncuttable={isCut || isLineCut || readonly || undefined}
                 className={`flex items-baseline gap-1 ${isLineCut
                   ? viewMode === "diff"
                     ? "line-through text-red-500 bg-red-50 dark:bg-red-950/50 rounded px-0.5"
@@ -673,31 +576,28 @@ export default function SpeechBlock({
                 )}
 
                 <span
-                  className={`flex-1 ${canInteractWithLine
-                    ? activeTool === "insert"
+                  data-line-text
+                  className={`flex-1 ${canClickWord
+                    ? canInsertWords
                       ? "cursor-text hover:bg-green-50 dark:hover:bg-green-950/20 rounded"
                       : "cursor-crosshair hover:bg-amber-50 dark:hover:bg-amber-950/20 rounded"
                     : ""}`}
                   onClick={lineClickHandler}
-                  title={canInteractWithLine
-                    ? activeTool === "insert" ? "Click to insert a word here" : "Click to split at this word"
+                  title={canClickWord
+                    ? canInsertWords ? "Click to insert a word here" : "Click to split at this word"
                     : undefined}
                 >
-                  {standardContent}
+                  {lineContent}
                 </span>
 
                 {/* Read-only duration badge for song lines */}
-                {lineSongDuration && (
+                {songMinutes > 0 && (
                   <span className="not-italic text-xs text-amber-600 dark:text-amber-400 shrink-0">
-                    (+{lineSongDuration % 1 === 0 ? lineSongDuration : lineSongDuration.toFixed(1)}m)
+                    (+{songMinutes % 1 === 0 ? songMinutes : songMinutes.toFixed(1)}m)
                   </span>
                 )}
 
-                {lineNum != null && showLineNumbers && (
-                  <span className="text-sm text-stone-700 dark:text-stone-300 tabular-nums select-none shrink-0 font-normal not-italic leading-none">
-                    {lineNum}
-                  </span>
-                )}
+                <LineNumber line={scriptLine} />
               </div>
             );
 
@@ -705,16 +605,16 @@ export default function SpeechBlock({
             if (canSplit && lineIndex < speech.lines.length - 1) {
               return [
                 lineEl,
-                <div
+                <button
                   key={`split-${line.id}`}
-                  className="group/split flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 cursor-pointer transition-opacity"
+                  className="group/split w-full flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 cursor-pointer transition-opacity"
                   onClick={(e) => { e.stopPropagation(); onSplit!(speech.id, lineIndex + 1); }}
                   title="Split here — Part 1 ends at this line, Part 2 starts at the next"
                 >
-                  <div className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
+                  <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
                   <span className="text-[9px] text-stone-400 group-hover/split:text-amber-600 dark:group-hover/split:text-amber-400 select-none leading-none px-1 font-sans not-italic">✂</span>
-                  <div className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
-                </div>,
+                  <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
+                </button>,
               ];
             }
 
@@ -723,39 +623,29 @@ export default function SpeechBlock({
         </div>
       </div>
 
-      {/* Word-insert popover — fixed position at click coordinates */}
-      {wordInsertState && (
+      {/* The word box, under the click */}
+      {wordBox && (
         <div
-          style={{
-            position: "fixed",
-            left: `${wordInsertState.popoverX}px`,
-            top: `${wordInsertState.popoverY + 24}px`,
-            zIndex: 9999,
-          }}
+          key={`${wordBox.x},${wordBox.y}`}
+          style={{ position: "fixed", left: `min(${wordBox.x}px, 100vw - 14rem)`, top: `min(${wordBox.y + 24}px, 100dvh - 3.5rem)`, zIndex: 9999 }}
           className="flex items-center gap-1 bg-white dark:bg-stone-900 border border-green-400 dark:border-green-600 rounded-lg px-2 py-1.5 shadow-xl whitespace-nowrap"
           onClick={(e) => e.stopPropagation()}
         >
           <input
             type="text"
             autoFocus
-            value={wordInsertText}
-            onChange={(e) => setWordInsertText(e.target.value)}
+            value={wordBox.text}
+            onChange={(e) => setWordBox({ ...wordBox, text: e.target.value })}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Enter") confirmWordInsert(wordInsertState.lineId, wordInsertState.offset);
-              if (e.key === "Escape") { setWordInsertState(null); setWordInsertText(""); }
+              if (e.key === "Enter") saveWordBox();
+              if (e.key === "Escape") setWordBox(null);
             }}
             placeholder="Insert text…"
             className="text-sm w-40 outline-none bg-transparent text-stone-800 dark:text-stone-100 placeholder-stone-400"
           />
-          <button
-            onClick={() => confirmWordInsert(wordInsertState.lineId, wordInsertState.offset)}
-            className="text-green-600 dark:text-green-400 text-sm font-medium"
-          >✓</button>
-          <button
-            onClick={() => { setWordInsertState(null); setWordInsertText(""); }}
-            className="text-stone-400 dark:text-stone-500 text-sm"
-          >✕</button>
+          <button onClick={saveWordBox} className="text-green-600 dark:text-green-400 text-sm font-medium">✓</button>
+          <button onClick={() => setWordBox(null)} className="text-stone-400 dark:text-stone-500 text-sm">✕</button>
         </div>
       )}
     </div>
@@ -995,7 +885,7 @@ function SpeakerChipEditor({
 // Renders the speaker header for a speech in all modes:
 // - No reassignment: single or multi-speaker with actor color
 // - With reassignment: ALL original speakers in red strikethrough + new speakers in green
-// - ALL speech (TEI-tagged): violet ALL badge
+// - A group name such as "ALL": violet badge
 // ─────────────────────────────────────────────────────────────────────────────
 /** Comma-separated list with Oxford comma: "A", "A & B", "A, B, & C" */
 function speakerSep(index: number, total: number): string {
@@ -1009,8 +899,8 @@ function SpeakerLabel({
   originalSpeakers,
   effectiveSpeakers,
   hasReassignment,
-  isDisplayAll,
-  isAllByTag,
+  groupName,
+  originalGroupName,
   actorColor,
   castList,
   characterAliases,
@@ -1024,9 +914,10 @@ function SpeakerLabel({
   originalSpeakers: string[];
   effectiveSpeakers: string[];
   hasReassignment: boolean;
-  isDisplayAll: boolean;
-  /** Whether the TEI source tags this speech as ALL — crossed-out origin shows "ALL" not individual names */
-  isAllByTag: boolean;
+  /** Heads the speech instead of the speakers' own names */
+  groupName: string | null;
+  /** Crossed out instead of the original speakers' own names */
+  originalGroupName: string | null;
   actorColor?: string;
   castList: Character[];
   characterAliases?: Record<string, string>;
@@ -1039,14 +930,12 @@ function SpeakerLabel({
 }) {
   if (hasReassignment && !isCut && !isClean) {
     // Show original crossed out in red + new speakers in green.
-    // If the original was TEI-tagged ALL, show the ALL badge struck through rather than
-    // expanding to individual character names (which may not be meaningful).
     return (
       <span className="flex items-center flex-wrap gap-y-0.5">
         {/* Original speakers — red strikethrough */}
-        {isAllByTag ? (
+        {originalGroupName ? (
           <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-red-50 dark:bg-red-950/30 text-red-400 border border-red-200 dark:border-red-800 line-through opacity-70">
-            ALL
+            {originalGroupName}
           </span>
         ) : originalSpeakers.map((id, i) => (
           <Fragment key={`orig-${id}`}>
@@ -1060,10 +949,11 @@ function SpeakerLabel({
             )}
           </Fragment>
         ))}
-        {/* New speakers — green, or violet ALL badge */}
-        {isDisplayAll ? (
+        <span className="w-1.5" />
+        {/* New speakers — green, or violet group badge */}
+        {groupName ? (
           <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
-            ALL
+            {groupName}
           </span>
         ) : (
           effectiveSpeakers.map((id, i) => (
@@ -1083,29 +973,33 @@ function SpeakerLabel({
     );
   }
 
-  // No reassignment — standard display
-  if (isDisplayAll) {
+  // One set of names: a cut speech has those of the play, any other whoever speaks it now
+  const group = isCut ? originalGroupName : groupName;
+  const speakers = isCut ? originalSpeakers : effectiveSpeakers;
+  if (group) {
     return (
-      <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
-        ALL
+      <span className={`text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded border ${isCut
+        ? "text-red-400 opacity-60 line-through border-red-200 dark:border-red-800"
+        : "bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-800"}`}>
+        {group}
       </span>
     );
   }
 
-  if (originalSpeakers.length > 1) {
+  if (speakers.length > 1) {
     return (
-      <span className="flex items-center flex-wrap gap-y-0.5">
-        {originalSpeakers.map((id, i) => (
+      <span className={`flex items-center flex-wrap gap-y-0.5 ${isCut ? "opacity-60 line-through" : ""}`}>
+        {speakers.map((id, i) => (
           <Fragment key={id}>
             <span
-              className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-300"
-              style={{ color: i === 0 ? actorColor : undefined }}
+              className={`text-xs font-bold uppercase tracking-wider ${isCut ? "text-red-400" : "text-stone-600 dark:text-stone-300"}`}
+              style={{ color: i === 0 && !isCut ? actorColor : undefined }}
             >
               {resolveCharacterName(id, characterAliases, castList)}
             </span>
-            {speakerSep(i, originalSpeakers.length) && (
+            {speakerSep(i, speakers.length) && (
               <span className="text-xs font-normal normal-case tracking-normal text-stone-400 whitespace-pre">
-                {speakerSep(i, originalSpeakers.length)}
+                {speakerSep(i, speakers.length)}
               </span>
             )}
           </Fragment>

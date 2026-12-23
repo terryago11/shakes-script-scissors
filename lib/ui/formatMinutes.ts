@@ -1,0 +1,14 @@
+/** Running time for people: "45 min", "2h 5m", "3h". Rounds first, so it never says "2h 60m". */
+export function formatMinutes(minutes: number, unit: " min" | "m" = " min"): string {
+  const total = Math.round(minutes);
+  if (total < 60) return `${total}${unit}`;
+  return total % 60 > 0 ? `${Math.floor(total / 60)}h ${total % 60}m` : `${total / 60}h`;
+}
+
+/** A short time for tables: "45s", "2m 5s", "3m", "0s". */
+export function formatMinutesSeconds(minutes: number): string {
+  const total = Math.round(minutes * 60);
+  if (total <= 0) return "0s";
+  const [m, s] = [Math.floor(total / 60), total % 60];
+  return [m > 0 && `${m}m`, s > 0 && `${s}s`].filter(Boolean).join(" ");
+}

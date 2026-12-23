@@ -1,12 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import type { Character } from "@/types/play";
 import type { InsertedSD } from "@/types/insertedsd";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
-import InsertedSDModal from "./InsertedSDModal";
 
 interface Props {
   sd: InsertedSD;
@@ -14,9 +12,10 @@ interface Props {
   status: "kept" | "cut";
   castList: Character[];
   characterAliases?: Record<string, string>;
-  onToggle: (() => void) | null;
-  onRemove: (sdId: string) => void;
-  onEdit: (sd: InsertedSD) => void;
+  /** Leave out to make the block read-only */
+  onRestore?: () => void;
+  onRemove?: (sdId: string) => void;
+  onEdit?: (sd: InsertedSD) => void;
 }
 
 export default function InsertedSDBlock({
@@ -24,13 +23,12 @@ export default function InsertedSDBlock({
   status,
   castList,
   characterAliases,
-  onToggle,
+  onRestore,
   onRemove,
   onEdit,
 }: Props) {
   const { activeTool } = useEditMode();
   const { viewMode } = useViewMode();
-  const [editOpen, setEditOpen] = useState(false);
   const isClean = viewMode === "clean";
   const isCut = status === "cut";
 
@@ -78,10 +76,10 @@ export default function InsertedSDBlock({
             <span className="text-[10px] text-green-600 dark:text-green-500 italic font-normal bg-green-100 dark:bg-green-900/50 px-1 rounded shrink-0">
               inserted
             </span>
-            {activeTool === "edit-sds" && !isCut && (
+            {onEdit && onRemove && activeTool === "edit-sds" && !isCut && (
               <div className="ml-auto flex items-center gap-1 shrink-0">
                 <button
-                  onClick={(e) => { e.stopPropagation(); setEditOpen(true); }}
+                  onClick={(e) => { e.stopPropagation(); onEdit(sd); }}
                   className="text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900/50 dark:text-stone-400 dark:hover:bg-stone-800 transition-all"
                   title="Edit this stage direction"
                 >
@@ -119,9 +117,9 @@ export default function InsertedSDBlock({
         </div>
 
         {/* Restore button in restore mode */}
-        {onToggle !== null && isCut && activeTool === "restore" && (
+        {onRestore && isCut && activeTool === "restore" && (
           <button
-            onClick={onToggle}
+            onClick={onRestore}
             className="self-center text-xs px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all shrink-0"
             title="Restore stage direction"
           >
@@ -129,16 +127,6 @@ export default function InsertedSDBlock({
           </button>
         )}
       </div>
-
-      {editOpen && (
-        <InsertedSDModal
-          afterUnitId={sd.afterUnitId}
-          castList={castList}
-          existing={sd}
-          onConfirm={onEdit}
-          onClose={() => setEditOpen(false)}
-        />
-      )}
     </>
   );
 }

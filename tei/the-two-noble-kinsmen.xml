@@ -32,13 +32,10 @@
 <role><name>Pirithous</name></role>
 </castItem>
 <castItem sameAs="#QUEENS.1_TNK">
-<role><name>Queens.1</name></role>
 </castItem>
 <castItem sameAs="#QUEENS.2_TNK">
-<role><name>Queens.2</name></role>
 </castItem>
 <castItem sameAs="#QUEENS.3_TNK">
-<role><name>Queens.3</name></role>
 </castItem>
 <castItem sameAs="#Jailer_TNK">
 <role><name>Jailer</name></role>
@@ -53,10 +50,8 @@
 <role><name>Wooer</name></role>
 </castItem>
 <castItem sameAs="#FRIENDS.1_TNK">
-<role><name>Friends.1</name></role>
 </castItem>
 <castItem sameAs="#FRIENDS.2_TNK">
-<role><name>Friends.2</name></role>
 </castItem>
 <castItem sameAs="#Doctor_TNK">
 <role><name>Doctor</name></role>
@@ -74,28 +69,20 @@
 <role><name>Gentleman</name></role>
 </castItem>
 <castItem sameAs="#KNIGHTS.PALAMON.0.1_TNK">
-<role><name>Knights.Palamon.0.1</name></role>
 </castItem>
 <castItem sameAs="#KNIGHTS.PALAMON.0.2_TNK">
-<role><name>Knights.Palamon.0.2</name></role>
 </castItem>
 <castItem sameAs="#KNIGHTS.PALAMON.0.3_TNK">
-<role><name>Knights.Palamon.0.3</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.1_TNK">
-<role><name>Countrymen.0.1</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.2_TNK">
-<role><name>Countrymen.0.2</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.3_TNK">
-<role><name>Countrymen.0.3</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.4_TNK">
-<role><name>Countrymen.0.4</name></role>
 </castItem>
 <castItem sameAs="#COUNTRYMEN.0.5_TNK">
-<role><name>Countrymen.0.5</name></role>
 </castItem>
 <castItem sameAs="#Schoolmaster_TNK">
 <role><name>Schoolmaster</name></role>
@@ -116,13 +103,10 @@
 <role><name>Servant</name></role>
 </castItem>
 <castItem sameAs="#MESSENGERS.X.1_TNK">
-<role><name>Messengers.X.1</name></role>
 </castItem>
 <castItem sameAs="#MESSENGERS.X.2_TNK">
-<role><name>Messengers.X.2</name></role>
 </castItem>
 <castItem sameAs="#MESSENGERS.X.3_TNK">
-<role><name>Messengers.X.3</name></role>
 </castItem>
 <castItem sameAs="#Epilogue_TNK">
 <role><name>Epilogue</name></role>
@@ -1586,7 +1570,7 @@ exit
 <head>Scene
  
 4</head>
-<stage type="mixed" xml:id="stg-0554.2">Then
+<stage type="entrance" who="#Theseus_TNK #QUEENS.1_TNK #QUEENS.2_TNK #QUEENS.3_TNK #SOLDIERS_TNK" xml:id="stg-0554.2">Then
  
 enter
 ,
@@ -3314,7 +3298,7 @@ exits
 <head>Scene
  
 5</head>
-<stage type="mixed" xml:id="stg-1182.2">and
+<stage type="entrance" who="#Theseus_TNK #Hippolyta_TNK #Pirithous_TNK #Emilia_TNK #Arcite_TNK #ATTENDANTS_TNK" xml:id="stg-1182.2">and
  
 shouts
  
@@ -3618,7 +3602,7 @@ exits
 <head>Scene
  
 1</head>
-<stage type="mixed" xml:id="stg-1309.2">Noise
+<stage type="entrance" who="#Arcite_TNK" xml:id="stg-1309.2">Noise
  
 and
  
@@ -3671,7 +3655,7 @@ alone
 <l xml:id="ftln-1339">I eared her language, lived in her eye—O coz,</l>
 <l xml:id="ftln-1340">What passion would enclose thee!</l>
 </sp>
-<stage type="mixed" xml:id="stg-1340.1">Enter
+<stage type="entrance" who="#Palamon_TNK" xml:id="stg-1340.1">Enter
  
 Palamon
  
@@ -8393,7 +8377,7 @@ Attendants
 <l xml:id="ftln-3079">Do of the two know best, I pray them he</l>
 <l xml:id="ftln-3080">Be made your lot.</l>
 </sp>
-<stage type="mixed" xml:id="stg-3080.1">Theseus
+<stage type="exit" who="#Theseus_TNK #Hippolyta_TNK #Pirithous_TNK #ATTENDANTS_TNK" xml:id="stg-3080.1">Theseus
 ,
  
 Hippolyta
@@ -8858,7 +8842,7 @@ THIRD
 KNIGHTS</speaker>
 <l xml:id="ftln-3251">We’ll follow cheerfully.</l>
 </sp>
-<stage type="mixed" xml:id="stg-3251.1">A
+<stage type="entrance" who="#MESSENGERS.X.3_TNK" xml:id="stg-3251.1">A
  
 great
  

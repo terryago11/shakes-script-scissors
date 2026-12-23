@@ -1,4 +1,5 @@
 import type { CueScript, CueEntry } from "@/types/cut";
+import { cueLines, directionMark } from "@/lib/cuts/cueLines";
 
 interface Props {
   cueScript: CueScript;
@@ -108,7 +109,7 @@ function CueEntryView({ entry, searchRegex }: { entry: CueEntry; searchRegex?: R
   if (entry.type === "stage") {
     return (
       <div className="break-inside-avoid text-sm italic text-stone-500 text-center">
-        [<HighlightedText text={entry.text} regex={searchRegex} />]
+        [{directionMark(entry)}<HighlightedText text={entry.text} regex={searchRegex} />]
       </div>
     );
   }
@@ -121,10 +122,10 @@ function CueEntryView({ entry, searchRegex }: { entry: CueEntry; searchRegex?: R
           {entry.characterName}
         </div>
       )}
-      <div className={`text-base leading-relaxed ${entry.isSong ? "text-violet-700 dark:text-violet-400 italic" : "text-stone-900 dark:text-stone-100"}`}>
-        {entry.text.split("\n").map((line, i) => (
-          <div key={i}>
-            <HighlightedText text={line} regex={searchRegex} />
+      <div className="text-base leading-relaxed text-stone-900 dark:text-stone-100">
+        {cueLines(entry).map((line, i) => (
+          <div key={i} className={line.isSong ? "text-violet-700 dark:text-violet-400 italic" : undefined}>
+            <HighlightedText text={line.text} regex={searchRegex} />
           </div>
         ))}
       </div>
