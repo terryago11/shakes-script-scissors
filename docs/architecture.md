@@ -157,7 +157,7 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 ## Character Aliases
 
-Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Play` data. Propagated via `resolveCharacterName()`. Alias editing: hover name → pencil → inline input → Enter/blur. Cleared by deleting the key. Cloned when duplicating a cut.
+Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Play` data. Propagated via `resolveCharacterName()`. Alias editing: click the name, or the pencil that shows on the card → inline input → Enter/blur. Cleared by deleting the key. Cloned when duplicating a cut.
 
 ## Character Links
 

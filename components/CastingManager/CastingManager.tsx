@@ -329,7 +329,7 @@ export default function CastingManager({ playId }: Props) {
           )}
         </div>
 
-        <div className="flex gap-2 mb-3">
+        <div className="flex flex-wrap gap-2 mb-3">
           <input
             type="text"
             placeholder="Actor name…"
@@ -337,7 +337,7 @@ export default function CastingManager({ playId }: Props) {
             value={newActorName}
             onChange={(e) => setNewActorName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleAddActor()}
-            className="flex-1 border border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+            className="flex-1 min-w-48 border border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-200 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
           />
           <button
             onClick={handleAddActor}
@@ -800,7 +800,7 @@ export default function CastingManager({ playId }: Props) {
               onSetAlias={(alias) =>
                 dispatch({ type: "SET_CHARACTER_ALIAS", characterId: char.id, alias })
               }
-              linkedCharIds={linkedCharIdsMap.get(char.id)}
+              linkedChars={[...linkedCharIdsMap.get(char.id) ?? []].map((id) => ({ id, name: nameOf(id) }))}
               allActiveChars={activeChars}
               onToggleLink={(otherId) => applyToggleLink(char.id, otherId)}
               compatibilityList={compatibilityMap.get(char.id)}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { Character } from "@/types/play";
 import type { Actor } from "@/types/project";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 
 export interface CompatEntry {
   charId: string;
@@ -31,9 +32,9 @@ interface Props {
   /** Current display-name alias for this character (cut-level) */
   alias?: string;
   /** Called when the user sets or clears a display-name alias */
-  onSetAlias?: (alias: string | null) => void;
-  /** IDs of characters that are explicitly linked to this one (must share an actor) */
-  linkedCharIds?: Set<string>;
+  onSetAlias: (alias: string | null) => void;
+  /** Characters that are explicitly linked to this one (must share an actor) */
+  linkedChars: Array<{ id: string; name: string }>;
   /** All active (non-fully-cut) characters available for linking, with resolved display names */
   allActiveChars?: Array<{ id: string; name: string }>;
   /** Called to toggle a character link — adds if absent, removes if present */
@@ -49,16 +50,13 @@ interface Props {
   /** Whether this character is explicitly flagged for removal */
   isMarkedForRemoval?: boolean;
   /** Called to toggle the mark-for-removal flag */
-  onToggleMarkedForRemoval?: () => void;
+  onToggleMarkedForRemoval: () => void;
   /** Whether this character is involved in a quick-change warning */
   hasQuickChange?: boolean;
 }
 
-function fmtMins(m: number): string {
-  const r = Math.round(m);
-  if (r < 60) return `${r}m`;
-  return `${Math.floor(r / 60)}h ${r % 60}m`;
-}
+/** The buttons for the name: out of sight until the mouse or the keyboard gets to the card */
+const NAME_BUTTON = "opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-200";
 
 export default function CharacterCard({
   character,
@@ -73,7 +71,7 @@ export default function CharacterCard({
   stageMinutes,
   alias,
   onSetAlias,
-  linkedCharIds,
+  linkedChars,
   allActiveChars,
   onToggleLink,
   compatibilityList,
@@ -103,9 +101,9 @@ export default function CharacterCard({
   function commitEdit() {
     const trimmed = aliasInput.trim();
     if (trimmed && trimmed !== character.name) {
-      onSetAlias?.(trimmed);
+      onSetAlias(trimmed);
     } else {
-      onSetAlias?.(null);
+      onSetAlias(null);
     }
     setEditingAlias(false);
   }
@@ -117,7 +115,7 @@ export default function CharacterCard({
   const isExcluded = isFullyCut || !!isMarkedForRemoval;
 
   return (
-    <div className={`border rounded-lg bg-white dark:bg-stone-900 px-4 py-3 flex items-start gap-3 ${
+    <div className={`group/card border rounded-lg bg-white dark:bg-stone-900 px-4 py-3 flex items-start gap-3 ${
       isExcluded ? "border-stone-100 dark:border-stone-800 opacity-50" : "border-stone-200 dark:border-stone-700"
     }`}>
       {/* Actor color swatch */}
@@ -127,141 +125,159 @@ export default function CharacterCard({
       />
 
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {editingAlias ? (
-            <input
-              autoFocus
-              type="text"
-              aria-label={`Display name for ${character.name}`}
-              value={aliasInput}
-              onChange={(e) => setAliasInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") commitEdit();
-                else if (e.key === "Escape") setEditingAlias(false);
-              }}
-              onBlur={commitEdit}
-              className="text-sm font-semibold text-stone-700 dark:text-stone-200 bg-transparent border-b border-amber-400 focus:outline-none w-32"
-            />
-          ) : (
-            <span
-              className={`group/name flex items-center gap-1 text-sm font-semibold truncate ${
-                isExcluded ? "text-stone-400 dark:text-stone-400 italic" : "text-stone-700 dark:text-stone-200"
-              }`}
-            >
+        <div className="flex items-start gap-2">
+          <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+            {editingAlias ? (
+              <input
+                autoFocus
+                type="text"
+                aria-label={`Display name for ${character.name}`}
+                value={aliasInput}
+                onChange={(e) => setAliasInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitEdit();
+                  else if (e.key === "Escape") setEditingAlias(false);
+                }}
+                onBlur={commitEdit}
+                className="text-sm font-semibold text-stone-700 dark:text-stone-200 bg-transparent border-b border-amber-400 focus:outline-none w-32"
+              />
+            ) : (
               <span
-                className={onSetAlias ? "cursor-text hover:text-stone-900 dark:hover:text-stone-100" : ""}
-                title={onSetAlias ? "Click to rename" : undefined}
-                onClick={onSetAlias && !isExcluded ? startEdit : undefined}
+                className={`min-w-0 break-words text-sm font-semibold ${
+                  isExcluded
+                    ? "text-stone-400 dark:text-stone-400 italic"
+                    : "text-stone-700 dark:text-stone-200 cursor-text hover:text-stone-900 dark:hover:text-stone-100"
+                }`}
+                title={isExcluded ? undefined : "Click to rename"}
+                onClick={isExcluded ? undefined : startEdit}
               >
                 {displayName}
               </span>
-              {onSetAlias && !isExcluded && (
-                <span
-                  className="text-stone-300 dark:text-stone-600 opacity-0 group-hover/name:opacity-100 transition-opacity text-xs select-none"
-                  aria-hidden
-                >
-                  ✎
-                </span>
-              )}
-              {onToggleMarkedForRemoval && !isFullyCut && (
-                <button
-                  onClick={(e) => { e.stopPropagation(); onToggleMarkedForRemoval(); }}
-                  title={isMarkedForRemoval ? "Unmark for removal" : "Mark for removal"}
-                  className={`opacity-0 group-hover/name:opacity-100 transition-opacity text-xs px-0.5 rounded select-none ${
-                    isMarkedForRemoval
-                      ? "text-amber-500 dark:text-amber-400 opacity-100"
-                      : "text-stone-300 dark:text-stone-600 hover:text-stone-500"
-                  }`}
-                >
-                  ⚑
-                </button>
-              )}
-            </span>
-          )}
-          {alias && !editingAlias && (
-            <span className="text-xs text-stone-400 dark:text-stone-400 italic truncate shrink-0" title={`TEI: ${character.name}`}>
-              ({character.name})
-            </span>
-          )}
-          {isMarkedForRemoval && !isFullyCut && (
-            <span className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded font-normal shrink-0">
-              ⚑ marked
-            </span>
-          )}
-          {isFullyCut && (
-            <span className="text-xs text-stone-400 dark:text-stone-400 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded font-normal shrink-0">
-              {isMarkedForRemoval ? "⚑ marked · fully cut" : "fully cut"}
-            </span>
-          )}
-          {!isExcluded && (conflictCount ?? 0) > 0 && (
-            <span
-              className="text-xs text-amber-600 font-medium shrink-0"
-              title={`${conflictCount} doubling conflict${conflictCount! > 1 ? "s" : ""} — this actor also plays someone who is, or may be, on stage at the same time`}
-            >
-              ⚠ {conflictCount}
-            </span>
-          )}
-          {!isExcluded && hasLinkViolation && (
-            <span
-              className="text-xs text-amber-600 font-medium shrink-0"
-              title="Must-double conflict — linked characters are assigned to different actors"
-            >
-              ⚠ must-double conflict
-            </span>
-          )}
-          {!isExcluded && hasQuickChange && (
-            <span className="text-xs text-amber-600 font-medium shrink-0" title="Quick-change warning for this character">
-              ⚡
-            </span>
-          )}
-        </div>
-        {assignedActor && (
-          <div className="text-xs text-stone-400 dark:text-stone-400">{assignedActor.name}</div>
-        )}
-        {(lineCounts || wordCounts || stageMinutes != null) && !isExcluded && (
-          <div className="text-xs text-stone-400 dark:text-stone-400 tabular-nums mt-0.5 flex flex-wrap gap-x-2 items-center">
-            {lineCounts && lineCounts.afterCut > 0 && (
-              <span className="flex items-center gap-0.5">
-                {lineCounts.afterCut.toLocaleString()} lines
-                <span className="relative group/linetip">
-                  <span className="text-[9px] opacity-40 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none ml-0.5">?</span>
-                  <span className="absolute bottom-full left-0 mb-1 hidden group-hover/linetip:block w-48 max-w-[min(12rem,calc(100vw-1rem))] bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none text-left font-normal normal-case tracking-normal">
-                    Each kept line counts as 1. Partial lines (e.g. half-lines shared between characters) each count as 1 full line.
-                  </span>
-                </span>
+            )}
+            {alias && !editingAlias && (
+              <span className="min-w-0 break-words text-xs text-stone-400 dark:text-stone-400 italic" title={`TEI: ${character.name}`}>
+                ({character.name})
               </span>
             )}
-            {wordCounts && wordCounts.afterCut > 0 && (
-              <span>{wordCounts.afterCut.toLocaleString()} words</span>
+            {isMarkedForRemoval && !isFullyCut && (
+              <span className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded font-normal shrink-0">
+                ⚑ marked
+              </span>
             )}
-            {stageMinutes != null && stageMinutes > 0.01 && (
-              <span>{fmtMins(stageMinutes)}</span>
+            {isFullyCut && (
+              <span className="text-xs text-stone-400 dark:text-stone-400 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded font-normal shrink-0">
+                {isMarkedForRemoval ? "⚑ marked · fully cut" : "fully cut"}
+              </span>
+            )}
+            {!isExcluded && (conflictCount ?? 0) > 0 && (
+              <span
+                className="text-xs text-amber-600 font-medium shrink-0"
+                title={`${conflictCount} doubling conflict${conflictCount! > 1 ? "s" : ""} — this actor also plays someone who is, or may be, on stage at the same time`}
+              >
+                ⚠ {conflictCount}
+              </span>
+            )}
+            {!isExcluded && hasLinkViolation && (
+              <span
+                className="text-xs text-amber-600 font-medium shrink-0"
+                title="Must-double conflict — linked characters are assigned to different actors"
+              >
+                ⚠ must-double conflict
+              </span>
+            )}
+            {!isExcluded && hasQuickChange && (
+              <span className="text-xs text-amber-600 font-medium shrink-0" title="Quick-change warning for this character">
+                ⚡
+              </span>
             )}
           </div>
-        )}
+          <div className="shrink-0 flex gap-2 text-xs leading-5 select-none">
+            {!isExcluded && (
+              <button onClick={startEdit} title={`Rename ${displayName}`} className={NAME_BUTTON}>
+                ✎
+              </button>
+            )}
+            {!isFullyCut && (
+              <button
+                onClick={onToggleMarkedForRemoval}
+                title={isMarkedForRemoval ? "Unmark for removal" : "Mark for removal"}
+                aria-label={`${isMarkedForRemoval ? "Unmark" : "Mark"} ${displayName} for removal`}
+                className={isMarkedForRemoval ? "text-amber-500 dark:text-amber-400" : NAME_BUTTON}
+              >
+                ⚑
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 break-words">
+            {assignedActor && (
+              <div className="text-xs text-stone-400 dark:text-stone-400">{assignedActor.name}</div>
+            )}
+            {(lineCounts || wordCounts || stageMinutes != null) && !isExcluded && (
+              <div className="text-xs text-stone-400 dark:text-stone-400 tabular-nums mt-0.5 flex flex-wrap gap-x-2 items-center">
+                {lineCounts && lineCounts.afterCut > 0 && (
+                  <span className="flex items-center gap-0.5">
+                    {lineCounts.afterCut.toLocaleString()} lines
+                    <span className="relative group/linetip">
+                      <span className="text-[9px] opacity-40 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none ml-0.5">?</span>
+                      <span className="absolute bottom-full left-0 mb-1 hidden group-hover/linetip:block w-48 max-w-[min(12rem,calc(100vw-1rem))] bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none text-left font-normal normal-case tracking-normal">
+                        Each kept line counts as 1. Partial lines (e.g. half-lines shared between characters) each count as 1 full line.
+                      </span>
+                    </span>
+                  </span>
+                )}
+                {wordCounts && wordCounts.afterCut > 0 && (
+                  <span>{wordCounts.afterCut.toLocaleString()} words</span>
+                )}
+                {stageMinutes != null && stageMinutes > 0.01 && (
+                  <span>{formatMinutes(stageMinutes, "m")}</span>
+                )}
+              </div>
+            )}
+          </div>
+          <select
+            aria-label={`Actor for ${displayName}`}
+            value={assignedActorId || ""}
+            onChange={(e) => onAssign(e.target.value || null)}
+            disabled={isExcluded}
+            className={`shrink-0 mt-0.5 max-w-32 text-xs border rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:cursor-not-allowed ${
+              assignmentConflicts
+                ? "border-amber-400 text-amber-700 dark:text-amber-400"
+                : "border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300"
+            }`}
+          >
+            <option value="">Unassigned</option>
+            {actors.map((actor) => {
+              const wouldConflict = conflictingActorIds?.has(actor.id) ?? false;
+              return (
+                <option key={actor.id} value={actor.id}>
+                  {wouldConflict ? "⚠ " : ""}{actor.name}
+                </option>
+              );
+            })}
+          </select>
+        </div>
 
         {/* Must-double links — characters pinned to always share an actor */}
         {onToggleLink && !isExcluded && (
           <div className="mt-1.5 flex flex-wrap gap-1 items-center">
-            {linkedCharIds && [...linkedCharIds].map((id) => {
-              const linkedName = allActiveChars?.find((c) => c.id === id)?.name ?? id;
-              return (
-                <span
-                  key={id}
-                  className="inline-flex items-center gap-0.5 text-xs bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-800 rounded-full px-2 py-0.5"
+            {linkedChars.map(({ id, name }) => (
+              <span
+                key={id}
+                className="inline-flex items-center gap-0.5 text-xs bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-800 rounded-full px-2 py-0.5"
+              >
+                = {name}
+                <button
+                  onClick={() => onToggleLink(id)}
+                  className="text-sky-400 dark:text-sky-500 hover:text-sky-700 dark:hover:text-sky-300 leading-none ml-0.5"
+                  title={`Remove "must double" with ${name}`}
+                  aria-label={`Remove "must double" with ${name}`}
                 >
-                  = {linkedName}
-                  <button
-                    onClick={() => onToggleLink(id)}
-                    className="text-sky-400 dark:text-sky-500 hover:text-sky-700 dark:hover:text-sky-300 leading-none ml-0.5"
-                    title={`Remove "must double" with ${linkedName}`}
-                    aria-label={`Remove "must double" with ${linkedName}`}
-                  >
-                    ×
-                  </button>
-                </span>
-              );
-            })}
+                  ×
+                </button>
+              </span>
+            ))}
             {showLinkSelect ? (
               <select
                 autoFocus
@@ -276,7 +292,7 @@ export default function CharacterCard({
               >
                 <option value="" disabled>Must double with…</option>
                 {allActiveChars
-                  ?.filter((c) => c.id !== character.id && !linkedCharIds?.has(c.id))
+                  ?.filter((c) => c.id !== character.id && !linkedChars.some((linked) => linked.id === c.id))
                   .map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -284,7 +300,7 @@ export default function CharacterCard({
             ) : (
               <button
                 onClick={() => setShowLinkSelect(true)}
-                className="text-xs text-stone-300 dark:text-stone-600 hover:text-stone-500 dark:hover:text-stone-400 transition-colors"
+                className="text-left text-xs text-stone-300 dark:text-stone-600 hover:text-stone-500 dark:hover:text-stone-400 transition-colors"
                 title="Pin this character to always share an actor with another (used by Suggest)"
               >
                 + must double
@@ -298,7 +314,7 @@ export default function CharacterCard({
           <div className="mt-1.5">
             <button
               onClick={() => setShowCompat((v) => !v)}
-              className="text-xs text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 transition-colors flex items-center gap-0.5"
+              className="text-xs text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 transition-colors flex items-center gap-0.5 text-left"
             >
               <span>{showCompat ? "▾" : "▸"}</span>
               <span>
@@ -373,28 +389,6 @@ export default function CharacterCard({
           </Link>
         )}
       </div>
-
-      <select
-        aria-label={`Actor for ${displayName}`}
-        value={assignedActorId || ""}
-        onChange={(e) => onAssign(e.target.value || null)}
-        disabled={isExcluded}
-        className={`text-xs border rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:cursor-not-allowed shrink-0 ${
-          assignmentConflicts
-            ? "border-amber-400 text-amber-700 dark:text-amber-400"
-            : "border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300"
-        }`}
-      >
-        <option value="">Unassigned</option>
-        {actors.map((actor) => {
-          const wouldConflict = conflictingActorIds?.has(actor.id) ?? false;
-          return (
-            <option key={actor.id} value={actor.id}>
-              {wouldConflict ? "⚠ " : ""}{actor.name}
-            </option>
-          );
-        })}
-      </select>
     </div>
   );
 }
