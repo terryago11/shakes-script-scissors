@@ -611,7 +611,7 @@ function extractCastList(teiChildren: unknown[], playId: string): Character[] {
 /** The source numbers some members of a group apart: "#MESSENGERS.X.1_R3" beside "#MESSENGERS.1_R3". */
 const isUnidentified = (id: string) => id.includes(".X.");
 
-const ORDINALS = ["First", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth"];
+const ORDINALS = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth"];
 
 /** Said of a group: SOLDIERS.ROMAN */
 const ADJECTIVES = new Set([
@@ -630,6 +630,7 @@ const KINDS = new Set(["GUARDS", "CARRIERS", "GENTLEMEN", "KINGS", "NYMPHS", "RE
  *   #PLAYERS.King_Ham           Player King
  *   #Marina.Infant_Per          Infant Marina
  *   #SENATORS.X_Tim             A Senator
+ *   #PLEBEIANS.0_JC             A Plebeian (the source says "some of the Plebeians")
  *   #SOLDIERS.ROMAN_Cor         Roman Soldiers
  *   #ATTENDANTS.GUARDS_Ham      Attendant Guards
  *   #FOLLOWERS.LAERTES_Ham      Laertes' Followers
@@ -649,8 +650,7 @@ export function characterIdToName(id: string, castList: Character[]): string {
     return /[a-z]/.test(group) ? `${name} ${splitCamelCase(group)}` : name;
   }
   if (last === "X" && parts.length > 1) {
-    const name = toTitleCase(singular(parts[parts.length - 2]));
-    return `${/^[AEIOU]/.test(name) ? "An" : "A"} ${name}`;
+    return withArticle(toTitleCase(singular(parts[parts.length - 2])));
   }
 
   const isNumbered = /^\d+$/.test(last);
@@ -661,9 +661,14 @@ export function characterIdToName(id: string, castList: Character[]): string {
     ...qualifiers.filter((q) => ADJECTIVES.has(q)),
     isNumbered || kinds.length > 0 ? singular(group) : group,
     ...(isNumbered ? kinds.map(singular) : kinds),
-  ].map(toTitleCase).join(" ");
+  ].filter(Boolean).map(toTitleCase).join(" ");
+  if (last === "0") return name.includes("'") ? name : withArticle(name);
   const isTaken = castList.some((c) => c.name === name && c.id !== id && [c.id, id].some(isUnidentified));
   return isTaken ? `${name} (2)` : name;
+}
+
+function withArticle(name: string): string {
+  return `${/^[AEIOU]/.test(name) ? "An" : "A"} ${name}`;
 }
 
 function toTitleCase(word: string): string {
