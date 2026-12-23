@@ -346,6 +346,7 @@ export default function SceneBlock({
               : insertSDModalState.sd.afterUnitId
           }
           castList={castList}
+          characterAliases={characterAliases}
           existing={insertSDModalState.mode === "edit" ? insertSDModalState.sd : undefined}
           onConfirm={(sd) => {
             projectDispatch(insertSDModalState.mode === "edit" ? { type: "UPDATE_INSERTED_SD", sd } : { type: "INSERT_SD", sceneUnits, sd });

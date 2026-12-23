@@ -314,7 +314,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                 >
                   <option value="">+ add</option>
                   {addableChars.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                    <option key={c.id} value={c.id}>{charName(c.id)}</option>
                   ))}
                 </select>
               )}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Dialog from "@/components/Dialog";
 import type { Character } from "@/types/play";
 import type { Insertion, InsertedLine } from "@/types/insertion";
-import { generateId } from "@/lib/project/projectUtils";
+import { generateId, resolveCharacterName } from "@/lib/project/projectUtils";
 
 interface Props {
   /** The unit after which this insertion will be placed (used when creating new) */
@@ -20,6 +20,7 @@ interface Props {
 export default function InsertionModal({
   afterUnitId,
   castList,
+  characterAliases,
   existingInsertion,
   onSave,
   onCancel,
@@ -97,7 +98,7 @@ export default function InsertionModal({
             required
           >
             {castList.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+              <option key={c.id} value={c.id}>{resolveCharacterName(c.id, characterAliases, castList)}</option>
             ))}
           </select>
         </div>

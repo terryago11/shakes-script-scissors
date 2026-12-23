@@ -4,11 +4,12 @@ import { useState } from "react";
 import Dialog from "@/components/Dialog";
 import type { Character } from "@/types/play";
 import type { InsertedSD } from "@/types/insertedsd";
-import { generateId } from "@/lib/project/projectUtils";
+import { generateId, resolveCharacterName } from "@/lib/project/projectUtils";
 
 interface Props {
   afterUnitId: string;
   castList: Character[];
+  characterAliases?: Record<string, string>;
   /** When set, pre-fills from this SD (edit mode) */
   existing?: InsertedSD;
   onConfirm: (sd: InsertedSD) => void;
@@ -22,7 +23,7 @@ const SD_TYPES: Array<{ value: InsertedSD["stageType"]; label: string }> = [
   { value: "delivery", label: "Delivery" },
 ];
 
-export default function InsertedSDModal({ afterUnitId, castList, existing, onConfirm, onClose }: Props) {
+export default function InsertedSDModal({ afterUnitId, castList, characterAliases, existing, onConfirm, onClose }: Props) {
   const [text, setText] = useState(existing?.text ?? "");
   const [stageType, setStageType] = useState<InsertedSD["stageType"]>(existing?.stageType ?? "business");
   const [selectedChars, setSelectedChars] = useState<string[]>(existing?.characters ?? []);
@@ -122,7 +123,7 @@ export default function InsertedSDModal({ afterUnitId, castList, existing, onCon
                       : "bg-stone-50 text-stone-500 border-stone-200 hover:border-stone-400 dark:bg-stone-800 dark:text-stone-400 dark:border-stone-700"
                   }`}
                 >
-                  {c.name}
+                  {resolveCharacterName(c.id, characterAliases, castList)}
                 </button>
               ))}
             </div>
