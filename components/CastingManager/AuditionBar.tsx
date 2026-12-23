@@ -56,8 +56,9 @@ export default function AuditionBar({ project, play, activeCut, draft, character
     if (optionId === draft.id) audition.open(castOptions.find((o) => o.id !== optionId)!.id);
   }
 
-  // Worked out anew each time, because the draft can change while the question is open
-  const askedAbout = castOptions.find((o) => o.id === asking?.optionId);
+  // Worked out anew each time: while the question is open the draft can change, and another tab
+  // can delete options. When one is left, that one stays.
+  const askedAbout = castOptions.length > 1 ? castOptions.find((o) => o.id === asking?.optionId) : undefined;
   const question = asking && askedAbout && (asking.to === "open"
     ? `Switch to "${askedAbout.order} · ${askedAbout.name}"? Unsaved changes to "${draft.name}" will be lost.`
     : `Delete option "${askedAbout.order} · ${askedAbout.name}"?` +
