@@ -10,6 +10,23 @@ export interface KnownBrowser {
   id: string;
 }
 
+/** iron-session refuses a shorter secret. Without a good one, nobody is signed in and nobody can sign in. */
+export function hasSessionSecret(): boolean {
+  return (process.env.SESSION_SECRET ?? "").length >= 32;
+}
+
+/** What people read on the login page while `getPasswordHash` finds nothing */
+export const NOT_SET_UP = "The password is not set up correctly on the server. See Step 8 of the setup guide.";
+
+/** The hash of the team password, or null when that or the secret is missing or damaged */
+export function getPasswordHash(): string | null {
+  // It is stored in base64, because Next.js replaces "$..." inside .env values.
+  // A plain hash still works where the host sets the variable itself.
+  const stored = process.env.AUTH_PASSWORD_HASH ?? "";
+  const hash = stored.startsWith("$") ? stored : Buffer.from(stored, "base64").toString("utf-8");
+  return hash.startsWith("$2") && hasSessionSecret() ? hash : null;
+}
+
 /**
  * Browsers throw away Secure cookies that arrive over plain http, so mark the
  * cookie Secure only when the browser itself came by https (its Origin says so

@@ -6,7 +6,10 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { tryPassword } from "@/lib/loginAttempts";
-import { sessionOptions } from "@/lib/session";
+import { NextRequest } from "next/server";
+import { sealData } from "iron-session";
+import { getPasswordHash, sessionOptions } from "@/lib/session";
+import { middleware } from "@/middleware";
 
 describe("password attempts", () => {
   let now = performance.now();
@@ -79,6 +82,30 @@ test("the session cookie is Secure only when the browser came by https", () => {
   assert.equal(secure({ origin: "http://theatre-pc:3000", "x-forwarded-proto": "http" }), false);
   assert.equal(secure({ origin: "https://cuts.example.org", "x-forwarded-proto": "http" }), true);
   assert.equal(secure({ "x-forwarded-proto": "https" }), true);
+});
+
+test("without a good secret everybody is sent to the login page, whatever cookie they bring", async (t) => {
+  t.after(() => {
+    delete process.env.SESSION_SECRET;
+    delete process.env.AUTH_PASSWORD_HASH;
+  });
+  const good = "0123456789".repeat(4);
+  process.env.AUTH_PASSWORD_HASH = bcrypt.hashSync("yourpassword", 4);
+  const visit = async (path: string) => {
+    const seal = await sealData({ isLoggedIn: true }, { password: good });
+    return middleware(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie: `sss_session=${seal}` } }));
+  };
+  for (const secret of ["", "too short", good.slice(0, 31)]) {
+    process.env.SESSION_SECRET = secret;
+    assert.equal((await visit("/")).headers.get("location"), "http://localhost:3000/login");
+    assert.equal((await visit("/api/plays")).status, 401);
+    assert.equal(getPasswordHash(), null, "nobody can sign in");
+  }
+  process.env.SESSION_SECRET = good;
+  assert.equal((await visit("/")).status, 200);
+  assert.ok(getPasswordHash());
+  process.env.AUTH_PASSWORD_HASH = "changeme";
+  assert.equal(getPasswordHash(), null);
 });
 
 test("the password hash made by the setup guide's command survives the .env file", () => {

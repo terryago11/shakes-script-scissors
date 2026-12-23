@@ -9,10 +9,11 @@ function openHomePage() {
   window.location.assign("/");
 }
 
-export default function LoginForm() {
+/** @param problem why nobody can sign in at the moment */
+export default function LoginForm({ problem }: { problem: string | null }) {
   const { unsaved } = useProject();
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(problem);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [signedIn, setSignedIn] = useState(false);

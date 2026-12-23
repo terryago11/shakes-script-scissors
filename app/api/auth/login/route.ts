@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getIronSession } from "iron-session";
-import { knownBrowserOptions, sessionOptions, type KnownBrowser, type SessionData } from "@/lib/session";
+import { getPasswordHash, knownBrowserOptions, NOT_SET_UP, sessionOptions, type KnownBrowser, type SessionData } from "@/lib/session";
 import { tryPassword } from "@/lib/loginAttempts";
 import { cookies } from "next/headers";
 
@@ -15,18 +15,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing password" }, { status: 400 });
   }
 
-  // A hash is stored in base64, because Next.js replaces "$..." inside .env values.
-  // A plain hash still works where the host sets the variable itself.
-  const rawHash = process.env.AUTH_PASSWORD_HASH ?? "";
-  const hash = rawHash.startsWith("$")
-    ? rawHash
-    : Buffer.from(rawHash, "base64").toString("utf-8");
-  if (!hash.startsWith("$2") || !process.env.SESSION_SECRET) {
+  const hash = getPasswordHash();
+  if (!hash) {
     console.error("[login] AUTH_PASSWORD_HASH or SESSION_SECRET is missing or damaged — see Step 8 in docs/SETUP.md");
-    return NextResponse.json(
-      { error: "The password is not set up correctly on the server. See Step 8 of the setup guide." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: NOT_SET_UP }, { status: 500 });
   }
 
   // The last address is the one our own proxy (or Next.js) saw; earlier ones are the caller's word.

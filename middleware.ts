@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getIronSession } from "iron-session";
-import { sessionOptions, type SessionData } from "@/lib/session";
+import { hasSessionSecret, sessionOptions, type SessionData } from "@/lib/session";
 
 // Paths that don't require auth
 const PUBLIC_PATHS = [
@@ -26,9 +26,9 @@ export async function middleware(request: NextRequest) {
 
   // iron-session v8 in middleware: pass request + a mutable response
   const res = NextResponse.next();
-  const session = await getIronSession<SessionData>(request, res, sessionOptions());
+  const isLoggedIn = hasSessionSecret() && (await getIronSession<SessionData>(request, res, sessionOptions())).isLoggedIn;
 
-  if (!session.isLoggedIn) {
+  if (!isLoggedIn) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
