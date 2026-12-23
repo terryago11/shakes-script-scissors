@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import Dialog from "@/components/Dialog";
-import type { Character } from "@/types/play";
+import type { Character, Scene } from "@/types/play";
 import type { InsertedSD } from "@/types/insertedsd";
+import { charactersInText, stageTypeInText, type CharacterNames } from "@/lib/cuts/directionText";
 import { generateId, resolveCharacterName } from "@/lib/project/projectUtils";
 
 interface Props {
   afterUnitId: string;
+  scene: Scene;
   castList: Character[];
+  characterNames: CharacterNames;
   characterAliases?: Record<string, string>;
   /** When set, pre-fills from this SD (edit mode) */
   existing?: InsertedSD;
@@ -23,17 +26,20 @@ const SD_TYPES: Array<{ value: InsertedSD["stageType"]; label: string }> = [
   { value: "delivery", label: "Delivery" },
 ];
 
-export default function InsertedSDModal({ afterUnitId, castList, characterAliases, existing, onConfirm, onClose }: Props) {
-  const [text, setText] = useState(existing?.text ?? "");
-  const [stageType, setStageType] = useState<InsertedSD["stageType"]>(existing?.stageType ?? "business");
-  const [selectedChars, setSelectedChars] = useState<string[]>(existing?.characters ?? []);
+const movesCharacters = (stageType: InsertedSD["stageType"]) => stageType === "entrance" || stageType === "exit";
 
-  const showChars = stageType === "entrance" || stageType === "exit";
+export default function InsertedSDModal({ afterUnitId, scene, castList, characterNames, characterAliases, existing, onConfirm, onClose }: Props) {
+  const [text, setText] = useState(existing?.text ?? "");
+  // The type and the characters follow the text until the user chooses them
+  const [chosenType, setChosenType] = useState(existing && (existing.stageType ?? "business"));
+  const [chosenChars, setChosenChars] = useState(existing && movesCharacters(existing.stageType) ? existing.characters : undefined);
+
+  const stageType = chosenType ?? stageTypeInText(text);
+  const showChars = movesCharacters(stageType);
+  const selectedChars = chosenChars ?? charactersInText(text, characterNames, scene);
 
   function toggleChar(charId: string) {
-    setSelectedChars((prev) =>
-      prev.includes(charId) ? prev.filter((c) => c !== charId) : [...prev, charId]
-    );
+    setChosenChars(selectedChars.includes(charId) ? selectedChars.filter((c) => c !== charId) : [...selectedChars, charId]);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -92,7 +98,7 @@ export default function InsertedSDModal({ afterUnitId, castList, characterAliase
               <button
                 key={value}
                 type="button"
-                onClick={() => setStageType(value)}
+                onClick={() => setChosenType(value)}
                 className={`text-xs px-3 py-1 rounded border transition-colors ${
                   stageType === value
                     ? "bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700"
@@ -109,7 +115,10 @@ export default function InsertedSDModal({ afterUnitId, castList, characterAliase
         {showChars && castList.length > 0 && (
           <div>
             <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
-              Characters
+              Characters:{" "}
+              <span className="normal-case tracking-normal text-stone-700 dark:text-stone-200">
+                {selectedChars.map((id) => resolveCharacterName(id, characterAliases, castList)).join(", ") || "none chosen"}
+              </span>
             </label>
             <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
               {castList.map((c) => (

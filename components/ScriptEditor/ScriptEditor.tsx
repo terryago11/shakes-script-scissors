@@ -11,6 +11,7 @@ import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEng
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
 import { buildEditIndex, buildSearchIndex, findInScript, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/cuts/scriptView";
+import { characterNames } from "@/lib/cuts/directionText";
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
 import DiffView from "./DiffView";
@@ -459,6 +460,8 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     else orderedGroups.push({ act, scenes: [scene] });
   }
 
+  const names = useMemo(() => characterNames(play, activeCut.characterAliases), [play, activeCut.characterAliases]);
+
   // Characters with an entrance somewhere in this cut (the reassign menu warns about the others)
   const charsWithEntrance = new Set([...views.values()].flat().flatMap((item) =>
     item.type === "stage" && item.resolved.status === "kept" && item.resolved.unit.stageType === "entrance" ? item.resolved.characters : []
@@ -469,6 +472,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     assignments,
     actors,
     castList: play.castList,
+    characterNames: names,
     filteredCharacterIds,
     focusedSceneId,
     onCutUnit: handleCutUnit,

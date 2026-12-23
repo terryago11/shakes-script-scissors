@@ -13,6 +13,7 @@ import { useProject } from "@/lib/project/ProjectStore";
 import type { RunningTime } from "@/lib/cuts/StageTimeEngine";
 import { StageTracker } from "@/lib/cuts/onStage";
 import { sceneTop } from "@/lib/cuts/expandUtils";
+import type { CharacterNames } from "@/lib/cuts/directionText";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { involves, type ScriptDirection, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import HeadingCount from "./HeadingCount";
@@ -31,6 +32,7 @@ interface Props {
   assignments: ActorAssignment[];
   actors: Actor[];
   castList: Character[];
+  characterNames: CharacterNames;
   activeCut: Cut;
   sceneCounts: SceneCounts;
   sceneTime: RunningTime;
@@ -68,7 +70,7 @@ function InsertZone({ label, tone, onClick }: { label: string; tone: "green" | "
 }
 
 export default function SceneBlock({
-  scene, view, assignments, actors, castList, activeCut, sceneCounts, sceneTime, filteredCharacterIds, charsWithEntrance,
+  scene, view, assignments, actors, castList, characterNames, activeCut, sceneCounts, sceneTime, filteredCharacterIds, charsWithEntrance,
   collapsed, onToggleCollapsed,
   onCutUnit, onRestoreUnits, onRestoreSpeech, onReassign, onSplit, onMerge, onRestoreScene,
 }: Props) {
@@ -316,7 +318,9 @@ export default function SceneBlock({
               ? insertSDModalState.afterUnitId
               : insertSDModalState.sd.afterUnitId
           }
+          scene={scene}
           castList={castList}
+          characterNames={characterNames}
           characterAliases={characterAliases}
           existing={insertSDModalState.mode === "edit" ? insertSDModalState.sd : undefined}
           onConfirm={(sd) => {

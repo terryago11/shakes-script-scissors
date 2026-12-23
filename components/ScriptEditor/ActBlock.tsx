@@ -6,6 +6,7 @@ import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CountPair, LineCounts } from "@/types/cut";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { involves, type ScriptItem } from "@/lib/cuts/scriptView";
+import type { CharacterNames } from "@/lib/cuts/directionText";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import HeadingCount from "./HeadingCount";
@@ -22,6 +23,7 @@ interface Props {
   assignments: ActorAssignment[];
   actors: Actor[];
   castList: Character[];
+  characterNames: CharacterNames;
   activeCut: Cut;
   lineCounts: LineCounts;
   sceneTimes: StageTimeResult["byScene"];
