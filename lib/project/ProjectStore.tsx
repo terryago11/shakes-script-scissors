@@ -2,11 +2,11 @@
 
 import React, { createContext, useContext, useReducer, useEffect, useCallback, useState } from "react";
 import type { Project, Actor, ActorAssignment, CastOption, Cut, ProjectSettings } from "@/types/project";
-import type { ScriptUnit, Speech } from "@/types/play";
-import type { SpeechEdit, EditOp } from "@/types/edit";
+import type { Line, ScriptUnit, Speech } from "@/types/play";
+import type { AddedWords, EditOp, SpeechEdit } from "@/types/edit";
 import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
-import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
+import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, removeWords, restoreSpeech, restoreUnits, setWords, splitSpeech } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
 import { exportProject } from "./projectIO";
@@ -49,9 +49,9 @@ type ProjectAction =
   | { type: "RESTORE_UNITS"; sceneUnits: ScriptUnit[]; unitIds: string[] }
   /** Undo everything the director changed in one speech: cuts, added words, speaker and delivery note */
   | { type: "RESTORE_SPEECH"; sceneUnits: ScriptUnit[]; unitId: string }
-  /** Add words to a line, or change words added before (`opIndex`) */
-  | { type: "SET_WORD_INSERT"; unitId: string; op: Extract<EditOp, { type: "insert" }>; opIndex?: number }
-  | { type: "REMOVE_EDIT_OP"; unitId: string; opIndex: number }
+  /** Add words to a line at a character, or change words added before */
+  | { type: "SET_WORDS"; unitId: string; line: Line; at: number | AddedWords; typed: string }
+  | { type: "REMOVE_WORDS"; unitId: string; words: AddedWords }
   | { type: "ADD_CUT"; name: string; cloneFromId?: string }
   | { type: "RENAME_CUT"; cutId: string; name: string }
   | { type: "DELETE_CUT"; cutId: string }
@@ -190,14 +190,11 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     case "RESTORE_SPEECH":
       return withUndo(state, (c) => restoreSpeech(c, action.sceneUnits, action.unitId));
 
-    case "SET_WORD_INSERT":
-      return withUndo(state, (c) => {
-        const ops = [...(c.speechEdits?.[action.unitId]?.ops ?? [])];
-        const edited = action.opIndex === undefined ? undefined : ops[action.opIndex];
-        if (edited?.type === "insert" && edited.text === action.op.text) return c;
-        ops.splice(action.opIndex ?? ops.length, 1, action.op);
-        return { ...c, speechEdits: { ...c.speechEdits, [action.unitId]: { unitId: action.unitId, ops } } };
-      });
+    case "SET_WORDS":
+      return withUndo(state, (c) => setWords(c, action.unitId, action.line, action.at, action.typed));
+
+    case "REMOVE_WORDS":
+      return withUndo(state, (c) => removeWords(c, action.unitId, action.words));
 
     case "SET_SCENE_ORDER":
       return withUndo(state, (c) => ({ ...c, sceneOrder: action.sceneOrder }));
@@ -210,22 +207,6 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
           [action.stageId]: action.characters,
         },
       }));
-
-    case "REMOVE_EDIT_OP": {
-      return withUndo(state, (c) => {
-        const edits = { ...(c.speechEdits ?? {}) };
-        const existing = edits[action.unitId];
-        if (!existing) return c;
-        const newOps = existing.ops.filter((_, i) => i !== action.opIndex);
-        if (newOps.length === 0) {
-          const { [action.unitId]: _removed, ...rest } = edits;
-          void _removed;
-          return { ...c, speechEdits: Object.keys(rest).length > 0 ? rest : undefined };
-        }
-        edits[action.unitId] = { ...existing, ops: newOps };
-        return { ...c, speechEdits: edits };
-      });
-    }
 
     case "ADD_CUT": {
       const p = state.project!;

@@ -1,8 +1,9 @@
 import type { Line, ScriptUnit, Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
-import type { EditOp } from "@/types/edit";
+import type { AddedWords, EditOp } from "@/types/edit";
 import type { Insertion } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
+import { afterCut, placeWords } from "./applyEdits";
 import { expandScene, expandSplits, expandStageNotes } from "./expandUtils";
 import { moveSceneSplits } from "./SceneSubdivisionUtils";
 import { effectiveSpeakers, originalSpeakers, savedStatus } from "./sceneUnits";
@@ -115,6 +116,31 @@ export function restoreSpeech(cut: Cut, sceneUnits: ScriptUnit[], unitId: string
   if (!cut.speechEdits?.[unitId] && cut.deliveryNoteEdits?.[unitId] === undefined) return restored;
   const without = <T,>(record: Record<string, T> | undefined) => patch(record, { [unitId]: undefined });
   return { ...restored, speechEdits: without(restored.speechEdits), deliveryNoteEdits: without(restored.deliveryNoteEdits) };
+}
+
+// ---------------------------------------------------------------------------
+// Words added to a line
+// ---------------------------------------------------------------------------
+
+/** Add words to a line at a character, or change words added before. Changed words stay where they are. */
+export function setWords(cut: Cut, unitId: string, line: Line, at: number | AddedWords, typed: string): Cut {
+  const text = typed.trim();
+  const ops = cut.speechEdits?.[unitId]?.ops ?? [];
+  const old = typeof at === "object" ? at : null;
+  if (!text || (old && (!ops.includes(old) || old.text.trim() === text))) return cut;
+
+  const others = ops.filter((op) => op.lineId === line.id && op !== old);
+  const offset = placeWords(line.text, others, typeof at === "object" ? at.offset : afterCut(others, at), text);
+  const added: AddedWords = { type: "insert", lineId: line.id, offset, text };
+  const next = old ? ops.map((op) => (op === old ? added : op)) : [...ops, added];
+  return { ...cut, speechEdits: { ...cut.speechEdits, [unitId]: { unitId, ops: next } } };
+}
+
+export function removeWords(cut: Cut, unitId: string, words: AddedWords): Cut {
+  const ops = cut.speechEdits?.[unitId]?.ops ?? [];
+  if (!ops.includes(words)) return cut;
+  const next = ops.filter((op) => op !== words);
+  return { ...cut, speechEdits: patch(cut.speechEdits, { [unitId]: next.length > 0 ? { unitId, ops: next } : undefined }) };
 }
 
 // ---------------------------------------------------------------------------

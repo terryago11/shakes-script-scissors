@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { EditOp } from "@/types/edit";
 import type { Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
-import { addWords, applyEditsToLine, segmentsToText } from "@/lib/cuts/applyEdits";
 import { applyCuts, insertItem, mergeSpeech, removeInserted, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { expandScene } from "@/lib/cuts/expandUtils";
 import { stageMovements } from "@/lib/cuts/onStage";
@@ -123,22 +121,6 @@ test("inserted items stack up where they were added, and survive removal of the 
 const long = makeSpeech("s1", "A", "one|two|three|four");
 const small = makePlay([[[makeDirection("in", "entrance", ["A"]), long, makeSpeech("s2", "B", "five")]]]);
 const smallScene = small.acts[0].scenes[0];
-test("added words take the place of the words cut there, with the spaces they need", () => {
-  const text = "To be, or not to be";
-  const cut = (start: number, end: number): EditOp => ({ type: "cut", lineId: "l", start, end });
-  const reads = (offset: number, words: string, ops: EditOp[] = []) =>
-    segmentsToText(applyEditsToLine("l", text, [...ops, addWords("l", text, ops, offset, words)]));
-  assert.equal(reads(0, "Well,"), "Well, To be, or not to be");
-  assert.equal(reads(7, "and"), "To be, and or not to be");
-  assert.equal(reads(text.length, " now "), "To be, or not to be now");
-  assert.equal(reads(7, "and", [cut(7, 9)]), "To be, and not to be", "without the space after the word");
-  assert.equal(reads(8, "and", [cut(7, 10)]), "To be, and not to be", "with it");
-  assert.equal(reads(3, "live", [cut(3, 5)]), "To live, or not to be");
-  assert.equal(reads(17, "live", [cut(17, 19)]), "To be, or not to live");
-  assert.equal(reads(0, "I am", [cut(0, text.length)]), "I am");
-  assert.equal(reads(7, "yes", [addWords("l", text, [], 7, "and")]), "To be, and yes or not to be");
-});
-
 const smallUnits = (cut: Cut) => expandScene(smallScene.units, cut, []);
 const say = (cut: Cut, id: string, afterUnitId: string) => insertItem(cut, smallUnits(cut), { speech: { id, afterUnitId, characterId: "B", lines: [{ id: `${id}_0`, text: "Ay." }] } });
 const direct = (cut: Cut, id: string, afterUnitId: string) => insertItem(cut, smallUnits(cut), { direction: { id, afterUnitId, text: id, characters: [] } });

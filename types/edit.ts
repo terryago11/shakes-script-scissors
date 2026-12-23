@@ -10,8 +10,13 @@ export interface SpeechEdit {
   ops: EditOp[];
 }
 
+/**
+ * Words added before a character offset within a line. `text` is what the director typed, trimmed:
+ * `applyEditsToLine` works out the spaces. Older versions saved the spaces with the words.
+ */
+export type AddedWords = { type: "insert"; lineId: string; offset: number; text: string };
+
 export type EditOp =
   /** Cut a range of characters within a line */
   | { type: "cut"; lineId: string; start: number; end: number }
-  /** Insert text before a character offset within a line */
-  | { type: "insert"; lineId: string; offset: number; text: string };
+  | AddedWords;

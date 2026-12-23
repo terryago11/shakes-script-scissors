@@ -144,7 +144,7 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
           line,
           segments: kept
             ? applyEditsToLine(line.id, line.text, ops)
-            : [{ type: "cut", text: line.text, start: 0, end: line.text.length, lineId: line.id }],
+            : [{ type: "cut", text: line.text, start: 0 }],
           text: kept?.text ?? "",
           originalNumber: resolved.isInsertion ? null : originalLines.count(line),
           keptNumber: kept ? keptLines.count(line) : null,

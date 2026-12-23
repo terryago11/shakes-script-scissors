@@ -32,17 +32,18 @@ function excerpt(play: Play, random: (max: number) => number): Play {
 /** Struck through */
 const CUT = "\u0336";
 
-/** The script from top to bottom: each letter of the text, kept or cut, and whatever stands between them. */
+/** The script from top to bottom: each letter of the text, kept or cut, added words, and whatever stands between them. */
 function inOrder(view: ScriptItem[]): string[] {
   return view.flatMap((item) => {
     if (item.type === "divider") return [`[PART ${item.pause?.minutes ?? 0}]`];
     if (item.resolved.isInsertion) return [`[${item.id}]`];
     if (item.type === "stage") return [`[${item.text}]`];
-    return item.lines.flatMap((l) => l.segments.flatMap((s) =>
+    return item.lines.flatMap((l) => l.segments.flatMap((s) => s.type === "insert" ? [`{${s.text.trim()}}`] :
       (s.text.match(/[\p{L}\p{N}]/gu) ?? []).map((letter) => (s.type === "cut" ? letter + CUT : letter))));
   });
 }
 
+const isAddedWords = (what: string) => what.startsWith("{");
 const isPart = (what: string) => what.startsWith("[PART");
 const minutesOf = (part: string) => parseInt(part.slice(6));
 
@@ -70,7 +71,7 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
   const parts = buildSceneEntries(scene, cut, play);
   const anywhere = () => pick([sceneTop(scene.units), ...items.map((i) => i.id)])!;
 
-  switch (random(14)) {
+  switch (random(18)) {
     case 0: {
       if (!speech || !line) return null;
       const start = random(line.line.text.length);
@@ -96,7 +97,7 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
       const lineIndex = speech.lines.indexOf(line);
       const wordOffset = random(2) ? line.line.text.indexOf(" ", random(line.line.text.length)) + 1 : 0;
       if (!wordOffset) return lineIndex ? { type: "SPLIT_SPEECH", speech: whole(speech.id), unitId: speech.id, lineIndex } : null;
-      return line.segments.length === 1 ? { type: "SPLIT_SPEECH", speech: whole(speech.id), unitId: speech.id, lineIndex, wordOffset } : null;
+      return { type: "SPLIT_SPEECH", speech: whole(speech.id), unitId: speech.id, lineIndex, wordOffset };
     }
     case 9: {
       const later = pick(speeches.filter((s) => s.id.endsWith(":s2")));
@@ -108,6 +109,16 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
       return part ? { type: "REMOVE_SCENE_SPLIT", realSceneId: scene.id, sceneUnits, splitId: part.splitId! } : null;
     }
     case 12: return { type: "SET_PAUSE", afterSceneId: pick([scene.id, ...parts.slice(0, -1).map((p) => p.id)])!, name: "Interval", minutes: 1 + random(20) };
+    case 13: case 14: {
+      const words = `${random(3) ? "" : "; "}new${step}`;
+      const added = pick(line?.segments.filter((s) => s.type === "insert") ?? []);
+      return line?.text && speech ? { type: "SET_WORDS", unitId: speech.id, line: line.line, at: added && random(2) ? added.op : random(line.line.text.length + 1), typed: words } : null;
+    }
+    case 15: {
+      const added = pick(speeches.flatMap(({ id: unitId, lines }) => lines.flatMap((l) => l.segments).flatMap((s) => (s.type === "insert" ? [{ unitId, words: s.op }] : []))));
+      return added ? { type: "REMOVE_WORDS", ...added } : null;
+    }
+    case 16: return { type: "RESTORE_UNITS", sceneUnits, unitIds: items.filter(() => random(2)).map((i) => i.id) };
     default: {
       const song = pick(findSongsAndDances(scene, cut, play));
       if (song && random(2)) return { type: "SET_STAGE_DURATION", stageId: song.id, minutes: 1 + random(5) };
@@ -128,6 +139,14 @@ function checkOrder(action: Action, before: ScriptItem[], after: ScriptItem[]) {
       else assert.equal(after[at - 1].id, afterUnitId, "it stands where it was put");
       return isSame(is.filter((what) => what !== `[${id}]`), was);
     }
+    case "SET_WORDS": {
+      const { at, typed } = action;
+      const old = typeof at === "object" ? `{${at.text}}` : "";
+      // A semicolon goes to the last word that is not cut
+      const read = (order: string[]) => order.filter((what) => !typed.startsWith(";") || !what.endsWith(CUT));
+      return isSame(read(is.map((what) => (what === `{${typed}}` ? old : what))), read(was));
+    }
+    case "REMOVE_WORDS": return isSame(is, was.filter((what) => what !== `{${action.words.text}}`));
     case "REMOVE_INSERTED": return isSame(is, without(was, action.itemId));
     case "SPLIT_SPEECH": return isSame(is, was);
     case "MERGE_SPEECH": {
@@ -137,7 +156,11 @@ function checkOrder(action: Action, before: ScriptItem[], after: ScriptItem[]) {
       return mayMove ? isSame(withoutParts(is).sort(), withoutParts(was).sort()) : isSame(is, was);
     }
     case "ADD_SCENE_SPLIT": case "REMOVE_SCENE_SPLIT": case "SET_PAUSE": return isSame(withoutParts(is), withoutParts(was));
-    default: assert.equal(is.join("").replaceAll(CUT, ""), was.join("").replaceAll(CUT, ""), "an edit in place moves nothing");
+    default: {
+      // Added words go with a line that is cut, and with a speech that is restored
+      const letters = (order: string[]) => order.filter((what) => !isAddedWords(what)).join("").replaceAll(CUT, "");
+      assert.equal(letters(is), letters(was), "an edit in place moves nothing");
+    }
   }
 }
 
@@ -202,5 +225,5 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
       state = next;
     }
   }
-  assert.ok(Object.keys(done).length === 12 && Object.values(done).every((n) => n > SEEDS / 2), `every kind of edit is made: ${JSON.stringify(done)}`);
+  assert.ok(Object.keys(done).length === 15 && Object.values(done).every((n) => n > SEEDS / 2), `every kind of edit is made: ${JSON.stringify(done)}`);
 });

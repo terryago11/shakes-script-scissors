@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, Fragment } from "react";
+import type { AddedWords } from "@/types/edit";
 import type { Character, Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
 import type { ScriptLine, ScriptSpeech } from "@/lib/cuts/scriptView";
@@ -10,7 +11,6 @@ import { useEditMode } from "@/lib/ui/EditModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
 import { caretAt } from "@/lib/ui/caret";
-import { addWords } from "@/lib/cuts/applyEdits";
 import { textBefore } from "@/lib/cuts/resolveSelection";
 import { getWordGaps } from "@/lib/ui/textUtils";
 
@@ -76,12 +76,17 @@ export default function SpeechBlock({
   const [isEditingDeliveryNote, setIsEditingDeliveryNote] = useState(false);
   const [draftDeliveryNote, setDraftDeliveryNote] = useState("");
 
-  // Word-insert popover state (Insert tool) — includes click coordinates for fixed positioning.
-  // editOpIndex: if set, editing an existing insert op; if undefined, creating a new one.
-  const [wordInsertState, setWordInsertState] = useState<{ lineId: string; offset: number; popoverX: number; popoverY: number; editOpIndex?: number } | null>(null);
-  const [wordInsertText, setWordInsertText] = useState("");
-
   const isClean = viewMode === "clean";
+  const canInsertWords = !readonly && activeTool === "insert";
+
+  // The box to type words in, where the click was. `at`: a character of the line, or the words to change.
+  const [wordBox, setWordBox] = useState<{ lineId: string; at: number | AddedWords; text: string; x: number; y: number } | null>(null);
+  if (wordBox) {
+    // It closes when what it was opened for is gone: after Undo, for example, or with another tool
+    const { lineId, at } = wordBox;
+    const isThere = item.lines.some((l) => l.line.id === lineId && l.text) && (typeof at === "number" || speechEdit?.ops.includes(at));
+    if (!canInsertWords || !isThere) setWordBox(null);
+  }
 
   // In clean mode, hide cut speeches entirely
   if (isCut && viewMode === "clean") return null;
@@ -155,12 +160,8 @@ export default function SpeechBlock({
     return number !== null && number % 5 === 0 ? number : null;
   };
 
-  // Split zones shown when Split tool is active (word-level gaps within lines + ✂ between lines)
-  const canSplit = !readonly && activeTool === "split" && !isCut && !!onSplit && viewMode !== "diff";
-
-  // Word-insert and word-split: show word gap zones within lines
-  const showWordGapsInMode = !readonly && !isCut && viewMode !== "diff" &&
-    (activeTool === "insert" || activeTool === "split");
+  // Split tool: ✂ between lines, and a click in a line splits at that word
+  const canSplit = !readonly && activeTool === "split" && !isCut && !!onSplit;
 
   function startDeliveryNoteEdit() {
     setDraftDeliveryNote(effectiveDeliveryNote ?? "");
@@ -174,25 +175,28 @@ export default function SpeechBlock({
     setIsEditingDeliveryNote(false);
   }
 
-  function confirmWordInsert(lineId: string, offset: number) {
-    const line = speech.lines.find((l) => l.id === lineId);
-    if (!line || !wordInsertText.trim()) return;
-    const opIndex = wordInsertState?.editOpIndex;
-    const others = (speechEdit?.ops ?? []).filter((op, i) => op.lineId === lineId && i !== opIndex);
-    dispatch({ type: "SET_WORD_INSERT", unitId: speech.id, op: addWords(lineId, line.text, others, offset, wordInsertText), opIndex });
-    setWordInsertText("");
-    setWordInsertState(null);
+  function openWordBox(e: React.MouseEvent, lineId: string, at: number | AddedWords) {
+    e.stopPropagation();
+    setWordBox({ lineId, at, text: typeof at === "object" ? at.text.trim() : "", x: e.clientX, y: e.clientY });
+  }
+  function saveWordBox() {
+    const line = speech.lines.find((l) => l.id === wordBox?.lineId);
+    if (!wordBox || !line || !wordBox.text.trim()) return;
+    dispatch({ type: "SET_WORDS", unitId: speech.id, line, at: wordBox.at, typed: wordBox.text });
+    setWordBox(null);
   }
 
-  /** The word boundary nearest to a click on a line, as an offset into its text. */
-  function getLineClickOffset(e: React.MouseEvent, text: string): number {
+  /** The character of a line that was clicked, as an offset into its text. */
+  function clickedCharacter(e: React.MouseEvent): number {
     const caret = caretAt(e.clientX, e.clientY);
     const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
-    const charOffset = caret && lineEl ? textBefore(lineEl, caret.node, caret.offset) : 0;
-    // Snap to nearest word boundary
-    const gaps = getWordGaps(text);
-    return gaps.reduce((best, g) =>
-      Math.abs(g.offset - charOffset) < Math.abs(best - charOffset) ? g.offset : best, 0);
+    return caret && lineEl ? textBefore(lineEl, caret.node, caret.offset) : 0;
+  }
+  /** The word boundary nearest to a click on a line. */
+  function clickedWordStart(e: React.MouseEvent, text: string): number {
+    const clicked = clickedCharacter(e);
+    return getWordGaps(text).reduce((best, { offset }) =>
+      Math.abs(offset - clicked) < Math.abs(best - clicked) ? offset : best, 0);
   }
 
   return (
@@ -443,66 +447,44 @@ export default function SpeechBlock({
             // In clean mode, skip cut lines entirely
             if (isLineCut && viewMode === "clean") return [];
 
-            const ops = speechEdit?.ops ?? [];
-            const hasOpsOnLine = ops.some((op) => op.lineId === line.id);
-            const segments = !isCut && !isLineCut && hasOpsOnLine ? scriptLine.segments : null;
-
             const lineNum = lineNumberOf(scriptLine);
-
-            // Pre-compute insert ops for this line (in offset order) for edit/remove feature
-            const insertOpsForLine = ops
-              .map((op, opIdx) => ({ op, opIdx }))
-              .filter((x): x is { op: { type: "insert"; lineId: string; offset: number; text: string }; opIdx: number } =>
-                x.op.type === "insert" && x.op.lineId === line.id)
-              .sort((a, b) => a.op.offset - b.op.offset);
-
-            // Build standard segment content
-            let insertSegCount = 0;
-            const standardContent = segments ? (
-              segments.map((seg, i) => {
-                if (seg.type === "kept") return <span key={i}>{seg.text}</span>;
-                if (seg.type === "cut") {
-                  if (isClean) return null;
-                  return viewMode === "diff"
-                    ? <del key={i} className="text-red-500 bg-red-50 dark:bg-red-950/50 rounded">{seg.text}</del>
-                    : <del key={i} className="text-red-400 opacity-60">{seg.text}</del>;
-                }
-                if (seg.type === "insert") {
-                  const insInfo = insertOpsForLine[insertSegCount++];
-                  const opIdx = insInfo?.opIdx ?? -1;
-                  // In clean mode: render as plain text (no green styling)
-                  if (isClean) return <span key={i} data-inserted="true">{seg.text}</span>;
-                  const canEditIns = activeTool === "insert" && !readonly && opIdx >= 0;
-                  const insContent = viewMode === "diff"
-                    ? <ins className="text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/50 no-underline rounded px-0.5">{seg.text}</ins>
-                    : <ins className="text-green-600 dark:text-green-400 no-underline underline decoration-green-400">{seg.text}</ins>;
-                  if (!canEditIns) return <span key={i} data-inserted="true">{insContent}</span>;
-                  return (
-                    <span key={i} data-inserted="true" className="relative group/ins">
-                      <span
-                        className="cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setWordInsertState({ lineId: line.id, offset: insInfo.op.offset, popoverX: e.clientX, popoverY: e.clientY, editOpIndex: opIdx });
-                          setWordInsertText((insInfo.op.text ?? "").trimEnd());
-                        }}
-                        title="Click to edit this inserted word"
-                      >{insContent}</span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          dispatch({ type: "REMOVE_EDIT_OP", unitId: speech.id, opIndex: opIdx });
-                        }}
-                        className="absolute -top-2.5 -right-1 opacity-0 group-hover/ins:opacity-100 text-[9px] w-3.5 h-3.5 flex items-center justify-center bg-red-100 dark:bg-red-900/50 text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 rounded-full leading-none transition-opacity"
-                        title="Remove this inserted word"
-                      >×</button>
-                    </span>
-                  );
-                }
-              })
-            ) : (
-              line.text
-            );
+            const lineContent = isCut || isLineCut ? line.text : scriptLine.segments.map((segment, i) => {
+              if (segment.type === "kept") return segment.text;
+              if (segment.type === "cut") {
+                if (isClean) return null;
+                // Words typed on cut words come in their place
+                const end = segment.start + segment.text.length - 1;
+                return (
+                  <del
+                    key={i}
+                    className={viewMode === "diff" ? "text-red-500 bg-red-50 dark:bg-red-950/50 rounded" : "text-red-400 opacity-60"}
+                    onClick={canInsertWords ? (e) => openWordBox(e, line.id, Math.min(Math.max(clickedCharacter(e), segment.start), end)) : undefined}
+                  >{segment.text}</del>
+                );
+              }
+              if (isClean) return <span key={i} data-inserted="true">{segment.text}</span>;
+              const words = viewMode === "diff"
+                ? <ins className="text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/50 no-underline rounded px-0.5">{segment.text}</ins>
+                : <ins className="text-green-600 dark:text-green-400 no-underline underline decoration-green-400">{segment.text}</ins>;
+              if (!canInsertWords) return <span key={i} data-inserted="true">{words}</span>;
+              return (
+                <span key={i} data-inserted="true" className="relative group/ins">
+                  <span
+                    className="cursor-pointer"
+                    onClick={(e) => openWordBox(e, line.id, segment.op)}
+                    title="Click to edit this inserted word"
+                  >{words}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dispatch({ type: "REMOVE_WORDS", unitId: speech.id, words: segment.op });
+                    }}
+                    className="absolute -top-2.5 -right-1 opacity-0 group-hover/ins:opacity-100 text-[9px] w-3.5 h-3.5 flex items-center justify-center bg-red-100 dark:bg-red-900/50 text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 rounded-full leading-none transition-opacity"
+                    title="Remove this inserted word"
+                  >×</button>
+                </span>
+              );
+            });
 
             // partIndent toggle — Split mode: show on first OR last line of this speech (not just TEI-marked)
             const isFirstLine = lineIndex === 0;
@@ -513,7 +495,7 @@ export default function SpeechBlock({
             const isManuallyAdded = partIndentOverrides?.[line.id] === true;
 
             // Song/Dance tool: click a line to toggle its sung status
-            const canToggleLineSong = !readonly && !isCut && !isLineCut && activeTool === "song-dance" && viewMode !== "diff";
+            const canToggleLineSong = !readonly && !isCut && !isLineCut && activeTool === "song-dance";
             const lineSongClickHandler = canToggleLineSong
               ? (e: React.MouseEvent) => {
                   e.stopPropagation();
@@ -521,21 +503,14 @@ export default function SpeechBlock({
                 }
               : undefined;
 
-            // Click handler for line text — insert mode: open word-insert popover;
-            // split mode: split at clicked word boundary (clean lines without existing ops only).
-            // The clean view leaves out cut words, so there a click cannot say on which side of them it is.
-            const hidesCutWords = isClean && ops.some((op) => op.type === "cut" && op.lineId === line.id);
-            const canInteractWithLine = showWordGapsInMode && !isLineCut && (activeTool === "insert" ? !hidesCutWords : !hasOpsOnLine);
-            const lineClickHandler = canInteractWithLine
+            // Insert: a click on the line opens the word box. Split: it splits at that word.
+            const canClickWord = !isCut && !isLineCut && (canInsertWords || canSplit);
+            const lineClickHandler = canClickWord
               ? (e: React.MouseEvent<HTMLSpanElement>) => {
+                  const offset = clickedWordStart(e, line.text);
+                  if (canInsertWords) return openWordBox(e, line.id, offset);
                   e.stopPropagation();
-                  const offset = getLineClickOffset(e, line.text);
-                  if (activeTool === "insert") {
-                    setWordInsertState({ lineId: line.id, offset, popoverX: e.clientX, popoverY: e.clientY });
-                    setWordInsertText("");
-                  } else if (activeTool === "split" && onSplit && offset > 0 && offset < line.text.length) {
-                    onSplit(speech.id, lineIndex, offset);
-                  }
+                  if (offset > 0 && offset < line.text.length) onSplit!(speech.id, lineIndex, offset);
                 }
               : undefined;
 
@@ -591,17 +566,17 @@ export default function SpeechBlock({
 
                 <span
                   data-line-text
-                  className={`flex-1 ${canInteractWithLine
-                    ? activeTool === "insert"
+                  className={`flex-1 ${canClickWord
+                    ? canInsertWords
                       ? "cursor-text hover:bg-green-50 dark:hover:bg-green-950/20 rounded"
                       : "cursor-crosshair hover:bg-amber-50 dark:hover:bg-amber-950/20 rounded"
                     : ""}`}
                   onClick={lineClickHandler}
-                  title={canInteractWithLine
-                    ? activeTool === "insert" ? "Click to insert a word here" : "Click to split at this word"
+                  title={canClickWord
+                    ? canInsertWords ? "Click to insert a word here" : "Click to split at this word"
                     : undefined}
                 >
-                  {standardContent}
+                  {lineContent}
                 </span>
 
                 {/* Read-only duration badge for song lines */}
@@ -641,39 +616,29 @@ export default function SpeechBlock({
         </div>
       </div>
 
-      {/* Word-insert popover — fixed position at click coordinates */}
-      {wordInsertState && (
+      {/* The word box, under the click */}
+      {wordBox && (
         <div
-          style={{
-            position: "fixed",
-            left: `${wordInsertState.popoverX}px`,
-            top: `${wordInsertState.popoverY + 24}px`,
-            zIndex: 9999,
-          }}
+          key={`${wordBox.x},${wordBox.y}`}
+          style={{ position: "fixed", left: `${wordBox.x}px`, top: `${wordBox.y + 24}px`, zIndex: 9999 }}
           className="flex items-center gap-1 bg-white dark:bg-stone-900 border border-green-400 dark:border-green-600 rounded-lg px-2 py-1.5 shadow-xl whitespace-nowrap"
           onClick={(e) => e.stopPropagation()}
         >
           <input
             type="text"
             autoFocus
-            value={wordInsertText}
-            onChange={(e) => setWordInsertText(e.target.value)}
+            value={wordBox.text}
+            onChange={(e) => setWordBox({ ...wordBox, text: e.target.value })}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Enter") confirmWordInsert(wordInsertState.lineId, wordInsertState.offset);
-              if (e.key === "Escape") { setWordInsertState(null); setWordInsertText(""); }
+              if (e.key === "Enter") saveWordBox();
+              if (e.key === "Escape") setWordBox(null);
             }}
             placeholder="Insert text…"
             className="text-sm w-40 outline-none bg-transparent text-stone-800 dark:text-stone-100 placeholder-stone-400"
           />
-          <button
-            onClick={() => confirmWordInsert(wordInsertState.lineId, wordInsertState.offset)}
-            className="text-green-600 dark:text-green-400 text-sm font-medium"
-          >✓</button>
-          <button
-            onClick={() => { setWordInsertState(null); setWordInsertText(""); }}
-            className="text-stone-400 dark:text-stone-500 text-sm"
-          >✕</button>
+          <button onClick={saveWordBox} className="text-green-600 dark:text-green-400 text-sm font-medium">✓</button>
+          <button onClick={() => setWordBox(null)} className="text-stone-400 dark:text-stone-500 text-sm">✕</button>
         </div>
       )}
     </div>
