@@ -60,6 +60,36 @@ test("people move with their group unless a direction names them", () => {
   assert.equal(time(other, speaks, off(group), other), 2, "nobody is brought on, so they were there");
 });
 
+test("when a group is sent off, whoever still has something to do stays", () => {
+  const [first, group, some] = ["#WATCH.0.1_X", "#WATCH_X", "#WATCH.0_X"];
+  type Units = Parameters<typeof makePlay>[0][0][0];
+  const missing = (...units: Units) => findMissingDirections(makePlay([[units]]), makeCut()).get("1.1");
+  const time = (...units: Units) => minutes(makePlay([[units]]))[first] ?? 0;
+  const [other, speaks, again] = [makeSpeech("s1", "A", 100), makeSpeech("s2", first, 100), makeSpeech("s3", first, 100)];
+  const on = (...ids: string[]) => makeDirection(`in-${ids}`, "entrance", ids), off = (...ids: string[]) => makeDirection(`out-${ids}`, "exit", ids);
+
+  const someLeave = [on("A", group), speaks, off(some), other, again, off("A", group)];
+  assert.equal(time(...someLeave), 3, "some of the Watch leave, and the First Watchman goes on speaking");
+  assert.equal(missing(...someLeave), undefined);
+  assert.equal(time(on(group), speaks, off(some), other), 1, "nothing more to do, so gone with them");
+  assert.equal(time(on(group), on(first), off(some), other), 1, "those who came on by name are not just some of them");
+  assert.equal(time(on(group), on(first), speaks, off(group), other), 1, "the whole Watch leaves");
+  assert.equal(time(on(group), on(first), off(group), speaks), 1, "but he came on by name and still speaks");
+  assert.deepEqual(missing(on("A"), on(some), other, off("A", group)), undefined, "a part of the group leaves with it");
+});
+
+test("a direction missing in the middle of a scene is listed", () => {
+  type Units = Parameters<typeof makePlay>[0][0][0];
+  const missing = (...units: Units) => findMissingDirections(makePlay([[[makeDirection("in", "entrance", ["A"]), ...units, makeDirection("end", "exit", ["A"])]]]), makeCut()).get("1.1");
+  const [s1, s2] = [makeSpeech("s1", "A", 100), makeSpeech("s2", "A", 100)];
+  const on = (id: string, text?: string) => ({ ...makeDirection(id, "entrance", ["B"]), ...(text && { text }) }), off = (id: string) => makeDirection(id, "exit", ["B"]);
+
+  assert.deepEqual(missing(on("1"), s1, on("2"), s2, off("3")), { entrance: [], exit: ["B"], offStage: [] }, "comes on twice");
+  assert.deepEqual(missing(on("1"), off("2"), s1, off("3"), s2), { entrance: ["B"], exit: [], offStage: [] }, "leaves twice");
+  assert.equal(missing(on("1"), on("2"), s1, off("3"), off("4"), s2), undefined, "nothing is spoken between the two");
+  assert.equal(missing(on("1"), s1, on("2", "Enter more Mariners"), s2, off("3")), undefined);
+});
+
 test("the rule starts again in every scene, also for quick changes and doubling", () => {
   const play = makePlay([[
     [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 100), makeSpeech("s2", "B", 100)],
@@ -192,6 +222,17 @@ test("Brutus and Cassius are on stage for all of Julius Caesar 4.3, until the di
   // Cassius has the first speech, so the entrance has to go above it
   const cut = makeCut({ insertedSDs: { on: { id: "on", afterUnitId: sceneTop(scene.units), text: "They enter.", characters: assumed(), stageType: "entrance" } } });
   assert.equal(findMissingDirections(caesar, cut).get(scene.id), undefined);
+});
+
+test("names that the source has wrong are corrected", { skip: skipWithoutTexts }, async () => {
+  const listed = async (play: string, scene: string) => findMissingDirections(await loadPlay(play), makeCut()).get(scene);
+  assert.equal((await listed("Rom", "Rom-a3-s5")), undefined, "it is Juliet who leaves last");
+  assert.deepEqual((await listed("Cor", "Cor-a3-s1"))?.offStage, [], "Coriolanus is still there after the mutiny");
+  assert.equal(await listed("TNK", "TNK-a3-s1"), undefined, "Palamon comes out of his bush");
+  assert.equal(await listed("Cym", "Cym-a5-s2"), undefined);
+  assert.equal(await listed("1H6", "1H6-a3-s1"), undefined);
+  assert.equal(await listed("Ant", "Ant-a4-s2"), undefined);
+  assert.equal((await listed("Oth", "Oth-a5-s2"))?.offStage.length, 0);
 });
 
 test("whoever speaks after leaving is listed, unless a note says that they are heard from off stage", () => {

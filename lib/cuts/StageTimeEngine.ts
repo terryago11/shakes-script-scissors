@@ -1,4 +1,4 @@
-import type { Play, StageDirection, ScriptUnit } from "@/types/play";
+import type { Play } from "@/types/play";
 import type { ActorAssignment, Cut, ProjectSettings } from "@/types/project";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
 import { isResolvedSpeech, lineSongMinutes, resolveScene } from "./sceneUnits";
@@ -54,76 +54,6 @@ export interface StageTimeResult {
     type: "entrance-only" | "few-lines";
     lineCount?: number;
   }>;
-}
-
-/** Returns the effective character list for an SD, applying any overrides from the cut. */
-export function getEffectiveCharacters(sd: StageDirection, edits?: Record<string, string[]>): string[] {
-  return edits?.[sd.id] ?? sd.characters;
-}
-
-/**
- * Compute the set of characters on stage immediately before `sceneUnits[targetIndex]`.
- * Walks raw TEI units (cut-independent) so entrances/exits are tracked regardless of cut status.
- * Used by StageDirectionBlock to pre-fill the SD character chip editor for exit SDs.
- */
-export function getOnStageAtUnit(
-  sceneUnits: ScriptUnit[],
-  targetIndex: number,
-  edits?: Record<string, string[]>
-): Set<string> {
-  const onStage = new Set<string>();
-  for (let i = 0; i < targetIndex; i++) {
-    const unit = sceneUnits[i];
-    if (unit.type !== "stage") continue;
-    if (unit.stageType === "entrance") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        onStage.add(charId);
-      }
-    } else if (unit.stageType === "exit") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        onStage.delete(charId);
-      }
-    }
-  }
-  return onStage;
-}
-
-/**
- * Returns characters expected to enter at sceneUnits[targetIndex] (an entrance SD):
- * chars who appear in exit SDs later in the scene but have no prior entrance SD before targetIndex.
- * Purely entrance/exit SD tracking — does not look at speakers.
- */
-export function getExpectedEntrantsAtUnit(
-  sceneUnits: ScriptUnit[],
-  targetIndex: number,
-  edits?: Record<string, string[]>
-): Set<string> {
-  // Collect chars who entered before targetIndex
-  const alreadyEntered = new Set<string>();
-  for (let i = 0; i < targetIndex; i++) {
-    const unit = sceneUnits[i];
-    if (unit.type === "stage" && unit.stageType === "entrance") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        alreadyEntered.add(charId);
-      }
-    }
-  }
-  // Collect chars who exit after targetIndex
-  const exitLater = new Set<string>();
-  for (let i = targetIndex + 1; i < sceneUnits.length; i++) {
-    const unit = sceneUnits[i];
-    if (unit.type === "stage" && unit.stageType === "exit") {
-      for (const charId of getEffectiveCharacters(unit, edits)) {
-        exitLater.add(charId);
-      }
-    }
-  }
-  // Suggest chars who exit later but haven't entered yet
-  const suggestions = new Set<string>();
-  for (const charId of exitLater) {
-    if (!alreadyEntered.has(charId)) suggestions.add(charId);
-  }
-  return suggestions;
 }
 
 /** Adds the moments up for each id. A moment counts once, however many of its characters share the id. */
@@ -256,9 +186,9 @@ export function computeActorTime(stageTime: StageTimeResult, assignments: ActorA
 
 /** Whose entrance or exit is not written in a scene */
 export interface MissingDirections {
-  /** No entrance at all: counted as there from the start */
+  /** No entrance at all: counted as there from the start. Or they exit again without having come back. */
   entrance: string[];
-  /** No exit after their last entrance: counted as there until the end */
+  /** No exit after an entrance: counted as there until they enter again or the scene ends */
   exit: string[];
   /** Speaks after leaving or before coming on, with no note such as "[within]": counted as off stage */
   offStage: string[];
@@ -270,14 +200,23 @@ export function findMissingDirections(play: Play, cut: Cut): Map<string, Missing
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
     const units = resolveScene(scene, cut, play.castList);
     const stage = new StageTracker(units);
-    const entrance = [...stage.onStage];
+    const entrance = new Set(stage.onStage);
+    const exit = new Set<string>();
     const offStage = new Set<string>();
     for (const resolved of units) {
-      stage.step(resolved);
-      if (isResolvedSpeech(resolved) && resolved.status === "kept") stage.unannounced(resolved).forEach((id) => offStage.add(id));
+      const { unexpected } = stage.step(resolved);
+      if (isResolvedSpeech(resolved)) {
+        if (resolved.status === "kept") stage.unannounced(resolved).forEach((id) => offStage.add(id));
+      } else {
+        const missing = resolved.unit.stageType === "entrance" ? exit : entrance;
+        // Whoever spoke since they left is on the third list already
+        unexpected.filter((id) => !offStage.has(id)).forEach((id) => missing.add(id));
+      }
     }
-    const exit = [...stage.onStage];
-    if (entrance.length + exit.length + offStage.size > 0) result.set(scene.id, { entrance, exit, offStage: [...offStage] });
+    stage.onStage.forEach((id) => exit.add(id));
+    if (entrance.size + exit.size + offStage.size > 0) {
+      result.set(scene.id, { entrance: [...entrance], exit: [...exit], offStage: [...offStage] });
+    }
   }
   return result;
 }

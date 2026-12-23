@@ -19,6 +19,11 @@ export class StageTracker {
   readonly onStage: Set<string>;
   private readonly voices: Set<string>;
   private readonly membersOf: Map<string, string[]>;
+  /** By exit direction: who stays when it names their group */
+  private readonly staying: Map<string, (id: string, group: string) => boolean>;
+  private speeches = 0;
+  /** How many speeches had been spoken when a direction last named somebody */
+  private readonly lastNamed = new Map<string, number>();
 
   /** "cut" follows the director's edits; "original" follows the uncut text */
   constructor(scene: ResolvedUnit[], private readonly version: Version = "cut") {
@@ -26,6 +31,7 @@ export class StageTracker {
     const { assumed, membersOf } = withoutEntrance(scene, version, this.voices);
     this.onStage = new Set(assumed);
     this.membersOf = membersOf;
+    this.staying = whoStays(scene, version, this.voices);
   }
 
   /** Who speaks here though they left or have not come on yet, and no note says that they are heard from off stage */
@@ -33,14 +39,33 @@ export class StageTracker {
     return this.voices.has(speech.unit.id) ? [] : speech.speakers.filter((id) => id && !this.onStage.has(id));
   }
 
-  /** Apply the next unit of the script. Returns who came on and who left because of it. */
-  step(resolved: ResolvedUnit): { entered: string[]; left: string[] } {
+  /**
+   * Apply the next unit of the script. Returns who came on and who left because of it, and whom it
+   * names although they are on already (an entrance) or gone already (an exit): the direction in
+   * between is not written.
+   */
+  step(resolved: ResolvedUnit): { entered: string[]; left: string[]; unexpected: string[] } {
+    if (isResolvedSpeech(resolved)) {
+      if (isIn(resolved, this.version)) this.speeches++;
+      return { entered: [], left: [], unexpected: [] };
+    }
     const move = moveOf(resolved, this.version);
-    const characters = move?.characters.flatMap((id) => [id, ...(this.membersOf.get(id) ?? [])]) ?? [];
-    if (move?.type === "exit") return { entered: [], left: characters.filter((id) => this.onStage.delete(id)) };
-    const entered = [...new Set(characters)].filter((id) => !this.onStage.has(id));
+    const more = /\bmore\b/i.test(resolved.unit.text); // "Enter more Mariners"
+    const isOn = (id: string) => this.onStage.has(id) || (move?.type === "exit" && [...this.onStage].some((other) => groupsOf(other).includes(id)));
+    const unexpected = !move || more ? [] : move.characters.filter((id) =>
+      isOn(id) === (move.type === "entrance") && !isSomeOf(id) && this.lastNamed.get(id) !== this.speeches);
+    if (isIn(resolved, this.version)) resolved.characters.forEach((id) => this.lastNamed.set(id, this.speeches));
+
+    if (move?.type === "exit") {
+      const left = [...this.onStage].filter((id) => move.characters.includes(id) || move.characters.some((group) =>
+        groupsOf(id).includes(group) && !this.staying.get(resolved.unit.id)!(id, group)));
+      left.forEach((id) => this.onStage.delete(id));
+      return { entered: [], left, unexpected };
+    }
+    const named = move?.characters.flatMap((id) => [id, ...(this.membersOf.get(id) ?? [])]) ?? [];
+    const entered = [...new Set(named)].filter((id) => !this.onStage.has(id));
     entered.forEach((id) => this.onStage.add(id));
-    return { entered, left: [] };
+    return { entered, left: [], unexpected };
   }
 }
 
@@ -60,6 +85,46 @@ function groupsOf(id: string): string[] {
   const play = id.slice(id.lastIndexOf("_"));
   const names = id.slice(0, id.lastIndexOf("_")).split(".");
   return names.slice(1).map((_, i) => names.slice(0, i + 1).join(".") + play);
+}
+
+/** "#PLEBEIANS.0_JC" stands for some of the Plebeians, without saying which */
+function isSomeOf(id: string): boolean {
+  return id.slice(0, id.lastIndexOf("_")).endsWith(".0");
+}
+
+/**
+ * An exit that names a group takes its members off, but not all of them always. When only some
+ * leave ("Cassius exits with some of the Plebeians"), those stay who had come on by name, and those
+ * who still speak or leave before they come on again. When the group leaves ("The Players exit"),
+ * somebody stays only if both are true, like the First Player in Hamlet 2.2.
+ */
+function whoStays(scene: ResolvedUnit[], version: Version, voices: Set<string>) {
+  const named = new Set<string>();
+  const namedBefore = new Map<string, Set<string>>();
+  for (const resolved of scene) {
+    const move = moveOf(resolved, version);
+    if (move?.type === "exit") namedBefore.set(resolved.unit.id, new Set(named));
+    if (move?.type === "entrance") move.characters.forEach((id) => named.add(id));
+  }
+
+  const staying = new Map<string, (id: string, group: string) => boolean>();
+  const needed = new Set<string>();
+  for (const resolved of [...scene].reverse()) {
+    const move = moveOf(resolved, version);
+    if (isResolvedSpeech(resolved)) {
+      if (!isIn(resolved, version) || voices.has(resolved.unit.id)) continue;
+      (version === "original" ? resolved.originalSpeakers : resolved.speakers).forEach((id) => needed.add(id));
+    } else if (move?.type === "exit") {
+      const cameOn = namedBefore.get(resolved.unit.id)!;
+      const neededNow = new Set(needed);
+      staying.set(resolved.unit.id, (id, group) =>
+        isSomeOf(group) ? cameOn.has(id) || neededNow.has(id) : cameOn.has(id) && neededNow.has(id));
+      move.characters.forEach((id) => needed.add(id));
+    } else if (move?.type === "entrance") {
+      needed.forEach((id) => { if ([id, ...groupsOf(id)].some((x) => move.characters.includes(x))) needed.delete(id); });
+    }
+  }
+  return staying;
 }
 
 const OFF_STAGE_NOTE = /\b(within|beneath|under the stage|off ?-?stage)\b/i;
@@ -114,7 +179,9 @@ function withoutEntrance(scene: ResolvedUnit[], version: Version, voices: Set<st
       continue;
     }
     const move = moveOf(resolved, version);
-    if (move?.type === "exit") move.characters.forEach(settle);
+    // "Enter some Watchmen", and then "The Watch exits": that is they
+    const hasMemberOn = (id: string) => [...entrances].some((other) => groupsOf(other).includes(id));
+    if (move?.type === "exit") move.characters.filter((id) => !hasMemberOn(id)).forEach(settle);
     if (move?.type === "entrance") move.characters.forEach((id) => { entrances.add(id); settled.add(id); });
   }
   return { assumed, membersOf };

@@ -56,8 +56,8 @@ export default function MissingDirections({ play, missing, characterAliases }: P
   return (
     <div className="mt-2 space-y-3 text-xs text-amber-700 dark:text-amber-300">
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
-        {list("entrance", "No written entrance", "Counted as on stage from the start of the scene.")}
-        {list("exit", "No written exit", "Counted as on stage until the end of the scene.")}
+        {list("entrance", "No written entrance", "Counted as on stage from the start of the scene, or as off stage if they had left it before.")}
+        {list("exit", "No written exit", "Counted as on stage until they enter again or the scene ends.")}
         {list("offStage", "Speaks after leaving or before entering", "Counted as off stage while they speak.")}
       </div>
       <p>

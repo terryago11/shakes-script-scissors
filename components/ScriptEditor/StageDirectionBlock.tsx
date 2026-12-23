@@ -19,11 +19,11 @@ interface Props {
   castList: Character[];
   /** Characters computed to be on stage just before this exit SD — enables the Sync exits button */
   onStageAtSd?: Set<string>;
-  /** Characters who speak after this entrance SD but aren't yet on stage — enables Sync entrances button */
-  entranceSuggestionsAtSd?: Set<string>;
+  /** People with no entrance in the scene who have not spoken or left before this one — enables ⟳ sync entrances */
+  couldEnter?: Set<string>;
 }
 
-export default function StageDirectionBlock({ stage, status, cut, onCut, onRestore, castList, onStageAtSd, entranceSuggestionsAtSd }: Props) {
+export default function StageDirectionBlock({ stage, status, cut, onCut, onRestore, castList, onStageAtSd, couldEnter }: Props) {
   const { dispatch } = useProject();
   const { activeTool } = useEditMode();
   const { viewMode } = useViewMode();
@@ -124,16 +124,16 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
     });
   }
 
-  // Sync entrances: show on entrance SDs in SD Chars mode when suggestions are known.
+  // Sync entrances: show on entrance SDs in SD Chars mode when somebody lacks an entrance.
   const showSyncEntrances =
     showInteractiveChips &&
     stage.stageType === "entrance" &&
-    (entranceSuggestionsAtSd?.size ?? 0) > 0;
+    (couldEnter?.size ?? 0) > 0;
 
   function handleSyncEntrances() {
-    if (!entranceSuggestionsAtSd) return;
-    // Merge suggestions with existing effective chars (don't overwrite what's already listed)
-    const merged = new Set([...effectiveChars, ...entranceSuggestionsAtSd]);
+    if (!couldEnter) return;
+    // Keep whoever is listed already
+    const merged = new Set([...effectiveChars, ...couldEnter]);
     dispatch({
       type: "SET_SD_CHARACTERS",
       stageId: stage.id,
@@ -290,7 +290,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                   </span>
                 </span>
               )}
-              {/* Sync entrances from forward-scan (interactive only) */}
+              {/* Sync entrances (interactive only) */}
               {showSyncEntrances && (
                 <span className="relative group/sync-ent inline-block">
                   <button
@@ -300,7 +300,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                     ⟳ sync entrances
                   </button>
                   <span className="absolute bottom-full left-0 mb-1 hidden group-hover/sync-ent:block bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-nowrap z-50 shadow-lg pointer-events-none">
-                    Adds characters who exit later in the scene but have no prior entrance SD
+                    Adds the characters for whom the scene has no entrance, unless they have already spoken
                   </span>
                 </span>
               )}

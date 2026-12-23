@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { expandStageNotes } from "@/lib/cuts/expandUtils";
 import { fetchPlayXml } from "@/lib/folger/FolgerClient";
-import { characterIdToName } from "@/lib/folger/TeiParser";
+import { characterIdToName, correctWho } from "@/lib/folger/TeiParser";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { allSpeeches, allUnits, loadPlay, PLAYS, skipWithoutTexts } from "./helpers";
 
@@ -34,7 +34,7 @@ test("every spoken word in every play reaches the parsed script", opts, async ()
   const problems: string[] = [];
   let checked = 0;
   for (const { id } of PLAYS) {
-    const xml = (await fetchPlayXml(id)).replace(/<!--[\s\S]*?-->/g, "");
+    const xml = correctWho(await fetchPlayXml(id), id).replace(/<!--[\s\S]*?-->/g, "");
     const parsed = new Map<string, string>();
     for (const speech of allSpeeches(await loadPlay(id))) {
       const spId = speech.id.replace(/-p\d+$/, "");
@@ -58,7 +58,7 @@ test("every spoken word in every play reaches the parsed script", opts, async ()
 test("every entrance and exit in the texts moves the same characters in the script", opts, async () => {
   for (const { id } of PLAYS) {
     const expected: string[] = [];
-    for (const [tag] of (await fetchPlayXml(id)).replace(/<!--[\s\S]*?-->/g, "").matchAll(/<stage\b[^>]*>/g)) {
+    for (const [tag] of correctWho(await fetchPlayXml(id), id).replace(/<!--[\s\S]*?-->/g, "").matchAll(/<stage\b[^>]*>/g)) {
       // "( Knocking. Bardolph exits.)" in 2 Henry IV is read as one direction. He is back a line later.
       if (id === "2H4" && tag.includes('"stg-1477')) continue;
       const type = /\btype="(entrance|exit)"/.exec(tag)?.[1];

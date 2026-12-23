@@ -10,7 +10,7 @@ import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useProject } from "@/lib/project/ProjectStore";
-import { getExpectedEntrantsAtUnit, type RunningTime } from "@/lib/cuts/StageTimeEngine";
+import type { RunningTime } from "@/lib/cuts/StageTimeEngine";
 import { StageTracker } from "@/lib/cuts/onStage";
 import { sceneTop } from "@/lib/cuts/expandUtils";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
@@ -118,27 +118,23 @@ export default function SceneBlock({
   // Insert SD zones are available when the Edit SDs tool is active
   const canInsertSD = activeTool === "edit-sds" && viewMode !== "diff";
 
-  // Who is on stage just before each unit in this cut (Auto-fill on exits, "ALL" for speakers)
+  // Who is on stage just before each unit in this cut (⟳ sync exits, "ALL" for speakers), and who
+  // could come on at each entrance (⟳ sync entrances): the scene has no entrance for them, and they
+  // have not spoken or left yet
   const onStageAtUnit = new Map<string, Set<string>>();
+  const couldEnterAt = new Map<string, Set<string>>();
   const items = view.filter((item) => item.type !== "divider");
   const stage = new StageTracker(items.map((item) => item.resolved));
+  const withoutEntrance = new Set(stage.onStage);
   for (const item of items) {
     onStageAtUnit.set(item.id, new Set(stage.onStage));
-    stage.step(item.resolved);
+    if (item.type === "speech") {
+      if (item.resolved.status === "kept") item.resolved.speakers.forEach((id) => withoutEntrance.delete(id));
+    } else if (item.resolved.unit.stageType === "entrance") {
+      if (withoutEntrance.size > 0) couldEnterAt.set(item.id, new Set(withoutEntrance));
+    }
+    stage.step(item.resolved).left.forEach((id) => withoutEntrance.delete(id));
   }
-
-  // Pre-compute entrance suggestions for each entrance SD (enables ⟳ sync entrances button)
-  // Looks at exit SDs later in the scene to find chars who exit but have no prior entrance SD.
-  const entranceSuggestionsAtSd: Map<string, Set<string>> = (() => {
-    const map = new Map<string, Set<string>>();
-    sceneUnits.forEach((unit, idx) => {
-      if (unit.type === "stage" && unit.stageType === "entrance") {
-        const suggestions = getExpectedEntrantsAtUnit(sceneUnits, idx, activeCut.stageDirectionEdits);
-        if (suggestions.size > 0) map.set(unit.id, suggestions);
-      }
-    });
-    return map;
-  })();
 
   function renderItem(item: ScriptSpeech | ScriptDirection) {
     const { id } = item;
@@ -203,7 +199,7 @@ export default function SceneBlock({
         onRestore={activeCut.cutMap[id] === "cut" ? () => onRestoreUnits([id]) : undefined}
         castList={castList}
         onStageAtSd={unit.stageType === "exit" ? onStageAtUnit.get(id) : undefined}
-        entranceSuggestionsAtSd={entranceSuggestionsAtSd.get(id)}
+        couldEnter={couldEnterAt.get(id)}
       />
     );
   }
