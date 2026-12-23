@@ -15,6 +15,9 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 
 ## Key Conventions
 
+- **Electron version**: only the three newest major versions get security fixes, and a new one appears about every two months. Before a release, run `npm audit` and move to a supported version. Read [Electron's list of breaking changes](https://github.com/electron/electron/blob/main/docs/breaking-changes.md) for each major version in between, then do the smoke test below.
+- Electron 45 needs macOS 13 or later. On macOS 12 the version people already have keeps working, but a newer one does not open.
+- `npm install` no longer downloads Electron itself. The first `npm run electron:dev` does, so that one needs the internet.
 - `next.config.ts` has `output: "standalone"` for `next build` — required for Electron packaging; do not remove.
 - `next build` copies the `.env` of whoever builds the app into the standalone folder. `electron/afterPack.js` leaves it out of the packaged app.
 - `electron:build` creates `.next/standalone-resolved` (a symlink-dereferenced copy via `cp -rL`) before calling electron-builder. This step is necessary because electron-builder's `extraResources` silently strips `node_modules` and `.next` directories; the `afterPack` hook (`electron/afterPack.js`) copies them manually instead.

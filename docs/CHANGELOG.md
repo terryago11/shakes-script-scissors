@@ -4,6 +4,7 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
+- **Desktop app on Electron 45** (from 41, which no longer gets security fixes). It needs macOS 13 or later now. Projects are kept.
 - **Code review (December 2026)**: a full review of the app, with fixes in every part. The parts that each worked out "what is cut and who speaks" for themselves now share one answer (`lib/cuts/sceneUnits.ts`, `lib/cuts/scriptView.ts`), so the script, counts, cue scripts, exports and dashboard agree. Everything the review found is listed in [code-review-2026-12.md](./code-review-2026-12.md).
   - **Changes you will notice in your numbers**
     - Running times count the words that are really spoken, so they are shorter: uncut Hamlet goes from about 4h 1m to 3h 40m.

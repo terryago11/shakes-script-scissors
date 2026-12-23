@@ -10,8 +10,8 @@ No terminal required. Download the installer for your operating system from:
 
 | Platform | File to download |
 |----------|-----------------|
-| macOS Apple Silicon (M1/M2/M3/M4) | `ShakesScriptScissors-<version>-arm64.dmg` |
-| macOS Intel | `ShakesScriptScissors-<version>.dmg` |
+| macOS 13 or later, Apple Silicon (M1/M2/M3/M4) | `ShakesScriptScissors-<version>-arm64.dmg` |
+| macOS 13 or later, Intel | `ShakesScriptScissors-<version>.dmg` |
 | Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux | `ShakesScriptScissors-<version>.AppImage` |
 

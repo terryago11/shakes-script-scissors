@@ -28,8 +28,8 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 
 | Platform | File to download |
 |----------|-----------------|
-| macOS (Apple Silicon — M1/M2/M3/M4) | `ShakesScriptScissors-<version>-arm64.dmg` |
-| macOS (Intel) | `ShakesScriptScissors-<version>.dmg` |
+| macOS (Apple Silicon — M1/M2/M3/M4), 13 or later | `ShakesScriptScissors-<version>-arm64.dmg` |
+| macOS (Intel), 13 or later | `ShakesScriptScissors-<version>.dmg` |
 | Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux (**untested**) | `ShakesScriptScissors-<version>.AppImage` |
 

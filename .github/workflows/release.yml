@@ -71,8 +71,8 @@ jobs:
 
           | Platform | File |
           |----------|------|
-          | macOS — Apple Silicon (M1/M2/M3/M4) | \`ShakesScriptScissors-${VERSION}-arm64.dmg\` |
-          | macOS — Intel | \`ShakesScriptScissors-${VERSION}.dmg\` |
+          | macOS 13 or later — Apple Silicon (M1/M2/M3/M4) | \`ShakesScriptScissors-${VERSION}-arm64.dmg\` |
+          | macOS 13 or later — Intel | \`ShakesScriptScissors-${VERSION}.dmg\` |
           | Windows | \`ShakesScriptScissors-Setup-${VERSION}.exe\` |
           | Linux | \`ShakesScriptScissors-${VERSION}.AppImage\` |
 
