@@ -156,10 +156,10 @@ test("a reply that the source lacks is shown as missing, and a direction without
   const lost = allSpeeches(await loadPlay("AWW")).filter((speech) => speech.deliveryNote === "[…]");
   assert.deepEqual(lost.map(({ id, lines }) => [id, lines.length]), [["sp-1243", 0]]);
   const xml = await fetchPlayXml("Ham");
-  const changed = parseTei(xml.replace(/(xml:id="ftln-0062"[^>]*>[^,]*)/, "$1<stage></stage>"), "Ham");
+  const withEmpty = xml.replace("’Tis gone and", "’Tis gone <stage></stage>and");
   const line = (play: Play) => allSpeeches(play).flatMap((s) => s.lines).find(({ id }) => id === "ftln-0062");
-  assert.notEqual(xml.indexOf('xml:id="ftln-0062"'), -1);
-  assert.deepEqual(line(changed), line(await loadPlay("Ham")));
+  assert.notEqual(withEmpty, xml);
+  assert.deepEqual(line(parseTei(withEmpty, "Ham")), line(await loadPlay("Ham")));
 });
 
 test("a direction has both its brackets, and a space before them", opts, async () => {

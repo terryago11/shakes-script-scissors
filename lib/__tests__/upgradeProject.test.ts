@@ -466,6 +466,14 @@ test("a project saved by version 2 keeps its work on the words it was on", opts,
   assert.deepEqual([sung.lines[35], sung.lines[36], sung.lines[37]], [undefined, "hue;", uncut.lines[37]]);
   assert.deepEqual([sung.speakers[34], sung.speakers[37]], [uncut.speakers[34], "#Theseus_MND"]);
 
+  // Two splits in words that are still one line
+  const twice = { "sp-0034": { splitAtLineIndex: 0, splitAtWordOffset: 7 }, "sp-0034:s2": { splitAtLineIndex: 0, splitAtWordOffset: 6 } };
+  assert.deepEqual(openSecond("TNK", { speechSplits: twice }).speechSplits, twice);
+
+  // A part that was restored alone in a cut speech stays restored
+  const restored = whatIsLeft(ayl, openSecond("AYL", { cutMap: { "sp-1160": "cut", "sp-1160:sn8": "kept" } }), "sp-1160");
+  assert.deepEqual(Object.keys(restored.lines), ["1168", "1170"]);
+
   // What did not change stays as it was saved
   const { cutMap, speechSplits: kept } = openSecond("AYL", { cutMap: { "sp-0092": "cut" }, speechSplits: { "sp-0427": { splitAtLineIndex: 0, splitAtWordOffset: 0 } } });
   assert.deepEqual([cutMap, kept], [{ "sp-0092": "cut" }, { "sp-0427": { splitAtLineIndex: 0, splitAtWordOffset: 0 } }]);
@@ -519,6 +527,8 @@ test("a split after the last word of a line comes before the next line", opts, a
   }));
   const { speakers } = whatIsLeft(await loadPlay("Ham"), cut, "sp-3148");
   assert.deepEqual([speakers[3148], speakers[3149], speakers[3150]], ["#Horatio_Ham", "#Laertes_Ham", "#Laertes_Ham"]);
+  const ado = open("Ado", makeCut({ speechSplits: { "sp-0567": { splitAtLineIndex: 4, splitAtWordOffset: 26 } } }));
+  assert.deepEqual(ado.speechSplits, { "sp-0567": { splitAtLineIndex: 5 } });
 });
 
 test("the part after a direction in a speech that version 1 showed as cut stays cut", opts, async () => {
