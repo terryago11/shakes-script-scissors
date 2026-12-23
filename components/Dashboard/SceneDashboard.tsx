@@ -13,7 +13,7 @@ import { DEFAULT_WPM } from "@/lib/cuts/onStage";
 import { buildSubScenes, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { buildSceneEntries, parseSubSceneId, type EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView } from "@/lib/cuts/scriptView";
-import { computeActorTime, computeStageTime, findMissingEntrances, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, computeStageTime, findMissingDirections, type MissingDirections as Missing, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { useProject } from "@/lib/project/ProjectStore";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { useMetric } from "@/lib/ui/MetricContext";
@@ -23,7 +23,7 @@ import PresenceChart from "./PresenceChart";
 import SceneList from "./SceneList";
 import RehearsalGroupings from "./RehearsalGroupings";
 import IntegrityChecks, { PropsTab } from "./IntegrityChecks";
-import MissingEntrances from "./MissingEntrances";
+import MissingDirections from "./MissingDirections";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 
 export interface SongDanceItem {
@@ -40,8 +40,8 @@ export interface ActorSceneTotals {
   words: number;
   minutes: number;
   originalMinutes: number;
-  /** One of them speaks there but no entrance brings them on, so the time is too short */
-  isMissingEntrance?: boolean;
+  /** One of them has no written entrance or exit there, so part of the time is assumed */
+  isAssumed?: boolean;
 }
 
 interface Props {
@@ -96,7 +96,7 @@ function buildActorSceneMatrix(
   byUnit: LineCounts["byUnit"],
   columnEntries: EffectiveSceneEntry[],
   stageTime: StageTimeResult,
-  missingEntrances: Map<string, Set<string>>,
+  missingDirections: Map<string, Missing>,
   actors: Actor[],
   assignments: ActorAssignment[],
 ): Map<string, Map<string, ActorSceneTotals>> {
@@ -128,8 +128,8 @@ function buildActorSceneMatrix(
       cell.originalMinutes += scene.originalMinutes;
     }
   }
-  for (const [sceneId, charIds] of missingEntrances) {
-    for (const actorId of actorsOf(charIds)) ensureCell(actorId, sceneId).isMissingEntrance = true;
+  for (const [sceneId, { entrance, exit }] of missingDirections) {
+    for (const actorId of actorsOf([...entrance, ...exit])) ensureCell(actorId, sceneId).isAssumed = true;
   }
   return matrix;
 }
@@ -204,9 +204,9 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   }
   const stageTime = computeStageTime(play, activeCut, project.settings);
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
-  const missingEntrances = findMissingEntrances(play, activeCut);
-  const charsMissingEntrance = new Set([...missingEntrances.values()].flatMap((charIds) => [...charIds]));
-  const actorSceneMatrix = buildActorSceneMatrix(lineCounts.byUnit, columnEntries, stageTime, missingEntrances, project.actors, project.assignments);
+  const missingDirections = findMissingDirections(play, activeCut);
+  const missingCount = [...missingDirections.values()].reduce((sum, { entrance, exit }) => sum + entrance.length + exit.length, 0);
+  const actorSceneMatrix = buildActorSceneMatrix(lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments);
 
   // Scene totals — include virtual sub-scene IDs when subdivided
   const sceneTimings = new Map<string, number>();
@@ -276,7 +276,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const pauseTotal = stageTime.pauseMinutes;
   const hasCuts = stageTime.totalMinutes - pauseTotal < stageTime.originalTotalMinutes - 0.01;
 
-  const integrityWarningCount = stageTime.warnings.length + charsMissingEntrance.size;
+  const integrityWarningCount = stageTime.warnings.length + missingCount;
 
   const tabs: Array<{ key: Tab; label: string }> = [
     { key: "scenes", label: "Scenes & Pauses" },
@@ -365,13 +365,13 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         </div>
       </div>
 
-      {metric === "time" && charsMissingEntrance.size > 0 && (tab === "scenes" || tab === "matrix" || (tab === "chart" && chartMode === "bar") || tab === "rehearsal") && (
+      {metric === "time" && missingCount > 0 && (tab === "scenes" || tab === "matrix" || (tab === "chart" && chartMode === "bar") || tab === "rehearsal") && (
         <details className="mb-6 px-3 py-2 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-xs text-amber-800 dark:text-amber-200">
           <summary className="cursor-pointer font-medium">
-            ⚠ {charsMissingEntrance.size} character{charsMissingEntrance.size !== 1 ? "s speak" : " speaks"} in scenes
-            that have no entrance for them, so their time is too short. See who, and how to fix it.
+            ⚠ {missingCount} missing entrance{missingCount !== 1 ? "s or exits" : " or exit"}, so part of the time on stage
+            is assumed. See who and where, and how to add them.
           </summary>
-          <MissingEntrances play={play} missingEntrances={missingEntrances} characterAliases={activeCut.characterAliases} />
+          <MissingDirections play={play} missing={missingDirections} characterAliases={activeCut.characterAliases} />
         </details>
       )}
 
@@ -421,7 +421,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           assignments={project.assignments}
           cellMatrix={cellMatrix}
           stageTimeByChar={stageTime.byCharacter}
-          missingEntrances={missingEntrances}
+          missingDirections={missingDirections}
           pauses={activeCut.pauses}
           metric={metric}
           cutSceneIds={cutSceneIds}
@@ -466,7 +466,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
               assignments={project.assignments}
               cellMatrix={cellMatrix}
               stageTimeByChar={stageTime.byCharacter}
-              missingEntrances={missingEntrances}
+              missingDirections={missingDirections}
               pauses={activeCut.pauses}
               metric={metric}
               cutSceneIds={cutSceneIds}
@@ -528,7 +528,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           play={play}
           activeCut={activeCut}
           stageTime={stageTime}
-          missingEntrances={missingEntrances}
+          missingDirections={missingDirections}
           fullyCut={fullyCutCharacters(play, activeCut, lineCounts.byCharacter)}
           characterAliases={activeCut.characterAliases}
           onToggleMarkedForRemoval={(characterId) =>

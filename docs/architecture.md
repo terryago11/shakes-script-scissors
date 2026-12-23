@@ -41,8 +41,8 @@ components/
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals; Table/Chart
     PresenceChart.tsx       ← Tableau-style presence chart; play-level FTLN swimlane + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side-by-side)
-    MissingEntrances.tsx    ← notice about characters who speak without an entrance
-    IntegrityChecks.tsx     ← no-exit/missing-entrance/presence-only/few-lines warning cards; Removed/Flagged Characters section; Name Diagnostics table
+    MissingDirections.tsx   ← notice: who has no written entrance or exit in which scene
+    IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters; Removed/Flagged Characters section; Name Diagnostics table
 ```
 
 ## Saving (`lib/project/projectStorage.ts`)
@@ -93,13 +93,13 @@ What that means in practice:
 - The rules apply to the script after the cut. If a speaker's entrance is cut, they are on from the start. A silent character whose entrance is cut is not there, unless an exit of theirs is left.
 - The original time follows the same rules in the uncut text, without the director's edits.
 
-`findMissingEntrances` lists who is assumed to be there from the start. If one of them should come on later, the director adds them to a direction, and rule 1 applies. `speakersOffStage` lists who speaks from off stage.
+**Rules 2 and 3 are assumptions, so the app always warns about them.** A missing direction may be one the director wants to add. `findMissingDirections` lists them scene by scene; the Dashboard, its Integrity tab and the Casting page show the list, and times that rest on an assumption carry a ⚠. Once the director adds a direction, rule 1 applies and the warning goes. `speakersOffStage` lists who speaks from off stage.
 
 - Time accumulates for **all characters on stage** per speech, not just the speaker
 - Adding a character to an SD → their cut stage time increases; original unchanged
 - Removing → cut stage time decreases; original unchanged
 
-`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"no-exit"|"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
+`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
 
 ## Count Audit Harness (`scripts/audit-counts.ts`)
 
@@ -171,7 +171,7 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 **Tab 3 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (consecutive scenes sharing ≥1 actor, multi-scene only).
 
-**Tab 4 — Integrity** (`IntegrityChecks.tsx`): Cards for a missing entrance or exit with expandable scene lists and `~l.N` locations. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
+**Tab 4 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only and nearly cut characters. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
 
 ## Speech Reassignment
 

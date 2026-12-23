@@ -13,6 +13,7 @@ import { buildSceneView } from "@/lib/cuts/scriptView";
 import Dialog from "@/components/Dialog";
 import PauseRow from "./PauseRow";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { ASSUMED_TIME } from "./MissingDirections";
 
 interface SplitPreview {
   afterUnitId: string;
@@ -397,7 +398,7 @@ export default function SceneList({
         // Actor presence strip: actors who are on stage or speak in this scene
         const actorPresence = actors.filter((a) => {
           const cell = actorSceneMatrix.get(a.id)?.get(sceneId);
-          return cell && (cell.minutes > 0 || cell.originalMinutes > 0 || cell.isMissingEntrance);
+          return cell && (cell.minutes > 0 || cell.originalMinutes > 0 || cell.lines > 0);
         });
 
         const isDragOver = dropTarget?.sceneId === sceneId;
@@ -650,14 +651,14 @@ export default function SceneList({
                           backgroundColor: actor.color + "18",
                           color: actor.color,
                         }}
-                        title={`${actor.name}: ${cell ? formatMinutesSeconds(cell.minutes) : "0"} on stage${cell?.isMissingEntrance ? ". Speaks here with no entrance, so this time is too short" : ""}`}
+                        title={`${actor.name}: ${cell ? formatMinutesSeconds(cell.minutes) : "0"} on stage${cell?.isAssumed ? `, ${ASSUMED_TIME}` : ""}`}
                       >
                         <span
                           className="w-1.5 h-1.5 rounded-full shrink-0"
                           style={{ backgroundColor: actor.color }}
                         />
                         <span className="text-stone-600" style={{ color: actor.color + "cc" }}>
-                          {actor.name}{cell?.isMissingEntrance && " ⚠"}
+                          {actor.name}{cell?.isAssumed && " ⚠"}
                         </span>
                       </div>
                     );

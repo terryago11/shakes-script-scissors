@@ -78,9 +78,9 @@ Both updates should be done together.
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names, "cont.", line numbers, songs, dividers. Used by the editor and every script export. `pairViews` lines up two cuts for side by side |
 | `lib/cuts/editCut.ts` | Every edit to a cut as a pure `(cut, …) => cut` function. Returns the same object when nothing changes, so the store adds no undo step |
 | `lib/cuts/scriptIndex.ts` | `buildSearchIndex` (Find) and `buildEditIndex` (edit navigation), both built from the scene view |
-| `lib/cuts/onStage.ts` | `StageTracker` and `stageMovements` — who is on stage, from entrances and exits only; `speakersOffStage` lists people who speak without an entrance |
+| `lib/cuts/onStage.ts` | `StageTracker` and `stageMovements` — who is on stage: entrances and exits decide; no entrance in a scene means on from its start, no exit means on until its end (rules in `docs/architecture.md`, "Stage Time Engine"). `speakersOffStage` lists people who speak from off stage |
 | `lib/cuts/CutEngine.ts` | Pure fn: `(Play, Cut, assignments, actors)` → `LineCounts` + filtered units |
-| `lib/cuts/StageTimeEngine.ts` | `computeStageTime` — on-stage time for each character from entrance/exit SDs, running time for each scene and part (`byScene`), warnings. Also `findMissingEntrances` (who speaks in a scene without an entrance), `computePairwiseSharedMinutes` (shared time, for doubling), `computeOnStageByScene` (On Stage sidebar) |
+| `lib/cuts/StageTimeEngine.ts` | `computeStageTime` — on-stage time for each character, running time for each scene and part (`byScene`), warnings. Also `computeActorTime` (on-stage time for each actor, each moment once), `findMissingDirections` (who has no written entrance or exit in a scene; always warn about these), `computePairwiseSharedMinutes` (shared time, for doubling), `computeOnStageByScene` (On Stage sidebar) |
 | `lib/cuts/CueScriptBuilder.ts` | Builds per-actor cue scripts from cut play |
 | `lib/cuts/CastingUtils.ts` | `computeDoublingLimits` — why two characters should not share an actor; `suggestMinimumCast` → `SuggestResult` (graph colouring, then merging or splitting to reach `desiredActorCount`); `sameNamePairs`; `fullyCutCharacters` |
 | `lib/cuts/SceneSubdivisionUtils.ts` | Scenes divided into parts: `buildSceneEntries`, `addSceneSplit`, `removeSceneSplit`, `findUnitAtLine`, `PART_LABELS` |
@@ -96,7 +96,7 @@ Both updates should be done together.
 | `lib/ui/usePlay.ts` | `usePlay`, `fetchPlay`, `fetchJson` — the one way for pages to call the app's API; an expired login goes to `/login` |
 | `components/Dialog.tsx` | Base for every modal dialog (Escape, Tab, focus). Mark the first field with `data-autofocus`; React's `autoFocus` does nothing in it |
 | `components/UnsavedNotice.tsx` | Shown on every page while the last edits could not be saved |
-| `components/Dashboard/MissingEntrances.tsx` | The notice about characters who speak without an entrance |
+| `components/Dashboard/MissingDirections.tsx` | The warning about missing entrances and exits, scene by scene |
 | `lib/import/DocxHighlightExtractor.ts` | Reads the text and highlighting of a `.docx` |
 | `lib/import/alignWords.ts` | Pairs a document's words with the play's. It needs no headings |
 | `lib/import/WordCutParser.ts` | Turns what is highlighted into cuts and lists what it could not find |

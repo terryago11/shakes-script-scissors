@@ -8,7 +8,7 @@ import { scanProps } from "@/lib/cuts/PropsEngine";
 import { buildRehearsalBlocks, buildSubScenes, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { addSceneSplit, buildSceneEntries, findUnitAtLine, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
-import { computeOnStageByScene, computeStageTime, findMissingEntrances } from "@/lib/cuts/StageTimeEngine";
+import { computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 const settings = { wordsPerMinute: 100 };
@@ -70,16 +70,17 @@ test("scene times add up to the running time, with dances and divided scenes", (
   assert.equal(computeOnStageByScene(play, cut).get("1.1")!.size, 4, "the panel still knows the scene when it is divided");
 });
 
-test("speakers with no entrance are named, scene by scene; voices from off stage are not", () => {
+test("missing entrances and exits are reported for each scene, although the time is assumed", () => {
   const forgotten = makePlay([[
-    [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 5)],
-    [makeSpeech("s2", "A", 5), makeSpeech("s3", "B", 5), makeDirection("in2", "entrance", ["B"]), makeSpeech("s4", "B", 5)],
+    [makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 5), makeDirection("out", "exit", ["A", "B"])],
+    [makeSpeech("s2", "A", 5), makeSpeech("s3", "B", 5), makeDirection("in2", "entrance", ["B"]), makeSpeech("s4", "B", 5), makeDirection("out2", "exit", ["A"])],
   ]]);
-  const missing = (cut: Cut) => [...findMissingEntrances(forgotten, cut)].map(([id, chars]) => [id, ...chars]);
-  assert.deepEqual(missing(makeCut()), [["1.2", "A"]]);
-  assert.deepEqual(missing(makeCut({ sceneSubdivisions: { "1.2": [{ id: "x", afterUnitId: "s2" }] } })), [["1.2", "A"]]);
-  assert.deepEqual(missing(makeCut({ cutMap: { s2: "cut" } })), []);
-  assert.deepEqual(missing(makeCut({ stageDirectionEdits: { in2: ["A", "B"] }, cutMap: { s2: "cut" } })), []);
+  const missing = (cut = {}) => [...findMissingDirections(forgotten, makeCut(cut))].map(([id, { entrance, exit }]) => `${id} entrance ${entrance} exit ${exit}`);
+  assert.deepEqual(missing(), ["1.2 entrance A exit B"], "B calls out before coming on, and leaves the first scene but not the second");
+  assert.deepEqual(missing({ sceneSubdivisions: { "1.2": [{ id: "x", afterUnitId: "s2" }] } }), ["1.2 entrance A exit B"]);
+  assert.deepEqual(missing({ stageDirectionEdits: { in2: ["A", "B"], out2: ["A", "B"] } }), [], "the director has added them");
+  assert.deepEqual(missing({ cutMap: { out: "cut" } }), ["1.1 entrance  exit A,B", "1.2 entrance A exit B"], "a cut exit is a missing one");
+  assert.deepEqual(missing({ cutMap: { s2: "cut", s3: "cut", in2: "cut", s4: "cut", out2: "cut" } }), []);
 });
 
 test("rehearsal parts call everyone on stage or speaking, and nobody who was cut", () => {
@@ -141,7 +142,7 @@ test("a character's remaining speeches follow reassignment and line-by-line cuts
   assert.equal(activity.get("D")!.speeches, 1, "D lost one and was given another");
   assert.equal(activity.get("B")!.speeches, 1);
   assert.deepEqual(activity.get("B")!.directions.map((d) => d.type), ["entrance"]);
-  assert.deepEqual(activity.get("A")!.speaksIn.map((s) => s.actTitle), ["Act 2"]);
+  assert.equal(activity.get("A")!.speeches, 1);
 });
 
 test("the props list follows the cut, added directions and the script's line numbers", () => {

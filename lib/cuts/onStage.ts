@@ -94,11 +94,6 @@ function withoutEntrance(scene: ResolvedUnit[], version: Version) {
   return { assumed, membersOf };
 }
 
-/** Who counts as on stage from the start of a scene because no entrance brings them on. */
-export function assumedOnStage(scene: ResolvedUnit[]): Set<string> {
-  return withoutEntrance(scene, "cut").assumed;
-}
-
 /** Minutes a unit adds to the cut's running time: its words, plus any time added for song or dance. */
 export function cutMinutes(resolved: ResolvedUnit, cut: Cut, wpm: number): number {
   if (resolved.status === "cut") return 0;

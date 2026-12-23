@@ -6,7 +6,9 @@ import type { Actor, ActorAssignment } from "@/types/project";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
+import type { MissingDirections as Missing } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { ASSUMED_TIME } from "./MissingDirections";
 
 export interface CharSceneData {
   linesOrig: number;
@@ -27,8 +29,8 @@ interface Props {
   cellMatrix: Map<string, Map<string, CharSceneData>>;
   /** Per-character stage-time data (for Time metric) */
   stageTimeByChar: Record<string, CharacterStageTime>;
-  /** Real scene ID → characters who speak there with no stage time, for want of an entrance */
-  missingEntrances: Map<string, Set<string>>;
+  /** By real scene ID */
+  missingDirections: Map<string, Missing>;
   pauses?: Record<string, { name: string; minutes: number }>;
   metric: "lines" | "words" | "time";
   /** Scene IDs where all speeches are cut (dim these rows) */
@@ -58,7 +60,7 @@ export default function DashboardMatrix({
   assignments,
   cellMatrix,
   stageTimeByChar,
-  missingEntrances,
+  missingDirections,
   pauses,
   metric,
   cutSceneIds,
@@ -133,13 +135,13 @@ export default function DashboardMatrix({
     return charId ? resolveCharacterName(charId, characterAliases, characters) : "Unattributed";
   }
 
-  function isMissingEntrance(charId: string, sceneId: string): boolean {
-    return Boolean(missingEntrances.get(columnEntryMap.get(sceneId)?.realSceneId ?? sceneId)?.has(charId)) &&
-      (cellMatrix.get(charId)?.get(sceneId)?.linesAfterCut ?? 0) > 0;
+  function isAssumed(charId: string, sceneId: string): boolean {
+    const missing = missingDirections.get(columnEntryMap.get(sceneId)?.realSceneId ?? sceneId);
+    return metric === "time" && Boolean(missing?.entrance.includes(charId) || missing?.exit.includes(charId));
   }
 
   function charHasPresence(charId: string, sceneId: string): boolean {
-    return getCellValue(charId, sceneId) > 0 || (metric === "time" && isMissingEntrance(charId, sceneId));
+    return getCellValue(charId, sceneId) > 0;
   }
 
   function getCellValue(charId: string, sceneId: string): number {
@@ -526,7 +528,7 @@ export default function DashboardMatrix({
                           }`}
                           title={
                             present
-                              ? `${nameOf(charId)}: ${display}${metric === "time" ? " on stage" : ` ${metric}`}`
+                              ? `${nameOf(charId)}: ${display}${metric === "time" ? " on stage" : ` ${metric}`}${isAssumed(charId, sceneId) ? `, ${ASSUMED_TIME}` : ""}`
                               : undefined
                           }
                         >
@@ -538,14 +540,7 @@ export default function DashboardMatrix({
                                 color: actor ? actor.color : "#78716c",
                               }}
                             >
-                              {display}
-                            </span>
-                          ) : metric === "time" && isMissingEntrance(charId, sceneId) ? (
-                            <span
-                              className="text-xs text-amber-500 dark:text-amber-400"
-                              title={`${nameOf(charId)} speaks here, but no entrance brings them on, so no time is counted`}
-                            >
-                              ⚠
+                              {display}{isAssumed(charId, sceneId) && " ⚠"}
                             </span>
                           ) : (
                             <span className="text-stone-200 dark:text-stone-700 text-xs">·</span>

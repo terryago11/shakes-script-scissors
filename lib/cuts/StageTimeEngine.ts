@@ -2,7 +2,7 @@ import type { Play, StageDirection, ScriptUnit } from "@/types/play";
 import type { ActorAssignment, Cut, ProjectSettings } from "@/types/project";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
 import { isResolvedSpeech, resolveScene } from "./sceneUnits";
-import { assumedOnStage, cutMinutes, DEFAULT_WPM, lineSongMinutes, StageTracker } from "./onStage";
+import { cutMinutes, DEFAULT_WPM, lineSongMinutes, StageTracker } from "./onStage";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 
 export interface SceneStageTime {
@@ -51,7 +51,7 @@ export interface StageTimeResult {
   /** Characters who come on but never exit, never speak, or speak very little */
   warnings: Array<{
     characterId: string;
-    type: "no-exit" | "entrance-only" | "few-lines";
+    type: "entrance-only" | "few-lines";
     lineCount?: number;
   }>;
 }
@@ -223,12 +223,6 @@ export function computeStageTime(
   }
 
   const warnings: StageTimeResult["warnings"] = [];
-  for (const charId of speakingKeptChars) {
-    if (enteredAnywhereChars.has(charId) && !exitedAnywhereChars.has(charId)) {
-      warnings.push({ characterId: charId, type: "no-exit" });
-    }
-  }
-
   // Presence-only: appear in kept SDs but have no kept speeches
   const sdChars = new Set([...enteredAnywhereChars, ...exitedAnywhereChars]);
   for (const charId of sdChars) {
@@ -266,12 +260,24 @@ export function computeActorTime(stageTime: StageTimeResult, assignments: ActorA
   return timeOnStage(stageTime.moments, (charId) => actorOf.get(charId));
 }
 
-/** Who counts as on stage from the start of a scene because no entrance brings them on, by scene id. */
-export function findMissingEntrances(play: Play, cut: Cut): Map<string, Set<string>> {
-  const scenes = play.acts.flatMap((act) => act.scenes);
-  return new Map(scenes
-    .map((scene) => [scene.id, assumedOnStage(resolveScene(scene, cut, play.castList))] as const)
-    .filter(([, characters]) => characters.size > 0));
+/** Who has no written entrance or exit in a scene, so that they count as there from its start or until its end */
+export interface MissingDirections {
+  entrance: string[];
+  exit: string[];
+}
+
+/** By scene id. Each is an assumption the director should check, and perhaps settle by adding a direction. */
+export function findMissingDirections(play: Play, cut: Cut): Map<string, MissingDirections> {
+  const result = new Map<string, MissingDirections>();
+  for (const scene of play.acts.flatMap((act) => act.scenes)) {
+    const units = resolveScene(scene, cut, play.castList);
+    const stage = new StageTracker(units);
+    const entrance = [...stage.onStage];
+    units.forEach((resolved) => stage.step(resolved));
+    const exit = [...stage.onStage];
+    if (entrance.length + exit.length > 0) result.set(scene.id, { entrance, exit });
+  }
+  return result;
 }
 
 /**

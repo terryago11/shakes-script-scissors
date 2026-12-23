@@ -8,8 +8,6 @@ export interface DirectionMention {
   sceneTitle: string;
   text: string;
   type: "entrance" | "exit" | "other";
-  /** The number the script shows beside the last line before it */
-  approxLine: number;
 }
 
 export interface CharacterActivity {
@@ -17,8 +15,6 @@ export interface CharacterActivity {
   speaksInOriginal: boolean;
   /** Speeches they still have. A speech that inline directions divide counts once. */
   speeches: number;
-  /** Scenes they still speak in */
-  speaksIn: Array<{ actTitle: string; sceneTitle: string }>;
   /** Kept stage directions that name them */
   directions: DirectionMention[];
 }
@@ -27,7 +23,7 @@ export interface CharacterActivity {
 export function characterActivity(play: Play, cut: Cut): Map<string, CharacterActivity> {
   const result = new Map<string, CharacterActivity>();
   const of = (charId: string) => {
-    if (!result.has(charId)) result.set(charId, { speaksInOriginal: false, speeches: 0, speaksIn: [], directions: [] });
+    if (!result.has(charId)) result.set(charId, { speaksInOriginal: false, speeches: 0, directions: [] });
     return result.get(charId)!;
   };
 
@@ -35,12 +31,10 @@ export function characterActivity(play: Play, cut: Cut): Map<string, CharacterAc
     for (const scene of act.scenes) {
       const place = { actTitle: act.title, sceneTitle: scene.title };
       const speechesByChar = new Map<string, Set<string>>();
-      let approxLine = 0;
 
       for (const item of buildSceneView(scene, cut, play.castList)) {
         if (item.type === "divider") continue;
         if (item.type === "speech") {
-          approxLine = item.lines.at(-1)?.originalNumber ?? approxLine;
           const { resolved } = item;
           if (!resolved.isInsertion) resolved.originalSpeakers.forEach((id) => { of(id).speaksInOriginal = true; });
           if (resolved.status === "cut") continue;
@@ -52,13 +46,12 @@ export function characterActivity(play: Play, cut: Cut): Map<string, CharacterAc
         } else if (item.resolved.status === "kept") {
           const { stageType } = item.resolved.unit;
           const type = stageType === "entrance" || stageType === "exit" ? stageType : "other";
-          for (const charId of item.resolved.characters) of(charId).directions.push({ ...place, text: item.text.trim(), type, approxLine });
+          for (const charId of item.resolved.characters) of(charId).directions.push({ ...place, text: item.text.trim(), type });
         }
       }
 
       for (const [charId, speeches] of speechesByChar) {
         of(charId).speeches += speeches.size;
-        of(charId).speaksIn.push(place);
       }
     }
   }

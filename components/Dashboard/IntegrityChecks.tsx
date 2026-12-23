@@ -22,113 +22,18 @@ function RemnantSdList({ remnantSds }: { remnantSds: DirectionMention[] }) {
 }
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
-import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import type { MissingDirections as Missing, StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { characterIdToName } from "@/lib/folger/TeiParser";
 import { scanProps } from "@/lib/cuts/PropsEngine";
 import type { PropReference } from "@/lib/cuts/PropsEngine";
 import { characterActivity, type CharacterActivity, type DirectionMention } from "@/lib/cuts/characterActivity";
-import MissingEntrances from "./MissingEntrances";
-
-interface CharDetail {
-  characterId: string;
-  charName: string;
-  /** Acts/scenes where this character has kept speeches */
-  appearances: CharacterActivity["speaksIn"];
-  entrances: DirectionMention[];
-}
+import MissingDirections from "./MissingDirections";
 
 interface SimpleCharDetail {
   characterId: string;
   charName: string;
   lineCount?: number;
-}
-
-function WarningSection({
-  title,
-  description,
-  chars,
-}: {
-  title: string;
-  description: string;
-  chars: CharDetail[];
-}) {
-  const [expandedChars, setExpandedChars] = useState<Set<string>>(new Set());
-
-  function toggleChar(charId: string) {
-    setExpandedChars((prev) => {
-      const next = new Set(prev);
-      if (next.has(charId)) next.delete(charId);
-      else next.add(charId);
-      return next;
-    });
-  }
-
-  if (chars.length === 0) return null;
-
-  return (
-    <div className="min-w-0">
-      <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1">
-        {title}
-      </h2>
-      <p className="text-xs text-stone-400 dark:text-stone-400 mb-3">{description}</p>
-      <div className="space-y-2">
-        {chars.map(({ characterId, charName, appearances, entrances }) => {
-          const isExpanded = expandedChars.has(characterId);
-          return (
-            <div
-              key={characterId}
-              className="rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-xs overflow-hidden"
-            >
-              <button
-                onClick={() => toggleChar(characterId)}
-                className="w-full flex items-center gap-2 px-3 py-2 text-left text-amber-800 dark:text-amber-200 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
-              >
-                <span className="text-amber-500 shrink-0">⚠</span>
-                <span className="flex-1 min-w-0 truncate">{charName}</span>
-                <span className="text-amber-400 dark:text-amber-500 shrink-0 font-normal">
-                  {appearances.length}sc
-                </span>
-                <span className="text-amber-400 dark:text-amber-500 shrink-0 ml-1">{isExpanded ? "▲" : "▼"}</span>
-              </button>
-              {isExpanded && (
-                <div className="border-t border-amber-200 dark:border-amber-800 px-3 py-2 space-y-2">
-                  {/* Scenes where character speaks */}
-                  <div>
-                    <div className="text-amber-500 dark:text-amber-400 font-medium mb-1">Speaks in</div>
-                    <div className="space-y-0.5">
-                      {appearances.map(({ actTitle, sceneTitle }, i) => (
-                        <div key={i} className="flex gap-1.5 text-amber-700 dark:text-amber-300">
-                          <span className="text-amber-400 dark:text-amber-500 shrink-0">{actTitle}</span>
-                          <span className="text-amber-300 dark:text-amber-600">›</span>
-                          <span>{sceneTitle}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-amber-500 dark:text-amber-400 font-medium mb-1">Known entrances</div>
-                    <div className="space-y-0.5">
-                      {entrances.map(({ actTitle, sceneTitle, approxLine }, i) => (
-                        <div key={i} className="flex gap-1.5 text-amber-700 dark:text-amber-300">
-                          <span className="text-amber-400 dark:text-amber-500 shrink-0">{actTitle}</span>
-                          <span className="text-amber-300 dark:text-amber-600">›</span>
-                          <span className="flex-1">{sceneTitle}</span>
-                          {approxLine > 0 && (
-                            <span className="text-amber-400 dark:text-amber-500 shrink-0 tabular-nums">~l.{approxLine}</span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 // Pronouns and collective words used in SDs to refer to characters
@@ -295,23 +200,21 @@ function NearCutSection({
 }
 
 function EntranceExitSection({
-  noExitChars,
-  missingEntrances,
+  missingDirections,
   presenceOnlyChars,
   fewLinesChars,
   play,
   characterAliases,
 }: {
-  noExitChars: CharDetail[];
-  missingEntrances: Map<string, Set<string>>;
+  missingDirections: Map<string, Missing>;
   presenceOnlyChars: SimpleCharDetail[];
   fewLinesChars: SimpleCharDetail[];
   play: Play;
   characterAliases?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
-  const noEntranceCount = new Set([...missingEntrances.values()].flatMap((charIds) => [...charIds])).size;
-  const issueCount = noExitChars.length + noEntranceCount + presenceOnlyChars.length + fewLinesChars.length;
+  const missingCount = [...missingDirections.values()].reduce((sum, { entrance, exit }) => sum + entrance.length + exit.length, 0);
+  const issueCount = missingCount + presenceOnlyChars.length + fewLinesChars.length;
   const hasIssues = issueCount > 0;
 
   return (
@@ -334,21 +237,12 @@ function EntranceExitSection({
         <div className="mt-3">
           {hasIssues ? (
             <div className="space-y-6">
-              {(noExitChars.length > 0 || noEntranceCount > 0) && (
-                <div className="grid grid-cols-2 gap-8">
-                  <WarningSection
-                    title="Missing Exit Stage Directions"
-                    description="These characters come on but never exit. Each is counted as on stage until the scene ends — add an exit where they leave earlier."
-                    chars={noExitChars}
-                  />
-                  {noEntranceCount > 0 && (
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1">
-                        Missing Entrance Stage Directions
-                      </h2>
-                      <MissingEntrances play={play} missingEntrances={missingEntrances} characterAliases={characterAliases} />
-                    </div>
-                  )}
+              {missingCount > 0 && (
+                <div>
+                  <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1">
+                    Missing Entrances and Exits
+                  </h2>
+                  <MissingDirections play={play} missing={missingDirections} characterAliases={characterAliases} />
                 </div>
               )}
               {(presenceOnlyChars.length > 0 || fewLinesChars.length > 0) && (
@@ -862,26 +756,17 @@ interface Props {
   activeCut: Cut;
   stageTime: StageTimeResult;
   /** Scene ID → characters who speak there with no stage time */
-  missingEntrances: Map<string, Set<string>>;
+  missingDirections: Map<string, Missing>;
   /** Characters with nothing left to do in the cut */
   fullyCut: Set<string>;
   characterAliases?: Record<string, string>;
   onToggleMarkedForRemoval?: (characterId: string) => void;
 }
 
-export default function IntegrityChecks({ play, activeCut, stageTime, missingEntrances, fullyCut, characterAliases, onToggleMarkedForRemoval }: Props) {
+export default function IntegrityChecks({ play, activeCut, stageTime, missingDirections, fullyCut, characterAliases, onToggleMarkedForRemoval }: Props) {
   const activity = characterActivity(play, activeCut);
   const nameOf = (charId: string) => resolveCharacterName(charId, characterAliases, play.castList);
   const movements = (charId: string) => activity.get(charId)?.directions.filter((d) => d.type !== "other") ?? [];
-
-  const noExitChars: CharDetail[] = stageTime.warnings
-    .filter((w) => w.type === "no-exit")
-    .map(({ characterId }) => ({
-      characterId,
-      charName: nameOf(characterId),
-      appearances: activity.get(characterId)?.speaksIn ?? [],
-      entrances: movements(characterId),
-    }));
 
   const presenceOnlyChars: SimpleCharDetail[] = stageTime.warnings
     .filter((w) => w.type === "entrance-only")
@@ -914,8 +799,7 @@ export default function IntegrityChecks({ play, activeCut, stageTime, missingEnt
   return (
     <div>
       <EntranceExitSection
-        noExitChars={noExitChars}
-        missingEntrances={missingEntrances}
+        missingDirections={missingDirections}
         presenceOnlyChars={presenceOnlyChars}
         fewLinesChars={fewLinesChars}
         play={play}

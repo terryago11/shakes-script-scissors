@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeDoublingLimits } from "@/lib/cuts/CastingUtils";
-import { computeActorTime, computeOnStageByScene, computeStageTime, findMissingEntrances } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 // The rules these tests hold the engine to are in docs/architecture.md, "Stage Time Engine".
@@ -145,7 +145,7 @@ test("counts use the words that are left, and credit every speaker of a shared s
 test("Brutus and Cassius are on stage for all of Julius Caesar 4.3, until the director says otherwise", { skip: skipWithoutTexts }, async () => {
   const caesar = await loadPlay("JC");
   const scene = caesar.acts[3].scenes[2];
-  const assumed = (cut = makeCut()) => [...findMissingEntrances(caesar, cut).get(scene.id) ?? []].sort();
+  const assumed = (cut = makeCut()) => [...findMissingDirections(caesar, cut).get(scene.id)?.entrance ?? []].sort();
   assert.deepEqual(assumed(), ["#Brutus_JC", "#Cassius_JC"]);
   const { byCharacter, byScene } = computeStageTime(caesar, makeCut());
   const brutus = byCharacter["#Brutus_JC"].scenes.find((s) => s.sceneId === scene.id)!;
