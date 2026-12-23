@@ -4,7 +4,7 @@ import { computeDoublingLimits, fullyCutCharacters, suggestMinimumCast, type Dou
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
 import { computePairwiseSharedMinutes, getSharedMinutes } from "@/lib/cuts/StageTimeEngine";
-import { newActors } from "@/lib/project/castOptions";
+import { newActors, partsOf as partsOfThose } from "@/lib/project/castOptions";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { reducer } from "@/lib/project/ProjectStore";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
@@ -321,6 +321,34 @@ test("a draft that still uses an actor another tab removed is saved without thos
     { type: "UPDATE_CAST_OPTION", optionId: "default", changes: { assignments } }, { type: "APPLY_CAST_OPTION", optionId: "default" });
   assert.deepEqual(partsOf(project.assignments), { Romeo: "ann" });
   assert.deepEqual(optionParts(project), { Default: { Romeo: "ann" }, New: { Romeo: "ann" } });
+});
+
+test("while no actor is gone, a draft keeps the very list of parts it has, so that an open suggestion still fits it", () => {
+  const { actors, assignments } = makeProject();
+  assert.equal(partsOfThose(actors, assignments), assignments);
+});
+
+test("a change to the pairs, the name or the removal flags in another tab leaves Undo alone", () => {
+  const cuts = [makeCut({ id: "one" }), makeCut({ id: "two" })];
+  const project = makeProject({ cuts, activeCutId: "one" });
+  const start = { project, activeCutId: "one", undoStack: [cuts[0]], redoStack: [] };
+  const undoSteps = (change: Partial<Cut>) =>
+    reducer(start, { type: "SYNC", project: { ...project, cuts: [{ ...cuts[0], ...change }, cuts[1]] } }).undoStack.length;
+  assert.equal(undoSteps({ characterLinks: [["A", "B"]], name: "New name", markedForRemoval: ["A"] }), 1);
+  assert.equal(undoSteps({ cutMap: { u1: "cut" } }), 0, "undo would take back what the other tab did");
+});
+
+test("choosing the option of the cast again keeps the pairs that version 1 did not copy to it", () => {
+  const open = (saved: Array<[string, string]>, pairs: Array<[string, string]>) => {
+    const option = { id: "old", name: "Default", order: 1, assignments: cast({ Romeo: "ann" }), createdAt: "x", characterLinks: saved };
+    return importProjectFromJson(JSON.stringify(makeProject({
+      version: 1, cuts: [makeCut({ characterLinks: pairs })], castOptions: [option], activeCastOptionId: "old",
+    })));
+  };
+  const choose = (project: Project) => run(project, { type: "APPLY_CAST_OPTION", optionId: "old" }).cuts[0].characterLinks;
+  assert.deepEqual(choose(open([], [["A", "B"]])), [["A", "B"]]);
+  assert.equal(open([["A", "B"]], [["A", "B"], ["C", "D"]]).castOptions![0].characterLinks, undefined);
+  assert.deepEqual(choose(open([["E", "F"]], [["A", "B"]])), [["E", "F"], ["A", "B"]], "pairs made in Auditions stay too");
 });
 
 test("the chosen option is ahead of the cast only while the two differ", () => {

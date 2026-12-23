@@ -5,6 +5,7 @@ import { patch } from "@/lib/cuts/editCut";
 import { moveSceneSplits } from "@/lib/cuts/SceneSubdivisionUtils";
 import { continuedUnitId, expandSplits, expandStageNotes } from "@/lib/cuts/expandUtils";
 import { savedStatus } from "@/lib/cuts/sceneUnits";
+import { addCastPairsToChosen } from "./castOptions";
 import { CHANGED_SPEECHES, type ChangedSpeech } from "./changedSpeeches";
 import { SPEECHES_WITH_DIRECTIONS } from "./speechesWithDirections";
 
@@ -19,7 +20,7 @@ export function upgradeProject(project: Project): Project {
     ...Object.entries(SPEECHES_WITH_DIRECTIONS[project.playId] ?? {}).map(([id, lines]): [string, ChangedSpeech] => [id, { lines }]),
   ];
   const actorIds = project.actors.map((actor) => actor.id);
-  return {
+  return addCastPairsToChosen({
     ...project,
     version: PROJECT_VERSION,
     assignments: project.assignments.filter(({ actorId }) => actorIds.includes(actorId)),
@@ -31,7 +32,7 @@ export function upgradeProject(project: Project): Project {
       desiredActorCount: option.desiredActorCount || undefined,
     })),
     cuts: project.cuts.map((cut) => upgradeCut(cut, speeches)),
-  };
+  });
 }
 
 const pick = <T>(saved: Record<string, T> | undefined, isKept: (id: string, item: T) => boolean) => (

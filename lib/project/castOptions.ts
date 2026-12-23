@@ -39,9 +39,13 @@ export function toggleLink(links: Links = [], charIdA: string, charIdB: string):
   return isLinked(links, charIdA, charIdB) ? links.filter((other) => other.join() !== pair.join()) : [...links, pair];
 }
 
-/** The parts of actors who are still there. Another tab can remove an actor who has parts in a draft here. */
+/**
+ * The parts of actors who are still there: the same list when nobody is gone. Another tab can remove an
+ * actor who has parts in a draft here.
+ */
 export function partsOf(actors: Actor[], assignments: ActorAssignment[]): ActorAssignment[] {
-  return assignments.filter((a) => actors.some((actor) => actor.id === a.actorId));
+  const isThere = ({ actorId }: ActorAssignment) => actors.some((actor) => actor.id === actorId);
+  return assignments.every(isThere) ? assignments : assignments.filter(isThere);
 }
 
 /** Take the parts of actors who are gone out of the cast and out of every option. */
@@ -59,6 +63,19 @@ export function chosenOption(project: Project): CastOption | null {
   // Older versions let the active option go stale, or never marked one: go by what it holds
   const holdsCast = (o: CastOption) => sameAssignments(o.assignments, project.assignments);
   return active && holdsCast(active) ? active : options.find(holdsCast) ?? null;
+}
+
+/**
+ * Version 1 kept a copy of the must-double pairs in the option the cast came from, and left it as it was
+ * when pairs were added to the cast. The option gets those too, or choosing it again would remove them.
+ */
+export function addCastPairsToChosen(project: Project): Project {
+  const chosen = chosenOption(project);
+  if (!chosen?.characterLinks) return project;
+  const castLinks = (project.cuts.find((c) => c.id === project.activeCutId) ?? project.cuts[0]).characterLinks ?? [];
+  const all = [...chosen.characterLinks, ...castLinks.filter(([a, b]) => !isLinked(chosen.characterLinks, a, b))];
+  const characterLinks = sameLinks(all, castLinks) ? undefined : all;
+  return { ...project, castOptions: project.castOptions!.map((o) => (o === chosen ? { ...o, characterLinks } : o)) };
 }
 
 export function addCastOption(project: Project, option: Omit<CastOption, "order" | "createdAt">): Project {

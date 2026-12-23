@@ -127,7 +127,8 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       const after = action.project.cuts.find((c) => c.id === state.activeCutId);
       if (!after) return reducer(state, { type: "LOAD", project: action.project });
       // The undo steps hold whole drafts, so on a changed draft they would undo the other tab's edits
-      const sameDraft = JSON.stringify(before) === JSON.stringify(after);
+      const undoable = (cut?: Cut) => JSON.stringify({ ...cut, ...notUndone({} as Cut) });
+      const sameDraft = undoable(before) === undoable(after);
       return {
         ...state,
         project: action.project,
