@@ -344,9 +344,9 @@ test("a scene that a saved order does not have comes after the scene before it i
 test("cast options of version 1 lose the actors who were deleted", () => {
   const option = (assignments: Project["assignments"]) => ({ id: "o", name: "Default", order: 1, createdAt: "x", desiredActorCount: 0, assignments });
   const kept = { characterId: "#Hamlet_Ham", actorId: "a" };
+  const assignments = [kept, { characterId: "#Horatio_Ham", actorId: "deleted" }];
   const project = openProject("Ham", makeCut(), {
-    actors: [{ id: "a", name: "Ann", color: "#3b82f6" }], assignments: [kept],
-    castOptions: [option([kept, { characterId: "#Horatio_Ham", actorId: "deleted" }])],
+    actors: [{ id: "a", name: "Ann", color: "#3b82f6" }], assignments, castOptions: [option(assignments)],
   });
-  assert.deepEqual(project.castOptions![0].assignments, [kept]);
+  assert.deepEqual([project.assignments, project.castOptions![0].assignments], [[kept], [kept]]);
 });

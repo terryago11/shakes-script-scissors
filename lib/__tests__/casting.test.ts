@@ -315,6 +315,14 @@ test("removing an actor removes them from every option", () => {
   assert.deepEqual(optionParts(project), { Default: { Romeo: "ann" }, Lean: {} });
 });
 
+test("a draft that still uses an actor another tab removed is saved without those parts", () => {
+  const assignments = cast({ Romeo: "ann", Juliet: "gone" });
+  const project = run(makeProject(), enterAuditions, { type: "SAVE_CAST_OPTION", option: { id: "new", name: "New", assignments } },
+    { type: "UPDATE_CAST_OPTION", optionId: "default", changes: { assignments } }, { type: "APPLY_CAST_OPTION", optionId: "default" });
+  assert.deepEqual(partsOf(project.assignments), { Romeo: "ann" });
+  assert.deepEqual(optionParts(project), { Default: { Romeo: "ann" }, New: { Romeo: "ann" } });
+});
+
 test("the chosen option is ahead of the cast only while the two differ", () => {
   const link: Action = { type: "TOGGLE_CHARACTER_LINK", charIdA: "A", charIdB: "B" };
   const update = (changes: Partial<CastOption>): Action => ({ type: "UPDATE_CAST_OPTION", optionId: "default", changes });

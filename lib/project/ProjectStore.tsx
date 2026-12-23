@@ -8,7 +8,7 @@ import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
-import { addCastAsOption, addCastOption, checkAhead, chosenOption, markChosen, replaceCast, sameLinks, setCast, updateCastOption } from "./castOptions";
+import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, markChosen, replaceCast, sameLinks, setCast, updateCastOption } from "./castOptions";
 import { exportProject } from "./projectIO";
 import { StoredCopy, deleteStoredProject } from "./projectStorage";
 import { generateId, defaultColors, withSettings } from "./projectUtils";
@@ -328,14 +328,8 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
 
     case "DELETE_ACTOR": {
       const p = state.project!;
-      const withoutActor = (list: ActorAssignment[]) => list.filter((a) => a.actorId !== action.actorId);
-      const project = {
-        ...p,
-        actors: p.actors.filter((a) => a.id !== action.actorId),
-        assignments: withoutActor(p.assignments),
-        castOptions: p.castOptions?.map((o) => ({ ...o, assignments: withoutActor(o.assignments) })),
-        updatedAt: now(),
-      };
+      const actors = p.actors.filter((a) => a.id !== action.actorId);
+      const project = { ...dropPartsOfGone({ ...p, actors }), updatedAt: now() };
       return { ...state, project: checkAhead(project, activeCutOf(state)?.characterLinks) };
     }
 
@@ -427,7 +421,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     }
 
     case "SAVE_CAST_OPTION":
-      return { ...state, project: { ...addCastOption(state.project!, action.option), updatedAt: now() } };
+      return { ...state, project: { ...dropPartsOfGone(addCastOption(state.project!, action.option)), updatedAt: now() } };
 
     case "APPLY_CAST_OPTION": {
       const option = state.project!.castOptions?.find((o) => o.id === action.optionId);

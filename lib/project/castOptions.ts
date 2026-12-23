@@ -25,6 +25,18 @@ export function sameLinks(a: Links = [], b: Links = []): boolean {
   return keys(a) === keys(b);
 }
 
+/** The parts of actors who are still there. Another tab can remove an actor who has parts in a draft here. */
+export function partsOf(actors: Actor[], assignments: ActorAssignment[]): ActorAssignment[] {
+  return assignments.filter((a) => actors.some((actor) => actor.id === a.actorId));
+}
+
+/** Take the parts of actors who are gone out of the cast and out of every option. */
+export function dropPartsOfGone(project: Project): Project {
+  const known = <T extends { assignments: ActorAssignment[] }>(from: T): T =>
+    ({ ...from, assignments: partsOf(project.actors, from.assignments) });
+  return { ...known(project), castOptions: project.castOptions?.map(known) };
+}
+
 /** The option the cast was chosen from, or null when the cast is not saved as an option. */
 export function chosenOption(project: Project): CastOption | null {
   const options = project.castOptions ?? [];
@@ -53,10 +65,10 @@ export function markChosen(project: Project, optionId: string | undefined): Proj
 /** Change a saved option. The chosen one is then ahead of the cast, unless the two are still the same. */
 export function updateCastOption(project: Project, optionId: string, changes: Partial<CastOption>, cutLinks?: Links): Project {
   const isChosen = optionId === project.activeCastOptionId;
-  return checkAhead({
+  return checkAhead(dropPartsOfGone({
     ...project,
     castOptions: project.castOptions?.map((o) => (o.id === optionId ? { ...o, ...changes, aheadOfCast: isChosen || undefined } : o)),
-  }, cutLinks);
+  }), cutLinks);
 }
 
 /** After a change to the cast or to the option ahead of it: when both are the same, the option is no longer ahead. */

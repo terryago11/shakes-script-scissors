@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
-import { chosenOption } from "@/lib/project/castOptions";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { chosenOption, partsOf } from "@/lib/project/castOptions";
 import { useProject, type CastOptionChanges } from "@/lib/project/ProjectStore";
 import { generateId } from "@/lib/project/projectUtils";
 import type { CastOption } from "@/types/project";
@@ -39,7 +39,10 @@ export function AuditionModeProvider({ children }: { children: React.ReactNode }
   const [asking, setAsking] = useState<{ after?: () => void } | null>(null);
 
   const saved = project?.castOptions?.find((o) => o.id === optionId);
-  const draft = saved ? { ...saved, ...changes } : null;
+  const actors = project?.actors;
+  const parts = changes?.assignments ?? saved?.assignments;
+  const assignments = useMemo(() => (actors && parts ? partsOf(actors, parts) : []), [actors, parts]);
+  const draft = saved ? { ...saved, ...changes, assignments } : null;
   const dirty = changes !== null;
 
   const open = useCallback((id: string | null) => {

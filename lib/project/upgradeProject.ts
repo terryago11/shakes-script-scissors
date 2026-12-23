@@ -22,7 +22,9 @@ export function upgradeProject(project: Project): Project {
   return {
     ...project,
     version: PROJECT_VERSION,
-    // Version 1 left the parts of a deleted actor in the cast options, and could save 0 actors as the wish
+    assignments: project.assignments.filter(({ actorId }) => actorIds.includes(actorId)),
+    // Version 1 left the parts of a deleted actor in the cast options, and in the cast when such an option
+    // was chosen. It could also save 0 actors as the wish.
     castOptions: project.castOptions?.map((option) => ({
       ...option,
       assignments: option.assignments.filter(({ actorId }) => actorIds.includes(actorId)),

@@ -85,11 +85,6 @@ export default function CastingManager({ playId }: Props) {
     audition.change({ characterLinks: others.length < characterLinks.length ? others : [...others, [a, b]] });
   }
 
-  function applyDeleteActor(actorId: string) {
-    dispatch({ type: "DELETE_ACTOR", actorId });
-    if (draft && audition.dirty) audition.change({ assignments: assignments.filter((a) => a.actorId !== actorId) });
-  }
-
   /** Everywhere an actor has parts, since removing them removes those too */
   function placesWithParts(actorId: string): string[] {
     const hasParts = (list: ActorAssignment[]) => list.some((a) => a.actorId === actorId);
@@ -513,7 +508,7 @@ export default function CastingManager({ playId }: Props) {
                     </span>
                     <button
                       onClick={() => {
-                        applyDeleteActor(actor.id);
+                        dispatch({ type: "DELETE_ACTOR", actorId: actor.id });
                         setConfirmDeleteActorId(null);
                       }}
                       className="text-xs text-red-600 dark:text-red-400 font-medium hover:text-red-800 dark:hover:text-red-300"
@@ -604,7 +599,7 @@ export default function CastingManager({ playId }: Props) {
                           if (placesWithParts(actor.id).length > 0) {
                             setConfirmDeleteActorId(actor.id);
                           } else {
-                            applyDeleteActor(actor.id);
+                            dispatch({ type: "DELETE_ACTOR", actorId: actor.id });
                           }
                         }}
                         className="ml-1 text-xs text-stone-300 dark:text-stone-600 hover:text-red-400 dark:hover:text-red-500"
