@@ -1,8 +1,8 @@
-import type { Line, Play } from "@/types/play";
+import type { Play } from "@/types/play";
 import type { Cut, ProjectSettings } from "@/types/project";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
-import { isResolvedSpeech, resolveScene, type ResolvedUnit } from "./sceneUnits";
+import { isResolvedSpeech, LineCounter, resolveScene, type ResolvedUnit } from "./sceneUnits";
 
 export const DEFAULT_WPM = 135;
 
@@ -100,16 +100,9 @@ export function cutMinutes(resolved: ResolvedUnit, cut: Cut, wpm: number): numbe
   let minutes = Math.max(0, cut.stageDurations?.[resolved.unit.id] ?? 0);
   if (isResolvedSpeech(resolved)) {
     minutes += resolved.keptWords / wpm;
-    for (const { line } of resolved.keptLines) minutes += lineSongMinutes(line, cut);
+    for (const { songMinutes } of resolved.keptLines) minutes += songMinutes;
   }
   return minutes;
-}
-
-/** Minutes added for a sung line. They belong to its first half when a direction divides it. */
-export function lineSongMinutes(line: Line, cut: Cut): number {
-  if (line.isSecondHalf) return 0;
-  const isSong = cut.lineSongOverrides?.[line.id] ?? line.isSong;
-  return isSong ? Math.max(0, cut.stageDurations?.[line.id] ?? 0) : 0;
 }
 
 export interface StageMovement {
@@ -118,7 +111,7 @@ export interface StageMovement {
   sceneId: string;
   /** Minutes into the show, in the cut's scene order, pauses included */
   at: number;
-  /** Lines of the uncut scene spoken before this point */
+  /** Lines of the uncut scene spoken before this point, numbered as in the script */
   approxLine: number;
 }
 
@@ -137,9 +130,9 @@ export function stageMovements(play: Play, cut: Cut, settings?: ProjectSettings)
     if (!scene) continue;
     const units = resolveScene(scene, cut, play.castList);
     const tracker = new StageTracker(units);
-    let approxLine = 0;
+    const lines = new LineCounter();
     const record = (type: StageMovement["type"], charIds: Iterable<string>) => {
-      for (const charId of charIds) movements.push({ type, charId, sceneId, at, approxLine });
+      for (const charId of charIds) movements.push({ type, charId, sceneId, at, approxLine: lines.number });
     };
 
     record("enter", tracker.onStage);
@@ -150,7 +143,7 @@ export function stageMovements(play: Play, cut: Cut, settings?: ProjectSettings)
         const { entered, left } = tracker.step(resolved);
         record("enter", entered);
         record("exit", left);
-        if (isResolvedSpeech(resolved) && !resolved.isInsertion) approxLine += resolved.unit.lineCount;
+        if (isResolvedSpeech(resolved) && !resolved.isInsertion) resolved.unit.lines.forEach((line) => lines.count(line));
         at += cutMinutes(resolved, cut, wpm);
       }
       at += part.pause?.minutes ?? 0;

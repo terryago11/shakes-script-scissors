@@ -13,6 +13,8 @@ export interface KeptLine {
   line: Line;
   /** The line as it will be spoken: cut words removed, inserted words added */
   text: string;
+  /** Minutes the director added to it as a song. Of a line in two halves, the first that is kept has them. */
+  songMinutes: number;
 }
 
 export interface ResolvedSpeech {
@@ -49,6 +51,25 @@ export function countWords(text: string): number {
   return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
+/** Minutes added to a line that is sung. */
+export function lineSongMinutes(line: Line, cut: Cut): number {
+  const isSong = cut.lineSongOverrides?.[line.id] ?? line.isSong;
+  return isSong ? Math.max(0, cut.stageDurations?.[line.id] ?? 0) : 0;
+}
+
+/** Numbers the printed lines of a scene. A line that a direction or a split divides has one number. */
+export class LineCounter {
+  number = 0;
+  private lineId = "";
+
+  count(line: Line): number {
+    const printedLine = line.id.replace(/(?::[ab])+$/, "");
+    if (printedLine !== this.lineId) this.number++;
+    this.lineId = printedLine;
+    return this.number;
+  }
+}
+
 /**
  * The speech-level status saved for a unit. A part after an inline direction follows the
  * speech it continues, unless it was cut or restored on its own.
@@ -83,7 +104,8 @@ export function effectiveDeliveryNote(cut: Cut, speech: Speech): string | undefi
   return (cut.deliveryNoteEdits?.[speech.id] ?? speech.deliveryNote) || undefined;
 }
 
-function resolveSpeech(speech: Speech, cut: Cut): ResolvedSpeech {
+/** @param timedLines the lines that already have their song minutes, by id */
+function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): ResolvedSpeech {
   const ops = cut.speechEdits?.[speech.id]?.ops ?? [];
   const keptLines: KeptLine[] = [];
   if (savedStatus(cut, speech.id) === "kept") {
@@ -92,7 +114,9 @@ function resolveSpeech(speech: Speech, cut: Cut): ResolvedSpeech {
       const text = ops.some((op) => op.lineId === line.id)
         ? segmentsToText(applyEditsToLine(line.id, line.text, ops))
         : line.text;
-      if (text.trim()) keptLines.push({ line, text });
+      if (!text.trim()) continue;
+      keptLines.push({ line, text, songMinutes: timedLines.has(line.id) ? 0 : lineSongMinutes(line, cut) });
+      timedLines.add(line.id);
     }
   }
   return {
@@ -108,9 +132,10 @@ function resolveSpeech(speech: Speech, cut: Cut): ResolvedSpeech {
 }
 
 export function resolveUnits(units: ScriptUnit[], cut: Cut): ResolvedUnit[] {
+  const timedLines = new Set<string>();
   const resolved = units.map((unit): ResolvedUnit =>
     unit.type === "speech"
-      ? resolveSpeech(unit, cut)
+      ? resolveSpeech(unit, cut, timedLines)
       : {
           unit,
           status: cut.cutMap[unit.id] === "cut" ? "cut" : "kept",

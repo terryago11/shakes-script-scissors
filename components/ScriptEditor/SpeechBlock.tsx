@@ -444,8 +444,7 @@ export default function SpeechBlock({
             const isLineCut = !isCut && !scriptLine.text;
             const effectiveLineSong = scriptLine.isSong;
             const isLineSong = !isCut && !isLineCut && effectiveLineSong;
-            // Duration badge for song lines with a set duration
-            const lineSongDuration = isLineSong ? (cut.stageDurations?.[line.id] ?? null) : null;
+            const { songMinutes } = scriptLine;
             // Poem B-rhyme indent
             const isLinePoem = !isCut && !isLineCut && line.poemIndent === true;
             // Shared-verse indent — respects per-cut override
@@ -616,9 +615,9 @@ export default function SpeechBlock({
                 </span>
 
                 {/* Read-only duration badge for song lines */}
-                {lineSongDuration && (
+                {songMinutes > 0 && (
                   <span className="not-italic text-xs text-amber-600 dark:text-amber-400 shrink-0">
-                    (+{lineSongDuration % 1 === 0 ? lineSongDuration : lineSongDuration.toFixed(1)}m)
+                    (+{songMinutes % 1 === 0 ? songMinutes : songMinutes.toFixed(1)}m)
                   </span>
                 )}
 

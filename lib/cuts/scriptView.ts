@@ -5,7 +5,7 @@ import { applyEditsToLine, type Segment } from "./applyEdits";
 import { continuedUnitId } from "./expandUtils";
 import { getSplitUnitIds, getSubSceneId, PART_LABELS } from "./SceneSubdivisionUtils";
 import {
-  effectiveDeliveryNote, isReassigned, isResolvedSpeech, resolveScene,
+  effectiveDeliveryNote, isReassigned, isResolvedSpeech, LineCounter, resolveScene,
   type ResolvedSpeech, type ResolvedStage,
 } from "./sceneUnits";
 
@@ -26,6 +26,8 @@ export interface ScriptLine {
   /** Position among the lines still spoken. Null when the line is cut. */
   keptNumber: number | null;
   isSong: boolean;
+  /** Minutes added to it as a song. Of a line in two halves, only one has them. */
+  songMinutes: number;
   /** Indent of the second half of a shared verse line, in characters. 0 for none. */
   indentChars: number;
 }
@@ -101,34 +103,28 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
   const dividers = getSplitUnitIds(scene, cut, castList);
 
   let previous: ResolvedSpeech | null = null;
-  // An inline direction or a split can divide one printed line in two. Both halves share a number.
-  const original = { number: 0, lineId: "" };
-  const kept = { number: 0, lineId: "" };
-  const count = (counter: typeof original, lineId: string): number => {
-    const printedLine = lineId.replace(/(?::[ab])+$/, "");
-    if (counter.lineId !== printedLine) counter.number++;
-    counter.lineId = printedLine;
-    return counter.number;
-  };
+  const originalLines = new LineCounter();
+  const keptLines = new LineCounter();
 
   for (const resolved of resolveScene(scene, cut, castList)) {
     const { id } = resolved.unit;
     if (isResolvedSpeech(resolved)) {
       const { unit, status } = resolved;
-      const keptText = new Map(resolved.keptLines.map((l) => [l.line, l.text]));
+      const keptByLine = new Map(resolved.keptLines.map((l) => [l.line, l]));
       const ops = cut.speechEdits?.[id]?.ops ?? [];
       const lines = unit.lines.map((line): ScriptLine => {
-        const text = keptText.get(line) ?? "";
+        const kept = keptByLine.get(line);
         const isWholeLineCut = status === "cut" || cut.lineCutMap?.[line.id] === "cut";
         return {
           line,
           segments: isWholeLineCut
             ? [{ type: "cut", text: line.text, start: 0, end: line.text.length, lineId: line.id }]
             : applyEditsToLine(line.id, line.text, ops),
-          text,
-          originalNumber: resolved.isInsertion ? null : count(original, line.id),
-          keptNumber: text ? count(kept, line.id) : null,
+          text: kept?.text ?? "",
+          originalNumber: resolved.isInsertion ? null : originalLines.count(line),
+          keptNumber: kept ? keptLines.count(line) : null,
           isSong: cut.lineSongOverrides?.[line.id] ?? cut.sdFlagOverrides?.[id]?.isSong ?? line.isSong ?? false,
+          songMinutes: kept?.songMinutes ?? 0,
           indentChars: cut.partIndentOverrides?.[line.id] ?? line.partIndent
             ? line.partIndentChars ?? DEFAULT_INDENT_CHARS
             : 0,

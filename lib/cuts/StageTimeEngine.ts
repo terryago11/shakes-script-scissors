@@ -1,8 +1,8 @@
 import type { Play, StageDirection, ScriptUnit } from "@/types/play";
 import type { ActorAssignment, Cut, ProjectSettings } from "@/types/project";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
-import { isResolvedSpeech, resolveScene } from "./sceneUnits";
-import { cutMinutes, DEFAULT_WPM, lineSongMinutes, StageTracker } from "./onStage";
+import { isResolvedSpeech, lineSongMinutes, resolveScene } from "./sceneUnits";
+import { cutMinutes, DEFAULT_WPM, StageTracker } from "./onStage";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 
 export interface SceneStageTime {
@@ -207,7 +207,7 @@ export function computeStageTime(
         }
         if (!resolved.isInsertion) {
           const spoken = resolved.originalWords / wpm;
-          const songMinutes = resolved.unit.lines.reduce((sum, line) => sum + lineSongMinutes(line, cut), 0);
+          const songMinutes = resolved.unit.lines.reduce((sum, line) => sum + (line.isSecondHalf ? 0 : lineSongMinutes(line, cut)), 0);
           running.forEach((time) => { time.originalMinutes += spoken + extra + songMinutes; });
           moments.push({ sceneId: part.id, characters: [...originalStage.onStage], minutes: 0, originalMinutes: spoken });
         }

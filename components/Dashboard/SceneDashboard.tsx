@@ -135,14 +135,14 @@ function buildActorSceneMatrix(
 }
 
 /** The songs and dances still in a scene, and anything else that has minutes added to it */
-function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanceItem[] {
+export function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanceItem[] {
   const quote = (text: string) => `"${text.length > 35 ? text.slice(0, 33) + "…" : text}"`;
-  return buildSceneView(scene, cut, play.castList).flatMap((item): SongDanceItem[] => {
+  const found = buildSceneView(scene, cut, play.castList).flatMap((item) => {
     if (item.type === "divider" || item.resolved.status === "cut") return [];
     const hasMinutes = Boolean(cut.stageDurations?.[item.id]);
     if (item.type === "stage") {
       return item.isSong || item.isDance || hasMinutes
-        ? [{ id: item.id, label: item.text, isSong: item.isSong, isDance: item.isDance }]
+        ? [{ id: item.id, speaker: "", text: item.text, isSong: item.isSong, isDance: item.isDance }]
         : [];
     }
     // Lines the director marked as sung are listed one by one, a song in the text as a whole
@@ -152,7 +152,12 @@ function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanceItem[]
     return [
       ...(first ? [{ id: item.id, text: first.text }] : []),
       ...marked.map((l) => ({ id: l.line.id, text: l.text })),
-    ].map(({ id, text }) => ({ id, label: `${item.speaker}: ${quote(text)}`, isSong: true, isDance: false }));
+    ].map(({ id, text }) => ({ id, speaker: item.speaker, text, isSong: true, isDance: false }));
+  });
+  // A direction can divide a marked line in two. It is still one song, with one id.
+  return [...new Map(found.map((song) => [song.id, song])).values()].map(({ id, speaker, isSong, isDance }) => {
+    const text = found.filter((song) => song.id === id).map((song) => song.text).join(" ");
+    return { id, label: speaker ? `${speaker}: ${quote(text)}` : text, isSong, isDance };
   });
 }
 

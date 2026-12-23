@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeDoublingLimits } from "@/lib/cuts/CastingUtils";
+import { splitSpeech } from "@/lib/cuts/editCut";
+import { speakersOffStage, stageMovements } from "@/lib/cuts/onStage";
+import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeActorTime, computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
+import type { Speech } from "@/types/play";
+import type { Cut } from "@/types/project";
+import { findSongsAndDances } from "@/components/Dashboard/SceneDashboard";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 // The rules these tests hold the engine to are in docs/architecture.md, "Stage Time Engine".
@@ -116,11 +122,42 @@ test("cutting a song takes its minutes off the show and leaves the original time
   assert.ok(totalMinutes > 6);
 });
 
-test("minutes added to a sung line count once when a direction divides the line", () => {
+test("a sung line that a direction divides is one song, and its minutes count while any of it is sung", () => {
   const speech = makeSpeech("s1", "A", "with a hey ho");
-  Object.assign(speech.lines[0], { isSong: true, stageNote: "He dances.", stageNotePre: "When that I was" });
-  const added = computeStageTime(makePlay([[[speech]]]), makeCut({ stageDurations: { "s1-l1": 5 } }), settings);
-  assert.deepEqual([added.totalMinutes, added.originalTotalMinutes].map((m) => Math.round(m * 100)), [508, 508]);
+  Object.assign(speech.lines[0], { stageNote: "He dances.", stageNotePre: "When that I was" });
+  const play = makePlay([[[speech]]]);
+  const scene = play.acts[0].scenes[0];
+  const read = (cutMap: Cut["cutMap"]) => {
+    const cut = makeCut({ cutMap, lineSongOverrides: { "s1-l1": true }, stageDurations: { "s1-l1": 5 } });
+    const time = computeStageTime(play, cut, settings);
+    const shown = buildSceneView(scene, cut, play.castList).flatMap((i) => (i.type === "speech" ? i.lines.map((l) => l.songMinutes) : []));
+    return {
+      minutes: [time.totalMinutes, time.originalTotalMinutes].map((m) => Math.round(m * 100)), shown,
+      listed: findSongsAndDances(scene, cut, play).map((song) => `${song.id} ${song.label}`),
+    };
+  };
+  assert.deepEqual(read({}), { minutes: [508, 508], shown: [5, 0], listed: ['s1-l1 A: "When that I was with a hey ho"'] });
+  assert.deepEqual(read({ s1: "cut", "s1:sn0": "kept" }), { minutes: [504, 508], shown: [0, 5], listed: ['s1-l1 A: "with a hey ho"'] });
+  assert.deepEqual(read({ "s1:sn0": "cut" }), { minutes: [504, 508], shown: [5, 0], listed: ['s1-l1 A: "When that I was"'] });
+  assert.deepEqual(read({ s1: "cut" }), { minutes: [0, 508], shown: [0, 0], listed: [] });
+});
+
+test("an entrance or exit has the line number that the script shows beside it", { skip: skipWithoutTexts }, async () => {
+  const play = await loadPlay("WT");
+  const scene = play.acts[3].scenes[3];
+  const speech = scene.units.find((u): u is Speech => u.type === "speech" && u.lines.length > 3)!;
+  for (const cut of [makeCut(), splitSpeech(makeCut(), speech, speech.id, 1, speech.lines[1].text.indexOf(" "))]) {
+    let line = 0;
+    const shown = new Set<string>();
+    for (const item of buildSceneView(scene, cut, play.castList)) {
+      if (item.type === "speech") line = item.lines.at(-1)!.originalNumber!;
+      if (item.type === "stage") item.resolved.characters.forEach((id) => shown.add(`${id} ${line}`));
+    }
+    // Whoever is still there at the end of the scene leaves without a direction
+    const moves = stageMovements(play, cut).filter((m) => m.sceneId === scene.id && m.approxLine < line);
+    assert.ok(moves.length > 10);
+    for (const { charId, approxLine } of moves) assert.ok(shown.has(`${charId} ${approxLine}`), `${charId} at line ${approxLine}`);
+  }
 });
 
 test("a scene divided at an inline direction shares its stage time between the parts", () => {
