@@ -1,22 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isResolvedSpeech, resolveScene, savedStatus } from "@/lib/cuts/sceneUnits";
+import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { importProjectFromJson } from "@/lib/project/projectIO";
-import { REDIVIDED } from "@/lib/project/upgradeProject";
 import type { EditOp } from "@/types/edit";
-import type { Cut } from "@/types/project";
+import type { Cut, Project } from "@/types/project";
 import type { Play } from "@/types/play";
 import { loadPlay, makeCut, skipWithoutTexts } from "./helpers";
 
 const opts = { skip: skipWithoutTexts };
 
-/** A cut as the app opens it from a file saved by version 1. */
-function open(playId: string, cut: Cut): Cut {
+/** A project as the app opens it from a file saved by version 1. */
+function openProject(playId: string, cut: Cut, cast: Partial<Project> = {}): Project {
   return importProjectFromJson(JSON.stringify({
     version: 1, id: "p", playId, playTitle: playId, actors: [], assignments: [], cuts: [cut],
-    activeCutId: cut.id, createdAt: "x", updatedAt: "x",
-  })).cuts[0];
+    activeCutId: cut.id, createdAt: "x", updatedAt: "x", ...cast,
+  }));
 }
+
+const open = (playId: string, cut: Cut): Cut => openProject(playId, cut).cuts[0];
+
+/** Word edits as they are saved, by unit id. */
+const edits = (ops: Record<string, EditOp[]>): Cut["speechEdits"] => (
+  Object.fromEntries(Object.entries(ops).map(([unitId, list]) => [unitId, { unitId, ops: list }]))
+);
+const cutWords = (lineId: string, start: number, end: number): EditOp => ({ type: "cut", lineId, start, end });
 
 /** What is left of one speech, by line number, with the characters who say each line. */
 function whatIsLeft(play: Play, cut: Cut, speechId: string) {
@@ -34,17 +42,27 @@ function whatIsLeft(play: Play, cut: Cut, speechId: string) {
   return { lines, speakers, unitIds: units.map((r) => r.unit.id) };
 }
 
-const redivided = Object.entries(REDIVIDED).flatMap(([playId, changes]) => changes.map((change) => ({ playId, ...change })));
+/** Parts that version 1 gave some speeches, with their first and last line. Their directions are elsewhere now. */
+const OLD_PARTS: Array<[playId: string, parts: Array<[id: string, first: number, last: number]>]> = [
+  ["MND", [["sp-1488", 1488, 1503]]],
+  ["MND", [["sp-2084-p0", 2084, 2092], ["sp-2084-p0:sn8", 2093, 2098], ["sp-2084-p0:sn8:sn6", 2099, 2100]]],
+  ["MND", [["sp-2119", 2119, 2138], ["sp-2119:sn20", 2139, 2141], ["sp-2119:sn20:sn3", 2142, 2142]]],
+  ["LLL", [["sp-2391", 2391, 2391], ["sp-2391:sn1", 2392, 2392]]],
+  ["LLL", [["sp-2396", 2396, 2397], ["sp-2396:sn2", 2398, 2398]]],
+  ["LLL", [["sp-2400", 2400, 2414], ["sp-2400:sn13", 2415, 2424]]],
+  ["Cym", [["sp-3736", 3736, 3746], ["sp-3736:sn3", 3747, 3752], ["sp-3736:sn3:sn5", 3753, 3755]]],
+  ["TN", [["sp-1170", 1170, 1173], ["sp-1170:sn4", 1174, 1204], ["sp-1170:sn4:sn15", 1205, 1210]]],
+];
 
 test("speeches cut in a project saved by version 1 lose the same lines", opts, async () => {
-  for (const { playId, before } of redivided) {
+  for (const [playId, parts] of OLD_PARTS) {
     const play = await loadPlay(playId);
-    const speechId = before[0][0].split(":")[0];
+    const speechId = parts[0][0];
     const whole = whatIsLeft(play, makeCut(), speechId).lines;
-    for (const [partId] of before) {
+    for (const [partId] of parts) {
       const cut = makeCut({ cutMap: { [partId]: "cut" } });
       const expected = Object.fromEntries(Object.entries(whole).filter(([line]) => {
-        const part = before.find(([, first, last]) => first <= +line && +line <= last);
+        const part = parts.find(([, first, last]) => first <= +line && +line <= last);
         return !part || savedStatus(cut, part[0]) === "kept";
       }));
       assert.deepEqual(whatIsLeft(play, open(playId, cut), speechId).lines, expected, partId);
@@ -61,6 +79,8 @@ test("words cut in a project saved by version 1 stay cut where the text is read 
     ["AYL", "sp-1160:sn8", { type: "cut", lineId: "ftln-1168", start: 23, end: 27 }, 1168, "Support him by the arm. me your hand,"],
     ["LLL", "sp-2391:sn1", { type: "cut", lineId: "ftln-2392", start: 17, end: 20 }, 2392, "You gave me this. take it, sir, again."],
     ["MND", "sp-2119:sn20:sn3", { type: "cut", lineId: "ftln-2142", start: 0, end: 7 }, 2142, "adieu, adieu."],
+    // The line breaks inside this song were part of the line
+    ["TNK", "sp-0034", { type: "cut", lineId: "sp-0034-lb-0", start: 0, end: 747 }, 0, "The crow, the sland’rous cuckoo, nor The boding raven, nor chough hoar, Nor chatt’ring pie, May on our bridehouse perch or sing, Or with them any discord bring, But from it fly."],
   ];
   for (const [playId, unitId, op, line, left] of cases) {
     const cut = open(playId, makeCut({ speechEdits: { [unitId]: { unitId, ops: [op] } } }));
@@ -85,4 +105,93 @@ test("a speech given to someone else in version 1 stays theirs, and what was add
   const { speakers, unitIds } = whatIsLeft(play, cut, "sp-1488");
   assert.deepEqual(new Set(Object.values(speakers)), new Set(["#Oberon_MND"]));
   assert.equal(unitIds[unitIds.indexOf("sd") - 1], "sp-1488:sn4");
+});
+
+test("a second split of a speech, which version 1 saved but never showed, stays without effect", opts, async () => {
+  // "To be or not to be" split after line 5, its second part given to Horatio and cut from line 13 to the end
+  const cut = open("Ham", makeCut({
+    speechSplits: { "sp-1762": { splitAtLineIndex: 5 }, "sp-1762:s2": { splitAtLineIndex: 3 } },
+    speechReassignments: { "sp-1762:s2": ["#Horatio_Ham"] },
+    speechEdits: edits({ "sp-1762:s2": Array.from({ length: 23 }, (_, i) => cutWords(`ftln-${1774 + i}`, 0, 99)) }),
+  }));
+  const { lines, speakers } = whatIsLeft(await loadPlay("Ham"), cut, "sp-1762");
+  assert.deepEqual(Object.keys(lines).map(Number), Array.from({ length: 12 }, (_, i) => 1762 + i));
+  assert.deepEqual([speakers[1766], speakers[1767], speakers[1773]], ["#Hamlet_Ham", "#Horatio_Ham", "#Horatio_Ham"]);
+});
+
+test("additions that version 1 saved but never showed do not turn up", opts, async () => {
+  const speech = (id: string, afterUnitId: string) => ({ id, afterUnitId, characterId: "#Imogen_Cym", lines: [{ id: `${id}_0`, text: id }] });
+  const direction = (id: string, afterUnitId: string) => ({ id, afterUnitId, text: id, characters: [] });
+  const cut = open("Cym", makeCut({
+    speechSplits: { "sp-0906-p1": { splitAtLineIndex: 1 } },
+    insertions: {
+      a: speech("a", "sp-0906-p1:s2"), b: speech("b", "sp-0906-p0"),
+      afterAddition: speech("afterAddition", "a"), afterDirection: speech("afterDirection", "c"),
+      insideSpeech: speech("insideSpeech", "ftln-0910:sd"), afterMerge: speech("afterMerge", "sp-0903:s2"),
+    },
+    insertedSDs: {
+      c: direction("c", "a"), d: direction("d", "sp-0906-p1:s2:sn3"),
+      second: direction("second", "c"), afterHidden: direction("afterHidden", "afterAddition"),
+    },
+  }));
+  const { unitIds } = whatIsLeft(await loadPlay("Cym"), cut, "sp-0906-p1");
+  assert.deepEqual(unitIds.filter((id) => /^[a-z]+$/i.test(id)), ["b", "d", "a", "c"]);
+});
+
+test("a split made in version 1 stays between the same words", opts, async () => {
+  // Lady Macbeth's speech with the letter: version 1 left out the letter, 14 lines
+  const mac = open("Mac", makeCut({
+    speechSplits: { "sp-0332-p0": { splitAtLineIndex: 11 } },
+    speechReassignments: { "sp-0332-p0:s2": ["#WITCHES.1_Mac"] },
+    speechEdits: edits({ "sp-0332-p0": [cutWords("ftln-0348", 0, 44)] }),
+  }));
+  const letter = whatIsLeft(await loadPlay("Mac"), mac, "sp-0332-p0");
+  const witch = Object.keys(letter.speakers).filter((line) => letter.speakers[+line] === "#WITCHES.1_Mac").map(Number);
+  assert.deepEqual(witch, [360, 361, 362, 363, 364]);
+  assert.equal(letter.lines[348], undefined);
+  assert.ok(letter.lines[332]);
+
+  // Malvolio's letter was a single line. This splits it before "Go to, thou art made".
+  const tn = open("TN", makeCut({
+    speechSplits: { "sp-1170": { splitAtLineIndex: 4, splitAtWordOffset: 611 } },
+    speechReassignments: { "sp-1170:s2": ["#Fabian_TN"] },
+  }));
+  const malvolio = whatIsLeft(await loadPlay("TN"), tn, "sp-1170");
+  const fabian = Object.keys(malvolio.speakers).filter((line) => malvolio.speakers[+line] === "#Fabian_TN");
+  assert.match(malvolio.lines[+fabian[0]], /Go to, thou art made/);
+});
+
+test("a line with a direction inside that version 1 split between two words keeps what each part had", opts, async () => {
+  // "I prithee, call me. (Lady exits.) Sleep | hath seized me wholly." Version 1 showed the direction twice
+  // and called what follows the second one "sp-0906-p1:s2:sn0".
+  const cut = open("Cym", makeCut({
+    speechSplits: { "sp-0906-p1": { splitAtLineIndex: 3, splitAtWordOffset: 6 } },
+    speechReassignments: { "sp-0906-p1:s2:sn0": ["#Iachimo_Cym"] },
+    speechEdits: edits({ "sp-0906-p1:s2:sn0": [cutWords("ftln-0910:b", 0, 5)] }),
+  }));
+  const { lines, speakers } = whatIsLeft(await loadPlay("Cym"), cut, "sp-0906-p1");
+  assert.equal(lines[910], "I prithee, call me. Sleep seized me wholly.");
+  assert.deepEqual([speakers[909], speakers[912]], ["#Imogen_Cym", "#Iachimo_Cym"]);
+});
+
+test("minutes added to a song that was one line in version 1 still count, once", opts, async () => {
+  const play = await loadPlay("WT");
+  const minutes = (cut: Cut) => computeStageTime(play, cut).totalMinutes;
+  const song = { lineSongOverrides: { "sp-1706-ab-0": true }, stageDurations: { "sp-1706-ab-0": 3 } };
+  const firstStanza = edits({ "sp-1706": [cutWords("sp-1706-ab-0", 0, 155)] });
+  for (const speechEdits of [undefined, firstStanza]) {
+    const cut = open("WT", makeCut({ ...song, speechEdits }));
+    assert.equal(Object.values(cut.lineSongOverrides!).length, 12);
+    assert.ok(Math.abs(minutes(cut) - minutes({ ...cut, stageDurations: undefined }) - 3) < 0.001);
+  }
+});
+
+test("cast options of version 1 lose the actors who were deleted", () => {
+  const option = (assignments: Project["assignments"]) => ({ id: "o", name: "Default", order: 1, createdAt: "x", desiredActorCount: 0, assignments });
+  const kept = { characterId: "#Hamlet_Ham", actorId: "a" };
+  const project = openProject("Ham", makeCut(), {
+    actors: [{ id: "a", name: "Ann", color: "#3b82f6" }], assignments: [kept],
+    castOptions: [option([kept, { characterId: "#Horatio_Ham", actorId: "deleted" }])],
+  });
+  assert.deepEqual(project.castOptions![0].assignments, [kept]);
 });
