@@ -1,4 +1,4 @@
-// Records the clip at the top of README.md: open a play, cut, watch the counts, cast a part.
+// Records the clip at the top of README.md: open a play, cut, watch the counts, find a cast, read a cue script.
 //
 //   npm run build && npm start             (with AUTH_DISABLED=true)
 //   node scripts/record-demo.mjs http://localhost:3000 docs/demo.gif
@@ -129,12 +129,21 @@ await page.waitForTimeout(400);
 await hold(caption, 0.6);
 await click(button(/^Suggest$/, 1), caption);
 await page.waitForTimeout(400);
-await hold(caption, 1.6);
+await hold(caption, 1.4);
 await click(button("Apply"), caption);
 await page.waitForTimeout(400);
-caption = "Then print a cue script for each actor";
-await moveTo(await middleOf(page.getByRole("link", { name: "Cue Scripts" }).first()), caption, 0.8);
-await hold(caption, 1.4);
+await hold(caption, 0.5);
+
+// 4. Its cue scripts
+caption = "And print a cue script for each actor";
+await click(page.getByRole("link", { name: "Cue Scripts" }).first(), caption);
+await page.getByText("A little more than kin").first().waitFor();
+await hold(caption, 0.8);
+for (let i = 0; i < 0.8 * FPS; i++) {
+  await page.evaluate((pixels) => scrollBy(0, pixels), 210 / (0.8 * FPS));
+  await draw(caption);
+}
+await hold(caption, 2.4);
 
 // One palette for all frames, so that the colours do not flicker
 execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(folder, "%04d.png"),
