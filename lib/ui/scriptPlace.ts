@@ -10,14 +10,23 @@ export function topOfScript(): number {
   return scene ? parseFloat(getComputedStyle(scene).scrollMarginTop) : 0;
 }
 
-/** How far below the top of the script each scene and line is, by names that are the same in every view */
-function placesOnPage(): Map<string, number> {
-  const top = topOfScript();
-  const places = new Map<string, number>();
-  for (const element of document.querySelectorAll<HTMLElement>("[id^='scene-'], [data-line-id]")) {
-    const name = element.id || `${element.dataset.unitId} ${element.dataset.lineId}`;
+interface Place {
+  name: string;
+  /** How far below the top of the script */
+  top: number;
+  /** A stage direction or an added speech */
+  hasNoLines: boolean;
+}
+
+/** Scenes, lines, and what has no lines of the play, by names that are the same in every view */
+function placesOnPage(): Map<string, Place> {
+  const scriptTop = topOfScript();
+  const places = new Map<string, Place>();
+  for (const element of document.querySelectorAll<HTMLElement>("[id^='scene-'], [data-unit-id]:not(:has([data-line-id]))")) {
+    const { unitId, lineId } = element.dataset;
+    const name = element.id || `${unitId} ${lineId ?? ""}`;
     // Side by side has most lines twice: the left one counts
-    if (!places.has(name)) places.set(name, element.getBoundingClientRect().top - top);
+    if (!places.has(name)) places.set(name, { name, top: element.getBoundingClientRect().top - scriptTop, hasNoLines: Boolean(unitId && !lineId) });
   }
   return places;
 }
@@ -28,12 +37,15 @@ function placesOnPage(): Map<string, number> {
  */
 export function keepPlace(change: () => void): void {
   // A scene that was jumped to can stand a fraction of a pixel too high
-  const visible = [...placesOnPage()].filter(([, top]) => top >= -1);
+  const visible = [...placesOnPage().values()].filter(({ top }) => top >= -1);
   flushSync(change);
   const places = placesOnPage();
-  const next = visible.find(([name]) => places.has(name));
-  if (!next) return;
-  const [name, top] = next;
+  // A direction stays only when it is the first thing in sight, for Edit SDs. Otherwise the text does
+  const [first] = visible;
+  const text = visible.filter((place) => !place.hasNoLines);
+  const kept = first && places.has(first.name) ? first : text.find(({ name }) => places.has(name));
+  if (!kept) return;
   // What was at the top may be gone, and the next thing that is left far down the page
-  window.scrollBy(0, places.get(name)! - (next === visible[0] ? top : Math.min(top, window.innerHeight / 3)));
+  const top = kept === first || kept === text[0] ? kept.top : Math.min(kept.top, window.innerHeight / 3);
+  window.scrollBy(0, places.get(kept.name)!.top - top);
 }
