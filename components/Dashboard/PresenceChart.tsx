@@ -228,7 +228,7 @@ export default function PresenceChart({
                 <div
                   key={act.id}
                   className="absolute top-0 bottom-5 border-l border-stone-200 dark:border-stone-700"
-                  style={{ left: `calc(${pct}% + 7rem + 0.5rem)` }}
+                  style={{ left: `calc(7.5rem + (100% - 7.5rem) * ${pct / 100})` }}
                 />
               ))}
             </div>
@@ -309,7 +309,7 @@ export default function PresenceChart({
             ))}
 
             {/* X-axis ticks */}
-            <div className="flex items-center mt-1" style={{ paddingLeft: "calc(7rem + 0.5rem + 2px)" }}>
+            <div className="flex items-center mt-1" style={{ paddingLeft: "7.5rem" }}>
               <div className="flex-1 relative h-4 border-t border-stone-200 dark:border-stone-700">
                 {ftlnTicks.map((ftln) => (
                   <span
@@ -347,11 +347,7 @@ export default function PresenceChart({
                 >
                   {/* Scene label — clickable filter */}
                   <button
-                    className="w-36 shrink-0 text-xs truncate text-right bg-transparent border-0 p-0 cursor-pointer hover:underline"
-                    style={{
-                      color: sceneSelected ? "#44403c" : undefined,
-                      fontWeight: sceneSelected ? 700 : 400,
-                    }}
+                    className={`w-36 shrink-0 text-xs truncate text-right bg-transparent border-0 p-0 cursor-pointer hover:underline ${sceneSelected ? "font-bold text-stone-700 dark:text-stone-100" : ""}`}
                     title={`Filter to ${sceneLabel}`}
                     aria-label={`Filter to ${sceneLabel}`}
                     onClick={() => toggleScene(entry.id)}
