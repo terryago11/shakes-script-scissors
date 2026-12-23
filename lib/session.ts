@@ -17,7 +17,7 @@ export function sessionOptions(request?: Request): SessionOptions {
     cookieOptions: {
       httpOnly: true,
       secure:   origin?.startsWith("https") ?? false,
-      sameSite: "strict",
+      sameSite: "lax", // "strict" would show the login page to people who follow a link from an email
       maxAge:   60 * 60 * 24 * 7, // 7 days in seconds
     },
   };
