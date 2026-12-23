@@ -53,7 +53,7 @@ Click **✎ Edit** in the script to see these tools.
 | Feature | Details |
 |---------|---------|
 | **Lines, Words, Time** | Before and after, for the play, each act and scene, each character and each actor |
-| **Colours** | Red: less than in the full text. Green: more |
+| **Colours** | On the script page, red numbers are less than in the full text, and green ones more |
 | **One scene** | With focus on a scene, the panel counts only that scene |
 | **Stage time** | From a character's entrance to their exit, as written in the script. A moment counts once for an actor who plays two people at the same time |
 | **Missing entrances and exits** | Someone with no entrance counts as on stage from the start of the scene, and with no exit until its end. A notice lists them scene by scene, and ⚠ marks the times in those scenes, so that you can add the direction |
@@ -69,8 +69,8 @@ Click **✎ Edit** in the script to see these tools.
 |---------|---------|
 | **Several drafts in a project** | As many as you like. Change, add, rename and delete them in ⚙ Settings, under **Draft** |
 | **Copy a draft** | **+ New**, then **Clone from:** the draft to start from |
-| **Each draft has its own** | Cuts, insertions, speakers, stage directions, order of scenes, parts of scenes, pauses, song and dance minutes, names of characters, must-double pairs, and characters marked for removal |
-| **All drafts share** | The actors and the cast, the notes on acts and scenes, and the settings. To keep more than one cast, save each as a cast option in Auditions |
+| **Each draft has its own** | Cuts, insertions, speakers, stage directions, order of scenes, parts of scenes, pauses, song and dance minutes, names of characters, and characters marked for removal |
+| **All drafts share** | The actors, the cast and the must-double pairs, the notes on acts and scenes, and the settings. To keep more than one cast, save each as a cast option in Auditions |
 
 ---
 
@@ -80,7 +80,7 @@ Click **✎ Edit** in the script to see these tools.
 |------|-------------|
 | **Standard** | The whole text, with cuts struck through in red |
 | **Clean** | Only what is left |
-| **Side by side** | Your version on the left and the original on the right, or two drafts beside each other |
+| **Side by side** | Your version on the left and the original on the right, or two drafts beside each other. For reading only: **✎ Edit** goes to Standard |
 
 Choose one from the **Script** menu, on any page. The exported HTML file has the same three.
 

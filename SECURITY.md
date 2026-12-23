@@ -55,7 +55,7 @@ ShakesScriptScissors is a **client-side-first** application with a minimal Next.
 
 ### Authentication
 
-The web version asks for a team password (`iron-session` + `bcryptjs`), and every page and API route needs a login, unless `AUTH_DISABLED=true` is set. Guessing is limited in two ways:
+The web version asks for a team password (`iron-session` + `bcryptjs`), and every page and API route needs a login, unless `AUTH_DISABLED=true` is set. Without a `SESSION_SECRET` of at least 32 characters nobody can log in, and the login page says what is missing. Guessing is limited in two ways:
 
 - After 10 wrong passwords, a browser or address has to wait 15 minutes.
 - Someone who guesses can invent an address for every request. So passwords from browsers that have never logged in are checked one at a time, with a pause of one second after each wrong one, and when 20 are waiting the app asks the others to try again later.

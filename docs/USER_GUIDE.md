@@ -272,10 +272,10 @@ Open **⚙** Settings and look under **Draft**:
 - order of scenes, scenes divided into parts, and pauses
 - minutes for songs and dances
 - names you gave to characters
-- must-double pairs, and characters marked for removal
+- characters marked for removal
 
 **All drafts share**:
-- the actors and the cast. To keep more than one cast, save each as a cast option in [Auditions](#auditions--comparing-cast-options)
+- the actors, the cast and the must-double pairs. To keep more than one cast, save each as a cast option in [Auditions](#auditions--comparing-cast-options)
 - the notes on acts and scenes in the Dashboard
 - the settings
 
@@ -287,11 +287,11 @@ Open the **Script** menu and choose:
 
 - **Standard** — the whole text, with your cuts struck through in red. This is the view to work in.
 - **Clean** — only what is left. Use it to read your version through.
-- **Side by side** — your version on the left, the original text on the right. The **Left** and **Right** lists at the top change what each side shows, so you can also compare two drafts. The panel on the right and the list of scenes are hidden here.
+- **Side by side** — your version on the left, the original text on the right. The **Left** and **Right** lists at the top change what each side shows, so you can also compare two drafts. Pauses stand in the column of the draft that has them. The panel on the right and the list of scenes are hidden here.
 
 **Line numbers**, in the same menu, turns the numbers on and off.
 
-If you click **✎ Edit** in the Clean view, the app changes to Standard, so that you can see what you cut.
+Clean and Side by side are for reading. If you click **✎ Edit** there, the app changes to Standard.
 
 ---
 
@@ -335,22 +335,22 @@ On the character's card, point at the name and click **⚑** beside it. The char
 
 If two characters must be played by the same actor, such as Theseus and Oberon, click **+ must double** on one card and choose the other character. **Suggest** will then give both to one actor. Click **×** on the pair to undo it.
 
-In Auditions, the pairs you change belong to the cast option you are working on. When you choose that option for the project, they become the pairs of the current draft.
+In Auditions, the pairs you change belong to the cast option you are working on. When you choose that option for the project, they become the pairs of every draft.
 
-### Suggesting a minimum cast
+### Suggesting a small cast
 
 **Suggest** works out how few actors can play the script as you cut it.
 
-1. Click **Suggest**. The box shows the smallest number of actors that works ("algorithm minimum").
-2. To aim for another number, type it under **Desired # of actors**.
+1. Click **Suggest**. The box shows the fewest actors it found ("fewest found"). Very rarely, one actor fewer would also have worked.
+2. To aim for another number, type it under **Desired # of actors**. The number counts everyone, also actors who are already cast.
 3. Click **Suggest**. If you already have actors, choose instead:
    - **Replace** — cast every part again. Your actors are used first, and more are added if needed. The cast you had stays available in Auditions.
-   - **Extend** — keep the cast, and fill the parts nobody plays yet.
+   - **Extend** — keep the cast. The parts nobody plays yet go to your actors where they fit, and then to new ones.
 4. Read the preview, and click **Apply** or **Dismiss**.
 
-Suggest never gives one actor two characters who are on stage together, who leave too little time to change, or who both speak in a scene where one of them is off stage (then nobody can tell whether they meet). Must-double pairs always go together. Characters with the same name, such as a messenger in two acts, share an actor where that causes no clash and costs no extra actor.
+Suggest never gives one actor two characters who are on stage together, who leave too little time to change, or who both speak in a scene where one of them is off stage (then nobody can tell whether they meet). Must-double pairs always go together, unless you use Extend and the two are already cast with different actors. Characters with the same name, such as a messenger in two acts, share an actor where that causes no clash and costs no extra actor. If you ask for as many actors as there are characters, they go to different actors.
 
-If you ask for fewer actors than the smallest number, some of this cannot be avoided. The preview lists the pairs that share an actor although they meet, and the quick changes that leave too little time. If you ask for more actors than there are parts, it says so.
+If you ask for fewer actors than the fewest found, some of this cannot be avoided. The preview lists the pairs that share an actor although they meet, and the quick changes that leave too little time. If you ask for more actors than there are parts, it says so.
 
 ### Missing entrances and exits
 
@@ -433,7 +433,7 @@ A dot means that the character has nothing in that scene. ⚠ beside a time mean
 
 - **Bar** — one bar for each character, the largest part first.
 - **Presence** — when each character speaks:
-  - **By line number** has a row for each character, from the start of the play to the end.
+  - **By line number** has a row for each character, from the start of the play to the end, in the order your draft plays the scenes. If you move a scene into another act, its act gets a second heading there.
   - **By scene** has a row for each scene, longer for longer scenes.
   - Solid colour is what is left, and pale is what you cut. Point at a piece for details.
   - Click characters and scenes to pick them out. You can pick several of each. **Clear filters** undoes it.

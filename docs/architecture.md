@@ -40,7 +40,7 @@ components/
     SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
     SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals
-    PresenceChart.tsx       ← Tableau-style presence chart; play-level FTLN swimlane + scene-level strips; cross-linked filters
+    PresenceChart.tsx       ← Tableau-style presence chart; a row for each character along the whole play, in playing order (`lib/cuts/presence.ts`) + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
     IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters; Removed/Flagged Characters section; Name Diagnostics table
 ```
@@ -60,7 +60,7 @@ The DraCor TEI format uses:
 - Songs: a `Song` label or head, a "sings" direction or `type="song"` starts one; a rhyme scheme alone does not. It lasts until the next direction or prose, and goes on in the next speech when that is a stanza too or has the same singers
 - `<l part="I|F" prev="#ftln-N">` — shared verse lines split across speakers; `part="I"` (no prev) starts the chain, `part="I"+prev` marks middle fragments, `part="F"` closes it; `partIndentChars` stores cumulative preceding-text length for proportional indentation
 - `<stage>` inside `<sp>`: pre-first-line stages become `Speech.deliveryNote`, but an entrance there becomes a direction of its own (`{speechId}-entrance`); stages between lines split the speech into multiple Speech + SD units; `<stage>` **inside** `<l>` or `<p>/<lb>` become `Line.stageNote` with its type and characters. `Line.stageNotePre` holds the words before it and `Line.text` those after it, which is empty when the direction ends the line. `expandStageNotes` makes units of them
-- How speeches divide is part of what saved projects store. A parser change that divides one differently needs an entry in `CHANGED_SPEECHES` (`lib/project/changedSpeeches.ts`) and a new `PROJECT_VERSION`
+- How speeches divide is part of what saved projects store. A parser change that divides one differently needs an entry in `CHANGED_SPEECHES` (`lib/project/changedSpeeches.ts`) and a new `PROJECT_VERSION`. The conversion of old projects lays out each speech with a direction inside as version 1 did and as the app does now, and moves only the work on parts that version 1 showed. Work that version 1 saved but did not show is dropped
 - Top-level body divs: `act`, `prologue`, `epilogue`, `induction` — `divType` on `Act` distinguishes non-act structural divs
 - Scene-level div types: `scene`, `chorus`, `epilogue`, `prologue` — `sceneType` on `Scene`
 - `<sp who="#CharId_PlayId">` for speeches; `<castItem sameAs="#CharId_PlayId">` for cast list
@@ -139,9 +139,9 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 `suggestMinimumCast(chars, limits, options)`, graph colouring (DSATUR):
 
 1. Characters who must share an actor (`links`) become one part, whatever the limits say. Characters of the same name, such as a messenger in two acts, become one part too, but only where that breaks no limit and costs no extra actor
-2. A part linked to someone already cast goes to that actor (`joins`)
-3. The other parts: next is always the one that can go to the fewest of the actors so far (between equals, the one with most limits). It goes to the actor with the fewest lines among those it has no limit with, or else to a new actor. Then the same is tried with one actor fewer, stepping back to try other actors, until that fails or `MAX_PLACEMENTS` is reached. This gives `naturalMinimum`. In all 38 uncut plays no smaller cast is possible; after heavy cuts it can now and then be one too many
-4. Fewer actors wanted: merge the two groups with the least shared time, again and again. More wanted: the actor with most parts gives up their second largest
+2. With `alreadyCast`, what an actor plays already is one part that never moves. The other parts can go to these actors too (`joins`), or to new ones (`groups`). `chars` must hold everyone, also those already cast, and `desiredActorCount` counts all actors
+3. The other parts: `shareOut` searches for one number of actors. Next is always the part that can go to the fewest actors. Parts that clash with fewer others than there are actors always find a place, so they go last. When nobody can take a part, it steps back to the last part that is in the way, until everything was tried or `MAX_LOOKS` is reached. It tries two orders: the actor with the fewest lines first, then the first who fits. Then the same with one actor fewer. This gives `fewestActors`. In all 38 uncut plays no smaller cast is possible. Compared with an exhaustive search (December 2026), Replace was one actor too high in 1 of 8,351 cut scripts, and Extend in 19 of 33,404 casts. So the page says "fewest found", not "minimum"
+4. Fewer actors wanted: merge the two groups with the least shared time, again and again. More wanted: the actor with most parts gives up their second largest; when there are no more parts, characters with one name are separated
 5. `conflicts` lists every doubled pair who meet, or may. For the costume changes, `SuggestPanel` runs `computeQuickChanges` on the suggested cast, so its preview lists what the page will show after Apply
 
 ## Cast and Cast Options (`lib/project/castOptions.ts`)
@@ -149,7 +149,8 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 - The cast is `project.assignments`. The chosen option (`activeCastOptionId`) is its saved copy: `setCast` writes every change on the Casting page to both
 - Audition Mode works on a draft, held in memory by `AuditionModeContext`: a saved option plus the unsaved changes. The draft reaches its option with Update Option, a new option with + New Option, and the cast only with Choose. Leaving drops it
 - Update Option on the chosen option leaves the cast alone and marks the option `aheadOfCast` until it is chosen again or the two are the same again (`checkAhead`). If the cast is changed in the meantime, it is no longer that option, and is saved as "Working cast" when Auditions next opens
-- An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to the cut
+- An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to every cut
+- Another tab can remove an actor who has parts in a draft. `partsOf` leaves such parts out of the draft, and `dropPartsOfGone` takes them out when an option is saved
 
 ## Word Import (`lib/import/`)
 
@@ -161,7 +162,7 @@ Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Pl
 
 ## Character Links
 
-Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). `TOGGLE_CHARACTER_LINK` store action. Links feed into `suggestMinimumCast` as `links` and override every doubling limit (encodes dramaturgical decision). Links and `markedForRemoval` are part of the cut, but Undo and Redo leave them alone (`notUndone` in `ProjectStore.tsx`): those are on the Script page, which shows neither.
+Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). The pairs belong to the cast, so `TOGGLE_CHARACTER_LINK` changes the pair in every cut, and a new or imported cut starts with the pairs of the active one. Links feed into `suggestMinimumCast` as `links` and override every doubling limit (encodes dramaturgical decision). Links and `markedForRemoval` are part of the cut, but Undo and Redo leave them alone (`notUndone` in `ProjectStore.tsx`): those are on the Script page, which shows neither.
 
 ## Scene Dashboard Tabs
 

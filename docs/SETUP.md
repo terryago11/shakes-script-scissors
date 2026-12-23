@@ -300,11 +300,7 @@ To stop the app, click in the Terminal window and press **Ctrl + C**.
 
 ### Updating the app
 
-Stop the app, then paste these commands one at a time in the app folder. The first one undoes a change that the app itself may have made to one of its files, which would stop the update:
-
-```
-git checkout next-env.d.ts
-```
+Stop the app, then paste these commands one at a time in the app folder:
 
 ```
 git pull
@@ -534,7 +530,8 @@ To update the app, use the commands under [Updating the app](#updating-the-app).
 | `command not found: npm` or `npm is not recognized` | The nvm setup didn't load. Close Terminal/PowerShell, open a new one, and try again. On macOS, also try running the `export PATH=...` command from Step 9 first. |
 | `Port 3000 already in use` | Something else is using that port. Close the other program, or try `npm start -- --port 3001` and go to `http://localhost:3001` instead. Projects made at one address do not show at the other. |
 | `running scripts is disabled on this system` (Windows) | Type `npm.cmd` instead of `npm` in every command, for example `npm.cmd install`. |
-| `Your local changes to the following files would be overwritten by merge: next-env.d.ts` | Run `git checkout next-env.d.ts`, then `git pull` again. |
+| `Your local changes to the following files would be overwritten by merge: next-env.d.ts` | Run `git checkout next-env.d.ts`, then `git pull` again. The app writes to this file by itself; nothing of yours is in it. |
+| The login page says "The password is not set up correctly on the server" | The `.env` file is missing, or `SESSION_SECRET` or `AUTH_PASSWORD_HASH` in it is empty or wrong. `SESSION_SECRET` needs at least 32 characters. Do Step 8 again, then restart the app. |
 | `Could not find a production build` | Run `npm run build`, then `npm start` again. |
 | `Cannot find module` | Dependencies aren't installed. Run `npm install` again from inside the app folder. |
 | `Module not found: git submodule` | Run `git submodule update --init` from inside the app folder. |
