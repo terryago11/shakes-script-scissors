@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { execSync } from "child_process";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pkg = require("./package.json") as { version: string };
@@ -13,9 +14,10 @@ function getGitCommitDate(): string {
   }
 }
 
-const nextConfig: NextConfig = {
+const nextConfig = (phase: string): NextConfig => ({
   // Standalone output bundles a self-contained server for Electron packaging.
-  output: "standalone",
+  // "npm start" uses the ordinary build beside it, and would warn about this setting.
+  output: phase === PHASE_PRODUCTION_BUILD ? "standalone" : undefined,
   // Otherwise "next dev" writes its own instructions into CLAUDE.md or AGENTS.md on every start.
   agentRules: false,
   experimental: { agentUpgrade: false },
@@ -49,6 +51,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-};
+});
 
 export default nextConfig;

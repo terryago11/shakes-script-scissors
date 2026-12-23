@@ -87,14 +87,22 @@ npm run dev
 # → http://localhost:3000
 ```
 
+The dev server only works on the computer it runs on. To let a team use the app, build and start it instead, with a password (see [Authentication](#authentication)):
+
+```bash
+npm run build   # once, and after every update
+npm start       # → http://localhost:3000, and the network address it prints
+```
+
 ---
 
 ## Scripts
 
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Start dev server at http://localhost:3000 |
+| `npm run dev` | Start dev server at http://localhost:3000, for this computer only |
 | `npm run build` | Production build |
+| `npm start` | Start the production build at http://localhost:3000, also for other computers on the network |
 | `npm run lint` | ESLint check |
 | `npm run validate` | Check the text of all 38 plays and report line and character counts |
 | `npx tsc --noEmit` | TypeScript type check |

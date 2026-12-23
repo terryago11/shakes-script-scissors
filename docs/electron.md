@@ -15,7 +15,7 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 
 ## Key Conventions
 
-- `next.config.ts` has `output: "standalone"` — required for Electron packaging; do not remove.
+- `next.config.ts` has `output: "standalone"` for `next build` — required for Electron packaging; do not remove.
 - `next build` copies the `.env` of whoever builds the app into the standalone folder. `electron/afterPack.js` leaves it out of the packaged app.
 - `electron:build` creates `.next/standalone-resolved` (a symlink-dereferenced copy via `cp -rL`) before calling electron-builder. This step is necessary because electron-builder's `extraResources` silently strips `node_modules` and `.next` directories; the `afterPack` hook (`electron/afterPack.js`) copies them manually instead.
 - `electron/main.ts` is compiled by **esbuild** (not tsc) via `electron:bundle`. esbuild bundles `electron-updater` and all its deps into the single `electron/main.js` output — this is required because `electron-builder.yml` excludes `node_modules` from the ASAR. `tsconfig.electron.json` is type-check-only (`noEmit: true`).

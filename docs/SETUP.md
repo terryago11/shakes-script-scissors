@@ -242,21 +242,30 @@ When you're done typing, press **Ctrl + X** (not ⌘ Cmd), then **Y**, then **En
 
 ### Step 9 — Start the app
 
-Paste these two commands (press Enter after each):
+Paste this and press Enter:
 
 ```
 export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"
 ```
 
+**The first time, and after every update**, prepare the app. This takes about a minute:
+
 ```
-npm run dev
+npm run build
+```
+
+Then start it:
+
+```
+npm start
 ```
 
 **What to expect:** After a few seconds you'll see something like:
 
 ```
 ▲ Next.js 16.x.x
-- Local:        http://localhost:3000
+- Local:         http://localhost:3000
+- Network:       http://192.168.1.20:3000
 ```
 
 Open your web browser and go to:
@@ -267,6 +276,12 @@ http://localhost:3000
 
 You should see the ShakesScriptScissors login page. Enter the password you chose in Step 8. That's it — you're in.
 
+**For the rest of your team:** as long as the app runs on your computer, people on the same network can open the `Network` address in their browser and log in with the same password. If your computer asks whether to allow incoming connections, click **Allow**.
+
+> **Good to know:** Everyone's projects stay in their own browser, under the address they opened. Always use the same address, or your projects will seem to be missing. To work on the same cut, send each other the project file (`.sss.json`).
+
+> **On the internet**, rather than your own network, run the app behind a server that provides HTTPS. See [SECURITY.md](../SECURITY.md).
+
 ---
 
 ### Starting the app next time
@@ -276,10 +291,32 @@ You don't need to redo the setup. Each time you want to use the app:
 1. Open Terminal
 2. Type `cd ~/shakes-script-scissors` and press Enter
 3. Type `export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"` and press Enter
-4. Type `npm run dev` and press Enter
+4. Type `npm start` and press Enter
 5. Go to `http://localhost:3000` in your browser
 
 To stop the app, click in the Terminal window and press **Ctrl + C**.
+
+### Updating the app
+
+Stop the app, then paste these commands one at a time in the app folder:
+
+```
+git pull
+```
+
+```
+git submodule update --init
+```
+
+```
+npm install
+```
+
+```
+npm run build
+```
+
+Then start it as usual with `npm start`. Your projects are not affected.
 
 ---
 
@@ -392,9 +429,9 @@ git submodule update --init
 
 ---
 
-### Step 8 — Set up your password (required)
+### Step 8 — Set up your password
 
-This step is required — the app will not start without it.
+Without this step nobody can log in. If you are the only person who will use the app, you can do without a password: put the single line `AUTH_DISABLED=true` in the `.env` file described below, and go on with Step 9.
 
 **Choose a password** for your team. Four words that have nothing to do with each other or with your production are easy to remember and hard to guess (e.g. `kettlemarblefoxstair`). A play with a year is easy to guess. Use letters and numbers only: other characters can confuse the command below. Write it down.
 
@@ -443,18 +480,29 @@ Save the file (**Ctrl + S**) and close Notepad.
 
 ### Step 9 — Start the app
 
+**The first time, and after every update**, prepare the app. This takes about a minute:
+
 ```
-npm run dev
+npm run build
 ```
 
-After a few seconds you'll see:
+Then start it:
+
+```
+npm start
+```
+
+**What to expect:** After a few seconds you'll see something like:
 
 ```
 ▲ Next.js 16.x.x
-- Local:        http://localhost:3000
+- Local:         http://localhost:3000
+- Network:       http://192.168.1.20:3000
 ```
 
 Open your browser and go to `http://localhost:3000`. Log in with your password.
+
+For the rest of your team, see the notes at the end of [Step 9 for macOS](#step-9--start-the-app).
 
 ---
 
@@ -462,10 +510,12 @@ Open your browser and go to `http://localhost:3000`. Log in with your password.
 
 1. Open PowerShell as Administrator
 2. `cd C:\shakes-script-scissors`
-3. `npm run dev`
+3. `npm start`
 4. Go to `http://localhost:3000`
 
 To stop the app: click in PowerShell and press **Ctrl + C**.
+
+To update the app, use the commands under [Updating the app](#updating-the-app).
 
 ---
 
@@ -476,14 +526,15 @@ To stop the app: click in PowerShell and press **Ctrl + C**.
 | Problem | What to try |
 |---------|-------------|
 | `command not found: npm` or `npm is not recognized` | The nvm setup didn't load. Close Terminal/PowerShell, open a new one, and try again. On macOS, also try running the `export PATH=...` command from Step 9 first. |
-| `Port 3000 already in use` | Something else is using that port. Try: `npm run dev -- --port 3001` and go to `http://localhost:3001` instead. |
+| `Port 3000 already in use` | Something else is using that port. Close the other program, or try `npm start -- --port 3001` and go to `http://localhost:3001` instead. Projects made at one address do not show at the other. |
+| `Could not find a production build` | Run `npm run build`, then `npm start` again. |
 | `Cannot find module` | Dependencies aren't installed. Run `npm install` again from inside the app folder. |
 | `Module not found: git submodule` | Run `git submodule update --init` from inside the app folder. |
 | Login page appears but my password is rejected | Open `.env` and check: no extra spaces, no quotation marks around the values, the hash starts with `JDJ`. If it starts with `$2`, make a new one with the command in Step 8. Restart the app after any change to `.env`. |
 | "Too many attempts" on the login page | After 10 wrong passwords the app waits 15 minutes. Restarting the app also clears this. |
 | "Too many people are signing in" on the login page | Someone may be trying out passwords. Browsers that have logged in before are not affected; with a new one, try again later. |
-| The page is blank or shows a 404 error | Make sure `npm run dev` is still running in your terminal. If it stopped, start it again. |
-| The app was working yesterday but not today | Open Terminal/PowerShell, `cd` to the app folder, and run `npm run dev` again — the app doesn't run in the background when you close the terminal. |
+| The page is blank or shows a 404 error | Make sure the app is still running in your terminal. If it stopped, start it again with `npm start`. |
+| The app was working yesterday but not today | Open Terminal/PowerShell, `cd` to the app folder, and run `npm start` again — the app doesn't run in the background when you close the terminal. |
 
 ---
 
