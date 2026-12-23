@@ -9,7 +9,7 @@ import { addSceneSplit, buildSceneEntries, getSplitUnitIds } from "@/lib/cuts/Sc
 import { isResolvedSpeech, resolveUnits } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
-import { allSpeeches, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
+import { allSpeeches, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, randomFrom, skipWithoutTexts } from "./helpers";
 
 const opts = { skip: skipWithoutTexts };
 
@@ -25,15 +25,6 @@ function heard(speech: Speech, cut: Cut): string {
       else out.push(who, text);
       return out;
     }, []).join("\n");
-}
-
-/** Repeatable pseudo-random numbers, so a failure can be reproduced from its seed. */
-function randomFrom(seed: number) {
-  let state = seed;
-  return (max: number) => {
-    state = (state * 1103515245 + 12345) % 2147483648;
-    return Math.floor((state / 2147483648) * max);
-  };
 }
 
 test("splitting and merging never change what is spoken, by whom, or what is cut", opts, async () => {

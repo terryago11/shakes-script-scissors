@@ -23,6 +23,15 @@ export function loadPlay(id: string): Promise<Play> {
   return play;
 }
 
+/** Repeatable pseudo-random numbers, so a failure can be reproduced from its seed. */
+export function randomFrom(seed: number) {
+  let state = seed;
+  return (max: number) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return Math.floor((state / 2147483648) * max);
+  };
+}
+
 export function makeCut(overrides: Partial<Cut> = {}): Cut {
   return { id: "cut", name: "Test cut", createdAt: "2026-01-01T00:00:00.000Z", cutMap: {}, ...overrides };
 }
