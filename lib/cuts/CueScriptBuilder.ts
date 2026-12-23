@@ -3,12 +3,13 @@ import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CueScript, CueEntry } from "@/types/cut";
 import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
 import { buildSceneView, type ScriptSpeech } from "./scriptView";
+import { countWords } from "./sceneUnits";
 
 /**
  * Build a cue script for a single actor from a cut play.
  *
  * Format:
- *   - Cue: last 2–3 words of the speech right before the actor speaks, enters or exits
+ *   - Cue: last three words of the speech right before the actor speaks, enters or exits
  *   - Lines: the actor's own lines (full text)
  *   - Stage: stage directions that mention the actor's characters
  *
@@ -103,11 +104,9 @@ export function buildCueScript(
   };
 }
 
-/**
- * Extract the last 2–3 meaningful words from a speech as a cue.
- * Strips stage directions in brackets and punctuation-only endings.
- */
+/** The last three words of a speech, with the punctuation around them but no directions in brackets. */
 function extractCue(text: string): string {
-  const words = text.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/).filter(Boolean);
-  return words.length > 0 ? words.slice(-3).join(" ") : "...";
+  const parts = text.replace(/\[[^\]]*\]/g, "").trim().split(/\s+/).filter(Boolean);
+  const words = parts.flatMap((part, i) => (countWords(part) > 0 ? [i] : []));
+  return parts.slice(words.at(-3) ?? words[0]).join(" ") || "...";
 }

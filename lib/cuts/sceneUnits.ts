@@ -106,15 +106,16 @@ export function effectiveDeliveryNote(cut: Cut, speech: Speech): string | undefi
 
 /** @param timedLines the lines that already have their song minutes, by id */
 function resolveSpeech(speech: Speech, cut: Cut, timedLines: Set<string>): ResolvedSpeech {
-  const ops = cut.speechEdits?.[speech.id]?.ops ?? [];
+  const allOps = cut.speechEdits?.[speech.id]?.ops ?? [];
   const keptLines: KeptLine[] = [];
   if (savedStatus(cut, speech.id) === "kept") {
     for (const line of speech.lines) {
       if (cut.lineCutMap?.[line.id] === "cut") continue;
-      const text = ops.some((op) => op.lineId === line.id)
-        ? segmentsToText(applyEditsToLine(line.id, line.text, ops))
-        : line.text;
-      if (!text.trim()) continue;
+      const ops = allOps.filter((op) => op.lineId === line.id);
+      const text = ops.length > 0 ? segmentsToText(applyEditsToLine(line.id, line.text, ops)) : line.text;
+      // A full stop that is all a cut leaves of a line goes with its words
+      const isLeftover = countWords(text) === 0 && countWords(line.text) > 0 && ops.every((op) => op.type === "cut");
+      if (!text.trim() || isLeftover) continue;
       keptLines.push({ line, text, songMinutes: timedLines.has(line.id) ? 0 : lineSongMinutes(line, cut) });
       timedLines.add(line.id);
     }

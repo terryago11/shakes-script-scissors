@@ -17,7 +17,7 @@ import {
 
 export interface ScriptLine {
   line: Line;
-  /** The line with its changes marked. A line cut with its whole speech is one "cut" segment. */
+  /** The line with its changes marked. A line that has nothing left to say is one "cut" segment. */
   segments: Segment[];
   /** The words left to say, or "" when the line is cut */
   text: string;
@@ -114,12 +114,11 @@ export function buildSceneView(scene: Scene, cut: Cut, castList: Character[]): S
       const ops = cut.speechEdits?.[id]?.ops ?? [];
       const lines = unit.lines.map((line): ScriptLine => {
         const kept = keptByLine.get(line);
-        const isWholeLineCut = status === "cut" || cut.lineCutMap?.[line.id] === "cut";
         return {
           line,
-          segments: isWholeLineCut
-            ? [{ type: "cut", text: line.text, start: 0, end: line.text.length, lineId: line.id }]
-            : applyEditsToLine(line.id, line.text, ops),
+          segments: kept
+            ? applyEditsToLine(line.id, line.text, ops)
+            : [{ type: "cut", text: line.text, start: 0, end: line.text.length, lineId: line.id }],
           text: kept?.text ?? "",
           originalNumber: resolved.isInsertion ? null : originalLines.count(line),
           keptNumber: kept ? keptLines.count(line) : null,

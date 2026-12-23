@@ -15,10 +15,10 @@ const opts = { skip: skipWithoutTexts };
 
 const units = (speech: Speech, cut: Cut) => expandScene([speech], cut, []);
 
-/** Every spoken letter with its speaker: what the audience hears, however it is divided. */
+/** Every spoken letter and number with its speaker: what the audience hears, however it is divided. */
 function heard(speech: Speech, cut: Cut): string {
   return resolveUnits(units(speech, cut), cut)
-    .flatMap((r) => (isResolvedSpeech(r) ? r.keptLines.map((l) => `${r.speakers}|${l.text.replace(/\s+/g, "")}`) : []))
+    .flatMap((r) => (isResolvedSpeech(r) ? r.keptLines.map((l) => `${r.speakers}|${l.text.replace(/[^\p{L}\p{N}]+/gu, "")}`) : []))
     .reduce<string[]>((out, item) => {
       const [who, text] = item.split("|");
       if (out.at(-2) === who) out[out.length - 1] += text;
