@@ -1,22 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import type { Act, Character, Play, Speech } from "@/types/play";
+import type { Character, Play } from "@/types/play";
 import type { LineCounts } from "@/types/cut";
 import type { Actor, ActorAssignment } from "@/types/project";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
+import { buildPresence, type SpeechBar } from "@/lib/cuts/presence";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
-
-/** One speech as a bar: how long it was, and how much of it is left */
-interface SpeechBar {
-  id: string;
-  /** Who speaks it in this cut */
-  charIds: string[];
-  ftln: number;
-  lines: number;
-  keptLines: number;
-  sceneLabel: string;
-}
 
 interface Props {
   play: Play;
@@ -72,29 +62,10 @@ export default function PresenceChart({
     return actorId ? (actorById.get(actorId) ?? null) : null;
   }
 
-  // ── Scene → Act lookup (for labels) ──────────────────────────────────────
-  const sceneActMap = new Map<string, Act>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) sceneActMap.set(scene.id, act);
-  }
-
-  // ── Collect the speeches of each scene, and of each character ────────────
-  const sceneStrips = columnEntries.map((entry) => {
-    const act = sceneActMap.get(entry.realSceneId);
-    const sceneLabel = act ? `${act.title} · ${entry.title}` : entry.title;
-    const speeches = entry.units.filter((u): u is Speech => u.type === "speech" && u.lines.length > 0);
-    // A speech the director added has no number, so it goes where the one before it is
-    let ftln = speeches.find((s) => s.lines[0].ftln)?.lines[0].ftln ?? 0;
-    const bars = speeches.map((speech): SpeechBar => {
-      const { lines, effectiveSpeakers } = byUnit[speech.id];
-      ftln = speech.lines[0].ftln || ftln;
-      return { id: speech.id, charIds: effectiveSpeakers, ftln, lines: speech.lineCount, keptLines: lines.afterCut, sceneLabel };
-    });
-    return { entry, sceneLabel, bars, total: bars.reduce((sum, bar) => sum + bar.lines, 0) };
-  }).filter((strip) => strip.total > 0);
+  const { scenes, acts, totalLines } = buildPresence(play, columnEntries, byUnit);
 
   const charSpeeches = new Map<string, SpeechBar[]>();
-  for (const bar of sceneStrips.flatMap((strip) => strip.bars)) {
+  for (const bar of scenes.flatMap((scene) => scene.bars)) {
     for (const charId of bar.charIds) charSpeeches.set(charId, [...(charSpeeches.get(charId) ?? []), bar]);
   }
 
@@ -120,62 +91,12 @@ export default function PresenceChart({
   if (uncastCharIds.length > 0) actorGroups.push({ actor: null, charIds: uncastCharIds });
 
   // ── Scene → character membership (for scene filter) ───────────────────────
-  const sceneToCharIds = new Map(sceneStrips.map(({ entry, bars }) => [entry.id, new Set(bars.flatMap((bar) => bar.charIds))]));
+  const sceneToCharIds = new Map(scenes.map(({ id, bars }) => [id, new Set(bars.flatMap((bar) => bar.charIds))]));
 
-  // ── FTLN range (Panel 1 x-axis) ───────────────────────────────────────────
-  let minFtln = Infinity;
-  let maxFtln = -Infinity;
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      for (const unit of scene.units) {
-        if (unit.type !== "speech") continue;
-        const speech = unit as Speech;
-        for (const line of speech.lines) {
-          if (line.ftln < minFtln) minFtln = line.ftln;
-          if (line.ftln > maxFtln) maxFtln = line.ftln;
-        }
-      }
-    }
-  }
-  if (!isFinite(minFtln)) minFtln = 0;
-  if (!isFinite(maxFtln)) maxFtln = 1;
-  const ftlnRange = maxFtln - minFtln || 1;
-
-  // ── Act boundaries (first speech FTLN per act) ────────────────────────────
-  const actBoundaries: Array<{ act: Act; ftln: number; pct: number }> = [];
-  for (const act of play.acts) {
-    let firstFtln: number | null = null;
-    outer: for (const scene of act.scenes) {
-      for (const unit of scene.units) {
-        if (unit.type === "speech" && (unit as Speech).lines.length > 0) {
-          firstFtln = (unit as Speech).lines[0].ftln;
-          break outer;
-        }
-      }
-    }
-    if (firstFtln !== null) {
-      actBoundaries.push({
-        act,
-        ftln: firstFtln,
-        pct: ((firstFtln - minFtln) / ftlnRange) * 100,
-      });
-    }
-  }
-
-  // ── FTLN tick marks ───────────────────────────────────────────────────────
-  const tickStep = ftlnRange <= 500 ? 100 : ftlnRange <= 1000 ? 200 : 500;
-  const tickStart = Math.ceil(minFtln / tickStep) * tickStep;
-  const ftlnTicks: number[] = [];
-  for (let t = tickStart; t <= maxFtln; t += tickStep) ftlnTicks.push(t);
-
-  // ── Helpers ───────────────────────────────────────────────────────────────
-  function barLeft(bar: SpeechBar): number {
-    return ((bar.ftln - minFtln) / ftlnRange) * 100;
-  }
-
-  function barWidth(bar: SpeechBar): number {
-    return Math.max(0.2, (bar.lines / ftlnRange) * 100);
-  }
+  // ── Places on the axis of Panel 1 ─────────────────────────────────────────
+  const percent = (lines: number) => (lines / totalLines) * 100;
+  const tickStep = totalLines <= 500 ? 100 : totalLines <= 1000 ? 200 : 500;
+  const ticks = Array.from({ length: Math.floor(totalLines / tickStep) }, (_, i) => (i + 1) * tickStep);
 
   /** Solid for the share of the speech that is left, faint for the rest */
   function barFill(bar: SpeechBar, color: string): string {
@@ -224,11 +145,11 @@ export default function PresenceChart({
           <div className="relative" style={{ minWidth: "560px" }}>
             {/* Act dividers — rendered behind rows */}
             <div className="absolute inset-0 pointer-events-none" style={{ top: "1.5rem" }}>
-              {actBoundaries.map(({ act, pct }) => (
+              {acts.map(({ start }) => (
                 <div
-                  key={act.id}
+                  key={start}
                   className="absolute top-0 bottom-5 border-l border-stone-200 dark:border-stone-700"
-                  style={{ left: `calc(7.5rem + (100% - 7.5rem) * ${pct / 100})` }}
+                  style={{ left: `calc(7.5rem + (100% - 7.5rem) * ${start / totalLines})` }}
                 />
               ))}
             </div>
@@ -238,21 +159,17 @@ export default function PresenceChart({
               {/* Spacer matching name column */}
               <div className="w-28 shrink-0" />
               {/* Act spans */}
-              <div className="flex-1 flex overflow-hidden rounded">
-                {actBoundaries.map(({ act, pct }, i) => {
-                  const nextPct = actBoundaries[i + 1]?.pct ?? 100;
-                  const widthPct = nextPct - pct;
-                  return (
-                    <div
-                      key={act.id}
-                      className="shrink-0 text-[10px] font-semibold text-stone-500 dark:text-stone-400 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 border-r border-white dark:border-stone-950 truncate"
-                      style={{ width: `${widthPct}%` }}
-                      title={act.title}
-                    >
-                      {act.title}
-                    </div>
-                  );
-                })}
+              <div className="flex-1 relative h-5 overflow-hidden rounded">
+                {acts.map(({ act, start, lines }) => (
+                  <div
+                    key={start}
+                    className="absolute inset-y-0 text-[10px] leading-4 font-semibold text-stone-500 dark:text-stone-400 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 border-r border-white dark:border-stone-950 truncate"
+                    style={{ left: `${percent(start)}%`, width: `${percent(lines)}%` }}
+                    title={act.title}
+                  >
+                    {act.title}
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -297,7 +214,7 @@ export default function PresenceChart({
                           <div
                             key={bar.id}
                             className="absolute top-0 h-full"
-                            style={{ left: `${barLeft(bar)}%`, width: `${barWidth(bar)}%`, background: barFill(bar, color) }}
+                            style={{ left: `${percent(bar.start)}%`, width: `${Math.max(0.2, percent(bar.lines))}%`, background: barFill(bar, color) }}
                             title={barTitle(bar)}
                           />
                         ))}
@@ -311,13 +228,13 @@ export default function PresenceChart({
             {/* X-axis ticks */}
             <div className="flex items-center mt-1" style={{ paddingLeft: "7.5rem" }}>
               <div className="flex-1 relative h-4 border-t border-stone-200 dark:border-stone-700">
-                {ftlnTicks.map((ftln) => (
+                {ticks.map((tick) => (
                   <span
-                    key={ftln}
+                    key={tick}
                     className="absolute top-0.5 text-[9px] text-stone-400 dark:text-stone-500 -translate-x-1/2"
-                    style={{ left: `${((ftln - minFtln) / ftlnRange) * 100}%` }}
+                    style={{ left: `${percent(tick)}%` }}
                   >
-                    {ftln}
+                    {tick}
                   </span>
                 ))}
               </div>
@@ -332,33 +249,33 @@ export default function PresenceChart({
           By scene
         </h3>
         {(() => {
-          const maxSceneLines = Math.max(1, ...sceneStrips.map((strip) => strip.total));
+          const maxSceneLines = Math.max(1, ...scenes.map((scene) => scene.lines));
 
           return (
             <div className="space-y-px">
-              {sceneStrips.map(({ entry, sceneLabel, bars, total }) => {
-                const sceneSelected = selectedSceneIds.has(entry.id);
+              {scenes.map(({ id, label, bars, lines }) => {
+                const sceneSelected = selectedSceneIds.has(id);
                 const sceneDimmed = selectedSceneIds.size > 0 && !sceneSelected;
                 return (
                 <div
-                  key={entry.id}
+                  key={id}
                   className="flex items-center gap-2"
                   style={{ opacity: sceneDimmed ? 0.25 : 1, transition: "opacity 0.15s" }}
                 >
                   {/* Scene label — clickable filter */}
                   <button
                     className={`w-36 shrink-0 text-xs truncate text-right bg-transparent border-0 p-0 cursor-pointer hover:underline ${sceneSelected ? "font-bold text-stone-700 dark:text-stone-100" : ""}`}
-                    title={`Filter to ${sceneLabel}`}
-                    aria-label={`Filter to ${sceneLabel}`}
-                    onClick={() => toggleScene(entry.id)}
+                    title={`Filter to ${label}`}
+                    aria-label={`Filter to ${label}`}
+                    onClick={() => toggleScene(id)}
                   >
-                    {sceneLabel}
+                    {label}
                   </button>
 
                   {/* Speech strip — width proportional to scene vs longest scene */}
                   <div
                     className="flex h-5 rounded overflow-hidden bg-stone-100 dark:bg-stone-800"
-                    style={{ width: `${(total / maxSceneLines) * 100}%` }}
+                    style={{ width: `${(lines / maxSceneLines) * 100}%` }}
                   >
                     {bars.map((bar) => {
                       const color = getActor(bar.charIds[0])?.color ?? "#a8a29e";
@@ -368,7 +285,7 @@ export default function PresenceChart({
                           key={bar.id}
                           className="h-full shrink-0 cursor-pointer"
                           style={{
-                            width: `${(bar.lines / total) * 100}%`,
+                            width: `${(bar.lines / lines) * 100}%`,
                             minWidth: "3px",
                             background: barFill(bar, color),
                             opacity: dimmed ? 0.1 : 1,
