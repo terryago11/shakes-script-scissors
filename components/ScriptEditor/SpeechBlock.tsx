@@ -638,7 +638,7 @@ export default function SpeechBlock({
       {wordBox && (
         <div
           key={`${wordBox.x},${wordBox.y}`}
-          style={{ position: "fixed", left: `${wordBox.x}px`, top: `${wordBox.y + 24}px`, zIndex: 9999 }}
+          style={{ position: "fixed", left: `min(${wordBox.x}px, 100vw - 14rem)`, top: `min(${wordBox.y + 24}px, 100dvh - 3.5rem)`, zIndex: 9999 }}
           className="flex items-center gap-1 bg-white dark:bg-stone-900 border border-green-400 dark:border-green-600 rounded-lg px-2 py-1.5 shadow-xl whitespace-nowrap"
           onClick={(e) => e.stopPropagation()}
         >
