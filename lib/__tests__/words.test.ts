@@ -74,6 +74,13 @@ test("words in the place of cut words have the spaces of those", () => {
   assert.equal(read("The day—we come", { cut: "day—" }, { type: "night", at: "day—" }), "The night we come");
 });
 
+test("words of their own stay apart from what is left of the word beside them", () => {
+  assert.equal(read("’Tis said they eat", { type: "Yes,", at: "’Tis" }, { cut: "’T" }), "Yes, is said they eat");
+  assert.equal(read("Let your Highness", { type: "speak" }, { cut: "ness" }), "Let your High speak");
+  assert.equal(read("the old sea-coal fire", { type: "black", at: "sea" }, { cut: "sea-" }), "the old black coal fire");
+  assert.equal(read("the unkind day", { cut: "un" }, { type: "man", at: "un" }), "the mankind day", "in the place of a part of a word");
+});
+
 test("words in the place of cut words stand before all that was added after those", () => {
   const line = "So foul and fair";
   for (const cut of ["foul", "foul "]) {
@@ -120,6 +127,9 @@ test("a cut with the spaces on both sides of its words does not join the words a
   assert.equal(read("So foul and fair", { cut: " fou" }, { cut: "l " }), "So and fair");
   assert.equal(read("So foul and fair", { cut: " foul " }, { type: "bright", at: "foul" }), "So bright and fair");
   assert.equal(read("So foul and fair", { cut: "So foul " }), "and fair");
+  assert.equal(read("thunder, lightning, or in rain", { cut: ", or " }), "thunder, lightning in rain");
+  assert.equal(read("called to Forres?— What are these", { cut: "?— What " }), "called to Forres are these");
+  assert.equal(read("thunder, lightning", { cut: ", " }), "thunder lightning");
   // Inside a word, or a space alone, it may be meant to
   assert.equal(read("the unkindest cut", { cut: "kind" }), "the unest cut");
   assert.equal(read("the hand saw", { cut: " " }), "thehand saw");
@@ -155,6 +165,11 @@ test("the second part of a speech begins with the word that was clicked", () => 
   assert.equal(split("the sergeant", "captain", { cut: "sergeant" }, { type: "captain", at: "sergeant" }), "the / captain");
   assert.equal(split("the king’s crown", "and", { cut: "’s" }, { type: "and", at: "’s" }), "the king / and crown");
   assert.equal(split("The day—we come", "and", { cut: "—" }, { type: "and", at: "—" }), "The / day and we come");
+  // Words that were typed together
+  const stars = { type: "bright shining star", at: "and" };
+  assert.equal(split(line, "bright", stars), "So foul / bright shining star and fair");
+  assert.equal(split(line, "shining", stars), "So foul bright / shining star and fair");
+  assert.equal(split(line, "star", { cut: "foul and" }, { ...stars, at: "foul" }), "So bright shining / star fair");
   // Where a part would have no word of the play, nothing happens
   assert.equal(split(line, "So", { type: "Well", at: "So" }), "Well So foul and fair");
   assert.equal(split(line, "now", { type: "now" }), "So foul and fair now");
@@ -324,12 +339,12 @@ test("edits of older versions read as they did, but for words that a cut had joi
       if (random(2)) return { type: "insert", lineId: id, offset: at, text: `${space}${["most", ",", "’s", "—", "and yet"][random(5)]} ` };
       return { type: "cut", lineId: id, start: at, end: at + 1 + random(text.length) };
     });
-    // Each edit at its own character, and nothing worked out. "_" is a cut space, and "#" any other cut character.
+    // Each edit at its own character, and nothing worked out. "_" is a cut space, "#" a cut letter, and "%" any other cut character.
     const addedAt = (at: number) => ops.map((op) => (op.type === "insert" && op.offset === at ? op.text : "")).join("");
     const isCut = (at: number) => ops.some((op) => op.type === "cut" && op.start <= at && at < op.end);
-    const struck = (char: string) => char.replace(/\s/, "_").replace(/[^_]/, "#");
+    const struck = (char: string) => char.replace(/\s/, "_").replace(/[\p{L}\p{N}]/u, "#").replace(/[^_#]/, "%");
     const saved = [...Array(text.length + 1).keys()].map((i) => addedAt(i) + (isCut(i) ? struck(text.charAt(i)) : text.charAt(i))).join("");
-    const reading = saved.replace(/(?<=[^\s_#])_+#[_#]*_(?=[^\s_#])/g, " ").replace(/[_#]/g, "");
+    const reading = saved.replace(/(?<=[^\s_#%])(?:%|[_#%]*_[#%])[_#%]*_(?=[^\s_#%])/g, " ").replace(/[_#%]/g, "");
     assert.equal(segmentsToText(applyEditsToLine(id, text, ops)), reading, `seed ${seed}`);
   }
 });

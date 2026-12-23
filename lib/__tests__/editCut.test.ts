@@ -211,6 +211,18 @@ test("what version 1 saved without showing it does not come back when a speech i
   assert.equal(splitSpeech(note, speech, "s", 2).deliveryNoteEdits, undefined);
 });
 
+test("minutes added to a line stay with the part of it that is still spoken", () => {
+  const speech = makeSpeech("s", "A", "O stay and hear|your love");
+  const cut = makeCut({
+    stageDurations: { "s-l1": 5 },
+    speechEdits: { s: { unitId: "s", ops: [{ type: "cut", lineId: "s-l1", start: 0, end: 11 }] } },
+  });
+  const divided = splitSpeech(cut, speech, "s", 0, 11);
+  assert.deepEqual(divided.stageDurations, { "s-l1:b": 5 });
+  assert.deepEqual(mergeSpeech(divided, speech, "s:s2").stageDurations, { "s-l1": 5 });
+  assert.deepEqual(splitSpeech({ ...cut, speechEdits: {} }, speech, "s", 0, 11).stageDurations, { "s-l1:a": 5 });
+});
+
 test("each part around an inline direction can be cut and restored on its own", opts, async () => {
   const speech = (await Promise.all(PLAYS.map(({ id }) => loadPlay(id)))).flatMap(allSpeeches)
     .find((s) => s.lines.filter((l) => l.stageNote).length > 1 && !s.lines[0].stageNote)!;

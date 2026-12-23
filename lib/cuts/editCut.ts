@@ -465,11 +465,17 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
     const startsHere = now && !isBefore(firstPlace(after.pieces.find((p) => p.unit === now)!), start);
     if (startsHere) notes[now.id] = cut.deliveryNoteEdits?.[unit.id];
   }
+  const isSpoken = (piece: Piece) => (
+    lineCuts[piece.lineId] !== "cut" && savedStatus({ ...cut, cutMap }, piece.unit.id) !== "cut" &&
+    !cutRanges.some(({ start, end }) => contains(piece, start) && start.offset === piece.start.offset && end >= start.offset + piece.length)
+  );
   const countedLines = new Set<string>();
-  for (const piece of before.pieces) {
-    if (countedLines.has(piece.lineId)) continue; // both halves around a direction share an id
-    countedLines.add(piece.lineId);
-    addMinutes(newPieceAt(firstPlace(piece))?.lineId, cut.stageDurations?.[piece.lineId]);
+  for (const { lineId } of before.pieces) {
+    if (countedLines.has(lineId)) continue; // both halves around a direction share an id
+    countedLines.add(lineId);
+    // To the first piece of the line that is still spoken, or the minutes would not count
+    const now = after.pieces.filter((p) => sourcesOf(p).some((old) => old.lineId === lineId));
+    addMinutes((now.find(isSpoken) ?? now[0])?.lineId, cut.stageDurations?.[lineId]);
   }
 
   // --- Speakers. Old splits could name the second part's speaker in the split itself ---
@@ -530,15 +536,23 @@ export function splitSpeech(cut: Cut, speech: Speech, unitId: string, lineIndex:
 
   const line = speech.lines[piece.start.line];
   const text = (piece.start.pre ? line.stageNotePre! : line.text).slice(piece.start.offset, piece.start.offset + piece.length);
-  const ops = cut.speechEdits?.[unitId]?.ops ?? [];
+  let ops = cut.speechEdits?.[unitId]?.ops ?? [];
   const word = wordAt(text, applyEditsToLine(piece.lineId, text, ops), shownAt);
   // Each part needs a word of the play
   if (!word || word.start === text.length) return cut;
   const at: Place = { ...piece.start, offset: piece.start.offset + word.start };
   if (!boundaries.some((b) => isBefore(b, at))) return cut;
   if (boundaries.some((b) => !isBefore(b, at) && !isBefore(at, b))) return cut;
+  let { added } = word;
+  if (added && word.from) {
+    const typed = added.text.trim();
+    const [before, after] = [typed.slice(0, word.from).trim(), typed.slice(word.from)].map((part) => ({ ...added!, text: part }));
+    ops = ops.flatMap((op) => (op === added ? [before, after] : [op]));
+    cut = { ...cut, speechEdits: { ...cut.speechEdits, [unitId]: { unitId, ops } } };
+    added = after;
+  }
   const words = addedWords(piece.lineId, ops);
-  const opening = word.added ? words.slice(words.indexOf(word.added)) : [];
+  const opening = added ? words.slice(words.indexOf(added)) : [];
   return redivide(cut, speech, [...boundaries, at].sort((a, b) => (isBefore(a, b) ? -1 : 1)), opening, at.offset);
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, Fragment } from "react";
-import type { AddedWords } from "@/types/edit";
+import type { AddedWords, EditOp } from "@/types/edit";
 import type { Character, ScriptUnit, Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
 import type { ScriptLine, ScriptSpeech } from "@/lib/cuts/scriptView";
@@ -12,7 +12,6 @@ import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
 import { caretAt } from "@/lib/ui/caret";
 import { textBefore } from "@/lib/cuts/resolveSelection";
-import { savedStatus } from "@/lib/cuts/sceneUnits";
 import { getWordGaps } from "@/lib/ui/textUtils";
 
 interface Props {
@@ -184,12 +183,16 @@ export default function SpeechBlock({
     setWordBox({ lineId, at, text: typeof at === "object" ? at.text.trim() : "", x: e.clientX, y: e.clientY });
   }
   function saveWordBox() {
-    const line = speech.lines.find((l) => l.id === wordBox?.lineId);
+    const { line, text: spoken } = item.lines.find((l) => l.line.id === wordBox?.lineId) ?? {};
     const typed = wordBox?.text.trim();
     if (!wordBox || !line || !typed) return;
-    if (savedStatus(cut, speech.id) === "cut" || cut.lineCutMap?.[line.id] === "cut") {
-      const op = { type: "insert" as const, lineId: line.id, offset: line.text.length - 0.5, text: typed };
-      dispatch({ type: "APPLY_CUTS", sceneUnits, unitIds: [], ops: [{ unitId: speech.id, op }] });
+    // Where no words are left, what is typed takes the place of the whole line, its full stop included
+    if (isCut || !spoken) {
+      const ops: EditOp[] = [
+        { type: "cut", lineId: line.id, start: 0, end: line.text.length },
+        { type: "insert", lineId: line.id, offset: line.text.length - 0.5, text: typed },
+      ];
+      dispatch({ type: "APPLY_CUTS", sceneUnits, unitIds: [], ops: ops.map((op) => ({ unitId: speech.id, op })) });
     } else dispatch({ type: "SET_WORDS", unitId: speech.id, line, at: wordBox.at, typed });
     setWordBox(null);
   }
