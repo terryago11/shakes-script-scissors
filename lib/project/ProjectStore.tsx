@@ -8,7 +8,7 @@ import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 import { applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, restoreSpeech, restoreUnits, splitSpeech } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
-import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, markChosen, replaceCast, sameLinks, setCast, updateCastOption } from "./castOptions";
+import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
 import { exportProject } from "./projectIO";
 import { StoredCopy, deleteStoredProject } from "./projectStorage";
 import { generateId, defaultColors, withSettings } from "./projectUtils";
@@ -229,7 +229,8 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
 
     case "ADD_CUT": {
       const p = state.project!;
-      const source = p.cuts.find((c) => c.id === action.cloneFromId) ?? { cutMap: {} };
+      const source = p.cuts.find((c) => c.id === action.cloneFromId)
+        ?? { cutMap: {}, characterLinks: activeCutOf(state)?.characterLinks };
       const newCut: Cut = { ...source, id: generateId(), name: action.name, createdAt: now() };
       const newProject = {
         ...p,
@@ -248,6 +249,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
         createdAt: now(),
         cutMap: action.cutData.cutMap,
         speechEdits: action.cutData.speechEdits ?? {},
+        characterLinks: activeCutOf(state)?.characterLinks,
       };
       const newProject = {
         ...p,
@@ -377,18 +379,15 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       });
 
     case "TOGGLE_CHARACTER_LINK": {
-      const existing = activeCutOf(state)?.characterLinks ?? [];
-      // Always store pairs in sorted order so we can do a simple equality check
-      const [keyA, keyB] =
-        action.charIdA < action.charIdB
-          ? [action.charIdA, action.charIdB]
-          : [action.charIdB, action.charIdA];
-      const alreadyLinked = existing.some(([a, b]) => a === keyA && b === keyB);
-      const newLinks: Array<[string, string]> = alreadyLinked
-        ? existing.filter(([a, b]) => !(a === keyA && b === keyB))
-        : [...existing, [keyA, keyB]];
-      const next = updateCut(state, (c) => ({ ...c, characterLinks: newLinks.length > 0 ? newLinks : undefined }));
-      return { ...next, project: checkAhead(next.project!, newLinks) };
+      const p = state.project!;
+      const isPairIn = (c?: Cut) => isLinked(c?.characterLinks, action.charIdA, action.charIdB);
+      const before = isPairIn(activeCutOf(state));
+      // In older projects the pairs of the cuts can differ, so only this pair changes in each
+      const cuts = p.cuts.map((c) => (isPairIn(c) === before
+        ? { ...c, characterLinks: toggleLink(c.characterLinks, action.charIdA, action.charIdB) }
+        : c));
+      const next = { ...state, project: { ...p, cuts, updatedAt: now() } };
+      return { ...next, project: checkAhead(next.project, activeCutOf(next)?.characterLinks) };
     }
 
     case "TOGGLE_MARK_FOR_REMOVAL": {
@@ -427,19 +426,20 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       const option = state.project!.castOptions?.find((o) => o.id === action.optionId);
       if (!option) return state;
       const cutLinks = activeCutOf(state)?.characterLinks ?? [];
-      const links = option.characterLinks && !sameLinks(option.characterLinks, cutLinks) ? option.characterLinks : null;
-      const next = links ? updateCut(state, (c) => ({ ...c, characterLinks: links.length > 0 ? links : undefined })) : state;
-      const project = markChosen(next.project!, option.id);
+      const { characterLinks } = option;
+      const project = markChosen(state.project!, option.id);
       return {
-        ...next,
+        ...state,
         project: {
           ...project,
           assignments: option.assignments,
+          cuts: characterLinks ? project.cuts.map((c) => ({ ...c, characterLinks })) : project.cuts,
           castOptions: project.castOptions!.map((o) => {
-            // The cut holds the chosen option's pairs now. Options that relied on the pairs it
+            // The cuts hold the chosen option's pairs now. Options that relied on the pairs they
             // held before get their own copy.
             if (o.id === option.id) return { ...o, characterLinks: undefined };
-            return links && !o.characterLinks ? { ...o, characterLinks: cutLinks } : o;
+            const reliedOnCut = characterLinks && !o.characterLinks && !sameLinks(characterLinks, cutLinks);
+            return reliedOnCut ? { ...o, characterLinks: cutLinks } : o;
           }),
           updatedAt: now(),
         },

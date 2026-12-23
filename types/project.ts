@@ -103,6 +103,7 @@ export interface Cut {
   /**
    * Director-specified pairs of characters that must share the same actor.
    * Each entry is [charIdA, charIdB] (IDs stored in sorted order).
+   * They belong to the cast, which all cuts share: a change goes to every cut.
    * Overrides quick-change constraints in the Suggest algorithm — use to
    * encode dramaturgical choices (e.g. Theseus/Oberon) before running Suggest.
    */

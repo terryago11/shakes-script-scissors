@@ -11,7 +11,7 @@ import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { computeDoublingLimits, fullyCutCharacters, type DoublingLimit } from "@/lib/cuts/CastingUtils";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
-import { chosenOption, sameAssignments } from "@/lib/project/castOptions";
+import { chosenOption, sameAssignments, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import type { Actor, ActorAssignment } from "@/types/project";
@@ -76,13 +76,8 @@ export default function CastingManager({ playId }: Props) {
   const characterLinks = draft?.characterLinks ?? activeCut.characterLinks ?? NO_LINKS;
 
   function applyToggleLink(charIdA: string, charIdB: string) {
-    if (!draft) {
-      dispatch({ type: "TOGGLE_CHARACTER_LINK", charIdA, charIdB });
-      return;
-    }
-    const [a, b] = charIdA < charIdB ? [charIdA, charIdB] : [charIdB, charIdA];
-    const others = characterLinks.filter(([x, y]) => !(x === a && y === b));
-    audition.change({ characterLinks: others.length < characterLinks.length ? others : [...others, [a, b]] });
+    if (draft) audition.change({ characterLinks: toggleLink(characterLinks, charIdA, charIdB) });
+    else dispatch({ type: "TOGGLE_CHARACTER_LINK", charIdA, charIdB });
   }
 
   /** Everywhere an actor has parts, since removing them removes those too */
@@ -420,7 +415,7 @@ export default function CastingManager({ playId }: Props) {
               character card) let you pin two characters to always share the same actor,
               regardless of quick-change constraints. Use them to encode dramaturgical
               choices — e.g. Theseus/Oberon or Hippolyta/Titania — <em>before</em> running
-              Suggest. Links are stored per cut and carried over when you clone a cut.
+              Suggest. The pairs belong to the cast, so they are the same in every draft.
             </p>
 
             {/* About doubling */}

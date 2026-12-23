@@ -10,7 +10,8 @@ import { defaultColors, generateId } from "./projectUtils";
  * and the cast only with Choose; leaving drops it. After Update Option on the chosen option,
  * that option is ahead of the cast until it is chosen again, or until the two are the same.
  *
- * The must-double pairs of the cast are those of the cut.
+ * The must-double pairs belong to the cast too. They are saved with each draft of the script
+ * (`Cut.characterLinks`), so whatever changes them changes them in every draft.
  */
 
 type Links = Array<[string, string]>;
@@ -23,6 +24,19 @@ export function sameAssignments(a: ActorAssignment[], b: ActorAssignment[]): boo
 export function sameLinks(a: Links = [], b: Links = []): boolean {
   const keys = (links: Links) => links.map((pair) => pair.join()).sort().join("|");
   return keys(a) === keys(b);
+}
+
+/** A must-double pair as it is stored, whichever of the two comes first */
+const pairOf = (charIdA: string, charIdB: string) => [charIdA, charIdB].sort() as Links[number];
+
+export function isLinked(links: Links = [], charIdA: string, charIdB: string): boolean {
+  return links.some((pair) => pair.join() === pairOf(charIdA, charIdB).join());
+}
+
+/** Link two characters, or take their link away. */
+export function toggleLink(links: Links = [], charIdA: string, charIdB: string): Links {
+  const pair = pairOf(charIdA, charIdB);
+  return isLinked(links, charIdA, charIdB) ? links.filter((other) => other.join() !== pair.join()) : [...links, pair];
 }
 
 /** The parts of actors who are still there. Another tab can remove an actor who has parts in a draft here. */

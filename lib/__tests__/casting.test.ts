@@ -348,6 +348,22 @@ test("must-double pairs come with the option that is chosen, and go back with th
   assert.deepEqual(links(run(project, { type: "APPLY_CAST_OPTION", optionId: "default" })), [["A", "B"]]);
 });
 
+test("must-double pairs are the same in every draft of the script", () => {
+  const links = (project: Project) => project.cuts.map((c) => c.characterLinks?.join(" ") ?? "");
+  const link = (charIdA: string, charIdB: string): Action => ({ type: "TOGGLE_CHARACTER_LINK", charIdA, charIdB });
+  const withDrafts = makeProject({ cuts: [makeCut({ id: "one" }), makeCut({ id: "two" })], activeCutId: "one" });
+  const chosen = run(withDrafts, enterAuditions, saveLean, { type: "UPDATE_CAST_OPTION", optionId: "lean", changes: { characterLinks: [["C", "D"]] } },
+    { type: "APPLY_CAST_OPTION", optionId: "lean" });
+  assert.deepEqual(links(chosen), ["C,D", "C,D"]);
+  assert.deepEqual(links(run(chosen, link("B", "A"), { type: "DELETE_CUT", cutId: "one" })), ["C,D A,B"]);
+  assert.deepEqual(links(run(chosen, { type: "ADD_CUT", name: "New" }, { type: "ADD_IMPORTED_CUT", name: "From Word", cutData: { cutMap: {} } })),
+    ["C,D", "C,D", "C,D", "C,D"]);
+  // Version 1 saved other pairs for each draft. Those stay until they are changed.
+  const older = makeProject({ cuts: [makeCut({ id: "one", characterLinks: [["A", "B"]] }), makeCut({ id: "two", characterLinks: [["E", "F"]] })], activeCutId: "one" });
+  assert.deepEqual(links(run(older, link("C", "D"))), ["A,B C,D", "E,F C,D"]);
+  assert.deepEqual(links(run(older, link("A", "B"))), ["", "E,F"]);
+});
+
 test("Undo and Redo take back script edits and leave casting alone", () => {
   const edit = (name: string): Action => ({ type: "SET_PAUSE", afterSceneId: "1.1", name, minutes: 10 });
   const link = (charIdB: string): Action => ({ type: "TOGGLE_CHARACTER_LINK", charIdA: "A", charIdB });
