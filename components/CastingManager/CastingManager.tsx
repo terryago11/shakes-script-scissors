@@ -1,21 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { usePlay } from "@/lib/ui/usePlay";
 import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
-import { computeActorTime, computeStageTime } from "@/lib/cuts/StageTimeEngine";
+import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { computeDoublingLimits, fullyCutCharacters, type DoublingLimit } from "@/lib/cuts/CastingUtils";
-import { speakersOffStage } from "@/lib/cuts/onStage";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { chosenOption, sameAssignments } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import type { Actor, ActorAssignment } from "@/types/project";
+import { MissingDirectionsNotice } from "@/components/MissingDirections";
 import AuditionBar from "./AuditionBar";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
 import SuggestPanel from "./SuggestPanel";
@@ -171,10 +170,7 @@ export default function CastingManager({ playId }: Props) {
     }
   }
 
-  // Characters who speak in a scene where no entrance brings them on, so clashes there are unknown
-  const offStageSpeakers = [...speakersOffStage(play, activeCut)]
-    .map(([sceneId, ids]) => ({ sceneId, charIds: [...ids].filter((id) => id && !effectivelyExcludedIds.has(id)) }))
-    .filter(({ charIds }) => charIds.length > 0);
+  const missingDirections = findMissingDirections(play, activeCut);
 
   // Characters on one actor who meet on stage, or may
   const conflictsPerChar = new Map<string, number>();
@@ -210,7 +206,7 @@ export default function CastingManager({ playId }: Props) {
         if (!limit) continue;
         const name = nameOf(actorCharId);
         const reason = limit.reason === "together" ? `On stage with ${name}`
-          : limit.reason === "unplaced" ? `Speaks in a scene with ${name}, where an entrance is missing`
+          : limit.reason === "unplaced" ? `Speaks in a scene with ${name}, one of them while off stage`
           : `Quick change < ${threshold}m from ${name}`;
         return { ...entry, status: "conflict", reason, assigned: false };
       }
@@ -645,9 +641,9 @@ export default function CastingManager({ playId }: Props) {
         </div>
         {conflictsList.length === 0 ? (
           <p className="text-sm text-stone-400 dark:text-stone-400">
-            {offStageSpeakers.length === 0
+            {missingDirections.size === 0
               ? "No doubling conflicts detected."
-              : "No doubling conflicts found among the entrances in the script. See below for what may be missing."}
+              : "No doubling conflicts found. Some entrances or exits are missing in the script, see below."}
           </p>
         ) : (
           <div className="space-y-2">
@@ -675,7 +671,7 @@ export default function CastingManager({ playId }: Props) {
                       {nameOf(c.charA)} + {nameOf(c.charB)} —{" "}
                       {c.limit.reason === "together"
                         ? "simultaneously on stage"
-                        : `both speak in ${c.limit.sceneIds.map((id) => sceneLabels.get(id)).join("; ")}, where one has no entrance`}
+                        : `both speak in ${c.limit.sceneIds.map((id) => sceneLabels.get(id)).join("; ")}, one of them while off stage`}
                     </span>
                   </div>
                 </div>
@@ -683,27 +679,14 @@ export default function CastingManager({ playId }: Props) {
             })}
           </div>
         )}
-        {offStageSpeakers.length > 0 && (
-          <div className="mt-3 px-4 py-3 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-sm text-stone-600 dark:text-stone-300">
-            <p className="font-medium text-amber-800 dark:text-amber-300">
-              These characters speak in scenes where no entrance brings them on
-            </p>
-            <p className="mt-1 text-xs">
-              So the page cannot tell who they meet there, and Suggest does not double them with anyone else who
-              speaks in the scene unless you ask for fewer actors than the minimum. To settle it, open the scene
-              in <Link href={`/projects/${projectId}`} className="underline decoration-dotted">Script</Link> and
-              add them to an entrance with Edit SDs.
-            </p>
-            <ul className="mt-2 space-y-0.5 text-xs">
-              {offStageSpeakers.map(({ sceneId, charIds }) => (
-                <li key={sceneId}>
-                  <span className="text-stone-400 dark:text-stone-500">{sceneLabels.get(sceneId)}:</span>{" "}
-                  {charIds.map(nameOf).join(", ")}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <div className="mt-3">
+          <MissingDirectionsNotice
+            play={play}
+            missing={missingDirections}
+            characterAliases={activeCut.characterAliases}
+            assumed="who meets whom there is assumed"
+          />
+        </div>
       </div>
 
       {/* Quick-change warnings */}

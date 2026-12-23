@@ -23,7 +23,7 @@ import PresenceChart from "./PresenceChart";
 import SceneList from "./SceneList";
 import RehearsalGroupings from "./RehearsalGroupings";
 import IntegrityChecks, { PropsTab } from "./IntegrityChecks";
-import MissingDirections from "./MissingDirections";
+import { countMissing, MissingDirectionsNotice } from "@/components/MissingDirections";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 
 export interface SongDanceItem {
@@ -205,7 +205,6 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const stageTime = computeStageTime(play, activeCut, project.settings);
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
   const missingDirections = findMissingDirections(play, activeCut);
-  const missingCount = [...missingDirections.values()].reduce((sum, { entrance, exit }) => sum + entrance.length + exit.length, 0);
   const actorSceneMatrix = buildActorSceneMatrix(lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments);
 
   // Scene totals — include virtual sub-scene IDs when subdivided
@@ -276,7 +275,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const pauseTotal = stageTime.pauseMinutes;
   const hasCuts = stageTime.totalMinutes - pauseTotal < stageTime.originalTotalMinutes - 0.01;
 
-  const integrityWarningCount = stageTime.warnings.length + missingCount;
+  const integrityWarningCount = stageTime.warnings.length + countMissing(missingDirections);
 
   const tabs: Array<{ key: Tab; label: string }> = [
     { key: "scenes", label: "Scenes & Pauses" },
@@ -365,14 +364,15 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         </div>
       </div>
 
-      {metric === "time" && missingCount > 0 && (tab === "scenes" || tab === "matrix" || (tab === "chart" && chartMode === "bar") || tab === "rehearsal") && (
-        <details className="mb-6 px-3 py-2 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-xs text-amber-800 dark:text-amber-200">
-          <summary className="cursor-pointer font-medium">
-            ⚠ {missingCount} missing entrance{missingCount !== 1 ? "s or exits" : " or exit"}, so part of the time on stage
-            is assumed. See who and where, and how to add them.
-          </summary>
-          <MissingDirections play={play} missing={missingDirections} characterAliases={activeCut.characterAliases} />
-        </details>
+      {metric === "time" && (tab === "scenes" || tab === "matrix" || (tab === "chart" && chartMode === "bar") || tab === "rehearsal") && (
+        <div className="mb-6">
+          <MissingDirectionsNotice
+            play={play}
+            missing={missingDirections}
+            characterAliases={activeCut.characterAliases}
+            assumed="part of the time on stage is assumed"
+          />
+        </div>
       )}
 
       {/* Tab: Scenes & Pauses */}

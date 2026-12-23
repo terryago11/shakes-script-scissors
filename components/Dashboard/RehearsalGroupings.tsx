@@ -10,7 +10,7 @@ import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildRehearsalBlocks, buildSubScenes, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
-import { ASSUMED_TIME } from "./MissingDirections";
+import { ASSUMED_TIME } from "@/components/MissingDirections";
 
 interface Props {
   play: Play;

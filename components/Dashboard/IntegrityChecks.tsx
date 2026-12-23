@@ -28,7 +28,7 @@ import { characterIdToName } from "@/lib/folger/TeiParser";
 import { scanProps } from "@/lib/cuts/PropsEngine";
 import type { PropReference } from "@/lib/cuts/PropsEngine";
 import { characterActivity, type CharacterActivity, type DirectionMention } from "@/lib/cuts/characterActivity";
-import MissingDirections from "./MissingDirections";
+import MissingDirections, { countMissing } from "@/components/MissingDirections";
 
 interface SimpleCharDetail {
   characterId: string;
@@ -213,7 +213,7 @@ function EntranceExitSection({
   characterAliases?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
-  const missingCount = [...missingDirections.values()].reduce((sum, { entrance, exit }) => sum + entrance.length + exit.length, 0);
+  const missingCount = countMissing(missingDirections);
   const issueCount = missingCount + presenceOnlyChars.length + fewLinesChars.length;
   const hasIssues = issueCount > 0;
 

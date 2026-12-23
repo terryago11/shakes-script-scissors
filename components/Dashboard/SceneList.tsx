@@ -13,7 +13,7 @@ import { buildSceneView } from "@/lib/cuts/scriptView";
 import Dialog from "@/components/Dialog";
 import PauseRow from "./PauseRow";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
-import { ASSUMED_TIME } from "./MissingDirections";
+import { ASSUMED_TIME } from "@/components/MissingDirections";
 
 interface SplitPreview {
   afterUnitId: string;

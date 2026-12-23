@@ -96,7 +96,7 @@ Both updates should be done together.
 | `lib/ui/usePlay.ts` | `usePlay`, `fetchPlay`, `fetchJson` — the one way for pages to call the app's API; an expired login goes to `/login` |
 | `components/Dialog.tsx` | Base for every modal dialog (Escape, Tab, focus). Mark the first field with `data-autofocus`; React's `autoFocus` does nothing in it |
 | `components/UnsavedNotice.tsx` | Shown on every page while the last edits could not be saved |
-| `components/Dashboard/MissingDirections.tsx` | The warning about missing entrances and exits, scene by scene |
+| `components/MissingDirections.tsx` | The warning about missing entrances and exits, scene by scene |
 | `lib/import/DocxHighlightExtractor.ts` | Reads the text and highlighting of a `.docx` |
 | `lib/import/alignWords.ts` | Pairs a document's words with the play's. It needs no headings |
 | `lib/import/WordCutParser.ts` | Turns what is highlighted into cuts and lists what it could not find |

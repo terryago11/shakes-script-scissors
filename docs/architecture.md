@@ -16,6 +16,7 @@ app/
 
 components/
   Dialog.tsx                ← base for modal dialogs (native <dialog>: Escape, focus containment, focus return)
+  MissingDirections.tsx     ← warning on the Dashboard and Casting: who has no written entrance or exit in which scene
   UnsavedNotice.tsx         ← shown on every page while the last edits could not be saved
   ScriptEditor/
     ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; [Info]/[On Stage] sidebar tabs
@@ -41,7 +42,6 @@ components/
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals; Table/Chart
     PresenceChart.tsx       ← Tableau-style presence chart; play-level FTLN swimlane + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
-    MissingDirections.tsx   ← notice: who has no written entrance or exit in which scene
     IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters; Removed/Flagged Characters section; Name Diagnostics table
 ```
 

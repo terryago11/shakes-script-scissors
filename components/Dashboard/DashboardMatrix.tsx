@@ -8,7 +8,7 @@ import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import type { MissingDirections as Missing } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
-import { ASSUMED_TIME } from "./MissingDirections";
+import { ASSUMED_TIME } from "@/components/MissingDirections";
 
 export interface CharSceneData {
   linesOrig: number;

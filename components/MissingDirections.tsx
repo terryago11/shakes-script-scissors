@@ -12,6 +12,25 @@ interface Props {
   characterAliases?: Record<string, string>;
 }
 
+export function countMissing(missing: Map<string, Missing>): number {
+  return [...missing.values()].reduce((sum, { entrance, exit }) => sum + entrance.length + exit.length, 0);
+}
+
+/** The warning about them, to open. `assumed` names what rests on the assumption. */
+export function MissingDirectionsNotice({ assumed, ...props }: Props & { assumed: string }) {
+  const count = countMissing(props.missing);
+  if (count === 0) return null;
+  return (
+    <details className="px-3 py-2 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-xs text-amber-800 dark:text-amber-200">
+      <summary className="cursor-pointer font-medium">
+        ⚠ {count} missing entrance{count !== 1 ? "s or exits" : " or exit"}, so {assumed}. See who and where, and how to
+        add them.
+      </summary>
+      <MissingDirections {...props} />
+    </details>
+  );
+}
+
 /** Who has no written entrance or exit in which scene, what is assumed instead, and how to add one. */
 export default function MissingDirections({ play, missing, characterAliases }: Props) {
   const list = (kind: keyof Missing, title: string, assumption: string) => {
