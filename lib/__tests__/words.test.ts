@@ -175,6 +175,19 @@ test("the second part of a speech begins with the word that was clicked", () => 
   assert.equal(split(line, "now", { type: "now" }), "So foul and fair now");
 });
 
+test("a split between words that were typed inside a struck word leaves that word whole", () => {
+  const split = (text: string) => {
+    const speech = makeSpeech("s", "A", text);
+    const cut = edit(speech, [{ cut: "Banquo" }, { type: "the King", at: "nquo" }]);
+    const shown = segmentsOf(speech.lines[0], cut).map((segment) => segment.text).join("");
+    const divided = splitSpeech(cut, speech, "s", 0, shown.indexOf("King"));
+    const printed = expandScene([speech], divided, []).flatMap((unit) => (unit.type === "speech" ? unit.lines.map((l) => l.text) : []));
+    return [partsOf(speech, divided).join(" / "), printed.join(" / ")];
+  };
+  assert.deepEqual(split("Is Banquo’s then"), ["Is the / King’s then", "Is / Banquo’s then"]);
+  assert.deepEqual(split("Banquo has gone"), ["the / King has gone", "Banquo / has gone"]);
+});
+
 test("a struck word goes to the part of the word that took its place", () => {
   const speech = makeSpeech("s", "A", "So foul and fair");
   const cut = edit(speech, [{ type: "very", at: "and" }, { cut: "foul and" }, { type: "or", at: "and" }]);

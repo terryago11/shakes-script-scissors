@@ -137,7 +137,17 @@ export function wordAt(text: string, segments: Segment[], shownAt: number): { st
   if (segment.type !== "insert") return { start: wordStart(at) };
   const before = segments[segments.indexOf(segment) - 1];
   const wordsBefore = read.slice(0, read.indexOf(first)).filter((char) => char.segment === segment).map(({ char }) => char).join("");
-  if (wordsBefore.trim()) return { start: skipSpaces(at), added: segment.op, from: wordsBefore.trimStart().length };
+  if (wordsBefore.trim()) {
+    const divided = { added: segment.op, from: wordsBefore.trimStart().length };
+    const [from, to] = [wordStart(at), at + text.slice(at).search(/\s|$/)];
+    if (from === at || to === at) return { start: skipSpaces(at), ...divided };
+    // Typed inside a word of the play, which has to stay whole. What is struck of it can go to either part
+    const isStruck = (start: number, end: number) =>
+      chars.every((char) => char.at < start || char.at >= end || char.segment.type !== "kept");
+    if (from > 0 && isStruck(from, at)) return { start: from, ...divided };
+    if (to < text.length && isStruck(at, to)) return { start: skipSpaces(to), ...divided };
+    return { start: from };
+  }
   const isInItsPlace = before?.type === "cut" && !Number.isInteger(segment.op.offset);
   let start = isInItsPlace ? skipSpaces(before.start) : at;
   // In the middle of a word that is not all cut

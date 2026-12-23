@@ -592,7 +592,9 @@ export function splitSpeech(cut: Cut, speech: Speech, unitId: string, lineIndex:
   let { added } = word;
   if (added && word.from) {
     const typed = added.text.trim();
-    const [before, after] = [typed.slice(0, word.from).trim(), typed.slice(word.from)].map((part) => ({ ...added!, text: part }));
+    // The part before the split stays in front of it
+    const before = { ...added, offset: Math.min(added.offset, word.start), text: typed.slice(0, word.from).trim() };
+    const after = { ...added, text: typed.slice(word.from) };
     ops = ops.flatMap((op) => (op === added ? [before, after] : [op]));
     cut = { ...cut, speechEdits: { ...cut.speechEdits, [unitId]: { unitId, ops } } };
     added = after;

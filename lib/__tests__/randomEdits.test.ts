@@ -167,9 +167,10 @@ function checkOrder(action: Action, before: ScriptItem[], after: ScriptItem[]) {
     case "REMOVE_WORDS": return isSame(is, was.filter((what) => what !== `{${action.words.text}}`));
     case "REMOVE_INSERTED": return isSame(is, without(was, action.itemId));
     case "SPLIT_SPEECH": {
-      // Words that were typed together can be divided too
-      const read = (order: string[]) => order.join("").replaceAll("}{", " ");
-      return assert.equal(read(is), read(was));
+      // Words that were typed together can be divided too, and a struck word between them then goes to one part
+      const read = (order: string[]) => order.filter((what) => !what.endsWith(CUT)).join("").replaceAll("}{", " ");
+      assert.equal(read(is), read(was));
+      return isSame(is.filter((what) => !isAddedWords(what)), was.filter((what) => !isAddedWords(what)));
     }
     case "MERGE_SPEECH": {
       const between = before[before.findIndex((i) => i.id === action.unitId) - 1];
