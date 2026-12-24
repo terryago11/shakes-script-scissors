@@ -98,7 +98,8 @@ Choose one from the **Script** menu, on any page. The exported HTML file has the
 | **Can also play** | On a card: the other parts that fit this actor, and those that would clash |
 | **Must double** | Keep two characters with the same actor |
 | **Names** | Call a character something else in this draft. The new name appears everywhere |
-| **Mark for removal** | Set a character aside with ⚑. They cause no conflicts, and Dashboard → Integrity lists what is left of them |
+| **Remove a character** | One step cuts their speeches or gives them to somebody else, and takes them out of every stage direction. The app says when a character is gone, and lists the directions that still have the name. **Bring back** undoes it |
+| **Mark for removal** | Set a character aside with ⚑ without cutting anything. They cause no conflicts, and Dashboard → Integrity lists what is left of them |
 | **Suggest** | Finds the smallest cast, or a cast of the size you ask for. **Replace** casts every part again; **Extend** keeps your cast and fills the rest. Below the smallest number, it lists the clashes and quick changes that come with it |
 | **Unassign all** | Takes all parts away at once |
 | **Low stage time** | ⚠ beside actors with less time on stage than the minimum in Settings |

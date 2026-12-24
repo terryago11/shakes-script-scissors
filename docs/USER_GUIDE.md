@@ -73,8 +73,11 @@ On a small screen, Edit, Find and Print are in the **☰** menu. On a phone, the
 - Click the small circle at the left end of the strip. Only the current scene is shown, the panel on the right counts only that scene, and the printer prints only that scene. Click the circle again to see the whole play.
 
 **See one character's part**
-- In the panel on the right, click a character or an actor. The script then shows only their own speeches and the stage directions that involve them. The list of scenes greys out the scenes where they say nothing. People without a speech in the draft, such as the attendants under **Time**, cannot be clicked, and in the Clean view neither can people whose speeches are all cut.
-- Click **Clear filter** to see everything again.
+- In the panel on the right, click a character or an actor. The script then shows only their own speeches and the stage directions that involve them. The list of scenes greys out the scenes where they say nothing.
+- The bar above the script says how much of the character is left in this draft: speeches, stage directions, and what was cut or given to somebody else. Once nothing is left, it turns red and says "is no longer in this draft".
+- To take the character out in one step, click **Remove…** in that bar. See [Removing a character](#removing-a-character).
+- Click **✕** beside the name to see everyone again.
+- What you cut or restore while only one character is shown changes only what you see. Nobody else's cuts are touched.
 
 **Who is on stage**
 - Click **On Stage** at the top of the panel on the right. It lists who is on stage at some point in the scene you are reading, and who plays them.
@@ -141,7 +144,7 @@ Beside each name you see how many lines the speech has, such as "(8L)". After a 
 
 **↩ restore** undoes what you cut or added in the speech, and brings back its speaker and the note beside the name. Other changes are undone with the tool that made them: who enters and exits, splits, indents, songs, and what you inserted. To undo only the last thing you did, use **⟲ Undo**.
 
-**↩ restore all**, in the heading of a scene, restores every cut in that scene. What you added there stays.
+**↩ restore all**, in the heading of a scene, restores every cut in that scene. What you added there stays. While the script shows only one character, it restores only what you see.
 
 ### Stage directions
 
@@ -325,7 +328,7 @@ The app helps you to double:
 - **Doubling Conflicts**, above the cards, lists every actor who has to be two people on stage at the same time. It also lists an actor whose two characters both speak in a scene while one of them is off stage, because the script does not say whether they meet.
 - **▸ … can also play**, on a card, lists the parts that would fit this actor, and the parts that would clash.
 
-A card also shows how many lines and words the character has, and how long they are on stage. A character is grey when all their lines, entrances and exits are cut. If you cut only the lines, **Suggest** still gives them an actor: click **⚑** to leave them out (see [Marking a character for removal](#marking-a-character-for-removal)).
+A card also shows how many lines and words the character has, and how long they are on stage. A character with nothing left to say and no entrance or exit has no card, because they need no actor. They are in the list **Not in this draft** below the cards. If you cut only the lines, the character still comes on, so **Suggest** still gives them an actor. [Removing a character](#removing-a-character) takes out both.
 
 ### Adding and managing actors
 
@@ -340,9 +343,20 @@ A card also shows how many lines and words the character has, and how long they 
 
 To call a character something else in your production, click the name on the card or the pencil beside it, type the new one and press **Enter**. The printed name stays beside it in brackets. To go back to it, empty the box and press **Enter**. The new name appears in the script, the cue scripts and the exports of this draft.
 
-### Marking a character for removal
+### Removing a character
 
-On the character's card, point at the name and click **⚑** beside it. The character turns grey, Suggest leaves them out, and they cause no conflicts or quick-change warnings. If they had an actor, it stays noted for when you click the flag again. Nothing is cut by this. Dashboard → **Integrity**, under **Removed / Flagged Characters**, says how many speeches and stage directions they still have. Click **▼** there to see the directions. While they are still in some, the card has a link that opens this list at the character.
+1. On the Script page, click the character in the panel on the right, then **Remove…** in the bar above the script. The same button is in Dashboard → **Integrity** and in the list **Not in this draft**, for characters you marked.
+2. Choose what happens to the speeches that only they say: **Cut them**, or **Give them to** somebody else. Whoever gets them also comes on and leaves in their place, except where they are on stage already.
+3. The window lists what else changes. Speeches they share with others are left to the others. They are taken out of every stage direction, and a direction about nobody else is cut.
+4. Click **Remove**. One Undo on the Script page takes it all back.
+
+**Their name in other directions**: "Enter Dogberry and his partner Verges" still says Verges, because the app does not rewrite Shakespeare's sentences. The window lists these directions beforehand. Afterwards, the script filtered to the character shows them with a **✎ Reword** button, and so it does with a note such as *[aside to Verges]*. The bar counts how many are left.
+
+**How to see that a character is gone**: the bar above the script says "is no longer in this draft" and what became of the speeches. On the Casting page the character has no card, and stands crossed out under **Not in this draft**. The Dashboard, Suggest, and the list of characters in the cue scripts and the Clean exports leave them out. It makes no difference whether you used **Remove…** or cut everything by hand.
+
+**To bring a character back**, click **Bring back** in the bar or in the list. They get everything that the play has for them, also what you had cut before you removed them. To go back to exactly how the draft was, use Undo instead. If they had an actor, that actor has the part again.
+
+**Only thinking about it?** On the character's card, point at the name and click **⚑** beside it. This marks the character for removal: they move to **Not in this draft**, Suggest leaves them out, and they cause no conflicts or quick-change warnings, but nothing is cut. The list says how much of them is still in the script. **Unmark** takes the mark away.
 
 ### Character links
 
@@ -473,7 +487,7 @@ Loose ends in the draft. Click a heading to open it. The number on the tab count
   - *Missing Entrances and Exits*: scene by scene, the same list as in the notice. [Running time](#running-time) says how to add them.
   - *Presence-only*: characters who come on but have nothing left to say.
   - *Nearly cut*: characters with fewer than 10 lines left.
-- **Removed / Flagged Characters** — characters you marked for removal or cut completely, and what is still left of them. **× Unmark** takes the mark away.
+- **Removed / Flagged Characters** — characters you marked for removal or cut completely, and what is still left of them, also stage directions that only mention their name. **× Unmark** takes the mark away. See [Removing a character](#removing-a-character).
 - **Name Diagnostics** — a table for tracing where a character's name comes from.
 
 ---

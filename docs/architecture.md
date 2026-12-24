@@ -27,6 +27,7 @@ components/
   ScriptEditor/
     ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; strip with the scene list and focus mode; [Info]/[On Stage] sidebar tabs
     useCutSelection.ts      ← turns a mouse or touch selection into cuts
+    FilterBar.tsx           ← above a filtered script: whose part it is, what is left of it, Remove… and Bring back
     DraftPickers.tsx        ← side by side: the bar with the Left and Right lists
     LineNumber.tsx          ← the number beside every fifth line, for printed and added speeches
     ActBlock.tsx            ← collapsible act; filters by character/focus
@@ -50,6 +51,7 @@ components/
     AuditionBar.tsx         ← saved options, Update Option, + New Option, Choose
     SuggestPanel.tsx        ← suggested cast and its preview
     CharacterCard.tsx       ← actor dropdown with ⚠ conflicts; cut counts; alias editing; character link pills
+    NotInDraft.tsx          ← below the cards: those who need no actor, because they are gone or marked for removal
   Dashboard/
     SceneDashboard.tsx      ← works out counts, stage time and actor groups for the tabs; metric/tab state
     dashboardUtils.ts       ← the size of a scene in lines, words or minutes; characters grouped by actor
@@ -205,6 +207,15 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 **Tab 5 — Props** (`PropsTab.tsx`): prop words found by `scanProps`.
 
 **Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only and nearly cut characters. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
+
+## Removing a Character (`lib/cuts/removeCharacter.ts`)
+
+**Gone** means that the play gives a character a speech, an entrance or an exit, and the cut leaves none (`fullyCutCharacters`). It is always worked out from the cut and never stored, so it is the same whether the director cut by hand or used **Remove…**. The marks (⚑, `markedForRemoval`) are a separate thing: a plan, which changes nothing in the script.
+
+- `removeCharacter` changes nothing else than the ordinary edits would: speeches cut or given to somebody else, and lists of directions. So everything that reads a cut needs no special case, and one step of Undo takes it back
+- Whoever gets the speeches (the heir) also takes the place in the directions, except where the heir is on stage already. `StageTracker` tells who comes on or leaves only through a group ("Enter Citizens" for First Citizen): those directions get the list without the character
+- The words of a direction are never changed. `characterParts(…).namedOnly` finds the ones that still have the name; for a name that several characters have, only those who speak in the scene or whom the direction lists can be meant
+- `bringBackCharacter` restores what the play has. It cannot know what had been cut before the removal; only Undo can
 
 ## Speech Reassignment
 

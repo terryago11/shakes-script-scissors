@@ -5,6 +5,12 @@ Completed feature groups for shakes-script-scissors.
 ## Done ✓
 
 - **Version 1.3.1**
+  - **Remove a character in one step.** Click a character on the Script page, then **Remove…**. Their speeches are cut or given to somebody else, they are taken out of every stage direction, and one Undo takes it all back. Before, this meant finding every speech and direction by hand.
+  - **You can see that a character is gone.** The bar above the script says how much is left of the character, and "is no longer in this draft" once nothing is. The Casting page lists them under **Not in this draft**, without a card. The Dashboard, Suggest, the comparison of cast options, and the list of characters in the cue scripts and Clean exports leave them out. **Bring back** gives them everything that the play has for them.
+  - **Directions that only mention the name**, such as "Enter Dogberry and his partner Verges" or "[aside to Donalbain]", are found and have a **✎ Reword** button. The Integrity tab said "Cleanly removed" while such directions were still there.
+  - **Cutting with one character shown** changes only what you see. A selection across several speeches also cut the hidden speeches between them, and **↩ restore all** also restored hidden cuts.
+  - Undo and Redo with the keyboard work on the Script page without a tool, and right after you choose a name from **+ add**.
+  - **⊕ Edit SDs** shows the names under every direction that has some, not only under entrances and exits.
   - **Find on the Cue Scripts page** goes to the match, counts them ("3 / 12") and moves with Enter and Shift+Enter, as on the Script page. An apostrophe finds the printed one, and names are found too. The bar stays in view while you scroll.
   - **Line Buddy**: Space, the arrow keys, [ and ] work right after a scene is chosen in the list. Before, they did nothing until a click on the page. Files that actors already have do not change: export them again.
   - **Esc** closes Find first and leaves edit mode only when it is pressed again.
@@ -29,7 +35,7 @@ Completed feature groups for shakes-script-scissors.
   - **Faster** on a long play with many cuts: cuts, Undo, and typing in Find or in an actor's name.
   - The list of scenes on the Script page follows the order you gave them.
   - Leaving the Script page with the browser's Back button puts the tool down. Before, the red bar stayed over the next page, and Undo there took back edits nobody could see.
-  - **Time** on the Script page: a pause no longer hides how much was cut. The panel compares without pauses, says how long they are, and always names the reading speed. A click on an actor or a character there shows only their part of the script, as under Lines and Words, and the lists look the same in all three. Someone of whom the script shows no speech can no longer be clicked: that left the script empty.
+  - **Time** on the Script page: a pause no longer hides how much was cut. The panel compares without pauses, says how long they are, and always names the reading speed. A click on an actor or a character there shows only their part of the script, as under Lines and Words, and the lists look the same in all three. Someone of whom the script shows no speech can be clicked too: the script then shows the directions that name them, and the bar says what became of them.
   - **Dividing a scene** always goes by the line number in the field. Clicking "Split here" right after typing could use the number before.
   - **Notes** on the Dashboard: "+ add note" shows on phones and tablets, on the way with Tab, and when you point anywhere at the scene. A click on the next one is no longer lost while you write. You can write a note for an act that has two headings because a scene was moved; before, the field closed as soon as it opened.
   - **Dialogs** stay open when you press their scroll bar. Before, what you had typed was lost. In a low window, Settings scrolls to its end, and in the 1602 theme all dialogs have a double frame.
