@@ -242,22 +242,33 @@ test("Titania is called for the part she sleeps through", { skip: skipWithoutTex
   assert.ok([...second.charSet].some((id) => /Titania/.test(id)));
 });
 
+/** The Rehearsal tab: the scenes of each actor, and the suggested blocks. `cast`: character → actor. */
+function rehearsalTab(play: Play, cast: Record<string, string>, cut: Cut, props: Partial<ComponentProps<typeof RehearsalGroupings>> = {}): string[] {
+  const scenes = play.acts.flatMap((act) => act.scenes);
+  return renderToStaticMarkup(createElement(RehearsalGroupings, {
+    play, activeCut: cut, wpm: 100, metric: "lines", minBlockMinutes: 1, maxBlockMinutes: 60,
+    effectiveSceneOrder: scenes.map((s) => s.id),
+    sceneEntries: scenes.flatMap((s) => buildSceneEntries(s, cut, play)),
+    sceneById: new Map(scenes.map((s) => [s.id, s])),
+    sceneActMap: new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, act]))),
+    actors: [...new Set(Object.values(cast))].map((id) => ({ id, name: `Actor ${id}`, color: "#3b82f6" })),
+    assignments: Object.entries(cast).map(([characterId, actorId]) => ({ characterId, actorId })),
+    actorSceneMatrix: new Map(),
+    lineCounts: computeCuts(play, cut, [], []).lineCounts,
+    choices: { groupBy: "character", divideAt: "entrances" }, onChoose: () => {},
+    ...props,
+  })).split("Suggested Rehearsal Blocks");
+}
+
+/** Each block, and what is in none, as plain text */
+const cardsOf = (blocks: string) => blocks.split(/<div class="[^"]*rounded-lg p-4[^"]*">/).slice(1)
+  .map((card) => card.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
+
 test("a rehearsal block shows whose part is not cast, and is not the full company then", () => {
   // Attendants come on and never speak, so the Casting page has no card for them
   const small = makePlay([[[makeDirection("in", "entrance", ["A", "B", "Attendants"]), makeSpeech("s1", "A", 100), makeSpeech("s2", "B", 100)]],
     [[makeDirection("in2", "entrance", ["A"]), makeSpeech("s3", "A", 100)]]]);
-  const scenes = small.acts.flatMap((act) => act.scenes);
-  const blocksWith = (cast: Record<string, string>, cut = makeCut()) => renderToStaticMarkup(createElement(RehearsalGroupings, {
-    play: small, activeCut: cut, wpm: 100, metric: "lines", minBlockMinutes: 1, maxBlockMinutes: 60,
-    effectiveSceneOrder: scenes.map((s) => s.id),
-    sceneEntries: scenes.flatMap((s) => buildSceneEntries(s, cut, small)),
-    sceneById: new Map(scenes.map((s) => [s.id, s])),
-    sceneActMap: new Map(small.acts.flatMap((act) => act.scenes.map((s) => [s.id, act]))),
-    actors: [...new Set(Object.values(cast))].map((id) => ({ id, name: `Actor ${id}`, color: "#3b82f6" })),
-    assignments: Object.entries(cast).map(([characterId, actorId]) => ({ characterId, actorId })),
-    actorSceneMatrix: new Map(),
-    lineCounts: computeCuts(small, cut, [], []).lineCounts,
-  })).split("Suggested Rehearsal Blocks")[1];
+  const blocksWith = (cast: Record<string, string>, cut = makeCut()) => rehearsalTab(small, cast, cut)[1];
   assert.match(blocksWith({ A: "1", B: "2" }), /★<\/span> Full company/);
   assert.doesNotMatch(blocksWith({ A: "1", B: "2" }), /Not cast/);
   const half = blocksWith({ A: "1" });
@@ -266,6 +277,77 @@ test("a rehearsal block shows whose part is not cast, and is not the full compan
   assert.doesNotMatch(half, /Full company/);
   assert.match(blocksWith({}), /Not cast<\/span><span[^>]*>A \/ B</);
   assert.match(blocksWith({ A: "1" }, makeCut({ markedForRemoval: ["B"] })), /★<\/span> Full company/);
+});
+
+test("the full company is everyone who still has something to play", () => {
+  const enter = makeDirection("in", "entrance", ["A", "B"]);
+  const trio = makePlay([[[enter, makeSpeech("s1", "A", 100), makeSpeech("s2", "B", 100)]],
+    [[{ ...enter, id: "in2" }, makeSpeech("s3", "A", 100)]], [[makeSpeech("s4", "C", 100)]]]);
+  const first = (cast: Record<string, string>, cut: Cut) => cardsOf(rehearsalTab(trio, cast, cut, { actors })[1])[0];
+  const actors = ["1", "2", "3"].map((id) => ({ id, name: `Actor ${id}`, color: "#3b82f6" }));
+  assert.match(first({ A: "1", B: "2", C: "3" }, makeCut()), /^Block 1 3 min/);
+  assert.match(first({ A: "1", B: "2", C: "3" }, makeCut({ cutMap: { s4: "cut" } })), /^★ Full company 3 min/);
+  assert.match(first({ A: "1", B: "2" }, makeCut()), /^Block 1 3 min/, "C may still go to Actor 3");
+});
+
+test("the Rehearsal tab says when nobody has a part yet", () => {
+  const actors = [{ id: "1", name: "Ann", color: "#3b82f6" }];
+  assert.match(rehearsalTab(play, {}, makeCut(), { actors })[0], /Nobody has a part yet/);
+});
+
+test("what is in no block is listed below them, with whoever it needs", () => {
+  const cards = cardsOf(rehearsalTab(play, { A: "1" }, makeCut(), { minBlockMinutes: 30 })[1]);
+  assert.equal(cards.length, 1);
+  assert.match(cards[0], /^In no block .* 5 min 2 scenes · 3 parts Act 1 Scene 1 \(Part A\) 2 min Actor 1 A Not cast B Act 1 Scene 1 \(Part B\) 2 min After line 2: in2 entrance Not cast C \/ D \/ B Act 2 Scene 1 1 min Actor 1 A$/);
+});
+
+test("no scene of a play is missing on the Rehearsal tab", { skip: skipWithoutTexts }, async () => {
+  for (const id of ["MND", "Mac", "JC"]) {
+    const real = await loadPlay(id);
+    const rows = (divideAt: "entrances" | "splits") => cardsOf(rehearsalTab(real, {}, makeCut(), { wpm: 135, choices: { groupBy: "character", divideAt } })[1])
+      .flatMap((card) => real.acts.flatMap((act) => act.scenes.flatMap((s) => card.split(`${act.title} ${s.title} `).slice(1).map(() => s.id))));
+    const scenes = real.acts.flatMap((act) => act.scenes.map((s) => s.id));
+    assert.deepEqual(rows("splits").sort(), [...scenes].sort());
+    assert.deepEqual([...new Set(rows("entrances"))].sort(), [...scenes].sort());
+  }
+});
+
+test("a big scene is a block of its own, or one for each part that the director made", () => {
+  const big = makePlay([[[makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 700), makeSpeech("s2", "B", 100),
+    makeDirection("in2", "entrance", ["C", "D"]), makeSpeech("s3", "C", 400), makeSpeech("s4", "D", 100)]], [[makeSpeech("s5", "A", 100)]]]);
+  const cards = (cut: Cut, divideAt: "entrances" | "splits") =>
+    cardsOf(rehearsalTab(big, {}, cut, { maxBlockMinutes: 10, choices: { groupBy: "character", divideAt } })[1]);
+  const divided = addSceneSplit(makeCut(), "1.1", big.acts[0].scenes[0].units, { id: "x", afterUnitId: "s2" });
+  for (const [cut, divideAt] of [[makeCut(), "splits"], [divided, "entrances"]] as const) {
+    const [whole, ...rest] = cards(cut, divideAt);
+    assert.match(whole, /^Block 1 Longer than your longest block\. .* 13 min 1 scene .* Act 1 Scene 1 13 min$/);
+    assert.equal(rest.length, 1);
+    assert.match(rest[0], /^In no block .* 1 min 1 scene Act 2/);
+  }
+  const [partA, partB] = cards(divided, "splits");
+  assert.match(partA, /^Block 1 8 min 1 scene Not cast A \/ B Act 1 Scene 1 \(Part A\) 8 min$/);
+  assert.match(partB, /^Block 2 5 min 1 scene .* Act 1 Scene 1 \(Part B\) 5 min After line 2: in2 entrance$/);
+});
+
+test("the choice between the app's division and whole scenes is always there, and becomes the director's parts", () => {
+  const choicesWith = (cut: Cut) => rehearsalTab(play, {}, cut)[1].replace(/<[^>]*>/g, "|").match(/Divided at entrances\|+([^|]+)/)?.[1];
+  assert.equal(choicesWith(makeCut()), "Whole scenes");
+  assert.equal(choicesWith(divide(makeCut(), "x", "s2")), "Your parts");
+});
+
+test("a part of a scene is no shorter than a minute, and says where it begins", () => {
+  const busy = makePlay([[[
+    makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 50),
+    makeDirection("in2", "entrance", ["C", "D"]), makeSpeech("s2", "C", "One line|Another"), makeSpeech("s3", "D", 100),
+    makeDirection("in3", "entrance", ["E", "F"]), makeSpeech("s4", "E", 100),
+    makeDirection("in4", "entrance", ["G", "H"]), makeSpeech("s5", "G", 50),
+  ]]]);
+  const parts = (cut: Cut, divideAt?: "splits") =>
+    buildSubScenes(busy.acts[0].scenes[0], cut, 100, busy.castList, divideAt).map(({ minutes, begins }) => [minutes.toFixed(2), begins]);
+  assert.deepEqual(parts(makeCut()), [["1.53", undefined], ["1.50", "After line 4: in3 entrance"]]);
+  assert.deepEqual(parts(makeCut({ cutMap: { s2: "cut" }, sdTextEdits: { in3: "Enter Eve." } })), [["1.50", undefined], ["1.50", "After line 4: Enter Eve."]]);
+  const divided = makeCut({ cutMap: { in2: "cut" }, sceneSubdivisions: { "1.1": [{ id: "x", afterUnitId: "s1" }] } });
+  assert.deepEqual(parts(divided, "splits")[1], ["2.53", "After line 1: “One line”"]);
 });
 
 test("a part that is not cast counts as one more person, and a silent group as nobody", () => {

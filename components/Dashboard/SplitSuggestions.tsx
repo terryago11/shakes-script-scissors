@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { SubScene } from "@/lib/cuts/rehearsalBlocks";
-import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
+import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   parts: SubScene[];
   onSplit: (afterUnitId: string) => void;
 }
+
+const lengthOf = (parts: SubScene[]) => `~${formatMinutes(parts.reduce((sum, part) => sum + part.minutes, 0), "m")}`;
 
 /** The places where a scene could be divided. Shows nothing when there are none. */
 export default function SplitSuggestions({ parts, onSplit }: Props) {
@@ -28,15 +30,15 @@ export default function SplitSuggestions({ parts, onSplit }: Props) {
       </button>
       {isOpen && (
         <div className="mt-1 space-y-1 border-l-2 border-stone-200 dark:border-stone-700 pl-3">
-          {parts.slice(0, -1).map((part, i) => (
+          {parts.slice(1).map((part, i) => (
             <div key={part.id} className="flex items-center justify-between text-xs text-muted">
-              <span>
-                {PART_LABELS[i]}→{PART_LABELS[i + 1]}:{" "}
-                {countOf(part.charSet.size, "character")} · ~{Math.round(part.minutes)}m
-              </span>
+              <div className="min-w-0">
+                <div className="line-clamp-2" title={part.begins}>{part.begins}</div>
+                <div>Part A {lengthOf(parts.slice(0, i + 1))}, Part B {lengthOf(parts.slice(i + 1))}</div>
+              </div>
               <button
-                onClick={() => onSplit(part.splitAfterUnitId!)}
-                className="ml-2 px-2 py-0.5 text-xs bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 rounded hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
+                onClick={() => onSplit(parts[i].splitAfterUnitId!)}
+                className="ml-2 shrink-0 px-2 py-0.5 text-xs bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 rounded hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
               >
                 Apply split here
               </button>

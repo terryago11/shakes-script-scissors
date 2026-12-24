@@ -21,7 +21,7 @@ import { groupByActor } from "./dashboardUtils";
 import DashboardMatrix from "./DashboardMatrix";
 import PresenceChart from "./PresenceChart";
 import SceneList from "./SceneList";
-import RehearsalGroupings from "./RehearsalGroupings";
+import RehearsalGroupings, { type RehearsalChoices } from "./RehearsalGroupings";
 import IntegrityChecks from "./IntegrityChecks";
 import PropsTab from "./PropsTab";
 import { countMissing, MissingDirectionsNotice } from "@/components/MissingDirections";
@@ -159,6 +159,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const searchParams = useSearchParams();
   const tab = (searchParams.get("tab") as Tab | null) ?? "scenes";
   const [chartMode, setChartMode] = useState<"bar" | "presence">("bar");
+  const [rehearsalChoices, setRehearsalChoices] = useState<RehearsalChoices>({ groupBy: "character", divideAt: "entrances" });
 
   const effectiveSceneOrder = getEffectiveSceneOrder(play, activeCut);
 
@@ -412,6 +413,8 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           activeCut={activeCut}
           actDescriptions={project.actDescriptions}
           sceneDescriptions={project.sceneDescriptions}
+          choices={rehearsalChoices}
+          onChoose={setRehearsalChoices}
         />
       )}
 
