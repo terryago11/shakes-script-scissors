@@ -154,8 +154,7 @@ html.renaissance .divide-y > * + * {
 }
 
 /* Modals: manuscript page feel */
-html.renaissance [role="dialog"],
-html.renaissance .fixed.inset-0 > div {
+html.renaissance dialog {
   border: 3px double #6b3f1e;
 }
 

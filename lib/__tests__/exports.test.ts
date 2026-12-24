@@ -8,6 +8,7 @@ import { POST as wordScript } from "@/app/api/export/script-docx/route";
 import { exportLineBuddy } from "@/lib/cuts/LineBuddyExporter";
 import { castingSheetCharacters } from "@/lib/export/castingGridPdf";
 import { renderCueScriptPdf } from "@/lib/export/cueScriptPdf";
+import { renderScriptDocx } from "@/lib/export/renderScriptDocx";
 import { actorFileNames, sanitizeName } from "@/lib/export/fileNames";
 import type { Cut } from "@/types/project";
 import type { CueScript } from "@/types/cut";
@@ -83,6 +84,20 @@ test("the casting sheet keeps a role whose lines are cut but who still comes and
   const listed = (cutMap: Cut["cutMap"]) => castingSheetCharacters(play, makeCut({ cutMap }), []).map((c) => c.name);
   assert.deepEqual(listed({ s2: "cut" }), ["Lead", "Fleance"]);
   assert.deepEqual(listed({ s2: "cut", d1: "cut" }), ["Lead"]);
+});
+
+test("the Word file strikes a name only when the character is gone", async () => {
+  const play = makePlay([[[
+    makeSpeech("s1", "Lead", 5), makeDirection("d1", "entrance", ["Osric", "Lords"]), makeSpeech("s2", "Osric", 5), makeSpeech("s3", "Ghost", 5),
+  ]]]);
+  const struck = async (cutMap: Cut["cutMap"]) => {
+    const zip = await JSZip.loadAsync(await renderScriptDocx(play, makeCut({ cutMap }), "clean"));
+    const xml = await zip.file("word/document.xml")!.async("string");
+    return [...xml.matchAll(/<w:r>(?:(?!<\/w:r>).)*?<w:strike\/>.*?<w:t[^>]*>(.*?)<\/w:t>/g)].map((m) => m[1]);
+  };
+  assert.deepEqual(await struck({}), []);
+  assert.deepEqual(await struck({ s2: "cut", s3: "cut" }), ["Ghost"]); // Osric still enters
+  assert.deepEqual(await struck({ s2: "cut", s3: "cut", d1: "cut" }), ["Osric", "Ghost"]); // Lords never spoke
 });
 
 test("the casting sheet of a small company fits on a few pages", { skip: skipWithoutTexts }, async () => {

@@ -19,6 +19,8 @@ import type { IRunOptions } from "docx";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import type { Segment } from "@/lib/cuts/applyEdits";
+import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
+import { computeCuts } from "@/lib/cuts/CutEngine";
 import { buildSceneView, type ScriptDirection, type ScriptItem, type ScriptLine, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { getEffectiveSceneOrder, exportDateSuffix, resolveCharacterName } from "@/lib/project/projectUtils";
 
@@ -155,15 +157,8 @@ export async function renderScriptDocx(
 
   // ── Character list ───────────────────────────────────────────────────────────
   {
-    const speaksInPlay = new Set<string>();
-    const speaksInCut = new Set<string>();
-    for (const { items } of sceneById.values()) {
-      for (const item of items) {
-        if (item.type !== "speech") continue;
-        if (!item.resolved.isInsertion) item.resolved.originalSpeakers.forEach((c) => speaksInPlay.add(c));
-        if (item.resolved.status === "kept") item.resolved.speakers.forEach((c) => speaksInCut.add(c));
-      }
-    }
+    const { byCharacter } = computeCuts(play, cut, [], []).lineCounts;
+    const fullyCut = fullyCutCharacters(play, cut, byCharacter);
 
     paragraphs.push(
       new Paragraph({
@@ -174,7 +169,7 @@ export async function renderScriptDocx(
 
     for (const char of play.castList) {
       const name = resolveCharacterName(char.id, cut.characterAliases, play.castList);
-      const runs = speaksInPlay.has(char.id) && !speaksInCut.has(char.id)
+      const runs = byCharacter[char.id].original > 0 && fullyCut.has(char.id)
         ? [run(char.name, { size: 24, color: "6b6560", strike: true })]
         : name !== char.name
         ? [run(name, { size: 24, ...ADDED }), run(` (${char.name})`, { size: 24, color: MUTED })]

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState } from "react";
 import type { Act, Play, Scene } from "@/types/play";
 import type { LineCounts } from "@/types/cut";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
@@ -8,23 +8,14 @@ import type { Actor, Cut } from "@/types/project";
 import type { ActorSceneTotals, SongDanceItem } from "./SceneDashboard";
 import type { SubScene } from "@/lib/cuts/rehearsalBlocks";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
-import { addSceneSplit, findUnitAtLine, getSplitUnitIds, PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
-import { buildSceneView } from "@/lib/cuts/scriptView";
-import Dialog from "@/components/Dialog";
+import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
+import NoteEditor from "./NoteEditor";
 import PauseRow from "./PauseRow";
+import SplitDialog from "./SplitDialog";
 import { actorText } from "@/lib/ui/actorText";
 import { formatAddedMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
-
-interface SplitPreview {
-  afterUnitId: string;
-  linesBefore: Array<{ speaker: string; text: string }>;
-  linesAfter: Array<{ speaker: string; text: string }>;
-  totalLines: number;
-  /** Index of the part that would begin here: 1 for Part B */
-  partIndex: number;
-}
 
 interface Props {
   effectiveSceneOrder: string[];
@@ -93,16 +84,8 @@ export default function SceneList({
   const [dropTarget, setDropTarget] = useState<{ sceneId: string; isAfter: boolean } | null>(null);
   const [editingDuration, setEditingDuration] = useState<string | null>(null); // SD id being edited
   const [durationInput, setDurationInput] = useState("");
-  // Scene/act description editing
-  const [editingDescId, setEditingDescId] = useState<string | null>(null); // "scene:{id}" or "act:{id}"
-  const [descInput, setDescInput] = useState("");
-  const descInputRef = useRef<HTMLInputElement>(null);
-
-  // Scene subdivision state
-  const [splitDialogSceneId, setSplitDialogSceneId] = useState<string | null>(null);
-  const [splitLineInput, setSplitLineInput] = useState("");
-  const [splitPreview, setSplitPreview] = useState<SplitPreview | null>(null);
-  const [splitPreviewError, setSplitPreviewError] = useState<string | null>(null);
+  // The scene being divided in the dialog
+  const [splitSceneId, setSplitSceneId] = useState<string | null>(null);
   // Which scene suggestion disclosures are expanded
   const [expandedSuggestions, setExpandedSuggestions] = useState<Set<string>>(new Set());
   function toggleSuggestion(sceneId: string) {
@@ -123,82 +106,6 @@ export default function SceneList({
         subScenesByRealId.set(entry.realSceneId, arr);
       }
     }
-  }
-
-  // Compute split preview when splitLineInput changes (debounced)
-  const computePreview = useCallback((lineNumStr: string, sceneId: string) => {
-    if (!play || !activeCut) return;
-    const scene = sceneById.get(sceneId);
-    if (!scene) return;
-
-    const lineNum = parseInt(lineNumStr, 10);
-    if (isNaN(lineNum) || lineNum < 1) {
-      setSplitPreview(null);
-      setSplitPreviewError(lineNumStr ? "Enter a valid line number" : null);
-      return;
-    }
-
-    const view = buildSceneView(scene, activeCut, play.castList);
-    const speeches = view.filter((item) => item.type === "speech");
-    const totalLines = Math.max(0, ...speeches.flatMap((s) => s.lines.map((l) => l.originalNumber ?? 0)));
-    const afterUnitId = findUnitAtLine(view, lineNum);
-    if (!afterUnitId) {
-      setSplitPreview(null);
-      setSplitPreviewError(`Line must be between 1 and ${totalLines}`);
-      return;
-    }
-
-    const boundaryIdx = speeches.findIndex((s) => s.id === afterUnitId);
-    if (boundaryIdx === speeches.length - 1) {
-      setSplitPreview(null);
-      setSplitPreviewError("That is the last speech, so no part could follow it");
-      return;
-    }
-
-    const divided = addSceneSplit(activeCut, sceneId, view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit])), { id: "", afterUnitId });
-    if (divided === activeCut) {
-      setSplitPreview(null);
-      setSplitPreviewError("The scene is already divided there");
-      return;
-    }
-
-    // Context: up to 2 speeches before and 2 after the boundary
-    const firstLine = (s: (typeof speeches)[number]) => ({ speaker: s.speaker, text: s.lines[0]?.line.text ?? "" });
-
-    setSplitPreviewError(null);
-    setSplitPreview({
-      afterUnitId,
-      linesBefore: speeches.slice(Math.max(0, boundaryIdx - 1), boundaryIdx + 1).map(firstLine),
-      linesAfter: speeches.slice(boundaryIdx + 1, boundaryIdx + 3).map(firstLine),
-      totalLines,
-      partIndex: getSplitUnitIds(scene, divided, play.castList).indexOf(afterUnitId) + 1,
-    });
-  }, [play, activeCut, sceneById]);
-
-  useEffect(() => {
-    if (!splitDialogSceneId) return;
-    const timer = setTimeout(() => computePreview(splitLineInput, splitDialogSceneId), 300);
-    return () => clearTimeout(timer);
-  }, [splitLineInput, splitDialogSceneId, computePreview]);
-
-  function openSplitDialog(sceneId: string) {
-    setSplitDialogSceneId(sceneId);
-    setSplitLineInput("");
-    setSplitPreview(null);
-    setSplitPreviewError(null);
-  }
-
-  function closeSplitDialog() {
-    setSplitDialogSceneId(null);
-    setSplitLineInput("");
-    setSplitPreview(null);
-    setSplitPreviewError(null);
-  }
-
-  function handleConfirmSplit() {
-    if (!splitDialogSceneId || !splitPreview) return;
-    onAddSceneSplit?.(splitDialogSceneId, splitPreview.afterUnitId);
-    closeSplitDialog();
   }
 
   /** What a scene, or part of one, is measured by: lines, words or running time */
@@ -268,110 +175,19 @@ export default function SceneList({
     if (e.key === "Escape") { setEditingDuration(null); setDurationInput(""); }
   }
 
-  function startEditDesc(key: string, currentValue: string) {
-    setDescInput(currentValue);
-    setEditingDescId(key);
-    // Focus happens via autoFocus on the input
-  }
-
-  function commitDesc(key: string) {
-    const trimmed = descInput.trim();
-    if (key.startsWith("scene:")) {
-      const sceneId = key.slice(6);
-      onSetSceneDescription?.(sceneId, trimmed || null);
-    } else if (key.startsWith("act:")) {
-      const actId = key.slice(4);
-      onSetActDescription?.(actId, trimmed || null);
-    }
-    setEditingDescId(null);
-    setDescInput("");
-  }
-
-  function handleDescKey(e: React.KeyboardEvent, key: string) {
-    if (e.key === "Enter") commitDesc(key);
-    if (e.key === "Escape") { setEditingDescId(null); setDescInput(""); }
-  }
-
   const canReorder = !!onSetSceneOrder;
 
   return (
     <div className="space-y-0">
-      {/* Split dialog modal */}
-      {splitDialogSceneId && (() => {
-        const scene = sceneById.get(splitDialogSceneId);
-        if (!scene) return null;
-        const nextLabel = PART_LABELS[splitPreview?.partIndex ?? 0];
-        return (
-          <Dialog label={`Split ${scene.title}`} onClose={closeSplitDialog} className="max-w-sm">
-            <div className="p-5">
-              <h3 className="text-sm font-semibold text-stone-800 dark:text-stone-100 mb-1">
-                Split &ldquo;{scene.title}&rdquo;
-              </h3>
-              <p className="text-xs text-muted mb-3">
-                The next part begins after the speech that has this line.
-              </p>
-              <div className="flex items-center gap-2 mb-3">
-                <label htmlFor="split-line" className="text-xs text-stone-600 dark:text-stone-400 shrink-0">Split after line:</label>
-                <input
-                  id="split-line"
-                  type="number"
-                  min="1"
-                  value={splitLineInput}
-                  onChange={(e) => setSplitLineInput(e.target.value)}
-                  placeholder={splitPreview ? String(splitPreview.totalLines) : "…"}
-                  data-autofocus
-                  className="w-20 text-sm px-2 py-1 rounded border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-1 focus:ring-amber-400"
-                />
-                {splitPreview && (
-                  <span className="text-xs text-muted">of {splitPreview.totalLines}</span>
-                )}
-              </div>
-
-              {splitPreviewError && (
-                <p className="text-xs text-red-600 dark:text-red-400 mb-2">{splitPreviewError}</p>
-              )}
-
-              {splitPreview && !splitPreviewError && (
-                <div className="text-xs rounded border border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/50 p-2 mb-3 space-y-0.5">
-                  {splitPreview.linesBefore.map((l, i) => (
-                    <p key={i} className="text-muted truncate">
-                      <span className="font-medium text-stone-600 dark:text-stone-300">{l.speaker}:</span> {l.text}
-                    </p>
-                  ))}
-                  <div className="flex items-center gap-1 my-1">
-                    <div className="flex-1 h-px bg-amber-300 dark:bg-amber-700" />
-                    <span className="text-amber-700 dark:text-amber-400 text-xs font-medium px-1">Part {nextLabel} begins</span>
-                    <div className="flex-1 h-px bg-amber-300 dark:bg-amber-700" />
-                  </div>
-                  {splitPreview.linesAfter.length > 0 ? splitPreview.linesAfter.map((l, i) => (
-                    <p key={i} className="text-muted truncate">
-                      <span className="font-medium text-stone-600 dark:text-stone-300">{l.speaker}:</span> {l.text}
-                    </p>
-                  )) : (
-                    <p className="text-muted italic">(end of scene)</p>
-                  )}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 mt-2">
-                <button
-                  onClick={closeSplitDialog}
-                  className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleConfirmSplit}
-                  disabled={!splitPreview}
-                  className="text-xs px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-stone-200 dark:disabled:bg-stone-700 disabled:text-stone-400 dark:disabled:text-stone-500 text-stone-950 transition-colors font-medium"
-                >
-                  Split here
-                </button>
-              </div>
-            </div>
-          </Dialog>
-        );
-      })()}
+      {splitSceneId && play && activeCut && (
+        <SplitDialog
+          play={play}
+          scene={sceneById.get(splitSceneId)!}
+          cut={activeCut}
+          onSplit={(afterUnitId) => onAddSceneSplit?.(splitSceneId, afterUnitId)}
+          onClose={() => setSplitSceneId(null)}
+        />
+      )}
 
       {canReorder && (
         <p className="text-xs text-muted mb-3 flex items-center gap-1">
@@ -404,50 +220,19 @@ export default function SceneList({
 
         const isDragOver = dropTarget?.sceneId === sceneId;
 
-        // Act description header row (only at act boundary)
-        const actDescKey = `act:${act.id}`;
-        const actDesc = actDescriptions?.[act.id];
-
         return (
           <React.Fragment key={sceneId}>
             {actChanged && onSetActDescription && (
-              <div className="pt-3 pb-1 group/actdesc">
+              <div className="pt-3 pb-1 group/note">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold uppercase tracking-widest text-muted">
                     {act.title}
                   </span>
-                  {editingDescId === actDescKey ? (
-                    <input
-                      autoFocus
-                      type="text"
-                      value={descInput}
-                      onChange={(e) => setDescInput(e.target.value)}
-                      onBlur={() => commitDesc(actDescKey)}
-                      onKeyDown={(e) => handleDescKey(e, actDescKey)}
-                      placeholder="Add act note…"
-                      className="flex-1 text-xs italic px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-amber-400"
-                    />
-                  ) : actDesc ? (
-                    <>
-                      <span className="text-xs italic text-muted flex-1">{actDesc}</span>
-                      <button
-                        onClick={() => startEditDesc(actDescKey, actDesc)}
-                        className="opacity-0 group-hover/actdesc:opacity-100 text-muted hover:text-amber-700 dark:hover:text-amber-400 transition-opacity"
-                        title="Edit act note"
-                      >
-                        <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
-                          <path d="M8 2l2 2-6 6H2V8l6-6z"/>
-                        </svg>
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      onClick={() => startEditDesc(actDescKey, "")}
-                      className="opacity-0 group-hover/actdesc:opacity-100 text-xs text-muted hover:text-amber-700 dark:hover:text-amber-400 italic transition-opacity"
-                    >
-                      + add note
-                    </button>
-                  )}
+                  <NoteEditor
+                    note={actDescriptions?.[act.id]}
+                    placeholder="Add act note…"
+                    onSave={(note) => onSetActDescription(act.id, note)}
+                  />
                 </div>
               </div>
             )}
@@ -480,7 +265,7 @@ export default function SceneList({
                 {/* Split button — shown when splitting is available and max 3 parts not reached */}
                 {onAddSceneSplit && activeCut && (subScenesByRealId.get(sceneId)?.length ?? 1) < 3 && (
                   <button
-                    onClick={(e) => { e.stopPropagation(); openSplitDialog(sceneId); }}
+                    onClick={(e) => { e.stopPropagation(); setSplitSceneId(sceneId); }}
                     title="Subdivide scene by line no"
                     className="group/split flex items-center gap-1 text-muted hover:text-amber-700 dark:hover:text-amber-400 transition-colors shrink-0 ml-1"
                   >
@@ -513,51 +298,15 @@ export default function SceneList({
                 />
               </div>
 
-              {/* Scene description */}
-              {(() => {
-                const descKey = `scene:${sceneId}`;
-                const desc = sceneDescriptions?.[sceneId];
-                const isEditing = editingDescId === descKey;
-                const canEdit = !!onSetSceneDescription;
-                if (!canEdit) return desc ? <p className="text-xs italic text-muted mb-1.5">{desc}</p> : null;
-                return (
-                  <div className="mb-1.5 group/desc">
-                    {isEditing ? (
-                      <input
-                        ref={descInputRef}
-                        autoFocus
-                        type="text"
-                        value={descInput}
-                        onChange={(e) => setDescInput(e.target.value)}
-                        onBlur={() => commitDesc(descKey)}
-                        onKeyDown={(e) => handleDescKey(e, descKey)}
-                        placeholder="Add a production note…"
-                        className="w-full text-xs italic px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-amber-400"
-                      />
-                    ) : desc ? (
-                      <div className="flex items-start gap-1">
-                        <p className="text-xs italic text-muted flex-1">{desc}</p>
-                        <button
-                          onClick={() => startEditDesc(descKey, desc)}
-                          className="opacity-0 group-hover/desc:opacity-100 shrink-0 text-muted hover:text-amber-700 dark:hover:text-amber-400 transition-opacity mt-0.5"
-                          title="Edit note"
-                        >
-                          <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
-                            <path d="M8 2l2 2-6 6H2V8l6-6z"/>
-                          </svg>
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => startEditDesc(descKey, "")}
-                        className="opacity-0 group-hover/desc:opacity-100 text-xs text-muted hover:text-amber-700 dark:hover:text-amber-400 italic transition-opacity"
-                      >
-                        + add note
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
+              {onSetSceneDescription && (
+                <div className="mb-1.5 group/note">
+                  <NoteEditor
+                    note={sceneDescriptions?.[sceneId]}
+                    placeholder="Add a production note…"
+                    onSave={(note) => onSetSceneDescription(sceneId, note)}
+                  />
+                </div>
+              )}
 
               {/* Song / dance sub-rows (speech songs + song/dance SDs) */}
               {sceneSongDanceSDs?.get(sceneId)?.map((item) => {

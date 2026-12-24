@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useLayoutEffect } from "react";
 import { readSetting, saveSetting } from "./browserSetting";
 
 export type Theme = "light" | "dark" | "auto" | "1602";
@@ -8,21 +8,21 @@ export type Theme = "light" | "dark" | "auto" | "1602";
 interface ThemeContextValue {
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  isDark: boolean;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: "auto",
   setTheme: () => {},
-  isDark: false,
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("auto");
   const [systemDark, setSystemDark] = useState(false);
 
+  // All three are layout effects: with ordinary ones, a dark page would turn white for a moment
+
   // Detect system preference on mount and listen for changes
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     setSystemDark(mq.matches);
     function handleChange(e: MediaQueryListEvent) {
@@ -33,7 +33,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Read the saved theme on mount
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stored = readSetting("sss_theme") as Theme | null;
     if (stored && ["light", "dark", "auto", "1602"].includes(stored)) {
       setThemeState(stored);
@@ -45,28 +45,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     saveSetting("sss_theme", t);
   }
 
-  const isDark = theme === "dark" || (theme === "auto" && systemDark);
-
-  // Apply/remove dark class on <html>
-  useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  }, [isDark]);
-
-  // Apply/remove renaissance class on <html>
-  useEffect(() => {
-    if (theme === "1602") {
-      document.documentElement.classList.add("renaissance");
-    } else {
-      document.documentElement.classList.remove("renaissance");
-    }
-  }, [theme]);
+  // app/layout.tsx goes by the same rule before anything is painted
+  useLayoutEffect(() => {
+    const { classList } = document.documentElement;
+    classList.toggle("dark", theme === "dark" || (theme === "auto" && systemDark));
+    classList.toggle("renaissance", theme === "1602");
+  }, [theme, systemDark]);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, isDark }}>
+    <ThemeContext.Provider value={{ theme, setTheme }}>
       {children}
     </ThemeContext.Provider>
   );
