@@ -12,7 +12,6 @@
     "lint": "eslint app components lib types",
     "test": "node --import ./scripts/test-register.mjs --test \"lib/**/*.test.ts\"",
     "validate": "node ./node_modules/jiti/lib/jiti-cli.mjs scripts/validate-counts.ts",
-    "audit-counts": "node ./node_modules/jiti/lib/jiti-cli.mjs scripts/audit-counts.ts",
     "electron:typecheck": "tsc -p tsconfig.electron.json",
     "electron:bundle": "esbuild electron/main.ts --bundle --platform=node --target=node20 --external:electron --outfile=electron/main.js",
     "electron:dev": "npm run electron:bundle && electron .",

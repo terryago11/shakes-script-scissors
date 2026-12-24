@@ -13,7 +13,7 @@ import { reducer } from "@/lib/project/ProjectStore";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Play, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
-import { loadPlay, makeCut, randomFrom, skipWithoutTexts } from "./helpers";
+import { castOfThree, loadPlay, makeCut, randomFrom, skipWithoutTexts } from "./helpers";
 
 type Action = Parameters<typeof reducer>[1];
 type State = ReturnType<typeof reducer>;
@@ -205,7 +205,7 @@ function checkCounts(play: Play, cut: Cut, uncut: [lines: number, words: number]
   for (const item of view) if (item.type === "divider") onPage.push([]); else onPage.at(-1)!.push(item.id);
   assert.deepEqual(parts.map((p) => p.units.map((u) => u.id)), onPage);
 
-  const { lineCounts } = computeCuts(play, cut, [], []);
+  const { lineCounts } = computeCuts(play, cut, ...castOfThree(play));
   const { byScene } = lineCounts;
   assert.deepEqual([byScene[scene.id].words.afterCut, byScene[scene.id].lines.afterCut], [words, lineCount]);
   assert.deepEqual(lengthOf(play, cut), uncut, "the full text has the same length in every draft");

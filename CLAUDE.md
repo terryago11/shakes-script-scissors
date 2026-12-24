@@ -11,7 +11,6 @@ npm start        # Serve the build, also to other computers on the network (npm 
 npm run lint     # ESLint check
 npx tsc --noEmit # TypeScript check (no build output)
 npm test                    # Unit tests (SEEDS=2000 npm test tries many more random edits)
-npm run audit-counts        # Cross-checks every line and word count
 npm run validate            # Checks the text of all 38 plays
 npm run electron:typecheck  # TypeScript check of the desktop app
 ```
@@ -151,7 +150,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 - `defaultColors` excludes reds and greens (reserved for cut/addition UI indicators).
 - `TeiParser.ts` `splitProseByLb`: `<q>/<lg>` nodes with `<l>` children inside `<p>` are now routed to `extractLgLines` (flush pending text first). The `<l>` child guard is precise — `type="letter"` bodies with `<lb>` not `<l>` are unaffected.
 - `components/Dashboard/dashboardUtils.ts`: `measureScene` gives the lines, words or minutes of a scene or of a part of one. Use it for every total of a scene and never add up its characters, because a speech of two people would count twice. `groupByActor` gives the order of the characters in the Matrix and the charts.
-- `CutEngine.ts` `LineCounts` now includes `byUnit: Record<unitId, UnitCounts>` and `byCharacterByScene`. `buildCharSceneMatrix` in `DashboardMatrix` is a **pure re-bucketing** over `byUnit` — it does not re-interpret `cutMap`/`lineCutMap`/`speechEdits`/`speechReassignments`. Any future count surface exposed to the UI should re-bucket from `byUnit`, never recompute independently. Run `npm run audit-counts` to validate (9-pass harness, exits non-zero on discrepancy). A printed line that a direction or a split divides counts once: use `ResolvedSpeech.lineCounts`, never `lines.length`.
+- `CutEngine.ts` `LineCounts` now includes `byUnit: Record<unitId, UnitCounts>` and `byCharacterByScene`. `buildCharSceneMatrix` in `DashboardMatrix` is a **pure re-bucketing** over `byUnit` — it does not re-interpret `cutMap`/`lineCutMap`/`speechEdits`/`speechReassignments`. Any future count surface exposed to the UI should re-bucket from `byUnit`, never recompute independently. `npm test` compares the counts with the script on the page, also after random edits. A printed line that a direction or a split divides counts once: use `ResolvedSpeech.lineCounts`, never `lines.length`.
 
 ## Data Models
 

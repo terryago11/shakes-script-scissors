@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fetchPlayXml, PLAYS } from "@/lib/folger/FolgerClient";
 import { parseTei } from "@/lib/folger/TeiParser";
 import type { Play, ScriptUnit, Speech, StageDirection } from "@/types/play";
-import type { Cut } from "@/types/project";
+import type { Actor, ActorAssignment, Cut } from "@/types/project";
 
 export { PLAYS };
 
@@ -34,6 +34,12 @@ export function randomFrom(seed: number) {
 
 export function makeCut(overrides: Partial<Cut> = {}): Cut {
   return { id: "cut", name: "Test cut", createdAt: "2026-01-01T00:00:00.000Z", cutMap: {}, ...overrides };
+}
+
+/** Everyone is cast, with three actors, so that an actor can have two speakers of one speech. For `computeCuts`. */
+export function castOfThree(play: Play): [ActorAssignment[], Actor[]] {
+  const actors = ["Ann", "Bo", "Cy"].map((name) => ({ id: name, name, color: "" }));
+  return [play.castList.map(({ id }, i) => ({ characterId: id, actorId: actors[i % 3].id })), actors];
 }
 
 export function allUnits(play: Play): ScriptUnit[] {

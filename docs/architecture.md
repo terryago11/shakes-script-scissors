@@ -136,31 +136,17 @@ What that means in practice:
 
 `StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
 
-## Count Audit Harness (`scripts/audit-counts.ts`)
+## Line and Word Counts
 
 CutEngine is the single source of truth for every line/word count exposed to UI. Two layers protect that invariant:
 
 1. **Runtime check** — `lib/cuts/countIntegrityCheck.ts` runs on every dashboard render. It cross-checks the counts of characters by unit and by scene, of actors by unit, of the whole play by unit, act and scene, and of the parts of scenes against the totals. On failure it logs `[CountIntegrity]` to the console with the discrepancy list — it does **not** throw, so a regression surfaces in dev/QA without crashing user dashboards.
 
-2. **Offline regression harness** — `scripts/audit-counts.ts` (run via `npm run audit-counts`) loads Hamlet, builds 9 synthetic Cut variants covering the matrix below, runs `computeCuts` + `runCountIntegrityCheck` on each, and exits non-zero on any discrepancy:
-
-| Pass | Cut state |
-|------|-----------|
-| P1 | No cuts at all |
-| P2 | Speech-level cuts (`cutMap`) |
-| P3 | Line-level cuts (`lineCutMap`) |
-| P4 | Word-level edits (`speechEdits`) |
-| P5 | Reassignments (`speechReassignments`) |
-| P6 | Combined |
-| P7 | Speeches split in the middle of a line |
-| P8 | Halves of a line given to different speakers, or one half cut |
-| P9 | Scenes divided between the halves of a line |
-
-In every pass the audit also counts the printed lines itself and compares them with the counts and with `buildSceneView`. The length of the full text must be the same in every pass.
+2. **Unit tests** — with everyone cast, they run `computeCuts` and `runCountIntegrityCheck` and compare the lines and words with what `buildSceneView` shows. `randomEdits.test.ts` does so after random edits of every kind, and checks that the full text keeps its length. `sceneUnits.test.ts` does so for *Hamlet* with cuts and other speakers in every scene, because some faults show only after the first act, and counts the printed lines of all plays.
 
 A printed line is one line. `ResolvedSpeech.lineCounts` holds the lines of a unit. Never use `lines.length` or `lineCount` of a part: the halves of a divided line would count twice.
 
-**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add another pass if a new cut surface is introduced. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
+**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add any new kind of edit to `randomEdits.test.ts`. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
 
 ## Doubling Limits (`lib/cuts/CastingUtils.ts`)
 
