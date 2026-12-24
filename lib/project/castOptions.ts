@@ -65,6 +65,18 @@ export function chosenOption(project: Project): CastOption | null {
   return active && holdsCast(active) ? active : options.find(holdsCast) ?? null;
 }
 
+/** The option that every change to the cast goes to as well. One whose parts are ahead of the cast keeps them. */
+export function followingOption(project: Project): CastOption | null {
+  const chosen = chosenOption(project);
+  return chosen && sameAssignments(chosen.assignments, project.assignments) ? chosen : null;
+}
+
+/** Whether two options hold the same. One without pairs of its own has those of the cut. */
+export function sameOption(a: CastOption, b: CastOption, cutLinks?: Links): boolean {
+  return sameAssignments(a.assignments, b.assignments) && a.desiredActorCount === b.desiredActorCount
+    && sameLinks(a.characterLinks ?? cutLinks, b.characterLinks ?? cutLinks);
+}
+
 /**
  * Version 1 kept a copy of the must-double pairs in the option the cast came from, and left it as it was
  * when pairs were added to the cast. The option gets those too, or choosing it again would remove them.
@@ -78,10 +90,20 @@ export function addCastPairsToChosen(project: Project): Project {
   return { ...project, castOptions: project.castOptions!.map((o) => (o === chosen ? { ...o, characterLinks } : o)) };
 }
 
+/** The number that the next option gets */
+export const nextOrder = (options: CastOption[]) => Math.max(0, ...options.map((o) => o.order)) + 1;
+
 export function addCastOption(project: Project, option: Omit<CastOption, "order" | "createdAt">): Project {
   const options = project.castOptions ?? [];
-  const order = Math.max(0, ...options.map((o) => o.order)) + 1;
-  return { ...project, castOptions: [...options, { ...option, order, createdAt: new Date().toISOString() }] };
+  return { ...project, castOptions: [...options, { ...option, order: nextOrder(options), createdAt: new Date().toISOString() }] };
+}
+
+/** Before the pairs of the cuts change: the options that use them get a copy of their own, except `changing`. */
+export function keepPairs(project: Project, cutLinks: Links = [], changing?: CastOption | null): Project {
+  return {
+    ...project,
+    castOptions: project.castOptions?.map((o) => (o === changing || o.characterLinks ? o : { ...o, characterLinks: cutLinks })),
+  };
 }
 
 /** Mark an option as the one the cast is, or none when the cast is no longer any of them. */
@@ -122,27 +144,32 @@ export function addCastAsOption(project: Project, optionId = generateId()): Proj
 /** Change the cast. The chosen option follows, unless it is ahead: then the cast is no longer that option. */
 export function setCast(project: Project, assignments: ActorAssignment[], actors: Actor[] = project.actors): Project {
   if (sameAssignments(assignments, project.assignments)) return { ...project, actors };
-  const chosen = chosenOption(project);
-  if (!chosen || !sameAssignments(chosen.assignments, project.assignments)) {
-    return { ...markChosen(project, undefined), actors, assignments };
-  }
+  const following = followingOption(project);
+  if (!following) return { ...markChosen(project, undefined), actors, assignments };
   return {
     ...project,
     actors,
     assignments,
-    activeCastOptionId: chosen.id,
-    castOptions: project.castOptions!.map((o) => (o === chosen ? { ...o, assignments } : o)),
+    activeCastOptionId: following.id,
+    castOptions: project.castOptions!.map((o) => (o === following ? { ...o, assignments } : o)),
   };
 }
 
-/** Put a new cast in place of the old one, as a new option. The old cast stays as an option too. */
+/**
+ * A cast with these parts given out anew. Everyone else keeps their actor, because the cast is for all drafts
+ * and a suggestion only has the characters of the open one.
+ */
+export function recast(assignments: ActorAssignment[], parts: ActorAssignment[]): ActorAssignment[] {
+  const isNew = new Set(parts.map((a) => a.characterId));
+  return [...assignments.filter((a) => !isNew.has(a.characterId)), ...parts];
+}
+
+/** Put a new cast in place of the old one, as a new option. The old cast stays as an option too. The same cast adds none. */
 export function replaceCast(project: Project, assignments: ActorAssignment[], actors: Actor[], name: string): Project {
-  if (project.assignments.length === 0) return setCast(project, assignments, actors);
-  const chosen = chosenOption(project);
-  const isSaved = chosen && sameAssignments(chosen.assignments, project.assignments);
+  if (project.assignments.length === 0 || sameAssignments(assignments, project.assignments)) return setCast(project, assignments, actors);
   const id = generateId();
   return {
-    ...markChosen(addCastOption(isSaved ? project : addCastAsOption(project), { id, name, assignments }), id),
+    ...markChosen(addCastOption(followingOption(project) ? project : addCastAsOption(project), { id, name, assignments }), id),
     actors,
     assignments,
   };

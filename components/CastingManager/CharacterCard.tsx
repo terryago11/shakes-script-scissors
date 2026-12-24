@@ -27,6 +27,8 @@ interface Props {
   wordCounts?: { original: number; afterCut: number };
   /** Cut-only stage minutes */
   stageMinutes?: number;
+  /** Where they first speak, when another character has the same name */
+  firstScene?: string;
   /** Current display-name alias for this character (cut-level) */
   alias?: string;
   /** Called when the user sets or clears a display-name alias */
@@ -62,6 +64,7 @@ export default function CharacterCard({
   lineCounts,
   wordCounts,
   stageMinutes,
+  firstScene,
   alias,
   onSetAlias,
   linkedChars,
@@ -141,6 +144,9 @@ export default function CharacterCard({
               <span className="min-w-0 break-words text-xs text-muted italic" title={`TEI: ${character.name}`}>
                 ({character.name})
               </span>
+            )}
+            {firstScene && (
+              <span className="text-xs text-muted" title="Where they first speak">({firstScene})</span>
             )}
             {(conflictCount ?? 0) > 0 && (
               <span

@@ -12,7 +12,7 @@ import {
 } from "@/lib/cuts/editCut";
 import { bringBackCharacter, removeCharacter } from "@/lib/cuts/removeCharacter";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
-import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, newActors, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
+import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, keepPairs, markChosen, newActors, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
 import { exportProject } from "./projectIO";
 import { StoredCopy, deleteStoredProject } from "./projectStorage";
 import { generateId, withSettings } from "./projectUtils";
@@ -234,6 +234,7 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       const before = isPairIn(activeCut);
       // In older projects the pairs of the cuts can differ, so only this pair changes in each
       const next = updateProject(state, {
+        ...keepPairs(project, activeCut?.characterLinks, chosenOption(project)),
         cuts: project.cuts.map((c) => (isPairIn(c) === before
           ? { ...c, characterLinks: toggleLink(c.characterLinks, action.charIdA, action.charIdB) }
           : c)),
@@ -270,20 +271,16 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     case "APPLY_CAST_OPTION": {
       const option = project.castOptions?.find((o) => o.id === action.optionId);
       if (!option) return state;
-      const cutLinks = activeCut?.characterLinks ?? [];
       const { assignments, characterLinks } = option;
-      const marked = markChosen(project, option.id);
+      const cutLinks = activeCut?.characterLinks;
+      const changesPairs = characterLinks && !sameLinks(characterLinks, cutLinks);
+      const marked = markChosen(changesPairs ? keepPairs(project, cutLinks) : project, option.id);
       return updateProject(state, {
         ...marked,
         assignments,
         cuts: characterLinks ? project.cuts.map((c) => ({ ...c, characterLinks })) : project.cuts,
-        castOptions: marked.castOptions!.map((o) => {
-          // The cuts hold the chosen option's pairs now. Options that relied on the pairs they
-          // held before get their own copy.
-          if (o.id === option.id) return { ...o, characterLinks: undefined };
-          const reliedOnCut = characterLinks && !o.characterLinks && !sameLinks(characterLinks, cutLinks);
-          return reliedOnCut ? { ...o, characterLinks: cutLinks } : o;
-        }),
+        // The cuts hold the pairs of this option from now on
+        castOptions: marked.castOptions!.map((o) => (o.id === option.id ? { ...o, characterLinks: undefined } : o)),
       });
     }
 

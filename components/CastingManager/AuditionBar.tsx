@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
+import { nextOrder } from "@/lib/project/castOptions";
 import { useProject } from "@/lib/project/ProjectStore";
 import { generateId } from "@/lib/project/projectUtils";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
@@ -58,7 +59,8 @@ export default function AuditionBar({ project, play, activeCut, draft, character
   // can delete options. When one is left, that one stays.
   const askedAbout = castOptions.length > 1 ? castOptions.find((o) => o.id === asking?.optionId) : undefined;
   const question = asking && askedAbout && (asking.to === "open"
-    ? `Switch to "${askedAbout.order} · ${askedAbout.name}"? Unsaved changes to "${draft.name}" will be lost.`
+    ? `Switch to "${askedAbout.order} · ${askedAbout.name}"?` +
+      (audition.dirty ? ` Unsaved changes to "${draft.name}" will be lost.` : "")
     : `Delete option "${askedAbout.order} · ${askedAbout.name}"?` +
       (askedAbout.id === project.activeCastOptionId ? " The Casting page keeps this cast until you choose another option." : ""));
 
@@ -217,7 +219,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
         ) : (
           <button
             onClick={() => {
-              setNewOptionName(`Option ${castOptions.length + 1}`);
+              setNewOptionName(`Option ${nextOrder(castOptions)}`);
               setShowNewOptionInput(true);
             }}
             className={BUTTON}
@@ -259,6 +261,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
           play={play}
           activeCut={activeCut}
           stageTime={stageTime}
+          unsavedName={audition.dirty ? draft.name : undefined}
           onClose={() => setCompareOpen(false)}
         />
       )}

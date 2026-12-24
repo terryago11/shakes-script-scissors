@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { chosenOption, partsOf } from "@/lib/project/castOptions";
+import { chosenOption, partsOf, sameOption } from "@/lib/project/castOptions";
 import { useProject, type CastOptionChanges } from "@/lib/project/ProjectStore";
 import { generateId } from "@/lib/project/projectUtils";
 import type { CastOption } from "@/types/project";
@@ -33,17 +33,19 @@ interface AuditionModeContextValue {
 const AuditionModeContext = createContext<AuditionModeContextValue | null>(null);
 
 export function AuditionModeProvider({ children }: { children: React.ReactNode }) {
-  const { project, dispatch } = useProject();
+  const { project, activeCut, dispatch } = useProject();
   const [optionId, setOptionId] = useState<string | null>(null);
   const [changes, setChanges] = useState<CastOptionChanges | null>(null);
   const [asking, setAsking] = useState<{ after?: () => void } | null>(null);
 
   const saved = project?.castOptions?.find((o) => o.id === optionId);
   const actors = project?.actors;
-  const parts = changes?.assignments ?? saved?.assignments;
-  const assignments = useMemo(() => (actors && parts ? partsOf(actors, parts) : []), [actors, parts]);
-  const draft = saved ? { ...saved, ...changes, assignments } : null;
-  const dirty = changes !== null;
+  const cutLinks = activeCut?.characterLinks;
+  const { draft, dirty } = useMemo(() => {
+    if (!actors || !saved) return { draft: null, dirty: false };
+    const draft = { ...saved, ...changes, assignments: partsOf(actors, changes?.assignments ?? saved.assignments) };
+    return { draft, dirty: changes !== null && !sameOption(draft, saved, cutLinks) };
+  }, [actors, saved, changes, cutLinks]);
 
   const open = useCallback((id: string | null) => {
     setOptionId(id);
