@@ -57,15 +57,7 @@ function Column({ items, cut, castList, charColor }: {
           isContinuation={item.isContinuation}
         />
       ) : (
-        <SpeechBlock
-          key={item.id}
-          item={item}
-          cut={cut}
-          actorColor={charColor[item.resolved.speakers[0]]}
-          castList={castList}
-          characterAliases={cut.characterAliases}
-          speechReassignedTo={cut.speechReassignments?.[item.id] ?? null}
-        />
+        <SpeechBlock key={item.id} item={item} cut={cut} castList={castList} actorColor={charColor[item.resolved.speakers[0]]} />
       );
     }
     const insertedSD = cut.insertedSDs?.[item.id];

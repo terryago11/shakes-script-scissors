@@ -13,7 +13,7 @@ import { buildSceneView } from "@/lib/cuts/scriptView";
 import Dialog from "@/components/Dialog";
 import PauseRow from "./PauseRow";
 import { actorText } from "@/lib/ui/actorText";
-import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { formatAddedMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
@@ -612,7 +612,7 @@ export default function SceneList({
                             className="text-xs px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
                             title="Edit duration"
                           >
-                            +{current % 1 === 0 ? current : current.toFixed(1)}m
+                            {formatAddedMinutes(current)}
                           </button>
                           <button
                             onClick={() => onClearStageDuration?.(item.id)}
@@ -633,7 +633,7 @@ export default function SceneList({
                       )
                     )}
                     {!canEdit && current && (
-                      <span className="text-xs text-amber-700 dark:text-amber-400 shrink-0">+{current % 1 === 0 ? current : current.toFixed(1)}m</span>
+                      <span className="text-xs text-amber-700 dark:text-amber-400 shrink-0">{formatAddedMinutes(current)}</span>
                     )}
                   </div>
                 );

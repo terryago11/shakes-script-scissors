@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Character, StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
+import { formatAddedMinutes } from "@/lib/ui/formatMinutes";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
@@ -236,7 +237,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
             {/* Read-only duration badge — editing happens in the Scenes & Pauses dashboard */}
             {!isEditingText && currentDuration && !isCut && (
               <span className="not-italic ml-1.5 text-xs text-amber-700 dark:text-amber-400">
-                (+{currentDuration % 1 === 0 ? currentDuration : currentDuration.toFixed(1)}m)
+                ({formatAddedMinutes(currentDuration)})
               </span>
             )}
           </div>

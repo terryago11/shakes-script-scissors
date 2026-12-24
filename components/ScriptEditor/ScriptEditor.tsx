@@ -28,6 +28,7 @@ import { useEditNav } from "@/lib/ui/EditNavContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useSearch } from "@/lib/ui/SearchContext";
+import { useClickOutside } from "@/lib/ui/useClickOutside";
 import { usePlay } from "@/lib/ui/usePlay";
 import { keepPlace, scenesOnPage, topOfScript } from "@/lib/ui/scriptPlace";
 
@@ -114,6 +115,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // Selector to scroll to once its act and scene have been opened
   const pendingScrollRef = useRef<string | null>(null);
   const [scenePickerOpen, setScenePickerOpen] = useState(false);
+  const scenePickerRef = useRef<HTMLDivElement>(null);
 
   // ── What is on screen ─────────────────────────────────────────────────────
   const isDiff = viewMode === "diff";
@@ -191,15 +193,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     return () => el?.removeAttribute("data-search-current");
   }, [searchHighlight, collapsedActs, collapsedScenes]);
 
-  // Close scene picker on outside click
-  useEffect(() => {
-    if (!scenePickerOpen) return;
-    function handle(e: MouseEvent) {
-      if (!(e.target as Element).closest("[data-scene-picker]")) setScenePickerOpen(false);
-    }
-    document.addEventListener("mousedown", handle);
-    return () => document.removeEventListener("mousedown", handle);
-  }, [scenePickerOpen]);
+  useClickOutside(scenePickerRef, scenePickerOpen, () => setScenePickerOpen(false));
 
   // Once the act or scene is open, or the scene in focus, scroll to what was looked for in it
   useEffect(() => {
@@ -547,7 +541,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
 
     {/* Context strip — fixed below navbar, doubles as scene jumper + focus toggle */}
     {contextLabel && !focusedSceneId && !searchOpen && (
-      <div data-scene-picker className="no-print fixed top-14 left-0 right-0 z-30">
+      <div ref={scenePickerRef} className="no-print fixed top-14 left-0 right-0 z-30">
         <div className="flex items-center bg-white/95 dark:bg-stone-950/95 backdrop-blur-sm border-b border-stone-100 dark:border-stone-800">
           {/* Focus toggle */}
           <button

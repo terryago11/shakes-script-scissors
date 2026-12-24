@@ -102,10 +102,9 @@ export function effectiveSpeakers(cut: Cut, speech: Speech): string[] {
   return override;
 }
 
-/** Whether the group name in the text ("ALL", "BOTH LORDS") still describes the speakers. */
+/** Whether others speak it than in the play. Old projects can hold an override with the speakers of the play. */
 export function isReassigned(cut: Cut, speech: Speech): boolean {
-  const override = cut.speechReassignments?.[speech.id];
-  return Boolean(override?.length && override[0] !== "__ALL__");
+  return effectiveSpeakers(cut, speech).join() !== originalSpeakers(speech).join();
 }
 
 /** What the units of a scene have so far, as each printed line counts once */

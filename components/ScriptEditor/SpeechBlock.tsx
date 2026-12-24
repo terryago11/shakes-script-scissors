@@ -1,209 +1,113 @@
 "use client";
 
-import { useState, useRef, useEffect, Fragment } from "react";
+import { Fragment, useState } from "react";
 import type { AddedWords, EditOp } from "@/types/edit";
-import type { Character, ScriptUnit, Speech } from "@/types/play";
+import type { Character, ScriptUnit } from "@/types/play";
 import type { Cut } from "@/types/project";
+import { isReassigned } from "@/lib/cuts/sceneUnits";
 import type { ScriptSpeech } from "@/lib/cuts/scriptView";
-import { actorText } from "@/lib/ui/actorText";
-import { useMetric } from "@/lib/ui/MetricContext";
-import { useViewMode } from "@/lib/ui/ViewModeContext";
-import { useEditMode } from "@/lib/ui/EditModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
-import { caretAt } from "@/lib/ui/caret";
-import { nearestGap } from "@/lib/cuts/applyEdits";
-import { textBefore } from "@/lib/cuts/resolveSelection";
-import LineNumber from "./LineNumber";
+import { useEditMode } from "@/lib/ui/EditModeContext";
+import { formatAddedMinutes } from "@/lib/ui/formatMinutes";
+import { useMetric } from "@/lib/ui/MetricContext";
+import { useViewMode } from "@/lib/ui/ViewModeContext";
+import DeliveryNote from "./DeliveryNote";
+import SpeakerChipEditor from "./SpeakerChipEditor";
+import SpeakerLabel from "./SpeakerLabel";
+import SpeechLine from "./SpeechLine";
+import WordBox, { type WordPlace } from "./WordBox";
+
+/** What it takes to edit a speech */
+interface Editing {
+  /** The expanded units of the scene */
+  sceneUnits: ScriptUnit[];
+  /** Characters with at least one kept entrance: the others get ⚠ in the lists of speakers */
+  charsWithEntrance: Set<string>;
+  /** Who is on stage at this speech */
+  onStage: Set<string>;
+  onCut: () => void;
+  /** Undoes everything changed in this speech */
+  onRestore: () => void;
+  /** Null or nobody gives it back to the speakers of the play */
+  onReassign: (characterIds: string[] | null) => void;
+  /** The next part begins at this line, or at the word that has this character of the line as shown */
+  onSplit: (atLineIndex: number, shownAt?: number) => void;
+  /** Joins it to the part before it. Only the later parts of a split speech have this. */
+  onMerge?: () => void;
+}
 
 interface Props {
   /** The speech as this cut has it: speaker, lines, numbering */
   item: ScriptSpeech;
   /** The cut being shown. Not always the active one: side by side can show any two. */
   cut: Cut;
+  castList: Character[];
   actorColor?: string;
-  /** Cut the whole speech */
-  onCut?: () => void;
-  /** Undo everything changed in this speech. Leave out to make the block read-only. */
-  onRestore?: () => void;
-  /** The expanded units of the scene, which editing needs as context */
-  sceneUnits?: ScriptUnit[];
-  /** Cast list for the reassign dropdown */
-  castList?: Character[];
-  /**
-   * Current speaker override for this speech.
-   * null / undefined = use original speakers (speech.characterIds ?? [speech.characterId]).
-   * string[] = director's override speaker list.
-   */
-  speechReassignedTo?: string[] | null;
-  /** Characters with at least one kept entrance SD — others get ⚠ in dropdown */
-  charsWithEntrance?: Set<string>;
-  /** Characters currently on stage at this speech (for → ALL in chip editor) */
-  onStageAtSpeech?: Set<string>;
-  onReassign?: (unitId: string, characterIds: string[] | null) => void;
-  /** Cut-level character display-name aliases */
-  characterAliases?: Record<string, string>;
-  /** It was split, and the next part comes after it: dashed bottom border */
-  isSplit?: boolean;
-  /** The next part begins at this line, or at the word that has this character of the line as shown */
-  onSplit?: (unitId: string, atLineIndex: number, shownAt?: number) => void;
-  /** Joins a later part of a split speech to the part before it. Only later parts have this. */
-  onMerge?: (unitId: string) => void;
+  /** Leave out to only show the speech */
+  editing?: Editing;
 }
 
-export default function SpeechBlock({
-  item,
-  cut,
-  actorColor,
-  onCut,
-  onRestore,
-  sceneUnits = [],
-  castList,
-  speechReassignedTo,
-  charsWithEntrance,
-  onStageAtSpeech,
-  onReassign,
-  characterAliases,
-  isSplit,
-  onSplit,
-  onMerge,
-}: Props) {
+const ACTION = "text-xs px-1.5 py-0.5 rounded border transition-all shrink-0";
+/** Shown when the speech is pointed at, when it is reached with the keyboard, and always on a touch screen */
+const ON_HOVER = "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100";
+
+export default function SpeechBlock({ item, cut, castList, actorColor, editing }: Props) {
   const { viewMode } = useViewMode();
   const { activeTool } = useEditMode();
   const { dispatch } = useProject();
   const { metric } = useMetric();
+  const [isChoosingSpeakers, setIsChoosingSpeakers] = useState(false);
+  const [wordPlace, setWordPlace] = useState<WordPlace | null>(null);
+
   const { isContinuation } = item;
-  const speech = item.resolved.unit;
-  const speechEdit = cut.speechEdits?.[speech.id];
-  const isCut = item.resolved.status === "cut";
-  const readonly = !onRestore;
-  const [showReassign, setShowReassign] = useState(false);
-  const [isEditingDeliveryNote, setIsEditingDeliveryNote] = useState(false);
-  const [draftDeliveryNote, setDraftDeliveryNote] = useState("");
-
+  const { unit: speech, status, lineCounts, originalWords, keptWords } = item.resolved;
+  const isCut = status === "cut";
   const isClean = viewMode === "clean";
-  const canInsertWords = !readonly && activeTool === "insert";
+  const tool = editing ? activeTool : null;
+  const ops = cut.speechEdits?.[speech.id]?.ops ?? [];
 
-  // The box to type words in, where the click was. `at`: as `setWords` takes it.
-  const [wordBox, setWordBox] = useState<{ lineId: string; at: number | AddedWords; text: string; x: number; y: number } | null>(null);
-  if (wordBox) {
-    // It closes when what it was opened for is gone: after Undo, for example, or with another tool
-    const { lineId, at } = wordBox;
-    const isThere = item.lines.some((l) => l.line.id === lineId) && (typeof at === "number" || speechEdit?.ops.includes(at));
-    if (!canInsertWords || !isThere) setWordBox(null);
+  if (wordPlace) {
+    // The box closes when what it was opened for is gone: after Undo, for example, or with another tool
+    const { lineId, at } = wordPlace;
+    const isThere = item.lines.some((l) => l.line.id === lineId) && (typeof at === "number" || ops.includes(at));
+    if (tool !== "insert" || !isThere) setWordPlace(null);
   }
 
-  // In clean mode, hide cut speeches entirely
-  if (isCut && viewMode === "clean") return null;
+  if (isCut && isClean) return null;
 
-  const hasLineCuts = speech.lines.some((l) => cut.lineCutMap?.[l.id] === "cut");
-  const hasWordEdits = (speechEdit?.ops.length ?? 0) > 0;
-  const effectiveDeliveryNote = item.deliveryNote;
-  const hasDeliveryNoteEdit = cut.deliveryNoteEdits?.[speech.id] !== undefined;
+  const nameOf = (characterId: string) => resolveCharacterName(characterId, cut.characterAliases, castList);
+  const hasNewSpeakers = isReassigned(cut, speech);
+  const isSplit = editing && cut.speechSplits?.[speech.id] !== undefined;
+  const isChanged = isCut || hasNewSpeakers || ops.length > 0 || cut.deliveryNoteEdits?.[speech.id] !== undefined
+    || speech.lines.some((l) => cut.lineCutMap?.[l.id] === "cut");
 
-  const { lineCounts, originalWords, keptWords } = item.resolved;
-  const displayed = metric === "lines" ? lineCounts : { original: originalWords, afterCut: keptWords };
-  const metricLabel = metric === "lines" ? "L" : "W";
-
-  const canReassign = !readonly && activeTool === "reassign" && !!onReassign && !!castList && castList.length > 0;
-
-  // Resolve display name: alias overrides castList name (falls back via resolveCharacterName)
-  const resolvedSpeakerName = resolveCharacterName(speech.characterId, characterAliases, castList ?? []);
-
-  // Effective speakers: override list, or TEI multi-speaker list, or single original
-  const originalSpeakers: string[] = speech.characterIds ?? [speech.characterId];
-  // "__ALL__" sentinel: director marked this speech to display as ALL (pure display override).
-  // Line count attribution still uses originalSpeakers; no actual speaker list change.
-  const isAllOverride = speechReassignedTo?.[0] === "__ALL__";
-  // hasReassignment = director set a speaker list that DIFFERS from the original.
-  // Excludes: __ALL__ sentinel (display-only), same-as-original lists (no real change).
-  const hasReassignment =
-    !isAllOverride &&
-    speechReassignedTo != null &&
-    speechReassignedTo.length > 0 &&
-    !(
-      speechReassignedTo.length === originalSpeakers.length &&
-      speechReassignedTo.every((id, i) => id === originalSpeakers[i])
-    );
-  const effectiveSpeakers: string[] = hasReassignment ? speechReassignedTo! : originalSpeakers;
-
-  // The chip editor opens as one "ALL" chip: the text says ALL, or the __ALL__ sentinel (legacy)
-  const isAllByTag = /\bALL\b/i.test(speech.speakerTag);
-  const isAllSpeech = isAllByTag ? !hasReassignment : isAllOverride;
-
-  // Resolved names for each effective speaker
-  const resolvedEffectiveNames = effectiveSpeakers.map((id) =>
-    resolveCharacterName(id, characterAliases, castList ?? [])
-  );
-
-  // Song speech: at least one line is a sung line (from a non-poem <lg> stanza)
-  const isSongSpeech = item.hasSong;
-  // Duration added in the Scenes & Pauses dashboard for this song
-  const stageDuration = isSongSpeech && !isCut ? (cut.stageDurations?.[speech.id] ?? null) : null;
-
-  // Per-cut partIndent overrides
-  const partIndentOverrides = cut.partIndentOverrides;
-
-  // In clean mode with reassignment, show the new speaker name(s) directly
-  const effectiveSpeakerName = isClean && hasReassignment
-    ? resolvedEffectiveNames.join(" & ")
-    : resolvedSpeakerName;
-
-  // Shared name-rendering pieces — used for single-speaker non-reassigned display
-  const nameClass = isCut
-    ? "text-red-600 dark:text-red-400 line-through"
-    : (isContinuation && !isClean) ? "text-muted" : actorColor ? "text-actor" : "text-stone-600 dark:text-stone-300";
-  const nameContent = (isContinuation && !isCut && !isClean)
-    ? <span className="font-normal italic normal-case tracking-normal text-muted">{effectiveSpeakerName.toLowerCase()} cont.</span>
-    : <>{effectiveSpeakerName}</>;
-
-  // Split tool: ✂ between lines, and a click in a line splits at that word
-  const canSplit = !readonly && activeTool === "split" && !isCut && !!onSplit;
-
-  function startDeliveryNoteEdit() {
-    setDraftDeliveryNote(effectiveDeliveryNote ?? "");
-    setIsEditingDeliveryNote(true);
-  }
-  function commitDeliveryNoteEdit() {
-    const text = draftDeliveryNote.trim();
-    if (text !== (effectiveDeliveryNote ?? "")) {
-      dispatch({ type: "SET_DELIVERY_NOTE", speechId: speech.id, text: text === (speech.deliveryNote ?? "") ? null : text });
-    }
-    setIsEditingDeliveryNote(false);
-  }
+  const counts = metric === "lines" ? lineCounts : { original: originalWords, afterCut: keptWords };
+  const unitOfCounts = metric === "lines" ? "L" : "W";
+  // Set in the Scenes & Pauses dashboard
+  const songMinutes = item.hasSong && !isCut ? cut.stageDurations?.[speech.id] : undefined;
 
   function openWordBox(e: React.MouseEvent, lineId: string, at: number | AddedWords) {
     e.stopPropagation();
-    setWordBox({ lineId, at, text: typeof at === "object" ? at.text.trim() : "", x: e.clientX, y: e.clientY });
+    setWordPlace({ lineId, at, text: typeof at === "object" ? at.text.trim() : "", x: e.clientX, y: e.clientY });
   }
-  function saveWordBox() {
-    const { line, text: spoken } = item.lines.find((l) => l.line.id === wordBox?.lineId) ?? {};
-    const typed = wordBox?.text.trim();
-    if (!wordBox || !line || !typed) return;
+
+  function saveWords() {
+    const { line, text: spoken } = item.lines.find((l) => l.line.id === wordPlace?.lineId) ?? {};
+    const typed = wordPlace?.text.trim();
+    if (!editing || !wordPlace || !line || !typed) return;
     // Where no words are left, what is typed takes the place of the whole line, its full stop included
-    if (isCut || !spoken) {
-      const ops: EditOp[] = [
+    if (!spoken) {
+      const newOps: EditOp[] = [
         { type: "cut", lineId: line.id, start: 0, end: line.text.length },
         { type: "insert", lineId: line.id, offset: line.text.length - 0.5, text: typed },
       ];
-      dispatch({ type: "APPLY_CUTS", sceneUnits, unitIds: [], ops: ops.map((op) => ({ unitId: speech.id, op })) });
-    } else dispatch({ type: "SET_WORDS", unitId: speech.id, line, at: wordBox.at, typed });
-    setWordBox(null);
+      dispatch({ type: "APPLY_CUTS", sceneUnits: editing.sceneUnits, unitIds: [], ops: newOps.map((op) => ({ unitId: speech.id, op })) });
+    } else dispatch({ type: "SET_WORDS", unitId: speech.id, line, at: wordPlace.at, typed });
+    setWordPlace(null);
   }
 
-  /** The character of a line that was clicked, as an offset into its text. */
-  function clickedCharacter(e: React.MouseEvent): number {
-    const caret = caretAt(e.clientX, e.clientY);
-    const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
-    return caret && lineEl ? textBefore(lineEl, caret.node, caret.offset) : 0;
-  }
-  /** The start of the word that was clicked, as an offset into the line as shown: with its cut and added words. */
-  function clickedWord(e: React.MouseEvent): number {
-    const caret = caretAt(e.clientX, e.clientY);
-    const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
-    if (!caret || !lineEl) return 0;
-    return textBefore(lineEl, caret.node, caret.node.textContent!.slice(0, caret.offset).search(/\S*$/), true);
-  }
+  const speakerLabel = <SpeakerLabel item={item} isReassigned={hasNewSpeakers} isClean={isClean} nameOf={nameOf} actorColor={actorColor} />;
 
   return (
     <div data-unit-id={speech.id} className={`group relative py-2 pr-2 pl-6 rounded ${isSplit && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
@@ -214,209 +118,87 @@ export default function SpeechBlock({
       />
 
       <div>
-        {/* Character name header — hidden in clean view when this speech continues the same character */}
+        {/* The heading. The clean view has none where the same speaker carries on. */}
         <div className={`flex items-center gap-1.5 mb-1 min-w-0 flex-wrap ${isClean && isContinuation ? "hidden" : ""}`}>
-          {/* Song indicator */}
-          {isSongSpeech && !isCut && (
+          {item.hasSong && !isCut && (
             <span className="text-xs text-violet-600 dark:text-violet-400 shrink-0" title="Song">♪</span>
           )}
 
-          {/* Character name area — chip editor for all speech types in reassign mode */}
-          {canReassign && !isCut ? (
-            /* ── REASSIGN TOOL ACTIVE ─────────────────────────────────────────────────── */
-            showReassign ? (
-              <SpeakerChipEditor
-                speech={speech}
-                currentSpeakers={effectiveSpeakers}
-                originalSpeakers={originalSpeakers}
-                castList={castList!}
-                charsWithEntrance={charsWithEntrance}
-                onStageAtSpeech={onStageAtSpeech}
-                characterAliases={characterAliases}
-                isAllSpeech={isAllSpeech}
-                isAllByTag={isAllByTag}
-                isAllOverride={isAllOverride}
-                onCommit={(ids) => {
-                  // Null out if same as original (no real change)
-                  const isUnchanged =
-                    ids.length === originalSpeakers.length &&
-                    ids.every((id, i) => id === originalSpeakers[i]);
-                  onReassign!(speech.id, ids.length === 0 || isUnchanged ? null : ids);
-                  setShowReassign(false);
-                }}
-                onClose={() => setShowReassign(false)}
-              />
-            ) : (
-              /* Hover affordance — click to open chip editor */
-              <button
-                className="group/charname relative shrink-0 cursor-pointer rounded px-0.5 -mx-0.5 border border-transparent hover:border-stone-300 hover:bg-stone-50 dark:hover:border-stone-600 dark:hover:bg-stone-800 transition-colors flex items-center gap-1 flex-wrap"
-                onClick={(e) => { e.stopPropagation(); setShowReassign(true); }}
-                title="Click to edit speakers for this speech"
-              >
-                <span className="absolute -top-3 inset-x-0 flex justify-center opacity-0 group-hover/charname:opacity-100 transition-opacity pointer-events-none">
-                  <span className="text-[9px] text-muted leading-none">⇄</span>
-                </span>
-                <SpeakerLabel
-                  originalSpeakers={originalSpeakers}
-                  effectiveSpeakers={effectiveSpeakers}
-                  hasReassignment={hasReassignment}
-                  groupName={item.isGroup ? item.speaker : null}
-                  originalGroupName={isAllByTag ? item.originalSpeaker : null}
-                  actorColor={actorColor}
-                  castList={castList ?? []}
-                  characterAliases={characterAliases}
-                  isContinuation={isContinuation}
-                  isCut={isCut}
-                  isClean={isClean}
-                  nameClass={nameClass}
-                  nameContent={nameContent}
-                />
-              </button>
-            )
+          {!editing || tool !== "reassign" || isCut ? (
+            <span className="flex items-center gap-1 flex-wrap min-w-0">{speakerLabel}</span>
+          ) : isChoosingSpeakers ? (
+            <SpeakerChipEditor
+              item={item}
+              isReassigned={hasNewSpeakers}
+              castList={castList}
+              charsWithEntrance={editing.charsWithEntrance}
+              onStage={editing.onStage}
+              nameOf={nameOf}
+              onCommit={(characterIds) => {
+                editing.onReassign(characterIds);
+                setIsChoosingSpeakers(false);
+              }}
+            />
           ) : (
-            /* ── NOT IN REASSIGN TOOL ─────────────────────────────────────────────────── */
-            <span className="flex items-center gap-1 flex-wrap min-w-0">
-              <SpeakerLabel
-                originalSpeakers={originalSpeakers}
-                effectiveSpeakers={effectiveSpeakers}
-                hasReassignment={hasReassignment}
-                groupName={item.isGroup ? item.speaker : null}
-                originalGroupName={isAllByTag ? item.originalSpeaker : null}
-                actorColor={actorColor}
-                castList={castList ?? []}
-                characterAliases={characterAliases}
-                isContinuation={isContinuation}
-                isCut={isCut}
-                isClean={isClean}
-                nameClass={nameClass}
-                nameContent={nameContent}
-              />
-            </span>
+            <button
+              className="group/charname relative shrink-0 cursor-pointer rounded px-0.5 -mx-0.5 border border-transparent hover:border-stone-300 hover:bg-stone-50 dark:hover:border-stone-600 dark:hover:bg-stone-800 transition-colors flex items-center gap-1 flex-wrap"
+              onClick={(e) => { e.stopPropagation(); setIsChoosingSpeakers(true); }}
+              title="Click to edit speakers for this speech"
+            >
+              <span className="absolute -top-3 inset-x-0 flex justify-center opacity-0 group-hover/charname:opacity-100 transition-opacity pointer-events-none">
+                <span className="text-[9px] text-muted leading-none">⇄</span>
+              </span>
+              {speakerLabel}
+            </button>
           )}
 
-          {/* Delivery note — editable when edit-sds tool is active; hidden on continuation blocks */}
-          {!isCut && !isContinuation && (() => {
-            const canEdit = !readonly && activeTool === "edit-sds";
-            const dotColor = hasDeliveryNoteEdit && !isClean
-              ? (!speech.deliveryNote && !!cut.deliveryNoteEdits?.[speech.id]
-                  ? "bg-green-500"   // added where none existed
-                  : "bg-red-500")    // edited or removed an existing TEI note
-              : null;
-            const dot = dotColor ? (
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${dotColor} shrink-0 inline-block`}
-                title={dotColor === "bg-green-500" ? "Delivery note added" : "Delivery note overridden"}
-              />
-            ) : null;
+          {!isCut && !isContinuation && (
+            <DeliveryNote speech={speech} cut={cut} note={item.deliveryNote} canEdit={tool === "edit-sds"} isClean={isClean} />
+          )}
 
-            if (isEditingDeliveryNote) return (
-              <input
-                key="delivery-input"
-                type="text"
-                autoFocus
-                value={draftDeliveryNote}
-                onChange={(e) => setDraftDeliveryNote(e.target.value)}
-                onBlur={commitDeliveryNoteEdit}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === "Enter") { e.preventDefault(); commitDeliveryNoteEdit(); }
-                  if (e.key === "Escape") { e.preventDefault(); setIsEditingDeliveryNote(false); }
-                }}
-                placeholder="[delivery note]"
-                className="text-xs italic w-28 bg-stone-50 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0 text-stone-600 dark:text-stone-300 focus:outline-none focus:border-amber-400 dark:focus:border-amber-500 shrink-0"
-              />
-            );
-
-            if (canEdit) return (
-              <span key="delivery-edit" className="flex items-center gap-0.5 shrink-0">
-                {dot}
-                {effectiveDeliveryNote && (
-                  <span className="text-xs font-normal italic normal-case tracking-normal text-muted">
-                    {effectiveDeliveryNote}
-                  </span>
-                )}
-                <button
-                  onClick={(e) => { e.stopPropagation(); startDeliveryNoteEdit(); }}
-                  className="text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
-                  title={effectiveDeliveryNote ? "Edit delivery note" : "Add delivery note"}
-                >
-                  {effectiveDeliveryNote ? "✎" : "+ note"}
-                </button>
-              </span>
-            );
-
-            if (effectiveDeliveryNote) return (
-              <span key="delivery-display" className="flex items-center gap-0.5 shrink-0">
-                {dot}
-                <span className="text-xs font-normal italic normal-case tracking-normal text-muted">
-                  {effectiveDeliveryNote}
-                </span>
-              </span>
-            );
-
-            // No effective delivery note but override exists (note suppressed) — show dot only
-            if (dot) return <span key="delivery-dot" className="shrink-0">{dot}</span>;
-
-            return null;
-          })()}
-
-          {/* "split" badge of a later part; hidden in clean view; "cont." only if isContinuation covers it */}
-          {onMerge && !isCut && !isContinuation && !isClean && (
-            <span className="text-[10px] text-muted italic font-normal normal-case tracking-normal shrink-0">
-              split
-            </span>
+          {/* "cont." already says it of a part that carries on */}
+          {editing?.onMerge && !isCut && !isContinuation && !isClean && (
+            <span className="text-[10px] text-muted italic font-normal normal-case tracking-normal shrink-0">split</span>
           )}
 
           {/* The rest of a line that began before a direction or a split has no line of its own */}
-          {!isContinuation && (displayed.original > 0 || displayed.afterCut > 0) && (
+          {!isContinuation && (counts.original > 0 || counts.afterCut > 0) && (
             <span className="text-xs font-normal text-muted normal-case tracking-normal shrink-0">
-              {displayed.afterCut < displayed.original && !isClean ? (
-                <><span className="text-red-700 dark:text-red-400">{displayed.afterCut.toLocaleString()}</span><span> / {displayed.original.toLocaleString()}{metricLabel}</span></>
+              {counts.afterCut < counts.original && !isClean ? (
+                <><span className="text-red-700 dark:text-red-400">{counts.afterCut.toLocaleString()}</span><span> / {counts.original.toLocaleString()}{unitOfCounts}</span></>
               ) : (
-                `(${displayed.afterCut.toLocaleString()}${metricLabel})`
+                `(${counts.afterCut.toLocaleString()}${unitOfCounts})`
               )}
             </span>
           )}
-          {/* Duration badge — shown when a song duration is set in the Scenes & Pauses dashboard */}
-          {stageDuration != null && (
-            <span className="text-xs text-amber-700 dark:text-amber-400 font-normal normal-case tracking-normal shrink-0">
-              +{stageDuration % 1 === 0 ? stageDuration : stageDuration.toFixed(1)}m
-            </span>
+          {songMinutes !== undefined && (
+            <span className="text-xs text-amber-700 dark:text-amber-400 font-normal normal-case tracking-normal shrink-0">{formatAddedMinutes(songMinutes)}</span>
           )}
 
           {/* Selecting text needs a mouse or a finger. This cuts the speech from the keyboard too. */}
-          {!readonly && onCut && activeTool === "cut" && !isCut && (
+          {editing && tool === "cut" && !isCut && (
             <button
-              onClick={(e) => { e.stopPropagation(); onCut(); }}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-muted hover:bg-red-50 hover:text-red-700 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all shrink-0 select-none"
+              onClick={(e) => { e.stopPropagation(); editing.onCut(); }}
+              className={`${ACTION} ${ON_HOVER} border-stone-200 bg-stone-50 text-muted hover:bg-red-50 hover:text-red-700 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 select-none`}
               title="Cut this speech"
             >
               ✂ cut
             </button>
           )}
-
-          {/* Restore button — only visible in Restore mode; always-shown (not hover-only) */}
-          {!readonly && activeTool === "restore" && (isCut || hasWordEdits || hasLineCuts || hasReassignment || hasDeliveryNoteEdit) && (
+          {editing && tool === "restore" && isChanged && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onRestore?.();
-              }}
-              className="text-xs px-1.5 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all shrink-0"
+              onClick={(e) => { e.stopPropagation(); editing.onRestore(); }}
+              className={`${ACTION} border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700`}
               title="Restore this speech"
             >
               ↩ restore
             </button>
           )}
-
-          {/* Merge button — only shown in Split tool mode. A part that is cut can be merged too. */}
-          {onMerge && activeTool === "split" && (
+          {/* Also for a part that is cut */}
+          {editing?.onMerge && tool === "split" && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onMerge(speech.id);
-              }}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-muted hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:hover:bg-stone-700 transition-all shrink-0"
+              onClick={(e) => { e.stopPropagation(); editing.onMerge?.(); }}
+              className={`${ACTION} ${ON_HOVER} border-stone-300 bg-stone-50 text-muted hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:hover:bg-stone-700`}
               title="Merge Part 2 back into Part 1"
             >
               ↩ merge
@@ -424,593 +206,51 @@ export default function SpeechBlock({
           )}
         </div>
 
-        {/* Lines — compact view with inline diff */}
         <div className={`font-serif text-sm leading-relaxed ${
-          isCut
-            ? viewMode === "diff"
-              ? "text-red-700 dark:text-red-400 line-through bg-red-50 dark:bg-red-950/50 rounded px-1"
+          !isCut ? "text-stone-800 dark:text-stone-100"
+            : viewMode === "diff" ? "text-red-700 dark:text-red-400 line-through bg-red-50 dark:bg-red-950/50 rounded px-1"
               : "text-red-600 dark:text-red-400 line-through"
-            : "text-stone-800 dark:text-stone-100"
         }`}>
-          {item.lines.flatMap((scriptLine, lineIndex) => {
-            const { line } = scriptLine;
-            const isLineCut = !isCut && !scriptLine.text;
-            const effectiveLineSong = scriptLine.isSong;
-            const isLineSong = !isCut && !isLineCut && effectiveLineSong;
-            const { songMinutes } = scriptLine;
-            // Poem B-rhyme indent
-            const isLinePoem = !isCut && !isLineCut && line.poemIndent === true;
-            // Shared-verse indent — respects per-cut override
-            const effectivePartIndent = !isCut && !isLineCut
-              ? (partIndentOverrides?.[line.id] ?? line.partIndent ?? false)
-              : false;
-
-            // In clean mode, skip cut lines entirely
-            if (isLineCut && viewMode === "clean") return [];
-
-            const lineContent = isCut || isLineCut ? line.text : scriptLine.segments.map((segment, i) => {
-              if (segment.type === "kept") return <span key={i}>{segment.text}</span>;
-              if (segment.type === "cut") {
-                if (isClean) return null;
-                const last = segment.start + segment.text.length - 1;
-                return (
-                  <del
-                    key={i}
-                    className={viewMode === "diff" ? "text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 rounded" : "text-red-700 dark:text-red-400"}
-                    onClick={canInsertWords ? (e) => openWordBox(e, line.id, Math.min(Math.max(clickedCharacter(e), segment.start), last) + 0.5) : undefined}
-                  >{segment.text}</del>
-                );
-              }
-              if (isClean) return <span key={i} data-inserted="true">{segment.text}</span>;
-              const words = viewMode === "diff"
-                ? <ins className="text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/50 no-underline rounded px-0.5">{segment.text}</ins>
-                : <ins className="text-green-700 dark:text-green-400 no-underline underline decoration-green-400">{segment.text}</ins>;
-              if (!canInsertWords) return <span key={i} data-inserted="true">{words}</span>;
-              return (
-                <span key={i} data-inserted="true" className="relative group/ins">
-                  <span
-                    className="cursor-pointer"
-                    onClick={(e) => openWordBox(e, line.id, segment.op)}
-                    title="Click to edit this inserted word"
-                  >{words}</span>
+          {item.lines.map((scriptLine, i) => {
+            const isLast = i === item.lines.length - 1;
+            return (
+              <Fragment key={scriptLine.line.id}>
+                <SpeechLine
+                  scriptLine={scriptLine}
+                  unitId={speech.id}
+                  isSpeechCut={isCut}
+                  isAtEdge={i === 0 || isLast}
+                  tool={tool}
+                  indentOverride={cut.partIndentOverrides?.[scriptLine.line.id]}
+                  onType={openWordBox}
+                  onSplit={(shownAt) => editing?.onSplit(i, shownAt)}
+                />
+                {editing && tool === "split" && !isCut && !isLast && (
                   <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      dispatch({ type: "REMOVE_WORDS", unitId: speech.id, words: segment.op });
-                    }}
-                    className="absolute -top-2.5 -right-1 opacity-0 group-hover/ins:opacity-100 text-[9px] w-3.5 h-3.5 flex items-center justify-center bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 hover:text-red-900 dark:hover:text-red-200 rounded-full leading-none transition-opacity"
-                    title="Remove this inserted word"
-                  >×</button>
-                </span>
-              );
-            });
-
-            // partIndent toggle — Split mode: show on first OR last line of this speech (not just TEI-marked)
-            const isFirstLine = lineIndex === 0;
-            const isLastLine = lineIndex === speech.lines.length - 1;
-            const showPartIndentToggle = activeTool === "split" && !isCut && !isLineCut
-              && (isFirstLine || isLastLine);
-            // Older projects can have saved an indent that is the same as in the play
-            const isSuppressed = Boolean(line.partIndent) && partIndentOverrides?.[line.id] === false;
-            const isManuallyAdded = !line.partIndent && partIndentOverrides?.[line.id] === true;
-
-            // Song/Dance tool: click a line to toggle its sung status
-            const canToggleLineSong = !readonly && !isCut && !isLineCut && activeTool === "song-dance";
-            const lineSongClickHandler = canToggleLineSong
-              ? (e: React.MouseEvent) => {
-                  e.stopPropagation();
-                  dispatch({ type: "SET_LINE_SONG", unitId: speech.id, line, isSong: !effectiveLineSong });
-                }
-              : undefined;
-
-            // Insert: a click on the line opens the word box. Split: it splits at that word.
-            const canClickWord = canInsertWords || (canSplit && !isLineCut);
-            const lineClickHandler = canClickWord
-              ? (e: React.MouseEvent<HTMLSpanElement>) => {
-                  if (canInsertWords) {
-                    if (!isCut && !isLineCut) return openWordBox(e, line.id, nearestGap(line.text, clickedCharacter(e)));
-                    // No words are left, so typed words go in the place of the last one. Its full stop may not be cut.
-                    return openWordBox(e, line.id, Math.max(line.text.search(/[^\p{L}\p{N}]*$/u), 1) - 0.5);
-                  }
-                  e.stopPropagation();
-                  const isBesideWords = e.target === e.currentTarget;
-                  if (!isBesideWords) onSplit!(speech.id, lineIndex, clickedWord(e));
-                }
-              : undefined;
-
-            const lineEl = (
-              <div
-                key={line.id}
-                data-line-id={line.id}
-                data-unit-id={speech.id}
-                data-uncuttable={isCut || isLineCut || readonly || undefined}
-                className={`flex items-baseline gap-1 ${isLineCut
-                  ? viewMode === "diff"
-                    ? "line-through text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 rounded px-0.5"
-                    : "line-through text-red-600 dark:text-red-400"
-                  : isLineSong
-                    ? `text-violet-700 dark:text-violet-300 italic ${isLinePoem ? "pl-6" : "pl-4"}`
-                    : isLinePoem
-                      ? "pl-6"
-                      : ""}${canToggleLineSong ? " cursor-pointer hover:bg-violet-50 dark:hover:bg-violet-950/20 rounded" : ""}`}
-                style={effectivePartIndent ? {
-                  paddingLeft: isManuallyAdded
-                    ? "10ch"
-                    : `calc(${isLineSong ? (isLinePoem ? "1.5rem + " : "1rem + ") : ""}${((line.partIndentChars ?? 3) * 0.5).toFixed(1)}ch)`,
-                } : undefined}
-                onClick={lineSongClickHandler}
-                title={canToggleLineSong ? (effectiveLineSong ? "Click to un-mark as sung" : "Click to mark as sung ♪") : undefined}
-              >
-                {/* partIndent toggle (Split mode — first/last line of speech) */}
-                {showPartIndentToggle && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      // TEI-marked line: toggle suppress ↔ restore; unmarked line: toggle add ↔ remove
-                      const nextValue = line.partIndent
-                        ? (isSuppressed ? null : false)
-                        : (isManuallyAdded ? null : true);
-                      dispatch({ type: "SET_PART_INDENT_OVERRIDE", lineId: line.id, value: nextValue });
-                    }}
-                    className={`text-[10px] shrink-0 px-1 py-0.5 rounded border self-start mt-0.5 font-mono transition-colors select-none ${
-                      isSuppressed || isManuallyAdded
-                        ? "border-amber-400 text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/30"
-                        : "border-stone-300 dark:border-stone-600 text-muted bg-stone-50 dark:bg-stone-800 hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-400"
-                    }`}
-                    title={
-                      isSuppressed ? "Restore shared-verse indent (↺ revert to TEI default)"
-                      : isManuallyAdded ? "Remove manual shared-verse indent"
-                      : line.partIndent ? "Suppress shared-verse indent (⇤ remove proportional indent)"
-                      : "Add shared-verse indent (mark this as a shared metric line)"
-                    }
+                    className="group/split w-full flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 cursor-pointer transition-opacity"
+                    onClick={(e) => { e.stopPropagation(); editing.onSplit(i + 1); }}
+                    title="Split here — Part 1 ends at this line, Part 2 starts at the next"
                   >
-                    {isSuppressed ? "⇥↺" : isManuallyAdded ? "⊕⇥↺" : line.partIndent ? "⇤" : "⊕⇥"}
+                    <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
+                    <span className="text-[9px] text-muted group-hover/split:text-amber-700 dark:group-hover/split:text-amber-400 select-none leading-none px-1 font-sans not-italic">✂</span>
+                    <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
                   </button>
                 )}
-
-                <span
-                  data-line-text
-                  className={`flex-1 ${canClickWord
-                    ? canInsertWords
-                      ? "cursor-text hover:bg-green-50 dark:hover:bg-green-950/20 rounded"
-                      : "cursor-crosshair hover:bg-amber-50 dark:hover:bg-amber-950/20 rounded"
-                    : ""}`}
-                  onClick={lineClickHandler}
-                  title={canClickWord
-                    ? canInsertWords ? "Click to insert a word here" : "Click to split at this word"
-                    : undefined}
-                >
-                  {lineContent}
-                </span>
-
-                {/* Read-only duration badge for song lines */}
-                {songMinutes > 0 && (
-                  <span className="not-italic text-xs text-amber-700 dark:text-amber-400 shrink-0">
-                    (+{songMinutes % 1 === 0 ? songMinutes : songMinutes.toFixed(1)}m)
-                  </span>
-                )}
-
-                <LineNumber line={scriptLine} />
-              </div>
+              </Fragment>
             );
-
-            // Between-line split zone — ✂ zones only when canSplit and not after the last line
-            if (canSplit && lineIndex < speech.lines.length - 1) {
-              return [
-                lineEl,
-                <button
-                  key={`split-${line.id}`}
-                  className="group/split w-full flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 cursor-pointer transition-opacity"
-                  onClick={(e) => { e.stopPropagation(); onSplit!(speech.id, lineIndex + 1); }}
-                  title="Split here — Part 1 ends at this line, Part 2 starts at the next"
-                >
-                  <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
-                  <span className="text-[9px] text-muted group-hover/split:text-amber-700 dark:group-hover/split:text-amber-400 select-none leading-none px-1 font-sans not-italic">✂</span>
-                  <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
-                </button>,
-              ];
-            }
-
-            return [lineEl];
           })}
         </div>
       </div>
 
-      {/* The word box, under the click */}
-      {wordBox && (
-        <div
-          key={`${wordBox.x},${wordBox.y}`}
-          style={{ position: "fixed", left: `min(${wordBox.x}px, 100vw - 14rem)`, top: `min(${wordBox.y + 24}px, 100dvh - 3.5rem)`, zIndex: 9999 }}
-          className="flex items-center gap-1 bg-white dark:bg-stone-900 border border-green-400 dark:border-green-600 rounded-lg px-2 py-1.5 shadow-xl whitespace-nowrap"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <input
-            type="text"
-            autoFocus
-            value={wordBox.text}
-            onChange={(e) => setWordBox({ ...wordBox, text: e.target.value })}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Enter") saveWordBox();
-              if (e.key === "Escape") setWordBox(null);
-            }}
-            placeholder="Insert text…"
-            className="text-sm w-40 outline-none bg-transparent text-stone-800 dark:text-stone-100 placeholder-stone-400"
-          />
-          <button onClick={saveWordBox} className="text-green-700 dark:text-green-400 text-sm font-medium">✓</button>
-          <button onClick={() => setWordBox(null)} className="text-muted text-sm">✕</button>
-        </div>
+      {wordPlace && (
+        <WordBox
+          key={`${wordPlace.x},${wordPlace.y}`}
+          place={wordPlace}
+          onType={(text) => setWordPlace({ ...wordPlace, text })}
+          onSave={saveWords}
+          onClose={() => setWordPlace(null)}
+        />
       )}
     </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SpeakerChipEditor
-// Inline chip-based editor for the multi-speaker reassign tool.
-// Shows current speakers as removable chips + an "add" dropdown for new ones.
-// ─────────────────────────────────────────────────────────────────────────────
-function SpeakerChipEditor({
-  currentSpeakers,
-  originalSpeakers,
-  castList,
-  charsWithEntrance,
-  onStageAtSpeech,
-  characterAliases,
-  isAllSpeech,
-  isAllByTag,
-  isAllOverride,
-  onCommit,
-}: {
-  speech: Speech;
-  currentSpeakers: string[];
-  originalSpeakers: string[];
-  castList: Character[];
-  charsWithEntrance?: Set<string>;
-  /** Characters actually on stage at this speech — used by → ALL button */
-  onStageAtSpeech?: Set<string>;
-  characterAliases?: Record<string, string>;
-  isAllSpeech: boolean;
-  /** Whether the TEI source tags this speech as ALL — drives ↺ orig collapse behaviour */
-  isAllByTag: boolean;
-  isAllOverride: boolean;
-  onCommit: (ids: string[]) => void;
-  onClose: () => void;
-}) {
-  const [speakers, setSpeakers] = useState<string[]>(currentSpeakers);
-  const [showAdd, setShowAdd] = useState(false);
-  // Which chip is currently showing its swap dropdown (by characterId)
-  const [swappingId, setSwappingId] = useState<string | null>(null);
-  // Whether "ALL ↓" has been clicked to expand to individual chips
-  const [expanded, setExpanded] = useState(!isAllSpeech);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Close on outside click — commit current state
-  useEffect(() => {
-    function handler(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        onCommit(speakers);
-      }
-    }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [speakers, onCommit]);
-
-  function removeChar(id: string) {
-    setSpeakers((prev) => prev.filter((s) => s !== id));
-  }
-
-  function swapChar(oldId: string, newId: string) {
-    setSpeakers((prev) => prev.map((s) => (s === oldId ? newId : s)));
-    setSwappingId(null);
-  }
-
-  function addChar(id: string) {
-    setSpeakers((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setShowAdd(false);
-  }
-
-  // Expand the ALL badge to individual chips (for TEI-tagged ALL speeches)
-  function expandAllBadge() {
-    setSpeakers(originalSpeakers);
-    setExpanded(true);
-  }
-
-  // Fill chips with all characters actually on stage at this speech.
-  // Priority: onStageAtSpeech (exact on-stage tracking) > charsWithEntrance (scene proxy) > all castList.
-  function fillAllOnStage() {
-    const source = onStageAtSpeech ?? charsWithEntrance;
-    const onStageIds = source
-      ? [...source].filter((id) => castList.some((c) => c.id === id))
-      : castList.map((c) => c.id);
-    setSpeakers(onStageIds.length > 0 ? onStageIds : castList.map((c) => c.id));
-    setExpanded(true);
-  }
-
-  const isUnchanged =
-    speakers.length === originalSpeakers.length &&
-    speakers.every((id, i) => id === originalSpeakers[i]);
-
-  // All castList chars not currently in speakers (for + add dropdown)
-  const available = castList.filter((c) => !speakers.includes(c.id));
-  // For a swap dropdown: all cast members not already in speakers (except the one being swapped)
-  function availableForSwap(currentId: string) {
-    return castList.filter((c) => c.id !== currentId && !speakers.includes(c.id));
-  }
-
-  return (
-    <div
-      ref={containerRef}
-      className="flex items-center gap-1 flex-wrap border border-amber-300 dark:border-amber-600 rounded px-1.5 py-0.5 bg-white dark:bg-stone-900"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {/* ALL badge (not yet expanded) — click to expand to individual chips */}
-      {(isAllSpeech || isAllByTag) && !expanded && (
-        <button
-          onClick={expandAllBadge}
-          className="text-xs px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800 font-bold uppercase tracking-wider hover:bg-violet-200 dark:hover:bg-violet-900/50 transition-colors"
-          title="Expand ALL to individual speakers"
-        >
-          ALL ↓
-        </button>
-      )}
-
-      {/* Individual speaker chips */}
-      {expanded && speakers.map((id) => (
-        <span
-          key={id}
-          className="inline-flex items-center gap-0.5 text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-amber-50 dark:bg-stone-800 border border-amber-200 dark:border-stone-600 text-stone-700 dark:text-stone-200"
-        >
-          {swappingId === id ? (
-            /* Swap dropdown for this chip */
-            <select
-              autoFocus
-              size={1}
-              className="text-xs border border-amber-300 rounded px-1 py-0.5 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-1 focus:ring-amber-400"
-              defaultValue=""
-              onChange={(e) => { if (e.target.value) swapChar(id, e.target.value); }}
-              onBlur={() => setSwappingId(null)}
-            >
-              <option value="" disabled>Change to…</option>
-              {availableForSwap(id).map((c) => {
-                const noEntrance = charsWithEntrance ? !charsWithEntrance.has(c.id) : false;
-                return (
-                  <option key={c.id} value={c.id}>
-                    {noEntrance ? "⚠ " : ""}{resolveCharacterName(c.id, characterAliases, castList)}
-                  </option>
-                );
-              })}
-            </select>
-          ) : (
-            /* Chip name — click to swap */
-            <button
-              onClick={() => setSwappingId(id)}
-              className="hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
-              title="Click to change this speaker"
-            >
-              {resolveCharacterName(id, characterAliases, castList)}
-            </button>
-          )}
-          {/* × to remove — hidden when only 1 chip (must keep at least 1 speaker) */}
-          {speakers.length > 1 && (
-            <button
-              onClick={() => removeChar(id)}
-              className="text-muted hover:text-red-600 dark:hover:text-red-400 leading-none ml-0.5 font-normal text-sm"
-              title={`Remove ${resolveCharacterName(id, characterAliases, castList)}`}
-            >×</button>
-          )}
-        </span>
-      ))}
-
-      {/* Button row — order: add, all, orig, ✓ */}
-
-      {/* ＋ add speaker */}
-      {expanded && available.length > 0 && (
-        showAdd ? (
-          <select
-            autoFocus
-            size={1}
-            className="text-xs border border-amber-300 rounded px-1 py-0.5 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-1 focus:ring-amber-400"
-            defaultValue=""
-            onChange={(e) => { if (e.target.value) addChar(e.target.value); }}
-            onBlur={() => setShowAdd(false)}
-          >
-            <option value="" disabled>Add speaker…</option>
-            {available.map((c) => {
-              const noEntrance = charsWithEntrance ? !charsWithEntrance.has(c.id) : false;
-              return (
-                <option key={c.id} value={c.id}>
-                  {noEntrance ? "⚠ " : ""}{resolveCharacterName(c.id, characterAliases, castList)}
-                </option>
-              );
-            })}
-          </select>
-        ) : (
-          <button
-            onClick={() => setShowAdd(true)}
-            className="text-xs text-muted hover:text-amber-700 dark:hover:text-amber-400 font-normal normal-case tracking-normal px-1 py-0.5 rounded border border-dashed border-stone-300 dark:border-stone-600 hover:border-amber-400 transition-colors"
-            title="Add a speaker"
-          >＋ add</button>
-        )
-      )}
-
-      {/* → ALL: fill chips with all on-stage characters (always shown when expanded) */}
-      {expanded && (
-        <button
-          onClick={fillAllOnStage}
-          className="text-[10px] text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 px-1 py-0.5 rounded border border-violet-200 dark:border-violet-700 hover:border-violet-400 transition-colors normal-case font-normal tracking-normal"
-          title="Fill with all on-stage characters"
-        >→ ALL</button>
-      )}
-
-      {/* ↺ orig — restore original speakers; shown when list changed or when ALL was expanded */}
-      {expanded && (!isUnchanged || isAllSpeech || isAllByTag) && (
-        <button
-          onClick={() => {
-            setSpeakers(originalSpeakers);
-            // Collapse back to ALL badge for any TEI-tagged ALL speech (even if it had an override)
-            if (isAllSpeech || isAllByTag) setExpanded(false);
-          }}
-          className="text-[10px] text-muted hover:text-amber-700 dark:hover:text-amber-400 px-1 py-0.5 rounded border border-stone-200 dark:border-stone-700 hover:border-amber-400 transition-colors normal-case font-normal tracking-normal"
-          title={(isAllSpeech || isAllByTag) ? "Collapse back to ALL" : "Restore original speakers"}
-        >↺ orig</button>
-      )}
-
-      {/* ✓ confirm */}
-      <button
-        onClick={() => {
-          if (!expanded && (isAllSpeech || isAllByTag)) {
-            // Collapsed ALL badge state (original TEI or ↺ orig restored) — clear any override
-            onCommit([]);
-          } else {
-            onCommit(speakers);
-          }
-        }}
-        className="text-xs text-green-700 dark:text-green-400 font-medium hover:text-green-900 dark:hover:text-green-300 px-1 py-0.5 rounded hover:bg-green-50 dark:hover:bg-green-950/30 transition-colors normal-case tracking-normal font-normal"
-        title="Confirm speaker list"
-      >✓</button>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SpeakerLabel
-// Renders the speaker header for a speech in all modes:
-// - No reassignment: single or multi-speaker with actor color
-// - With reassignment: ALL original speakers in red strikethrough + new speakers in green
-// - A group name such as "ALL": violet badge
-// ─────────────────────────────────────────────────────────────────────────────
-/** Comma-separated list with Oxford comma: "A", "A & B", "A, B, & C" */
-function speakerSep(index: number, total: number): string {
-  if (index >= total - 1) return "";           // last — no separator
-  if (total === 2) return " & ";               // "A & B"
-  if (index < total - 2) return ", ";          // "A, B, …"
-  return ", & ";                               // "…, & C"
-}
-
-function SpeakerLabel({
-  originalSpeakers,
-  effectiveSpeakers,
-  hasReassignment,
-  groupName,
-  originalGroupName,
-  actorColor,
-  castList,
-  characterAliases,
-  isContinuation,
-  isCut,
-  isClean,
-  nameClass,
-  nameContent,
-}: {
-  originalSpeakers: string[];
-  effectiveSpeakers: string[];
-  hasReassignment: boolean;
-  /** Heads the speech instead of the speakers' own names */
-  groupName: string | null;
-  /** Crossed out instead of the original speakers' own names */
-  originalGroupName: string | null;
-  actorColor?: string;
-  castList: Character[];
-  characterAliases?: Record<string, string>;
-  isContinuation?: boolean;
-  isCut: boolean;
-  isClean: boolean;
-  nameClass: string;
-  nameContent: React.ReactNode;
-}) {
-  if (hasReassignment && !isCut && !isClean) {
-    // Show original crossed out in red + new speakers in green.
-    return (
-      <span className="flex items-center flex-wrap gap-y-0.5">
-        {/* Original speakers — red strikethrough */}
-        {originalGroupName ? (
-          <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 line-through">
-            {originalGroupName}
-          </span>
-        ) : originalSpeakers.map((id, i) => (
-          <Fragment key={`orig-${id}`}>
-            <span className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400 line-through">
-              {resolveCharacterName(id, characterAliases, castList)}
-            </span>
-            {speakerSep(i, originalSpeakers.length) && (
-              <span className="text-xs font-normal normal-case tracking-normal text-red-600 dark:text-red-400 line-through whitespace-pre">
-                {speakerSep(i, originalSpeakers.length)}
-              </span>
-            )}
-          </Fragment>
-        ))}
-        <span className="w-1.5" />
-        {/* New speakers — green, or violet group badge */}
-        {groupName ? (
-          <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
-            {groupName}
-          </span>
-        ) : (
-          effectiveSpeakers.map((id, i) => (
-            <Fragment key={`new-${id}`}>
-              <span className="text-xs font-bold uppercase tracking-wider text-green-700 dark:text-green-400">
-                {resolveCharacterName(id, characterAliases, castList)}
-              </span>
-              {speakerSep(i, effectiveSpeakers.length) && (
-                <span className="text-xs font-normal normal-case tracking-normal text-green-700 dark:text-green-400 whitespace-pre">
-                  {speakerSep(i, effectiveSpeakers.length)}
-                </span>
-              )}
-            </Fragment>
-          ))
-        )}
-      </span>
-    );
-  }
-
-  // One set of names: a cut speech has those of the play, any other whoever speaks it now
-  const group = isCut ? originalGroupName : groupName;
-  const speakers = isCut ? originalSpeakers : effectiveSpeakers;
-  if (group) {
-    return (
-      <span className={`text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded border ${isCut
-        ? "text-red-600 dark:text-red-400 line-through border-red-200 dark:border-red-800"
-        : "bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-800"}`}>
-        {group}
-      </span>
-    );
-  }
-
-  if (speakers.length > 1) {
-    return (
-      <span className={`flex items-center flex-wrap gap-y-0.5 ${isCut ? "line-through" : ""}`}>
-        {speakers.map((id, i) => (
-          <Fragment key={id}>
-            <span
-              className={`text-xs font-bold uppercase tracking-wider ${isCut ? "text-red-600 dark:text-red-400" : i === 0 && actorColor ? "text-actor" : "text-stone-600 dark:text-stone-300"}`}
-              style={actorText(actorColor)}
-            >
-              {resolveCharacterName(id, characterAliases, castList)}
-            </span>
-            {speakerSep(i, speakers.length) && (
-              <span className="text-xs font-normal normal-case tracking-normal text-muted whitespace-pre">
-                {speakerSep(i, speakers.length)}
-              </span>
-            )}
-          </Fragment>
-        ))}
-      </span>
-    );
-  }
-
-  // Single speaker (continuation / regular)
-  if (isCut) {
-    return (
-      <span className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400 line-through">
-        {resolveCharacterName(originalSpeakers[0], characterAliases, castList)}
-      </span>
-    );
-  }
-
-  return (
-    <span className={`text-xs font-bold uppercase tracking-wider ${nameClass}`} style={actorText(actorColor)}>
-      {nameContent}
-    </span>
   );
 }

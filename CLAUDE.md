@@ -120,14 +120,17 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProject`) |
 | `app/api/play/[playId]/route.ts` | GET: fetch + parse + cache a play |
 | `app/api/plays/route.ts` | GET: returns `PLAYS` listing |
+| `components/ProjectNav/` | The bar of a project, one file for each part. `useScriptExports` is the one way for the bar and Settings to save the project, HTML or Word |
+| `components/ScriptEditor/SpeechBlock.tsx` | A speech in the editor and side by side. `editing` has everything it takes to change it; leave it out and nothing can be changed, whatever tool is active. `SpeechLine` and the other parts stand beside it. `speechBlock.test.ts` compares what it shows with the scene view |
 | `components/ScriptEditor/useCutSelection.ts` | The Cut tool's selection: letting go of the mouse cuts from where it was pressed to the line at the height of the pointer; touch waits for a "Cut selection" button. `lib/cuts/resolveSelection.ts` turns the selection into line offsets |
 | `lib/ui/scriptPlace.ts` | `keepPlace(change)`: make every change that adds or hides parts of the script (tools, views, filters, drafts) through it, so that what people read stays where it is on the screen |
 | `lib/cuts/directionText.ts` | `stageTypeInText`, `charactersInText`: what a new direction does and whom it names, going by its words. Suggestions for the Insert SD dialog only |
 | `lib/ui/useAskBeforeUnload.ts` | `useAskBeforeUnload(active)` — the browser asks before the page is closed or reloaded. The desktop app puts the question in `will-prevent-unload` (`electron/main.ts`) |
 | `lib/ui/browserSetting.ts` | `readSetting`, `saveSetting`: settings of this browser (theme, line numbers). Use them instead of `localStorage`, which throws when the browser blocks storage |
-| `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown |
+| `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown. `formatAddedMinutes` is for minutes added by hand ("+2m") |
 | `lib/ui/actorText.ts` | `actorText(color)` — the style for text in an actor's colour, together with the class `text-actor`. The theme sets how light it may be |
-| `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line". Use it for every number with a noun |
+| `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line", `countOf(2, "speech", "speeches")` → "2 speeches". Use it for every number with a noun |
+| `lib/ui/useClickOutside.ts` | `useClickOutside(ref, isOpen, onOutside)` — closes menus and boxes on a click elsewhere |
 | `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between nav `NavSearchButton` and `ScriptEditor` |

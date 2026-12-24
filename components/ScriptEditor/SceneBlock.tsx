@@ -163,19 +163,18 @@ export default function SceneBlock({
         <SpeechBlock
           item={item}
           cut={activeCut}
-          actorColor={charColor[item.resolved.speakers[0]]}
-          onCut={() => onCutUnit(id)}
-          onRestore={() => onRestoreSpeech(id)}
-          sceneUnits={sceneUnits}
           castList={castList}
-          speechReassignedTo={activeCut.speechReassignments?.[id] ?? null}
-          charsWithEntrance={charsWithEntrance}
-          onStageAtSpeech={onStageAtUnit.get(id)}
-          onReassign={onReassign}
-          characterAliases={characterAliases}
-          isSplit={activeCut.speechSplits?.[id] !== undefined}
-          onSplit={onSplit}
-          onMerge={id.endsWith(":s2") ? onMerge : undefined}
+          actorColor={charColor[item.resolved.speakers[0]]}
+          editing={{
+            sceneUnits,
+            charsWithEntrance,
+            onStage: onStageAtUnit.get(id)!,
+            onCut: () => onCutUnit(id),
+            onRestore: () => onRestoreSpeech(id),
+            onReassign: (characterIds) => onReassign(id, characterIds),
+            onSplit: (atLineIndex, shownAt) => onSplit(id, atLineIndex, shownAt),
+            onMerge: id.endsWith(":s2") ? () => onMerge(id) : undefined,
+          }}
         />
       );
     }

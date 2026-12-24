@@ -8,6 +8,7 @@ import { withSettings } from "@/lib/project/projectUtils";
 import { useTheme } from "@/lib/ui/ThemeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import Dialog from "@/components/Dialog";
+import type { ScriptExports } from "@/components/ProjectNav/useScriptExports";
 import NewCutDialog from "@/components/CutSelector/NewCutDialog";
 import WordImportPanel from "@/components/WordImportPanel/WordImportPanel";
 
@@ -65,21 +66,14 @@ const themeOptions = [
 interface Props {
   project: Project;
   onClose: () => void;
-  onSaveProject: (project: Project) => void;
-  onExportHtml: (project: Project) => void;
-  exportingHtml: boolean;
-  onExportDocx: (project: Project, viewMode: "clean" | "standard") => void;
-  exportingDocx: boolean;
+  /** Saves the project or the script as a file */
+  exports: ScriptExports;
 }
 
 export default function SettingsModal({
   project,
   onClose,
-  onSaveProject,
-  onExportHtml,
-  exportingHtml,
-  onExportDocx,
-  exportingDocx,
+  exports,
 }: Props) {
   const { activeCutId, activeCut, dispatch } = useProject();
   const { theme, setTheme } = useTheme();
@@ -287,7 +281,7 @@ export default function SettingsModal({
 
           {/* Save — primary action, full-width prominent button */}
           <button
-            onClick={() => saveAndClose(onSaveProject)}
+            onClick={() => saveAndClose(exports.saveProject)}
             className="w-full text-sm px-4 py-2.5 rounded-lg border-2 border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors flex items-center gap-2 font-medium mb-3"
           >
             <span>↓</span>
@@ -298,20 +292,20 @@ export default function SettingsModal({
           <label className="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5 block">Export</label>
           <div className="flex gap-2">
             <button
-              onClick={() => saveAndClose(onExportHtml)}
-              disabled={!activeCutId || exportingHtml}
+              onClick={() => saveAndClose(exports.exportHtml)}
+              disabled={!activeCutId || exports.exporting.HTML}
               className="flex-1 text-sm px-3 py-2 rounded border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-left flex items-center gap-2 disabled:opacity-40"
             >
               <span className="text-muted">⊞</span>
-              {exportingHtml ? "Exporting…" : "HTML"}
+              {exports.exporting.HTML ? "Exporting…" : "HTML"}
             </button>
             <button
               onClick={() => setDocxPanelOpen((v) => !v)}
-              disabled={!activeCutId || exportingDocx}
+              disabled={!activeCutId || exports.exporting.Word}
               className="flex-1 text-sm px-3 py-2 rounded border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-left flex items-center gap-2 disabled:opacity-40"
             >
               <span className="text-muted">⊟</span>
-              {exportingDocx ? "Exporting…" : "Word"}
+              {exports.exporting.Word ? "Exporting…" : "Word"}
             </button>
           </div>
 
@@ -360,8 +354,8 @@ export default function SettingsModal({
               </div>
               <div className="flex gap-2 pt-1">
                 <button
-                  onClick={() => saveAndClose((updated) => onExportDocx(updated, docxViewMode))}
-                  disabled={exportingDocx}
+                  onClick={() => saveAndClose((updated) => exports.exportWord(updated, docxViewMode))}
+                  disabled={exports.exporting.Word}
                   className="flex-1 text-xs px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 font-medium transition-colors disabled:opacity-50"
                 >
                   Download Anyway

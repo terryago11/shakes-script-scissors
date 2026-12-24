@@ -66,6 +66,19 @@ test("a speech given to everyone on stage is for ALL, and no other", () => {
   assert.match(exportedPage(play, given(["A", "B"]), "clean"), /ALL<\/div>/);
 });
 
+test("a speech given back to its own speakers reads as in the play", { skip: skipWithoutTexts }, async () => {
+  const cut = makeCut({ speechReassignments: { s1: ["A"], s2: ["A", "B"] } });
+  assert.deepEqual([speech(cut, "s1").marked, speech(cut, "s2").marked], [speech(makeCut(), "s1").marked, speech(makeCut(), "s2").marked]);
+  assert.equal(exportedPage(play, cut, "standard"), exportedPage(play, makeCut(), "standard"));
+
+  const { acts, castList } = await loadPlay("MND");
+  const scene = acts.flatMap((act) => act.scenes).find((s) => s.units.some((u) => u.id === "sp-0332"))!;
+  const fairies = scene.units.find((u): u is Speech => u.id === "sp-0332" && u.type === "speech")!;
+  const given = makeCut({ speechReassignments: { [fairies.id]: fairies.characterIds! } });
+  const shown = buildSceneView(scene, given, castList).find((i): i is ScriptSpeech => i.type === "speech" && i.id === fairies.id)!;
+  assert.deepEqual([shown.speaker, shown.isGroup], ["ALL", true], "a group keeps its name");
+});
+
 test("a note beside the name of a group is printed once, and is no part of the name", { skip: skipWithoutTexts }, async () => {
   const macbeth = await loadPlay("Mac");
   const witches = buildSceneView(macbeth.acts[0].scenes[2], ORIGINAL_TEXT, macbeth.castList)
