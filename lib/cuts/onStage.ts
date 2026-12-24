@@ -58,8 +58,9 @@ export class StageTracker {
     if (isIn(resolved, this.version)) resolved.characters.forEach((id) => this.lastNamed.set(id, this.speeches));
 
     if (move?.type === "exit") {
-      const left = [...this.onStage].filter((id) => move.characters.includes(id) || move.characters.some((group) =>
-        groupsOf(id).includes(group) && !this.staying.get(resolved.unit.id)!(id, group)));
+      // Whoever the director took out of an exit does not leave with their group in it
+      const left = [...this.onStage].filter((id) => move.characters.includes(id) || (!resolved.unit.characters.includes(id)
+        && move.characters.some((group) => groupsOf(id).includes(group) && !this.staying.get(resolved.unit.id)!(id, group))));
       left.forEach((id) => this.onStage.delete(id));
       return { entered: [], left, unexpected };
     }
@@ -162,13 +163,15 @@ function offStageVoices(scene: readonly ResolvedUnit[], version: Version): Set<s
  * their first move is an exit. If their group came on before that ("Enter Watch", and then the
  * First Watchman speaks), they move with the group. The others are assumed to be on stage when
  * the scene starts. A voice from off stage puts nobody on, and whoever calls out before coming on
- * (Macbeth in 2.2) is off until their entrance.
+ * (Macbeth in 2.2) is off until their entrance. Whoever the director took out of an entrance does not
+ * come on with their group in it.
  */
 function withoutEntrance(scene: readonly ResolvedUnit[], version: Version, voices: Set<string>) {
   const entrances = new Set<string>();
   const assumed = new Set<string>();
   const membersOf = new Map<string, string[]>();
   const settled = new Set<string>();
+  const takenOut = new Set<string>();
   const enterLater = new Set(scene.flatMap((resolved) => {
     const move = moveOf(resolved, version);
     return move?.type === "entrance" ? move.characters : [];
@@ -177,7 +180,7 @@ function withoutEntrance(scene: readonly ResolvedUnit[], version: Version, voice
   const settle = (id: string) => {
     if (!id || settled.has(id)) return; // a speech that names no speaker has an empty id
     settled.add(id);
-    const groups = groupsOf(id);
+    const groups = takenOut.has(id) ? [] : groupsOf(id);
     if (!groups.some((group) => entrances.has(group))) assumed.add(id);
     for (const group of groups) membersOf.set(group, [...(membersOf.get(group) ?? []), id]);
   };
@@ -193,7 +196,9 @@ function withoutEntrance(scene: readonly ResolvedUnit[], version: Version, voice
     // "Enter some Watchmen", and then "The Watch exits": that is they
     const hasMemberOn = (id: string) => [...entrances].some((other) => groupsOf(other).includes(id));
     if (move?.type === "exit") move.characters.filter((id) => !hasMemberOn(id)).forEach(settle);
-    if (move?.type === "entrance") move.characters.forEach((id) => { entrances.add(id); settled.add(id); });
+    if (move?.type !== "entrance") continue;
+    move.characters.forEach((id) => { entrances.add(id); settled.add(id); });
+    resolved.unit.characters.filter((id) => !move.characters.includes(id)).forEach((id) => takenOut.add(id));
   }
   return { assumed, membersOf };
 }

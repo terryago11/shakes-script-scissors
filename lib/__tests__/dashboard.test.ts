@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Play, StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
-import { cloneElement, createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import IntegrityChecks from "@/components/Dashboard/IntegrityChecks";
+import NameDiagnostics from "@/components/Dashboard/NameDiagnostics";
 import RehearsalGroupings from "@/components/Dashboard/RehearsalGroupings";
 import { buildActorSceneMatrix } from "@/components/Dashboard/SceneDashboard";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
+import MissingDirections from "@/components/MissingDirections";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { charactersToCast } from "@/lib/cuts/CastingUtils";
 import { characterParts, whatBecameOf } from "@/lib/cuts/characterPart";
@@ -266,7 +268,7 @@ test("Integrity counts every direction that names a flagged character, and opens
     insertedSDs: { sits: { id: "sits", afterUnitId: "s2", text: "A sits.", characters: ["A"], stageType: "business" } },
   });
   const render = (openCharacter?: string, gone: string[] = [], activeCut = cut) => renderToStaticMarkup(createElement(IntegrityChecks, {
-    play, activeCut, openCharacter, gone: new Set(gone), missingDirections: new Map(),
+    play, activeCut, openCharacter, projectId: "p", gone: new Set(gone), missingDirections: new Map(), lines: computeCuts(play, cut, [], []).lineCounts.byCharacter,
     stageTime: computeStageTime(play, cut, settings),
   }));
   assert.doesNotMatch(render(), /remaining/);
@@ -274,12 +276,59 @@ test("Integrity counts every direction that names a flagged character, and opens
   assert.match(open, /0 speeches remaining/);
   assert.match(open, /4 stage directions remaining/); // on, off, on again in Act 2, and sits
   assert.match(open, /“A sits\.”/);
+  assert.match(open, /href="\/projects\/p\?character=A"[^>]*>Show in script/);
   assert.doesNotMatch(open, /Fully cut/);
   // "A sits." is no entrance and no exit, so the card says "fully cut", and so does Integrity
   assert.match(render("A", ["A"]), /Fully cut.*4 stage directions remaining/);
   // A speech without words, such as Marina's song, is still in the script when all her words are cut
   const offStage = makeCut({ markedForRemoval: ["A"], stageDirectionEdits: { in: ["B"], out: [], in3: [] } });
   assert.match(render("A", ["A"], offStage), /Fully cut.*2 speeches remaining/);
+});
+
+test("Integrity says where small parts are, and first which of them the director has cut down", () => {
+  const long = makeSpeech("s1", "A", Array(12).fill("one two").join("|"));
+  const small = makePlay([
+    [[makeDirection("in", "entrance", ["B", "C"]), makeSpeech("s0", "B", 5)]],
+    [[makeDirection("in2", "entrance", ["A", "B", "C"]), long, makeSpeech("s2", "B", 5)]],
+  ]);
+  const read = (cut: Cut) => {
+    // The page with its first section open
+    function Open() {
+      const page = IntegrityChecks({
+        play: small, activeCut: cut, projectId: "p", gone: new Set(), missingDirections: new Map(),
+        stageTime: computeStageTime(small, cut, settings), lines: computeCuts(small, cut, [], []).lineCounts.byCharacter,
+      }) as ReactElement<{ children: ReactNode }>;
+      return cloneElement(Children.toArray(page.props.children)[0] as ReactElement<{ startOpen: boolean }>, { startOpen: true });
+    }
+    const text = renderToStaticMarkup(createElement(Open)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    return text.split("⚠ ").slice(1).map((entry) => entry.split(" Small parts")[0].trim());
+  };
+  assert.deepEqual(read(makeCut()), ["C · Act 1, scene 1; Act 2, scene 1", "B · Act 1, scene 1; Act 2, scene 1 2 lines"]);
+  const lineCutMap = Object.fromEntries(long.lines.slice(3).map((line) => [line.id, "cut" as const]));
+  assert.deepEqual(read(makeCut({ lineCutMap })).slice(1), ["A · Act 2, scene 1 3 of 12 lines", "B · Act 1, scene 1; Act 2, scene 1 2 lines"]);
+});
+
+test("names with a comma can be told apart in the list of missing directions", () => {
+  const missing = new Map([["1.1", { entrance: ["A", "B"], exit: [], offStage: [] }]]);
+  const html = renderToStaticMarkup(createElement(MissingDirections, { play, missing, characterAliases: { A: "Thomas, Duke of Exeter" } }));
+  assert.match(html, /Thomas, Duke of Exeter; B</);
+});
+
+test("Name Diagnostics gives nobody the name of another, and finds directions inside a line", { skip: skipWithoutTexts }, async () => {
+  /** The words by which directions mean a character, and where they are */
+  const wordsFor = async (playId: string, characterId: string) => {
+    const [table] = Children.toArray(NameDiagnostics({ play: await loadPlay(playId) }).props.children);
+    const row = renderToStaticMarkup(table as ReactElement).split("<tr").find((html) => html.includes(`>${characterId}<`))!;
+    return { words: /<summary[^>]*>(.*?)<\/summary>/.exec(row)?.[1], text: row.replace(/<[^>]*>/g, " ") };
+  };
+  const cornelius = await wordsFor("Ham", "#Cornelius_Ham");
+  assert.equal(cornelius.words, "Cornelius, Others, Them");
+  assert.match(cornelius.text, /VOLTEMAND/, "the only heading over his speech is still in its own column");
+  assert.equal((await wordsFor("Ham", "#Horatio_Ham")).words, "Horatio, All, He, Others, They");
+  assert.equal((await wordsFor("Ado", "#LeonatosBrother_Ado")).words, "Brother, All, They");
+  assert.equal((await wordsFor("Mac", "#SERVANTS.X.1_Mac")).words, "Servant");
+  assert.equal((await wordsFor("Wiv", "#BOYS.0.1_Wiv")).words, undefined, "a dash, and not the first word of a direction");
+  assert.match((await wordsFor("1H4", "#Vintner_1H4")).text, /Vintner: +ACT 2, Scene 4 ~l\.82 · ACT 2, Scene 4 ~l\.8\d/);
 });
 
 test("a pronoun in a direction is said of a character only where it can be nobody else", () => {

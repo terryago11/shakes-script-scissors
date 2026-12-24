@@ -155,11 +155,9 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const { dispatch } = useProject();
   const { metric, setMetric } = useMetric();
   const wpm = project.settings?.wordsPerMinute ?? DEFAULT_WPM;
+  // The tab is in the address, so that Back returns to it from another page
   const searchParams = useSearchParams();
-  const initialTab = (searchParams.get("tab") as Tab | null) ?? "scenes";
-  const [tab, setTab] = useState<Tab>(initialTab);
-  // The character whose link on the Casting page brought people here, until they look at another tab
-  const [openCharacter, setOpenCharacter] = useState(searchParams.get("character") ?? undefined);
+  const tab = (searchParams.get("tab") as Tab | null) ?? "scenes";
   const [chartMode, setChartMode] = useState<"bar" | "presence">("bar");
 
   const effectiveSceneOrder = getEffectiveSceneOrder(play, activeCut);
@@ -290,7 +288,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           {tabs.map(({ key, label }) => (
             <button
               key={key}
-              onClick={() => { setTab(key); setOpenCharacter(undefined); }}
+              onClick={() => window.history.replaceState(null, "", `?tab=${key}`)}
               className={`text-xs py-1.5 px-4 transition-colors font-medium border-r border-stone-200 dark:border-stone-700 last:border-r-0 ${
                 tab === key
                   ? "bg-stone-700 dark:bg-stone-600 text-white"
@@ -429,9 +427,11 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           activeCut={activeCut}
           stageTime={stageTime}
           missingDirections={missingDirections}
+          lines={lineCounts.byCharacter}
           gone={gone}
           characterAliases={activeCut.characterAliases}
-          openCharacter={openCharacter}
+          projectId={project.id}
+          openCharacter={searchParams.get("character") ?? undefined}
           onToggleMarkedForRemoval={(characterId) =>
             dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId })
           }

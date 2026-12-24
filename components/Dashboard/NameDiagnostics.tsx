@@ -1,5 +1,8 @@
-import type { Play } from "@/types/play";
+import type { Play, Speech } from "@/types/play";
+import { expandScene } from "@/lib/cuts/expandUtils";
 import { nameReferences, type DirectionPlace } from "@/lib/cuts/nameReferences";
+import { ORIGINAL_TEXT } from "@/lib/cuts/scriptView";
+import { LineCounter } from "@/lib/cuts/sceneUnits";
 import { characterIdToName } from "@/lib/folger/TeiParser";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { countOf } from "@/lib/ui/textUtils";
@@ -13,24 +16,29 @@ export default function NameDiagnostics({
   play: Play;
   characterAliases?: Record<string, string>;
 }) {
-  // Single walk: collect speaker tags and per-SD entries (with location) per character
+  // The headings above each character's speeches. One over several people names them all, so it says nothing about
+  // the name of one of them.
   const speakerTagsMap = new Map<string, Set<string>>();
+  const ownTagsMap = new Map<string, Set<string>>();
   const sdEntriesMap = new Map<string, DirectionPlace[]>();
+  const addTag = (tags: Map<string, Set<string>>, { characterId, speakerTag }: Speech) => {
+    if (speakerTag) tags.set(characterId, (tags.get(characterId) ?? new Set()).add(speakerTag));
+  };
   for (const act of play.acts) {
     for (const scene of act.scenes) {
-      let approxLine = 0;
-      for (const unit of scene.units) {
+      const lines = new LineCounter();
+      for (const unit of expandScene(scene.units, ORIGINAL_TEXT, play.castList)) {
         if (unit.type === "speech") {
-          if (!speakerTagsMap.has(unit.characterId)) speakerTagsMap.set(unit.characterId, new Set());
-          if (unit.speakerTag) speakerTagsMap.get(unit.characterId)!.add(unit.speakerTag);
-          approxLine += unit.lineCount;
+          addTag(speakerTagsMap, unit);
+          if (!unit.characterIds) addTag(ownTagsMap, unit);
+          unit.lines.forEach((line) => lines.count(line));
         } else {
           const entry: DirectionPlace = {
             text: unit.text.trim(),
             named: unit.characters.length,
             actTitle: act.title,
             sceneTitle: scene.title,
-            approxLine,
+            approxLine: lines.number,
           };
           for (const cid of unit.characters) {
             if (!sdEntriesMap.has(cid)) sdEntriesMap.set(cid, []);
@@ -50,16 +58,13 @@ export default function NameDiagnostics({
     const castName = play.castList.find((c) => c.id === id)?.name ?? null;
     const idNorm = characterIdToName(id, play.castList);
     const resolved = resolveCharacterName(id, characterAliases, play.castList);
-    const sdEntries = sdEntriesMap.get(id);
     return {
       id,
       castName,
       idNorm,
       resolved,
       speakerTags: speakerTagsMap.has(id) ? [...speakerTagsMap.get(id)!].join(", ") : null,
-      sdRefs: sdEntries && sdEntries.length > 0
-        ? nameReferences(id, castName, idNorm, speakerTagsMap.get(id), sdEntries)
-        : null,
+      sdRefs: nameReferences(id, castName, idNorm, ownTagsMap.get(id), sdEntriesMap.get(id) ?? []),
       hasAlias: resolved !== (castName ?? idNorm),
     };
   });
@@ -81,7 +86,7 @@ export default function NameDiagnostics({
               <th className="pb-1 font-medium">Resolved</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="align-top">
             {rows.map((r, i) => (
               <tr
                 key={r.id}
@@ -96,22 +101,16 @@ export default function NameDiagnostics({
                   {r.castName ? <span className="text-stone-300 dark:text-stone-600">—</span> : r.idNorm}
                 </td>
                 <td className="py-0.5 pr-4 text-muted">
-                  {r.sdRefs && r.sdRefs.length > 0 ? (
-                    <span>
-                      {r.sdRefs.map(({ token, locations }, idx) => (
-                        <span key={token} className="relative group/tok inline-block">
-                          {idx > 0 && <span className="mr-0.5">, </span>}
-                          <span className="underline decoration-dotted cursor-help">{token}</span>
-                          <span className="absolute bottom-full left-0 mb-1 hidden group-hover/tok:flex flex-col bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-nowrap z-50 shadow-lg pointer-events-none min-w-max">
-                            {locations.map((l, i) => (
-                              <span key={i}>
-                                {l.actTitle}, {l.sceneTitle}{l.approxLine > 0 ? ` ~l.${l.approxLine}` : ""}
-                              </span>
-                            ))}
-                          </span>
-                        </span>
+                  {r.sdRefs.length > 0 ? (
+                    <details>
+                      <summary className="cursor-pointer">{r.sdRefs.map((ref) => ref.token).join(", ")}</summary>
+                      {r.sdRefs.map(({ token, locations }) => (
+                        <p key={token} className="my-1 min-w-60">
+                          <span className="font-medium">{token}:</span>{" "}
+                          {locations.map((l) => `${l.actTitle}, ${l.sceneTitle}${l.approxLine > 0 ? ` ~l.${l.approxLine}` : ""}`).join(" · ")}
+                        </p>
                       ))}
-                    </span>
+                    </details>
                   ) : (
                     <span className="text-stone-300 dark:text-stone-600">—</span>
                   )}

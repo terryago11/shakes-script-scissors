@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { DirectionPlace } from "@/lib/cuts/characterPart";
 import { countOf } from "@/lib/ui/textUtils";
@@ -29,17 +30,28 @@ function Remaining({ count, one, many }: { count: number; one: string; many?: st
   );
 }
 
-function CharacterCard({ character, isOpen, onToggle, onUnmark, onRemove, ref }: {
+function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRemove, ref }: {
   character: RemovedCharacter;
+  projectId: string;
   isOpen: boolean;
   onToggle: () => void;
   onUnmark?: () => void;
   onRemove?: () => void;
   ref?: React.Ref<HTMLDivElement>;
 }) {
-  const { name, isMarked, isFullyCut, speeches, directions } = character;
+  const { id, name, isMarked, isFullyCut, speeches, directions } = character;
   const hasMentions = directions.length > 0;
   const arrow = isOpen ? "▲" : "▼";
+  const showInScript = (
+    <Link
+      href={`/projects/${projectId}?character=${encodeURIComponent(id)}`}
+      // So that Back opens this card again
+      onClick={() => window.history.replaceState(null, "", `?tab=integrity&character=${encodeURIComponent(id)}`)}
+      className="shrink-0 text-amber-800 dark:text-amber-200 underline decoration-dotted hover:text-amber-900 dark:hover:text-amber-100"
+    >
+      Show in script
+    </Link>
+  );
 
   if (!isMarked && !hasMentions) {
     return (
@@ -56,7 +68,7 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, onRemove, ref }:
       {isMarked ? (
         <div className="flex items-center gap-2 px-3 py-2 text-amber-800 dark:text-amber-200 font-medium">
           <span className={`${AMBER} shrink-0`}>⚑</span>
-          <span className="flex-1 min-w-0 truncate">{name}</span>
+          <span className="flex-1 min-w-0">{name}</span>
           <span className={`text-[10px] px-1.5 py-0.5 rounded font-normal shrink-0 ${isFullyCut ? `bg-green-100 dark:bg-green-900/40 ${GREEN}` : `bg-amber-100 dark:bg-amber-900/40 ${AMBER}`}`}>
             {isFullyCut ? "⚑ Marked · ✓ Fully cut" : "⚑ Marked"}
           </span>
@@ -78,7 +90,7 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, onRemove, ref }:
           className="w-full flex items-center gap-2 px-3 py-2 text-left text-amber-800 dark:text-amber-200 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
         >
           <span className={`${AMBER} shrink-0`}>⚠</span>
-          <span className="flex-1 min-w-0 truncate">{name}</span>
+          <span className="flex-1 min-w-0">{name}</span>
           <span className="text-muted font-normal text-[10px]">Auto-detected</span>
           <span className={`${AMBER} shrink-0 font-normal`}>{countOf(directions.length, "SD")}</span>
           <span className={`${AMBER} shrink-0 ml-1`}>{arrow}</span>
@@ -86,15 +98,21 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, onRemove, ref }:
       )}
 
       {isMarked && (!isFullyCut || speeches > 0 || hasMentions) && (
-        <div className={`${DIVIDER} space-y-1`}>
-          <Remaining count={speeches} one="speech" many="speeches" />
-          <Remaining count={directions.length} one="stage direction" />
+        <div className={`${DIVIDER} flex items-end justify-between gap-2`}>
+          <div className="space-y-1">
+            <Remaining count={speeches} one="speech" many="speeches" />
+            <Remaining count={directions.length} one="stage direction" />
+          </div>
+          {showInScript}
         </div>
       )}
 
       {isOpen && hasMentions && (
         <div className={`${DIVIDER} space-y-1.5`}>
-          <div className={`${AMBER} font-medium mb-1`}>Still mentioned in stage directions</div>
+          <div className="flex justify-between gap-2 mb-1">
+            <span className={`${AMBER} font-medium`}>Still mentioned in stage directions</span>
+            {!isMarked && showInScript}
+          </div>
           {directions.map(({ text, actTitle, sceneTitle }, i) => (
             <div key={i} className="space-y-0.5">
               <div className="flex gap-1.5 text-amber-700 dark:text-amber-300">
@@ -102,7 +120,7 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, onRemove, ref }:
                 <span className={AMBER}>›</span>
                 <span>{sceneTitle}</span>
               </div>
-              <div className={`${AMBER} italic pl-2 truncate`} title={text}>&ldquo;{text}&rdquo;</div>
+              <div className={`${AMBER} italic pl-2`}>&ldquo;{text}&rdquo;</div>
             </div>
           ))}
         </div>
@@ -112,9 +130,10 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, onRemove, ref }:
 }
 
 /** Characters marked for removal or fully cut, and what is still left of them. */
-export default function RemovedCharacters({ characters, openCharacter, onToggleMarked, onRemove }: {
+export default function RemovedCharacters({ characters, projectId, openCharacter, onToggleMarked, onRemove }: {
   /** The marked ones first */
   characters: RemovedCharacter[];
+  projectId: string;
   /** Shown open when the page is reached by a link about this character */
   openCharacter?: string;
   onToggleMarked?: (characterId: string) => void;
@@ -152,6 +171,7 @@ export default function RemovedCharacters({ characters, openCharacter, onToggleM
               key={character.id}
               ref={character.id === openCharacter ? openedCard : undefined}
               character={character}
+              projectId={projectId}
               isOpen={openIds.has(character.id)}
               onToggle={() => toggle(character.id)}
               onUnmark={onToggleMarked && (() => onToggleMarked(character.id))}
