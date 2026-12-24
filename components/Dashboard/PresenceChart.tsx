@@ -32,8 +32,8 @@ export default function PresenceChart({
   // They stay chosen in another draft, which may divide its scenes differently and lack some of them
   const selectedSceneIds = new Set(sceneEntries.map((entry) => entry.id).filter((id) => chosenSceneIds.has(id)));
 
-  function toggleChar(charId: string) {
-    setSelectedCharIds((ids) => toggled(ids, charId));
+  function toggleChars(...charIds: string[]) {
+    setSelectedCharIds((ids) => toggled(ids, ...charIds));
   }
 
   function toggleScene(sceneId: string) {
@@ -158,7 +158,7 @@ export default function PresenceChart({
                         style={{ ...actorText(actor?.color), fontWeight: selectedCharIds.has(charId) ? 700 : 400 }}
                         title={`Filter to ${nameOf(charId)}`}
                         aria-label={`Filter to ${nameOf(charId)}`}
-                        onClick={() => toggleChar(charId)}
+                        onClick={() => toggleChars(charId)}
                       >
                         {nameOf(charId)}
                       </button>
@@ -243,7 +243,7 @@ export default function PresenceChart({
                           transition: "opacity 0.15s",
                         }}
                         title={barTitle(bar)}
-                        onClick={() => bar.charIds.forEach(toggleChar)}
+                        onClick={() => toggleChars(...bar.charIds)}
                       />
                     );
                   })}

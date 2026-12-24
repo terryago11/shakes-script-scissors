@@ -41,6 +41,7 @@ export default function PauseRow({ afterSceneId, pause }: Props) {
           className="flex-1 min-w-32 text-sm border border-amber-200 dark:border-amber-800 rounded px-2 py-0.5 bg-white dark:bg-stone-900 focus:outline-none focus:ring-1 focus:ring-amber-400 text-stone-700 dark:text-stone-200"
           placeholder="Pause name"
           autoFocus
+          onFocus={(e) => e.target.select()}
         />
         <input
           type="number"

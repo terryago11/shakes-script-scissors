@@ -96,15 +96,8 @@ export default function DashboardMatrix({
   const totalOfScene = (entry: EffectiveSceneEntry) => measureScene(entry.id, metric, lineCounts, stageTime).afterCut;
   const grandTotal = rows.reduce((sum, entry) => sum + totalOfScene(entry), 0);
 
-  function toggleCharacter(charId: string) {
-    setFilterCharIds((ids) => toggled(ids, charId));
-  }
-
-  /** Adds the characters of an actor to the filter, or takes them out if it has them all */
-  function toggleActor(charIds: string[]) {
-    const hasAll = charIds.every((id) => filterCharIds.has(id));
-    const others = [...filterCharIds].filter((id) => !charIds.includes(id));
-    setFilterCharIds(new Set(hasAll ? others : [...filterCharIds, ...charIds]));
+  function toggleCharacters(...charIds: string[]) {
+    setFilterCharIds((ids) => toggled(ids, ...charIds));
   }
 
   function clearFilters() {
@@ -181,8 +174,8 @@ export default function DashboardMatrix({
                   colSpan={shownIds.length}
                   className="text-actor sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left border-l border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50 select-none"
                   style={actorText(actor.color)}
-                  onClick={() => toggleActor(charIds)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleActor(charIds); } }}
+                  onClick={() => toggleCharacters(...charIds)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCharacters(...charIds); } }}
                   tabIndex={0}
                   role="button"
                   aria-label={`Filter to ${actor.name}'s scenes`}
@@ -211,9 +204,9 @@ export default function DashboardMatrix({
               </th>
             </tr>
 
-            {/* Row 2: Character headers (clickable to filter rows) */}
+            {/* Row 2: Character headers (clickable to filter rows). It sticks a little under row 1, whose border scrolls away */}
             <tr className="border-b-2 border-stone-200 dark:border-stone-700">
-              <th className="sticky left-0 top-7 z-40 bg-white dark:bg-stone-950 py-1.5 text-left text-xs font-semibold text-muted uppercase tracking-wider pr-4 min-w-44">
+              <th className="sticky left-0 top-[23px] z-40 bg-white dark:bg-stone-950 py-1.5 text-left text-xs font-semibold text-muted uppercase tracking-wider pr-4 min-w-44">
                 Scene
               </th>
               {columns.map(({ charId, actor, isGroupStart }) => {
@@ -222,7 +215,7 @@ export default function DashboardMatrix({
                 return (
                   <th
                     key={charId}
-                    className={`text-actor sticky top-7 z-20 py-1.5 px-2 text-xs font-medium text-center min-w-20 max-w-28 cursor-pointer select-none transition-colors ${
+                    className={`text-actor sticky top-[23px] z-20 py-1.5 px-2 text-xs font-medium text-center min-w-20 max-w-28 cursor-pointer select-none transition-colors ${
                       isGroupStart ? "border-l border-stone-200 dark:border-stone-700" : ""
                     } ${
                       isFiltered
@@ -230,8 +223,8 @@ export default function DashboardMatrix({
                         : "bg-white dark:bg-stone-950 hover:bg-stone-50 dark:hover:bg-stone-800/50"
                     }`}
                     style={actorText(actor?.color)}
-                    onClick={() => toggleCharacter(charId)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCharacter(charId); } }}
+                    onClick={() => toggleCharacters(charId)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCharacters(charId); } }}
                     tabIndex={0}
                     role="button"
                     aria-label={`Filter to scenes with ${name}`}
@@ -246,7 +239,7 @@ export default function DashboardMatrix({
                   </th>
                 );
               })}
-              <th className="sticky top-7 z-20 bg-white dark:bg-stone-950 py-1.5 px-2 text-xs font-semibold text-center text-muted border-l border-stone-200 dark:border-stone-700 min-w-20">
+              <th className="sticky top-[23px] z-20 bg-white dark:bg-stone-950 py-1.5 px-2 text-xs font-semibold text-center text-muted border-l border-stone-200 dark:border-stone-700 min-w-20">
                 Total
               </th>
             </tr>
@@ -344,10 +337,12 @@ export default function DashboardMatrix({
                   {pause && (
                     <tr>
                       <td colSpan={columns.length + 2} className="py-1 px-3">
-                        <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded px-3 py-1">
-                          <span>⏸</span>
-                          <span className="font-medium">{pause.name}</span>
-                          <span className="text-amber-700 dark:text-amber-400">{pause.minutes} min</span>
+                        <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded px-3 py-1">
+                          <div className="sticky left-3 w-fit flex items-center gap-2">
+                            <span>⏸</span>
+                            <span className="font-medium">{pause.name}</span>
+                            <span className="text-amber-700 dark:text-amber-400">{pause.minutes} min</span>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -396,6 +391,14 @@ export default function DashboardMatrix({
           </tfoot>
         </table>
       </div>
+
+      {rows.length === 0 && (
+        <p className="mt-3 text-sm text-muted">
+          {metric === "time"
+            ? "No time on stage in this draft."
+            : `No ${metric} in this draft. Choose Time to see the scenes where someone is on stage without speaking.`}
+        </p>
+      )}
     </div>
   );
 }

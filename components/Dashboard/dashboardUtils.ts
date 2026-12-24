@@ -38,9 +38,8 @@ export function groupByActor(
   return [...played, { actor: null, charIds: uncast }].filter((group) => group.charIds.length > 0);
 }
 
-/** The ids with one more, or without it when it was among them */
-export function toggled(ids: Set<string>, id: string): Set<string> {
-  const next = new Set(ids);
-  if (!next.delete(id)) next.add(id);
-  return next;
+/** The ids with these as well, or without them when all of these were among them */
+export function toggled(ids: Set<string>, ...these: string[]): Set<string> {
+  const hasAll = these.every((id) => ids.has(id));
+  return new Set(hasAll ? [...ids].filter((id) => !these.includes(id)) : [...ids, ...these]);
 }

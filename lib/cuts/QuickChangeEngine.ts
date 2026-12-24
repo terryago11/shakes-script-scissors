@@ -30,6 +30,11 @@ export function sceneLabel(act: Act, scene: Scene): string {
   return `${heading ?? `Act ${act.number}`}, ${HEADINGS[scene.sceneType ?? ""] ?? `scene ${scene.number}`}`;
 }
 
+/** "Act 2, scene 1: ~l.47", from the label of the scene */
+export function placeLabel(scene: string, approxLine: number): string {
+  return `${scene}: ${approxLine === 0 ? "at the start" : `~l.${approxLine}`}`;
+}
+
 export function computeQuickChanges(
   play: Play,
   cut: Cut,
@@ -40,7 +45,7 @@ export function computeQuickChanges(
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
 
   const labels = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, sceneLabel(act, scene)])));
-  const location = (move: StageMovement) => `${labels.get(move.sceneId)}: ${move.approxLine === 0 ? "at the start" : `~l.${move.approxLine}`}`;
+  const location = (move: StageMovement) => placeLabel(labels.get(move.sceneId)!, move.approxLine);
 
   const warnings: QuickChangeWarning[] = [];
   // By actor: the characters they have on stage, and the exit that took them all off it

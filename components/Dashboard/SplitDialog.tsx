@@ -69,9 +69,16 @@ export default function SplitDialog({ play, scene, cut, onSplit, onClose }: Prop
   const result = previewSplit(play, scene, cut, typed);
   const preview = typeof result === "string" ? null : result;
 
+  // Without a preview the button is disabled, and then Enter does nothing either
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    onSplit(preview!.afterUnitId);
+    onClose();
+  }
+
   return (
     <Dialog label={`Split ${scene.title}`} onClose={onClose} className="max-w-sm">
-      <div className="p-5">
+      <form onSubmit={handleSubmit} className="p-5">
         <h3 className="text-sm font-semibold text-stone-800 dark:text-stone-100 mb-1">
           Split &ldquo;{scene.title}&rdquo;
         </h3>
@@ -111,20 +118,21 @@ export default function SplitDialog({ play, scene, cut, onSplit, onClose }: Prop
 
         <div className="flex justify-end gap-2 mt-2">
           <button
+            type="button"
             onClick={onClose}
             className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
           >
             Cancel
           </button>
           <button
-            onClick={() => { onSplit(preview!.afterUnitId); onClose(); }}
+            type="submit"
             disabled={!preview}
             className="text-xs px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 disabled:bg-stone-200 dark:disabled:bg-stone-700 disabled:text-stone-400 dark:disabled:text-stone-500 text-stone-950 transition-colors font-medium"
           >
             Split here
           </button>
         </div>
-      </div>
+      </form>
     </Dialog>
   );
 }

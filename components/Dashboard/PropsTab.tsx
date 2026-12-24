@@ -2,49 +2,31 @@ import { useState } from "react";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { scanProps, type PropReference } from "@/lib/cuts/PropsEngine";
+import { placeLabel } from "@/lib/cuts/QuickChangeEngine";
 import { countOf } from "@/lib/ui/textUtils";
 
-function getContext(text: string, keyword: string): { prefix: string; match: string; suffix: string } | null {
-  const pattern = new RegExp(`\\b${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i");
-  const m = pattern.exec(text);
-  if (!m) return null;
-  const prefix = text.slice(0, m.index).trim().split(/\s+/).filter(Boolean).slice(-5).join(" ");
-  const suffix = text.slice(m.index + m[0].length).trim().split(/\s+/).filter(Boolean).slice(0, 5).join(" ");
-  return { prefix, match: m[0], suffix };
-}
-
-function PropContextBadge({
-  label,
-  text,
-  keyword,
-  characterName,
-  className,
-}: {
-  label: string;
-  text: string;
-  keyword: string;
-  characterName?: string;
-  className: string;
-}) {
-  const [show, setShow] = useState(false);
-  const ctx = getContext(text, keyword);
+/** A place where a prop is named. Pointing at it shows the words around it. */
+function PropMark({ reference }: { reference: PropReference }) {
+  // Which edge of the mark the box starts from, so that it stays in the window
+  const [side, setSide] = useState<"left-0" | "right-0" | null>(null);
+  const { confidence = "sd", characterName, place, approxLine, word, before, after } = reference;
   return (
     <span
       className="relative"
-      onMouseEnter={() => setShow(true)}
-      onMouseLeave={() => setShow(false)}
+      onMouseEnter={(e) => setSide(e.currentTarget.getBoundingClientRect().left < window.innerWidth / 2 ? "left-0" : "right-0")}
+      onMouseLeave={() => setSide(null)}
     >
-      <span className={className}>{label}</span>
-      {show && ctx && (
-        <div className="absolute z-50 bottom-full left-0 mb-1.5 max-w-xs bg-stone-900 dark:bg-stone-950 text-white text-xs rounded px-2.5 py-1.5 shadow-lg pointer-events-none whitespace-normal border border-stone-700">
+      <span className={`px-1.5 py-0.5 rounded border cursor-default ${BADGE_COLORS[confidence]}`}>{placeLabel(place, approxLine)}</span>
+      {side && (
+        <div className={`absolute z-50 bottom-full ${side} mb-1.5 w-max max-w-[min(20rem,45vw)] bg-stone-900 dark:bg-stone-950 text-white text-xs rounded px-2.5 py-1.5 shadow-lg pointer-events-none whitespace-normal border border-stone-700`}>
           {characterName && (
             <div className="text-stone-400 mb-0.5 font-medium text-[10px] uppercase tracking-wide">
               {characterName}
             </div>
           )}
-          <span className="text-stone-300">{ctx.prefix ? `…${ctx.prefix} ` : ""}</span>
-          <strong className="text-white">{ctx.match}</strong>
-          <span className="text-stone-300">{ctx.suffix ? ` ${ctx.suffix}…` : ""}</span>
+          <span className="text-stone-300">{before}</span>
+          <strong className="text-white">{word}</strong>
+          <span className="text-stone-300">{after}</span>
         </div>
       )}
     </span>
@@ -130,14 +112,7 @@ export default function PropsTab({ play, activeCut }: { play: Play; activeCut: C
                 <span className="text-muted ml-1.5">— {countOf(propRefs.length, "ref")}</span>
                 <div className="flex flex-wrap gap-1.5 mt-1">
                   {[...inDirections, ...high, ...low].map((r, i) => (
-                    <PropContextBadge
-                      key={i}
-                      label={`Act ${r.actNum}.${r.sceneNum} ~l.${r.approxLine}`}
-                      text={r.source === "sd" ? r.sdText : r.lineText ?? ""}
-                      keyword={prop}
-                      characterName={r.characterName}
-                      className={`px-1.5 py-0.5 rounded border cursor-default ${BADGE_COLORS[r.confidence ?? "sd"]}`}
-                    />
+                    <PropMark key={i} reference={r} />
                   ))}
                 </div>
               </div>

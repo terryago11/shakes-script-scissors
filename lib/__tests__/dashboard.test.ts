@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Play, StageDirection } from "@/types/play";
-import type { Cut } from "@/types/project";
-import { Children, cloneElement, createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import type { Cut, Project } from "@/types/project";
+import { Children, cloneElement, createElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import DashboardMatrix from "@/components/Dashboard/DashboardMatrix";
 import IntegrityChecks from "@/components/Dashboard/IntegrityChecks";
 import NameDiagnostics from "@/components/Dashboard/NameDiagnostics";
+import PauseRow from "@/components/Dashboard/PauseRow";
+import PresenceChart from "@/components/Dashboard/PresenceChart";
+import PropsTab from "@/components/Dashboard/PropsTab";
 import RehearsalGroupings from "@/components/Dashboard/RehearsalGroupings";
 import { buildActorSceneMatrix } from "@/components/Dashboard/SceneDashboard";
+import SplitDialog from "@/components/Dashboard/SplitDialog";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
 import MissingDirections from "@/components/MissingDirections";
 import { computeCuts } from "@/lib/cuts/CutEngine";
@@ -20,7 +25,8 @@ import { buildRehearsalBlocks, buildSubScenes, peopleNeeded, type SubScene } fro
 import { addSceneSplit, buildSceneEntries, findUnitAtLine, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
-import { MetricProvider } from "@/lib/ui/MetricContext";
+import { ProjectProvider } from "@/lib/project/ProjectStore";
+import { MetricProvider, type Metric } from "@/lib/ui/MetricContext";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 const settings = { wordsPerMinute: 100 };
@@ -205,6 +211,27 @@ test("the props list follows the cut, added directions and the script's line num
   })), ["goblet 3", "lantern 0"]);
 });
 
+test("a mark on the Props tab has the words around the one in the text, and the name of the place", () => {
+  const props = makePlay([
+    [[makeSpeech("i1", "A", "Good evening"), makeSpeech("i2", "A", "Will it please your honour drink this cup, sweet lord")]],
+    [
+      [{ ...makeDirection("in", "entrance", ["A"]), text: "Hautboys and torches. Enter A" }, makeSpeech("s1", "A", "I hold a scepter, and my scepter holds")],
+      [makeSpeech("c1", "A", "Take staves")],
+    ],
+  ]);
+  const [induction, second] = props.acts;
+  induction.divType = "induction";
+  second.scenes[1].sceneType = "chorus";
+  assert.deepEqual(scanProps(props, makeCut()).map((r) => `${r.prop}: ${r.before}[${r.word}]${r.after}`), [
+    "cup: …please your honour drink this [cup], sweet lord",
+    "torch: Hautboys and [torches]. Enter A",
+    "sceptre: I hold a [scepter], and my scepter holds",
+    "staff: Take [staves]",
+  ]);
+  const marks = [...renderToStaticMarkup(createElement(PropsTab, { play: props, activeCut: makeCut() })).matchAll(/cursor-default [^>]*>([^<]*)</g)];
+  assert.deepEqual(marks.map(([, label]) => label), ["Induction: ~l.2", "Act 2, scene 1: ~l.1", "Act 2, Chorus: ~l.1", "Act 2, scene 1: at the start"]);
+});
+
 test("Titania is called for the part she sleeps through", { skip: skipWithoutTexts }, async () => {
   const dream = await loadPlay("MND");
   const s = dream.acts[1].scenes[1];
@@ -377,4 +404,74 @@ test("a pause does not hide what was cut in the Time panel", () => {
   assert.equal(total(makeCut({ cutMap: { s4: "cut" } })), "4 min / 5 min −20% cut at 100 wpm");
   assert.equal(total(makeCut({ cutMap: { s4: "cut" }, ...pauses(10) })), "14 min / 5 min −20% cut incl. 10 min pauses at 100 wpm");
   assert.equal(total(makeCut(pauses(10))), "15 min incl. 10 min pauses at 100 wpm");
+});
+
+type Handled = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
+
+/** The first element that has this handler and these props */
+function findElement(node: ReactNode, handler: string, props: object): Handled | undefined {
+  for (const child of Children.toArray(node).filter((c) => isValidElement(c)) as Handled[]) {
+    if (child.props[handler] && Object.entries(props).every(([name, value]) => child.props[name] === value)) return child;
+    const inside = findElement(child.props.children, handler, props);
+    if (inside) return inside;
+  }
+}
+
+/** The HTML of a component with state of its own, after events: the handler, some props of its element, and the event */
+function htmlAfter(render: () => ReactNode, ...events: Array<[handler: string, props: object, event?: object]>): string {
+  function Page() {
+    const page = render();
+    const next = events.shift();
+    if (next) (findElement(page, next[0], next[1])!.props[next[0]] as (event?: object) => void)(next[2]);
+    return page;
+  }
+  return renderToStaticMarkup(createElement(ProjectProvider, null, createElement(Page)));
+}
+
+const entriesOf = (cut: Cut) => play.acts.flatMap((act) => act.scenes.flatMap((s) => buildSceneEntries(s, cut, play)));
+
+test("the Matrix says so when a chosen character has nothing in the draft", () => {
+  const cut = makeCut({ cutMap: { s2: "cut" } });
+  const matrixOf = (name: string, metric: Metric) => {
+    const html = htmlAfter(() => DashboardMatrix({
+      project: {} as Project, activeCut: cut, actorGroups: [{ actor: null, charIds: ["A", "B"] }], nameOf: (id) => id,
+      sceneEntries: entriesOf(cut), sceneActMap: new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, act]))),
+      lineCounts: computeCuts(play, cut, [], []).lineCounts, stageTime: computeStageTime(play, cut, settings), missingDirections: new Map(), metric,
+    }), ["onClick", { title: `Click to filter to scenes with ${name}` }]);
+    return [html.match(/title="Click to filter columns/g)?.length ?? 0, html.match(/No [^<]* in this draft[^<]*/)?.[0]];
+  };
+  assert.deepEqual(matrixOf("A", "lines"), [2, undefined]);
+  assert.deepEqual(matrixOf("B", "words"), [0, "No words in this draft. Choose Time to see the scenes where someone is on stage without speaking."]);
+  assert.deepEqual(matrixOf("B", "time"), [1, undefined], "B still comes on");
+});
+
+test("a click on a speech of two people in the Presence chart keeps the one already picked", () => {
+  const cut = makeCut({ speechReassignments: { s2: ["A", "B"] } });
+  const pickedAfter = (...titles: string[]) => {
+    const html = htmlAfter(() => PresenceChart({
+      play, byUnit: computeCuts(play, cut, [], []).lineCounts.byUnit, sceneEntries: entriesOf(cut), actors: [], assignments: [], nameOf: (id) => id,
+    }), ...titles.map((title): [string, object] => ["onClick", { title }]));
+    return [...html.matchAll(/font-weight:700" title="Filter to (\w)"/g)].map(([, name]) => name).join("");
+  };
+  const shared = "A & B · Act 1 · Scene 1 · 1 line";
+  assert.equal(pickedAfter("Filter to A"), "A");
+  assert.equal(pickedAfter("Filter to A", shared), "AB");
+  assert.equal(pickedAfter("Filter to C", shared, shared), "C");
+});
+
+test("Enter divides the scene, but not after a line that it does not have", () => {
+  const done: string[] = [];
+  const dialog = () => SplitDialog({ play, scene, cut: makeCut(), onSplit: (id) => done.push(id), onClose: () => done.push("closed") });
+  const type = (value: string): [string, object, object] => ["onChange", { id: "split-line" }, { target: { value } }];
+  htmlAfter(dialog, type("2"), ["onSubmit", {}, { preventDefault() {} }]);
+  assert.deepEqual(done, ["s2", "closed"]);
+  // A form does not go by Enter while its button is disabled
+  assert.match(htmlAfter(dialog, type("9")), /<button type="submit" disabled=""/);
+});
+
+test("the name suggested for a pause is marked, so that typing replaces it", () => {
+  let marked = 0;
+  htmlAfter(() => PauseRow({ afterSceneId: "1.1" }),
+    ["onClick", { title: "Add intermission / pause after this scene" }], ["onFocus", { placeholder: "Pause name" }, { target: { select: () => marked++ } }]);
+  assert.equal(marked, 1);
 });
