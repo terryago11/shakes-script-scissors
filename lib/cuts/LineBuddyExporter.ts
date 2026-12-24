@@ -6,45 +6,25 @@ import { escHtml, scriptJson } from "./HtmlExporter";
 export const LINE_BUDDY_SUFFIX = "_line_buddy.html";
 
 interface SceneBlock {
-  sceneId: string;
-  actId: string;
-  sceneTitle: string;
-  actTitle: string;
+  title: string;
   items: CueEntry[];
 }
 
-/** Group flat CueEntry list into scene blocks, preserving order. */
-function buildScenes(entries: CueScript["entries"]): SceneBlock[] {
-  const scenes: SceneBlock[] = [];
-  const sceneIndex = new Map<string, number>();
-
+/** The entries scene by scene, in their order. Scenes in which the actor has no lines are left out. */
+function buildScenes(entries: CueEntry[]): SceneBlock[] {
+  const scenes = new Map<string, SceneBlock>();
   for (const entry of entries) {
-    const sceneId = entry.sceneId ?? "__default__";
-    if (!sceneIndex.has(sceneId)) {
-      sceneIndex.set(sceneId, scenes.length);
-      scenes.push({
-        sceneId,
-        actId: entry.actId ?? "",
-        sceneTitle: entry.sceneTitle ?? "Scene",
-        actTitle: entry.actTitle ?? "",
-        items: [],
-      });
-    }
-    scenes[sceneIndex.get(sceneId)!].items.push(entry);
+    const { sceneId, sceneTitle, actTitle } = entry;
+    if (!scenes.has(sceneId)) scenes.set(sceneId, { title: `${actTitle} · ${sceneTitle}`, items: [] });
+    scenes.get(sceneId)!.items.push(entry);
   }
-
-  // Drop scenes with no lines items (actor not present)
-  return scenes.filter((s) => s.items.some((i) => i.type === "lines"));
+  return [...scenes.values()].filter((s) => s.items.some((i) => i.type === "lines"));
 }
 
 export function exportLineBuddy(cueScript: CueScript): string {
-  const scenes = buildScenes(cueScript.entries);
   const sceneData = scriptJson(
-    scenes.map((s) => ({
-      sceneId: s.sceneId,
-      actId: s.actId,
-      sceneTitle: s.sceneTitle,
-      actTitle: s.actTitle,
+    buildScenes(cueScript.entries).map((s) => ({
+      title: s.title,
       items: s.items.map((e) => ({
         type: e.type,
         text: e.text,
@@ -52,7 +32,7 @@ export function exportLineBuddy(cueScript: CueScript): string {
         cueSpeaker: e.cueSpeakerName,
         lines: e.type === "lines" ? cueLines(e) : undefined,
         mark: e.type === "stage" ? directionMark(e) : undefined,
-        isDance: e.isDance ?? false,
+        isDance: e.isDance,
       })),
     }))
   );
@@ -207,7 +187,6 @@ export function exportLineBuddy(cueScript: CueScript): string {
     font-style: normal;
   }
   .cue-text { font-size: 15px; }
-  .cue-opening { color: var(--muted); font-size: 13px; font-style: normal; }
 
   /* Lines — hidden until revealed */
   .lines-block {
@@ -303,7 +282,7 @@ export function exportLineBuddy(cueScript: CueScript): string {
   </div>
   <div class="header-nav">
     <button class="btn-nav" id="btnPrev" onclick="prevScene()" title="Previous scene ([)" disabled>&#8592;</button>
-    <select class="scene-select" id="sceneJump" onchange="jumpScene(this.value)" title="Jump to scene (g)"></select>
+    <select class="scene-select" id="sceneJump" onchange="jumpScene(Number(this.value))" title="Jump to scene (g)"></select>
     <button class="btn-nav" id="btnNext" onclick="nextScene()" title="Next scene (])" disabled>&#8594;</button>
   </div>
 </header>
@@ -320,13 +299,11 @@ export function exportLineBuddy(cueScript: CueScript): string {
 const ALL_SCENES = ${sceneData};
 
 let sceneIdx = 0;
-let revealIdx = -1; // index into current scene's lines-type items revealed so far (-1 = none)
+let revealIdx = -1; // the last of the actor's speeches in this scene that is revealed (-1 = none)
 
-function linesItems(scene) {
-  return scene.items.reduce(function(acc, item, i) {
-    if (item.type === 'lines') acc.push(i);
-    return acc;
-  }, []);
+// How many speeches the actor has in a scene: at least one, because other scenes are left out
+function speechCount(scene) {
+  return scene.items.filter(function(item) { return item.type === 'lines'; }).length;
 }
 
 function updateNavButtons() {
@@ -341,8 +318,7 @@ function buildSceneSelect() {
   ALL_SCENES.forEach(function(s, i) {
     var opt = document.createElement('option');
     opt.value = i;
-    var label = s.actTitle ? s.actTitle + ' · ' + s.sceneTitle : s.sceneTitle;
-    opt.textContent = label;
+    opt.textContent = s.title;
     sel.appendChild(opt);
   });
   sel.value = sceneIdx;
@@ -356,14 +332,7 @@ function render() {
   }
 
   var scene = ALL_SCENES[sceneIdx];
-  var lineIdxs = linesItems(scene);
-  var allRevealed = revealIdx >= lineIdxs.length - 1;
-
-  // Scene heading
-  var heading = scene.actTitle ? scene.actTitle + ' · ' + scene.sceneTitle : scene.sceneTitle;
-  var progress = lineIdxs.length > 0
-    ? '<div class="progress-label">' + (allRevealed ? lineIdxs.length : revealIdx + 1) + ' / ' + lineIdxs.length + (lineIdxs.length === 1 ? ' line' : ' lines') + '</div>'
-    : '';
+  var count = speechCount(scene);
 
   // Build item HTML
   var itemsHtml = '';
@@ -371,48 +340,33 @@ function render() {
   for (var i = 0; i < scene.items.length; i++) {
     var item = scene.items[i];
     if (item.type === 'cue') {
-      var spk = item.cueSpeaker
-        ? '<span class="cue-speaker">' + esc(item.cueSpeaker) + '</span>'
-        : '';
-      var txt = item.text
-        ? '<span class="cue-text">…' + esc(item.text) + '</span>'
-        : '<span class="cue-opening">— Beginning —</span>';
+      var spk = '<span class="cue-speaker">' + esc(item.cueSpeaker) + '</span>';
+      var txt = '<span class="cue-text">…' + esc(item.text) + '</span>';
       itemsHtml += '<div class="entry"><div class="cue-zone">' + spk + txt + '</div></div>';
     } else if (item.type === 'lines') {
       var revealed = lineItemCounter <= revealIdx;
       var hiddenClass = revealed ? '' : ' hidden';
-      var nameHtml = item.characterName
-        ? '<div class="speech-name">' + esc(item.characterName) + '</div>'
-        : '';
+      var nameHtml = '<div class="speech-name">' + esc(item.characterName) + '</div>';
       var textHtml = '<div class="speech-text">' + item.lines.map(function(line) {
         return '<div' + (line.isSong ? ' class="song-text"' : '') + '>' + esc(line.text) + '</div>';
       }).join('') + '</div>';
       itemsHtml += '<div class="entry" data-line-idx="' + lineItemCounter + '"><div class="lines-block' + hiddenClass + '">' + nameHtml + textHtml + '</div></div>';
       lineItemCounter++;
-    } else if (item.type === 'stage') {
+    } else {
       var markHtml = '<span style="color:var(' + (item.isDance ? '--dance' : '--song') + ')">' + item.mark + '</span>';
       itemsHtml += '<div class="entry"><div class="stage-dir">[' + markHtml + esc(item.text) + ']</div></div>';
     }
   }
 
   document.getElementById('app').innerHTML =
-    '<div class="scene-header">' + esc(heading) + '</div>' +
-    progress +
+    '<div class="scene-header">' + esc(scene.title) + '</div>' +
+    '<div class="progress-label">' + (revealIdx + 1) + ' / ' + count + (count === 1 ? ' line' : ' lines') + '</div>' +
     itemsHtml;
 
   // Update reveal button
-  var bar = document.getElementById('revealBar');
   var btn = document.getElementById('btnReveal');
-  if (lineIdxs.length === 0) {
-    bar.style.display = 'none';
-  } else {
-    bar.style.display = 'flex';
-    if (allRevealed) {
-      btn.textContent = sceneIdx < ALL_SCENES.length - 1 ? 'Next Scene →' : 'Done ✓';
-    } else {
-      btn.textContent = 'Reveal ▼';
-    }
-  }
+  if (revealIdx < count - 1) btn.textContent = 'Reveal ▼';
+  else btn.textContent = sceneIdx < ALL_SCENES.length - 1 ? 'Next Scene →' : 'Done ✓';
 
   document.getElementById('sceneJump').value = sceneIdx;
   updateNavButtons();
@@ -433,9 +387,7 @@ function showRevealed() {
 }
 
 function advance() {
-  var scene = ALL_SCENES[sceneIdx];
-  var lineIdxs = linesItems(scene);
-  if (revealIdx < lineIdxs.length - 1) {
+  if (revealIdx < speechCount(ALL_SCENES[sceneIdx]) - 1) {
     revealIdx++;
     render();
   } else {
@@ -450,39 +402,27 @@ function goBack() {
     render();
   } else if (sceneIdx > 0) {
     sceneIdx--;
-    var scene = ALL_SCENES[sceneIdx];
-    revealIdx = linesItems(scene).length - 1;
+    revealIdx = speechCount(ALL_SCENES[sceneIdx]) - 1;
     render();
   }
 }
 
 function nextScene() {
-  if (sceneIdx < ALL_SCENES.length - 1) {
-    sceneIdx++;
-    revealIdx = -1;
-    render();
-  }
+  if (sceneIdx < ALL_SCENES.length - 1) jumpScene(sceneIdx + 1);
 }
 
 function prevScene() {
-  if (sceneIdx > 0) {
-    sceneIdx--;
-    revealIdx = -1;
-    render();
-  }
+  if (sceneIdx > 0) jumpScene(sceneIdx - 1);
 }
 
-function jumpScene(val) {
-  var idx = parseInt(val, 10);
-  if (!isNaN(idx) && idx >= 0 && idx < ALL_SCENES.length) {
-    sceneIdx = idx;
-    revealIdx = -1;
-    render();
-  }
+function jumpScene(idx) {
+  sceneIdx = idx;
+  revealIdx = -1;
+  render();
 }
 
 function esc(s) {
-  return String(s || '')
+  return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

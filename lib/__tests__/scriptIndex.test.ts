@@ -53,10 +53,11 @@ test("Find marks the printed words, also where they are not what was typed", () 
 });
 
 test("Find in a cue script looks through cues, their speakers, the actor's lines and directions", () => {
+  const inScene = { sceneId: "1.1", sceneTitle: "Scene 1", actTitle: "Act 1" };
   const texts = cueTexts([
-    { type: "stage", text: "Enter Ann.\nShe carries a lantern." },
-    { type: "cue", text: "a brave answer", cueSpeakerName: "BEN" },
-    { type: "lines", text: "That’s all one,\nour play is done", characterName: "ANN" },
+    { type: "stage", text: "Enter Ann.\nShe carries a lantern.", ...inScene },
+    { type: "cue", text: "a brave answer", cueSpeakerName: "BEN", ...inScene },
+    { type: "lines", text: "That’s all one,\nour play is done", characterName: "ANN", ...inScene },
   ]);
   const found = (query: string) => findInScript(texts, query).map((t) => t.id);
   assert.deepEqual(found("ann"), ["0-0", "2-name"]);
