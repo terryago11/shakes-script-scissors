@@ -53,11 +53,21 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 
 Releases are built by the `release.yml` GitHub Actions workflow, triggered by any `v*` tag. Do **not** run `electron:release` locally.
 
-```bash
-# 1. Merge all changes to main first, then:
-npm version patch          # or minor / major — bumps package.json + creates git tag
-git push origin tag v<x.y.z>   # triggers the Release workflow on GitHub Actions
-```
+1. Change the version on a branch, and merge it into `main` with a pull request like any other change:
+
+   ```bash
+   npm version --no-git-tag-version patch   # or minor / major; changes package.json and package-lock.json
+   ```
+
+   Without `--no-git-tag-version`, npm also makes a tag, on a commit that never reaches `main`: pull requests are squashed.
+
+   Then tag the merged commit. The tag starts the workflow:
+
+   ```bash
+   git checkout main && git pull
+   git log --oneline -1                     # is this the commit to release?
+   git tag v<x.y.z> && git push origin v<x.y.z>
+   ```
 
 2. The workflow builds macOS (arm64 + x64 DMG + ZIP), Windows (NSIS wizard installer, `oneClick: false`) and Linux (AppImage) in parallel and uploads artifacts as a draft release.
 3. Go to the repo's **Releases page**, open the draft, and click **Publish release** — this makes auto-update live for existing users.

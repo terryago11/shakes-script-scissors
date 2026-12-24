@@ -26,8 +26,20 @@ Completed feature groups for shakes-script-scissors.
   - Name Diagnostics counts "he" or "she" in a stage direction for a character only if the direction is about nobody else.
   - "Helenas" in a direction of *Troilus and Cressida* 2.2 is "Helenus".
   - A speech that an older version saved as given to its own speaker no longer shows the name crossed out and added again in the exported HTML and Word files, and is not counted as an edit.
+  - **Faster** on a long play with many cuts: cuts, Undo, and typing in Find or in an actor's name.
+  - The list of scenes on the Script page follows the order you gave them.
+  - Leaving the Script page with the browser's Back button puts the tool down. Before, the red bar stayed over the next page, and Undo there took back edits nobody could see.
+  - **Time** on the Script page: a pause no longer hides how much was cut. The panel compares without pauses and says how long they are.
+  - **Dividing a scene** always goes by the line number in the field. Clicking "Split here" right after typing could use the number before.
+  - The note of an act that has two headings, because a scene was moved, opens only where you click.
+  - A ninth actor added by hand gets the next colour. Before, every one after the eighth was blue.
+  - Saving a pause without a change no longer throws away what Redo would bring back.
+  - The page no longer flashes white when it opens in the dark or the 1602 theme.
+  - In the Word file, a character whose lines are cut but who still comes on is no longer struck from the list of characters.
   - The user guide was compared with the app, statement by statement.
   - **Simpler code**: three large components (the project bar, the display of a speech and the Integrity tab) are divided into files of one job each. Nothing in the app looks or works differently.
+  - **Web hosts**: `app.js` always serves the build. With a `.env` made from the old template it started the development server. The type definitions the build needs are now installed by `npm ci --omit=dev` too.
+  - Unused files, packages and code are gone, and the type check now reports unused names.
 - ***The Two Noble Kinsmen* is complete**: the play was converted again from the Folger's original file. Back in the text are the Epilogue, the first eight lines of the Daughter's song and the Schoolmaster's blessing in 3.5, a line of her song in 4.1, 71 stage directions inside speeches and 65 notes such as "[aside]". The songs are in verse again, without page headings in them, and long verse lines count as one line. Because the entrances and exits are there now, the play has 2 missing entrances and 2 missing exits instead of 17 and 16, and the smallest cast is 14 instead of 15. Projects from released versions are converted when you open them, and cuts stay on the same words.
 - **All 38 plays compared word by word with the Folger's original files**: no spoken word and no stage direction is missing. Three errors are corrected: "vvz" and "av" in *Romeo and Juliet* 3.3 are "is" and "hence" again, and a doubled "’s" in *King John* 3.1 is gone. "And thou shall live" in *Hamlet* 3.2 is "shalt" now, as the Folger prints it today. The headings above songs ("Song.") are shown as directions now and go with the song when you cut it. The printed preface of *Troilus and Cressida* can be read above Act 1; it was never spoken, so it is not counted or exported.
 - **Every speech has a speaker**: the Folger names nobody for the refrain in *As You Like It* 4.2, the wedding song in 5.4, a call from within in *Hamlet* 4.5 and the cries in *The Tempest* 1.1. They now belong to Jaques and the Lords, Hymen, Laertes' Followers and the Mariners, and stand in their cue scripts. The reasons are in [code-review-2026-12.md](./code-review-2026-12.md); change it with the Speaker tool if you stage it differently.

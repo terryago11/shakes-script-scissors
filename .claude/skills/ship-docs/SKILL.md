@@ -218,17 +218,17 @@ Also recommend a version bump: patch for bug fixes / small features; minor for a
 export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"
 export PATH="/opt/homebrew/bin:$PATH"
 
-# Bump version in package.json and create git tag locally
-npm version patch   # or minor / major per recommendation
-# NOTE: do NOT git push directly — main is branch-protected.
-# Route the version bump through a PR instead:
+# Bump the version. Without --no-git-tag-version, npm tags a commit that never reaches main.
+# main is branch-protected, so the bump goes through a PR:
 git checkout -b chore/bump-vX.Y.Z
+npm version --no-git-tag-version patch   # or minor / major per recommendation
+git commit -am "chore: bump version to vX.Y.Z"
 git push -u origin chore/bump-vX.Y.Z
 gh pr create --title "chore: bump version to vX.Y.Z" --body "Version bump for Group N release."
 gh pr merge --squash --auto
 
-# After the PR merges, reset local main and retag the squash commit:
-git checkout main && git reset --hard origin/main
+# After the PR merges, update local main and tag the squash commit:
+git checkout main && git pull --ff-only
 git tag vX.Y.Z
 git push origin vX.Y.Z
 ```

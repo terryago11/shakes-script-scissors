@@ -51,6 +51,8 @@ components/
   Dashboard/
     SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
     SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
+    SplitDialog.tsx         ← asks after which line to divide a scene, and shows where the next part would begin
+    NoteEditor.tsx          ← the note of an act or a scene, changed in place
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals
     PresenceChart.tsx       ← Tableau-style presence chart; a row for each character along the whole play, in playing order (`lib/cuts/presence.ts`) + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
@@ -219,9 +221,20 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean and Side by side: the lines left, added lines included. `LineNumber.tsx` shows it for printed and added speeches. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
 
+## Contexts of a Project's Pages
+
+`app/projects/[projectId]/layout.tsx` holds them, so what they keep stays while people go from page to page: `ViewModeContext` (view, line numbers, the scene in focus), `MetricContext`, `EditModeContext` (the active tool; the Script page puts it down when it is left), `EditNavContext`, `SearchContext`, `AuditionModeContext`.
+
 ## MetricContext (`lib/ui/MetricContext.tsx`)
 
-`metric: "lines"|"words"|"time"` + `wpm: number`. Act/scene headers read metric. Switching to Time tab in `LineCountPanel` sets `metric = "time"` → all headers show minutes.
+`metric: "lines"|"words"|"time"`. Act/scene headers read metric. Switching to Time tab in `LineCountPanel` sets `metric = "time"` → all headers show minutes. The reading speed is no part of it: read `project.settings?.wordsPerMinute ?? DEFAULT_WPM` (`lib/cuts/onStage.ts`).
+
+## Speed of the Script Page
+
+A long play has thousands of lines on this page, so it avoids doing the same work twice:
+
+- `resolveScene` remembers the scenes of the last cut it was asked for, by the cut and cast list objects themselves. This is safe only while nobody changes a cut, or what `resolveScene` gives, in place.
+- `SceneBlock` and `DiffView` are wrapped in `memo`: typing in Find or in an actor's name does not draw the script again. A function or object made anew on each render and passed to them undoes this, so `ScriptEditor` keeps its own with `useCallback` and `useMemo`.
 
 ## Character ID Normalization
 
