@@ -11,7 +11,7 @@ import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, type DoublingLimit } from "@/lib/cuts/CastingUtils";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
-import { chosenOption, sameAssignments, toggleLink } from "@/lib/project/castOptions";
+import { chosenOption, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
@@ -287,7 +287,6 @@ export default function CastingManager({ playId }: Props) {
           activeCut={activeCut}
           draft={draft}
           characterLinks={characterLinks}
-          lineCounts={lineCounts}
           stageTime={stageTime}
         />
       )}

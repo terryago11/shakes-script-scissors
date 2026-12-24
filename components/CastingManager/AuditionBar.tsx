@@ -4,7 +4,6 @@ import { useProject } from "@/lib/project/ProjectStore";
 import { generateId } from "@/lib/project/projectUtils";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { downloadExport } from "@/lib/ui/download";
-import type { LineCounts } from "@/types/cut";
 import type { Play } from "@/types/play";
 import type { CastOption, Cut, Project } from "@/types/project";
 import CompareCastOptions from "./CompareCastOptions";
@@ -15,14 +14,13 @@ interface Props {
   activeCut: Cut;
   draft: CastOption;
   characterLinks: Array<[string, string]>;
-  lineCounts: LineCounts;
   stageTime: StageTimeResult;
 }
 
 const BUTTON = "text-xs px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
 /** The saved cast options, and what to do with the draft. Shown while Auditions are on. */
-export default function AuditionBar({ project, play, activeCut, draft, characterLinks, lineCounts, stageTime }: Props) {
+export default function AuditionBar({ project, play, activeCut, draft, characterLinks, stageTime }: Props) {
   const { dispatch } = useProject();
   const audition = useAuditionMode();
   const [renamingOptionId, setRenamingOptionId] = useState<string | null>(null);

@@ -5,28 +5,6 @@ import { PREFACES } from "./prefaces";
 type XmlNode = Record<string, unknown>;
 
 /**
- * Parse DraCor TEI XML for a Shakespeare play into our domain model.
- *
- * DraCor TEI structure (key elements):
- *   <TEI>
- *     <teiHeader>
- *       <fileDesc><titleStmt><title>...</title>
- *       <publicationStmt><idno>MND</idno>
- *     <text><body>
- *       <castList>
- *         <castItem sameAs="#CharId">
- *           <role><name>...</name>
- *       <div type="act" n="1">
- *         <head>ACT 1</head>
- *         <div type="scene" n="1">
- *           <head>Scene 1</head>
- *           <stage xml:id="stg-..." who="#A #B">...</stage>
- *           <sp xml:id="sp-..." who="#CharId">
- *             <speaker>NAME</speaker>
- *             <l xml:id="ftln-..." n="1.1.1">line text</l>
- *             <p xml:id="p-..."><lb xml:id="ftln-..."/>prose text</p>
- */
-/**
  * Speeches and directions of the source that name the wrong people, by play and xml:id. The text
  * itself contradicts each of them. "+" adds names, anything else replaces them.
  */
@@ -93,6 +71,28 @@ export function correctSource(xml: string, playId: string): string {
   return xml;
 }
 
+/**
+ * Parse DraCor TEI XML for a Shakespeare play into our domain model.
+ *
+ * DraCor TEI structure (key elements):
+ *   <TEI>
+ *     <teiHeader>
+ *       <fileDesc><titleStmt><title>...</title>
+ *       <publicationStmt><idno>MND</idno>
+ *     <text><body>
+ *       <castList>
+ *         <castItem sameAs="#CharId">
+ *           <role><name>...</name>
+ *       <div type="act" n="1">
+ *         <head>ACT 1</head>
+ *         <div type="scene" n="1">
+ *           <head>Scene 1</head>
+ *           <stage xml:id="stg-..." who="#A #B">...</stage>
+ *           <sp xml:id="sp-..." who="#CharId">
+ *             <speaker>NAME</speaker>
+ *             <l xml:id="ftln-..." n="1.1.1">line text</l>
+ *             <p xml:id="p-..."><lb xml:id="ftln-..."/>prose text</p>
+ */
 export function parseTei(xml: string, playId: string): Play {
   const parser = new XMLParser({
     ignoreAttributes: false,
@@ -117,7 +117,7 @@ export function parseTei(xml: string, playId: string): Play {
   const title = extractTitle(teiChildren);
 
   // Extract cast list
-  const castList = extractCastList(teiChildren, playId);
+  const castList = extractCastList(teiChildren);
 
   // Extract acts/scenes from text body
   const bodyNode = findDeepFirst(teiChildren, "body");
@@ -671,7 +671,7 @@ function extractTitle(teiChildren: unknown[]): string {
   return titleNode ? extractAllText(getChildren(titleNode)).trim() : "Unknown Play";
 }
 
-function extractCastList(teiChildren: unknown[], playId: string): Character[] {
+function extractCastList(teiChildren: unknown[]): Character[] {
   const castListNode = findDeepFirst(teiChildren, "castList");
   if (!castListNode) return [];
 
@@ -703,7 +703,6 @@ function extractCastList(teiChildren: unknown[], playId: string): Character[] {
     }
   }
 
-  void playId;
   return chars.map((c) => (isUnidentified(c.id) ? { ...c, name: characterIdToName(c.id, chars) } : c));
 }
 
@@ -855,27 +854,7 @@ function collectAll(nodes: unknown[], tagName: string): unknown[] {
   return results;
 }
 
-function collectByAttr(
-  nodes: unknown[],
-  tagName: string,
-  attr: string,
-  value: string
-): unknown[] {
-  const results: unknown[] = [];
-  for (const node of nodes) {
-    if (!node || typeof node !== "object") continue;
-    const tag = getTagName(node);
-    if (tag === tagName && getAttr(node, attr) === value) {
-      results.push(node);
-    } else {
-      const children = getChildren(node);
-      results.push(...collectByAttr(children, tagName, attr, value));
-    }
-  }
-  return results;
-}
-
-/** Like collectByAttr but accepts multiple allowable values (in document order). */
+/** The outermost elements of this name whose attribute has one of these values, in document order. */
 function collectByAttrValues(
   nodes: unknown[],
   tagName: string,

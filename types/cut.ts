@@ -1,17 +1,3 @@
-import type { ScriptUnit } from "./play";
-
-export interface LineWithStatus {
-  lineId: string;
-  status: "kept" | "cut";
-}
-
-export interface ScriptUnitWithStatus {
-  unit: ScriptUnit;
-  status: "kept" | "cut";
-  /** Per-line cut status for speech units (only present when lineCutMap has entries for this speech) */
-  lineStatuses?: LineWithStatus[];
-}
-
 export interface CountPair {
   original: number;
   afterCut: number;

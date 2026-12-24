@@ -25,11 +25,10 @@
     "@fontsource/im-fell-english-sc": "^5.3.1",
     "@fontsource/unifrakturmaguntia": "^5.3.1",
     "@tailwindcss/postcss": "^4.3.3",
-    "@types/bcryptjs": "^3.0.0",
     "@types/node": "^25.6.2",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
-    "autoprefixer": "^10.5.4",
     "bcryptjs": "^3.0.3",
     "bidi-js": "^1.1.0",
     "dejavu-fonts-ttf": "^2.37.3",
@@ -43,7 +42,6 @@
     "lru-cache": "^11.3.5",
     "next": "^16.5.3",
     "pdfkit": "^0.18.0",
-    "postcss": "^8.5.14",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "tailwindcss": "^4.2.0",
@@ -51,7 +49,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/pdfkit": "^0.17.6",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.1",

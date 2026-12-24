@@ -1,6 +1,6 @@
-import type { Play, ScriptUnit } from "@/types/play";
+import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
-import type { CountPair, LineCounts, SceneCounts, ScriptUnitWithStatus, UnitCounts } from "@/types/cut";
+import type { CountPair, LineCounts, SceneCounts, UnitCounts } from "@/types/cut";
 import { buildSceneEntries } from "./SceneSubdivisionUtils";
 import { isResolvedSpeech, resolveScene } from "./sceneUnits";
 
@@ -14,17 +14,14 @@ function addPair(target: CountPair, source: CountPair): void {
 }
 
 /**
- * Pure function: given a play, a cut, casting assignments, and actors,
- * compute the effective filtered units and line counts.
+ * Pure function: every line and word count of a cut, by character, actor, scene, act and unit.
  */
 export function computeCuts(
   play: Play,
   cut: Cut,
   assignments: ActorAssignment[],
   actors: Actor[]
-): { unitsByScene: Map<string, ScriptUnitWithStatus[]>; lineCounts: LineCounts } {
-  const unitsByScene = new Map<string, ScriptUnitWithStatus[]>();
-
+): { lineCounts: LineCounts } {
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
 
   const byCharacter: Record<string, SceneCounts> = {};
@@ -43,14 +40,10 @@ export function computeCuts(
     byAct[act.id] = emptyCounts();
     for (const scene of act.scenes) {
       byScene[scene.id] = emptyCounts();
-      const unitsWithStatus: ScriptUnitWithStatus[] = [];
 
       for (const resolved of resolveScene(scene, cut, play.castList)) {
-        if (!isResolvedSpeech(resolved)) {
-          unitsWithStatus.push({ unit: resolved.unit, status: resolved.status });
-          continue;
-        }
-        const { unit, status, speakers, originalSpeakers, isInsertion } = resolved;
+        if (!isResolvedSpeech(resolved)) continue;
+        const { unit, speakers, originalSpeakers, isInsertion } = resolved;
 
         const counts: SceneCounts = {
           lines: resolved.lineCounts,
@@ -97,18 +90,7 @@ export function computeCuts(
         }
 
         byUnit[unit.id] = { ...counts, effectiveSpeakers: speakers, originalSpeakers };
-
-        const hasLineCuts = status === "kept" && unit.lines.some((l) => cut.lineCutMap?.[l.id] === "cut");
-        unitsWithStatus.push({
-          unit,
-          status,
-          lineStatuses: hasLineCuts
-            ? unit.lines.map((l) => ({ lineId: l.id, status: cut.lineCutMap?.[l.id] === "cut" ? "cut" : "kept" }))
-            : undefined,
-        });
       }
-
-      unitsByScene.set(scene.id, unitsWithStatus);
 
       // A subdivided scene also gets one entry per part, next to its whole-scene entry
       if (cut.sceneSubdivisions?.[scene.id]?.length) {
@@ -132,7 +114,6 @@ export function computeCuts(
     assignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
 
   return {
-    unitsByScene,
     lineCounts: {
       total: total.lines,
       byCharacter: pick(byCharacter, (c) => c.lines),
@@ -148,9 +129,4 @@ export function computeCuts(
       },
     },
   };
-}
-
-/** Get all ScriptUnits in order across the entire play */
-export function getAllUnitsInOrder(play: Play): ScriptUnit[] {
-  return play.acts.flatMap((act) => act.scenes.flatMap((scene) => scene.units));
 }

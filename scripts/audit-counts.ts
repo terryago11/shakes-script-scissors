@@ -27,7 +27,7 @@ const { parseTei } = (await jiti.import(
   "@/lib/folger/TeiParser"
 )) as typeof import("../lib/folger/TeiParser");
 
-const { computeCuts, getAllUnitsInOrder } = (await jiti.import(
+const { computeCuts } = (await jiti.import(
   "@/lib/cuts/CutEngine"
 )) as typeof import("../lib/cuts/CutEngine");
 
@@ -39,7 +39,7 @@ const { buildSceneView } = (await jiti.import(
   "@/lib/cuts/scriptView"
 )) as typeof import("../lib/cuts/scriptView");
 
-import type { Play, Speech } from "../types/play";
+import type { Play, ScriptUnit, Speech } from "../types/play";
 import type { Cut } from "../types/project";
 import type { SpeechEdit } from "../types/edit";
 
@@ -114,6 +114,10 @@ function runPass(play: Play, name: string, description: string, build: () => Cut
     },
     firstFew: problems.slice(0, 5),
   };
+}
+
+function getAllUnitsInOrder(play: Play): ScriptUnit[] {
+  return play.acts.flatMap((act) => act.scenes.flatMap((scene) => scene.units));
 }
 
 function collectSpeechIds(play: Play, take: number, predicate?: (id: string) => boolean): string[] {

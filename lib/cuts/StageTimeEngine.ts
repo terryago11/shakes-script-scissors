@@ -48,7 +48,7 @@ export interface StageTimeResult {
   originalTotalMinutes: number;
   /** Total minutes added by pauses (already included in totalMinutes) */
   pauseMinutes: number;
-  /** Characters who come on but never exit, never speak, or speak very little */
+  /** Characters who come on but never speak, or speak very little */
   warnings: Array<{
     characterId: string;
     type: "entrance-only" | "few-lines";

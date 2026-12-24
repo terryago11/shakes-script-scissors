@@ -415,7 +415,6 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
   }
 
   // --- Statuses ---
-  const statusOf = (piece: Piece): Status => savedStatus(cut, oldPieceAt(firstPlace(piece))?.unit.id ?? speech.id);
   const oldLineIsCut = (piece: Piece) => cut.lineCutMap?.[piece.lineId] === "cut";
   const cutMap: Record<string, Status> = { ...cut.cutMap };
   before.speeches.forEach((u) => delete cutMap[u.id]);
