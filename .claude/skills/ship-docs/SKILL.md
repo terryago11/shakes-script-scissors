@@ -222,7 +222,7 @@ export PATH="/opt/homebrew/bin:$PATH"
 # main is branch-protected, so the bump goes through a PR:
 git checkout -b chore/bump-vX.Y.Z
 npm version --no-git-tag-version patch   # or minor / major per recommendation
-git commit -am "chore: bump version to vX.Y.Z"
+git commit -m "chore: bump version to vX.Y.Z" package.json package-lock.json   # nothing else, such as an older shakedracor
 git push -u origin chore/bump-vX.Y.Z
 gh pr create --title "chore: bump version to vX.Y.Z" --body "Version bump for Group N release."
 gh pr merge --squash --auto

@@ -233,8 +233,8 @@ Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: coun
 
 A long play has thousands of lines on this page, so it avoids doing the same work twice:
 
-- `resolveScene` remembers the scenes of the last cut it was asked for, by the cut and cast list objects themselves. This is safe only while nobody changes a cut, or what `resolveScene` gives, in place.
-- `SceneBlock` and `DiffView` are wrapped in `memo`: typing in Find or in an actor's name does not draw the script again. A function or object made anew on each render and passed to them undoes this, so `ScriptEditor` keeps its own with `useCallback` and `useMemo`.
+- `resolveScene` remembers the scenes of the last cut it was asked for, by the cut and cast list objects themselves. It also makes the Casting page answer faster while an actor's name is typed. This is safe only while nobody changes a cut, or what `resolveScene` gives, in place.
+- `SceneBlock` and `DiffView` are wrapped in `memo`: typing in Find does not draw the script again. A function or object made anew on each render and passed to them undoes this, so `ScriptEditor` keeps its own with `useCallback` and `useMemo`.
 
 ## Character ID Normalization
 

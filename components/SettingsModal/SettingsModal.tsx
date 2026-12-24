@@ -109,7 +109,7 @@ export default function SettingsModal({
   const smallButton = "shrink-0 text-xs px-2.5 py-1.5 rounded border border-stone-300 dark:border-stone-600 text-muted hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors disabled:opacity-40";
 
   return (
-    <Dialog label="Settings" onClose={onClose} className="max-w-sm overflow-hidden">
+    <Dialog label="Settings" onClose={onClose} className="max-w-sm overflow-hidden open:flex open:flex-col">
       {/* Header */}
       <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-stone-100 dark:border-stone-800">
         <h2 className="text-stone-800 dark:text-stone-100 font-semibold text-base">Settings</h2>

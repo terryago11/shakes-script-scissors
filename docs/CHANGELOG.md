@@ -29,16 +29,17 @@ Completed feature groups for shakes-script-scissors.
   - **Faster** on a long play with many cuts: cuts, Undo, and typing in Find or in an actor's name.
   - The list of scenes on the Script page follows the order you gave them.
   - Leaving the Script page with the browser's Back button puts the tool down. Before, the red bar stayed over the next page, and Undo there took back edits nobody could see.
-  - **Time** on the Script page: a pause no longer hides how much was cut. The panel compares without pauses and says how long they are.
+  - **Time** on the Script page: a pause no longer hides how much was cut. The panel compares without pauses, says how long they are, and always names the reading speed.
   - **Dividing a scene** always goes by the line number in the field. Clicking "Split here" right after typing could use the number before.
-  - The note of an act that has two headings, because a scene was moved, opens only where you click.
+  - **Notes** on the Dashboard: "+ add note" shows on phones and tablets, on the way with Tab, and when you point anywhere at the scene. A click on the next one is no longer lost while you write. You can write a note for an act that has two headings because a scene was moved; before, the field closed as soon as it opened.
+  - **Dialogs** stay open when you press their scroll bar. Before, what you had typed was lost. In a low window, Settings scrolls to its end, and in the 1602 theme all dialogs have a double frame.
   - A ninth actor added by hand gets the next colour. Before, every one after the eighth was blue.
   - Saving a pause without a change no longer throws away what Redo would bring back.
-  - The page no longer flashes white when it opens in the dark or the 1602 theme.
+  - In a browser, the page no longer flashes white when it opens in the dark or the 1602 theme.
   - In the Word file, a character whose lines are cut but who still comes on is no longer struck from the list of characters.
   - The user guide was compared with the app, statement by statement.
   - **Simpler code**: three large components (the project bar, the display of a speech and the Integrity tab) are divided into files of one job each. Nothing in the app looks or works differently.
-  - **Web hosts**: `app.js` always serves the build. With a `.env` made from the old template it started the development server. The type definitions the build needs are now installed by `npm ci --omit=dev` too.
+  - **Web hosts**: `app.js` always serves the build, so run `npm run build` on the host before you restart it, and after every update. Without a build it does not start. With a `.env` made from the old template it started the development server, which is slower and needs no build. The type definitions the build needs are now installed by `npm ci --omit=dev` too.
   - Unused files, packages and code are gone, and the type check now reports unused names.
 - ***The Two Noble Kinsmen* is complete**: the play was converted again from the Folger's original file. Back in the text are the Epilogue, the first eight lines of the Daughter's song and the Schoolmaster's blessing in 3.5, a line of her song in 4.1, 71 stage directions inside speeches and 65 notes such as "[aside]". The songs are in verse again, without page headings in them, and long verse lines count as one line. Because the entrances and exits are there now, the play has 2 missing entrances and 2 missing exits instead of 17 and 16, and the smallest cast is 14 instead of 15. Projects from released versions are converted when you open them, and cuts stay on the same words.
 - **All 38 plays compared word by word with the Folger's original files**: no spoken word and no stage direction is missing. Three errors are corrected: "vvz" and "av" in *Romeo and Juliet* 3.3 are "is" and "hence" again, and a doubled "’s" in *King John* 3.1 is gone. "And thou shall live" in *Hamlet* 3.2 is "shalt" now, as the Folger prints it today. The headings above songs ("Song.") are shown as directions now and go with the song when you cut it. The printed preface of *Troilus and Cressida* can be read above Act 1; it was never spoken, so it is not counted or exported.

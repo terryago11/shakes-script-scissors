@@ -22,4 +22,5 @@ See [CHANGELOG.md](./CHANGELOG.md) for what is done.
 
 ## Deferred / N/A
 - Google Drive backup integration
-- **On Stage sidebar — per-entrance/exit granularity**: currently updates per scene boundary (one snapshot per scene via `computeOnStageByScene`). Finer tracking would require snapshotting after every entrance/exit SD and a unit-level IntersectionObserver (currently only `id="scene-${sceneId}"` anchors exist). Would need `data-unit-id` scroll observers added to `SceneBlock` to know the reader's current position within a scene.
+- **On Stage sidebar — per-entrance/exit granularity**: it updates per scene (one snapshot for each, from `computeOnStageByScene`). Finer tracking needs a snapshot after every entrance and exit, and a look at which speech is at the top of the screen; speeches and directions already have `data-unit-id`, and `lib/ui/scriptPlace.ts` reads it.
+- **Line Buddy — right or wrong**: after a line is revealed, the actor marks it right or wrong with a key, sees the number of mistakes at the end of the scene, and goes over only those lines again.

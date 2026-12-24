@@ -173,7 +173,7 @@ async function main() {
   // Known count summary
   for (const id of Object.keys(KNOWN_COUNTS)) {
     const r = reports.find((r) => r.id === id);
-    if (r && !r.dracorOnly && !r.missingFile && !r.parseError) {
+    if (r && !r.missingFile && !r.parseError) {
       const expected = KNOWN_COUNTS[id];
       const diff = Math.abs(r.lineCount - expected);
       if (diff <= KNOWN_TOLERANCE) {

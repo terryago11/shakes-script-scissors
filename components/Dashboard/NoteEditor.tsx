@@ -8,6 +8,8 @@ interface Props {
   onSave: (note: string | null) => void;
 }
 
+const ON_HOVER = "opacity-0 group-hover/note:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100";
+
 /**
  * The note of an act or a scene, changed in place. Its buttons show while people point at the `group/note` around it.
  * Each heading has its own, because an act that a moved scene divides has two headings.
@@ -20,6 +22,20 @@ export default function NoteEditor({ note, placeholder, onSave }: Props) {
     setTyped(null);
   }
 
+  /**
+   * Saves at once, but the field closes only when the press or key that left it is over: closing moves the page,
+   * and the click would miss. It stays open for people who are back in it, or who only went to another window.
+   */
+  function leave({ target }: React.FocusEvent) {
+    onSave(typed!.trim() || null);
+    const over = new AbortController();
+    const close = () => {
+      over.abort();
+      setTimeout(() => { if (document.activeElement !== target) setTyped(null); });
+    };
+    for (const end of ["mouseup", "dragend", "keyup"]) window.addEventListener(end, close, { signal: over.signal });
+  }
+
   if (typed !== null) {
     return (
       <input
@@ -27,7 +43,7 @@ export default function NoteEditor({ note, placeholder, onSave }: Props) {
         type="text"
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
-        onBlur={save}
+        onBlur={leave}
         onKeyDown={(e) => {
           if (e.key === "Enter") save();
           if (e.key === "Escape") setTyped(null);
@@ -42,7 +58,7 @@ export default function NoteEditor({ note, placeholder, onSave }: Props) {
     return (
       <button
         onClick={() => setTyped("")}
-        className="opacity-0 group-hover/note:opacity-100 text-xs text-muted hover:text-amber-700 dark:hover:text-amber-400 italic transition-opacity"
+        className={`${ON_HOVER} text-xs text-muted hover:text-amber-700 dark:hover:text-amber-400 italic transition-opacity`}
       >
         + add note
       </button>
@@ -54,7 +70,7 @@ export default function NoteEditor({ note, placeholder, onSave }: Props) {
       <p className="text-xs italic text-muted flex-1">{note}</p>
       <button
         onClick={() => setTyped(note)}
-        className="opacity-0 group-hover/note:opacity-100 shrink-0 text-muted hover:text-amber-700 dark:hover:text-amber-400 transition-opacity mt-0.5"
+        className={`${ON_HOVER} shrink-0 text-muted hover:text-amber-700 dark:hover:text-amber-400 transition-opacity mt-0.5`}
         title="Edit note"
       >
         <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">

@@ -83,7 +83,6 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // Side by side pickers: null = active cut (left) / original text (right)
   const [diffLeftId, setDiffLeftId] = useState<string | null>(null);
   const [diffRightId, setDiffRightId] = useState<string | null>(null);
-  const [activeSceneId, setActiveSceneId] = useState("");
   /** True from a jump until its scroll event. The scene jumped to may be too near the end to reach the top. */
   const jumpingRef = useRef(false);
   const { activeTool, setActiveTool } = useEditMode();
@@ -110,6 +109,8 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const views = useMemo(() => buildViews(play, shownCut), [play, shownCut]);
   const rightViews = useMemo(() => (isDiff ? buildViews(play, rightDiffCut ?? ORIGINAL_TEXT) : null), [play, isDiff, rightDiffCut]);
   const sceneOrder = useMemo(() => getEffectiveSceneOrder(play, shownCut), [play, shownCut]);
+  // The page opens at the top. Without a scene, the bar that names it would come late and move the script down.
+  const [activeSceneId, setActiveSceneId] = useState(sceneOrder[0]);
   const sceneOfUnit = useMemo(
     () => new Map([...views].flatMap(([sceneId, items]) => items.map((item) => [item.id, sceneId] as const))),
     [views]

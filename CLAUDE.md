@@ -117,7 +117,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/project/upgradeProject.ts` | Converts projects saved by an older version (`PROJECT_VERSION`), with two tables: `CHANGED_SPEECHES` (`changedSpeeches.ts`), every speech that version 1 read differently, its lines then and now, and where its words went; and `SPEECHES_WITH_DIRECTIONS` (`speechesWithDirections.ts`), every other speech with a stage direction inside, because its parts have ids of their own. `CHANGED_SINCE_2` is the first table for projects of version 2, and `joinNotesOfKing` converts one direction for those of version 3. Neither was released |
 | `lib/project/castOptions.ts` | The rules for the cast and its saved options, as pure functions |
 | `lib/project/projectUtils.ts` | `generateId()`, `defaultColors`, `resolveCharacterName()`, `getEffectiveSceneOrder()`, `exportDateSuffix()` |
-| `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProject`) |
+| `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProjectFromFile`, `importProjectFromJson`) |
 | `app/api/play/[playId]/route.ts` | GET: fetch + parse + cache a play |
 | `app/api/plays/route.ts` | GET: returns `PLAYS` listing |
 | `components/ProjectNav/` | The bar of a project, one file for each part. `useScriptExports` is the one way for the bar and Settings to save the project, HTML or Word |
@@ -132,7 +132,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line", `countOf(2, "speech", "speeches")` → "2 speeches". Use it for every number with a noun |
 | `lib/ui/useClickOutside.ts` | `useClickOutside(ref, isOpen, onOutside)` — closes menus and boxes on a click elsewhere |
 | `lib/ui/ThemeContext.tsx` | The three themes. A script in `app/layout.tsx` sets the saved one before the first picture; keep its rule the same |
-| `app.js` | Start file for web hosts that run Node.js apps through Passenger (Hostinger). Nothing in the repository uses it, but the live site does: do not delete it or `dotenv` |
+| `app.js` | Start file for web hosts that run Node.js apps through Passenger (Hostinger). Nothing in the repository uses it, but the live site does: do not delete it or `dotenv`. The host builds the app itself and skips `devDependencies` (commits of February 2026), so whatever `npm run build` needs, types included, belongs in `dependencies` |
 | `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between the Find button of the bar (`ProjectNav.tsx`) and `ScriptEditor` |

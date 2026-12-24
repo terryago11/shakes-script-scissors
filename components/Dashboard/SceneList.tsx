@@ -238,7 +238,7 @@ export default function SceneList({
             )}
           <div>
             <div
-              className={`relative py-3 border-b border-stone-100 dark:border-stone-800 transition-colors group ${
+              className={`relative py-3 border-b border-stone-100 dark:border-stone-800 transition-colors group group/note ${
                 canReorder ? "cursor-grab" : ""
               } ${isDragOver ? "bg-amber-50 dark:bg-amber-950/30" : "hover:bg-stone-50/60 dark:hover:bg-stone-800/40"}`}
               draggable={canReorder}
@@ -299,7 +299,7 @@ export default function SceneList({
               </div>
 
               {onSetSceneDescription && (
-                <div className="mb-1.5 group/note">
+                <div className="mb-1.5">
                   <NoteEditor
                     note={sceneDescriptions?.[sceneId]}
                     placeholder="Add a production note…"
@@ -433,7 +433,7 @@ export default function SceneList({
                         <button
                           onClick={() => onRemoveSceneSplit(sceneId, entry.splitId!)}
                           title={`Remove split before Part ${entry.label}`}
-                          className="opacity-0 group-hover/subsc:opacity-100 text-xs text-muted hover:text-red-600 dark:hover:text-red-400 transition-opacity shrink-0"
+                          className="opacity-0 group-hover/subsc:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs text-muted hover:text-red-600 dark:hover:text-red-400 transition-opacity shrink-0"
                         >
                           ×
                         </button>

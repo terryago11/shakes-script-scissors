@@ -282,7 +282,7 @@ You should see the ShakesScriptScissors login page. Enter the password you chose
 
 > **Good to know:** Everyone's projects stay in their own browser, under the address they opened. Always use the same address, or your projects will seem to be missing. To work on the same cut, send each other the project file (`.sss.json`).
 
-> **On the internet**, rather than your own network, run the app behind a server that provides HTTPS. See [SECURITY.md](../SECURITY.md). A web host that runs Node.js apps itself, such as Hostinger, usually asks for a start file: that is `app.js`. Run `npm run build` there first, and again after every update.
+> **On the internet**, rather than your own network, run the app behind a server that provides HTTPS. See [SECURITY.md](../SECURITY.md). A web host that runs Node.js apps itself, such as Hostinger, usually asks for a start file: that is `app.js`. It serves what `npm run build` has made, so the host has to run that first, and again after every update. If the build stops with a message about `NODE_ENV`, remove that variable from the host's settings.
 
 ---
 

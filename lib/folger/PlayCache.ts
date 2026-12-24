@@ -3,7 +3,7 @@ import type { Play } from "@/types/play";
 import { fetchPlayXml } from "./FolgerClient";
 import { parseTei } from "./TeiParser";
 
-/** Server-side in-memory cache of parsed plays. All 38 of them take about 50 MB. */
+/** Server-side in-memory cache of parsed plays. All 38 of them take about 70 MB. */
 const cache = new LRUCache<string, Play>({
   max: 50,
   ttl: 24 * 60 * 60 * 1000, // 24 hours

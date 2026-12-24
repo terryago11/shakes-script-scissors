@@ -19,8 +19,8 @@ interface SplitPreview {
 /** What a split after this line would do, or why it cannot be made. Null while nothing is typed. */
 function previewSplit(play: Play, scene: Scene, cut: Cut, typed: string): SplitPreview | string | null {
   if (!typed) return null;
-  const lineNumber = parseInt(typed, 10);
-  if (isNaN(lineNumber) || lineNumber < 1) return "Enter a valid line number";
+  const lineNumber = Number(typed);
+  if (!Number.isInteger(lineNumber) || lineNumber < 1) return "Enter a valid line number";
 
   const view = buildSceneView(scene, cut, play.castList);
   const speeches = view.filter((item) => item.type === "speech");
