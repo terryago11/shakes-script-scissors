@@ -299,9 +299,12 @@ test("a pause does not hide what was cut in the Time panel", () => {
   const total = (cut: Cut) => {
     const stageTime = computeStageTime(play, cut, settings);
     const { lineCounts } = computeCuts(play, cut, [], []);
-    const panel = createElement(LineCountPanel, { play, lineCounts, stageTime, settings, actors: [], assignments: [] });
+    const panel = createElement(LineCountPanel, {
+      play, lineCounts, stageTime, settings, actors: [], assignments: [],
+      filter: null, onFilterCharacter: () => {}, onFilterActor: () => {}, isFocused: false,
+    });
     const text = renderToStaticMarkup(createElement(InTime, null, panel)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-    return text.slice(text.indexOf("Running Time") + 13, text.indexOf("On Stage By")).trim();
+    return text.slice(text.indexOf("Running Time") + 13, text.indexOf("Click an actor")).trim();
   };
   // Five speeches of a minute each
   const pauses = (minutes: number) => ({ pauses: { "after:1.1": { name: "Interval", minutes } } });

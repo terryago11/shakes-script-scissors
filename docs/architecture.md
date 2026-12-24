@@ -41,8 +41,9 @@ components/
     OnStageSidebar.tsx      ← "On Stage" sidebar panel: characters on stage for the visible scene, actor dots
   LineCounts/
     LineCountPanel.tsx      ← Lines / Words / Time tabs; focus-mode scoped counts
-    CharacterRow.tsx        ← single character row with bar chart
-    ActorRow.tsx            ← single actor row with bar chart
+    CountList.tsx           ← the actors or the characters, for all three metrics; a click filters the script
+    CountRow.tsx            ← one actor or character: name, counts, bar
+    CountChange.tsx         ← a before/after count, "11 / 13 −15%"
   CastingManager/
     CastingManager.tsx      ← the cast or the draft on trial, conflict warnings, actors; ? help
     AuditionBar.tsx         ← saved options, Update Option, + New Option, Choose
