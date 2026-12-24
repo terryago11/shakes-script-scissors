@@ -2,14 +2,17 @@ import { useState } from "react";
 import type { Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
+import { RewordButton } from "./StageDirectionBlock";
 
 /** A note such as "[aside]" beside the name, with a dot when it is not as in the play. */
-export default function DeliveryNote({ speech, cut, note = "", canEdit, isClean }: {
+export default function DeliveryNote({ speech, cut, note = "", canEdit, needsRewording, isClean }: {
   speech: Speech;
   cut: Cut;
   /** The note as this cut has it */
   note?: string;
   canEdit: boolean;
+  /** It names someone who is no longer in the draft */
+  needsRewording?: boolean;
   isClean: boolean;
 }) {
   const { dispatch } = useProject();
@@ -62,6 +65,7 @@ export default function DeliveryNote({ speech, cut, note = "", canEdit, isClean 
           {note ? "✎" : "+ note"}
         </button>
       )}
+      {needsRewording && !canEdit && <RewordButton onClick={() => setDraft(note)} />}
     </span>
   );
 }

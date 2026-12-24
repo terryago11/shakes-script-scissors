@@ -21,19 +21,24 @@ interface Props {
 export default function RemoveCharacterDialog({ play, activeCut, characterId, onClose }: Props) {
   const { dispatch } = useProject();
   const fieldId = useId();
-  const [isGiving, setIsGiving] = useState(false);
-  const [chosenId, setChosenId] = useState("");
-  const heirId = isGiving && chosenId ? chosenId : null;
-
   const nameOf = (id: string) => resolveCharacterName(id, activeCut.characterAliases, play.castList);
   const name = nameOf(characterId);
   const part = useMemo(() => characterParts(play, activeCut).get(characterId) ?? NO_PART, [play, activeCut, characterId]);
+  const alone = part.speeches - part.shared;
+  // Whoever has most of their speeches already takes their place on stage too
+  const [mainHeir] = [...part.given].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const [isGiving, setIsGiving] = useState(alone === 0 && mainHeir !== undefined);
+  const [chosenId, setChosenId] = useState(mainHeir ?? "");
+  const heirId = isGiving && chosenId ? chosenId : null;
   const stillNamed = useMemo(
     () => characterParts(play, removeCharacter(play, activeCut, characterId, heirId)).get(characterId)?.namedOnly ?? [],
     [play, activeCut, characterId, heirId]
   );
 
-  const alone = part.speeches - part.shared;
+  const them = alone === 1 ? "it" : "them";
+  const choice = alone > 0
+    ? { question: alone === 1 ? "The speech that only they say:" : `The ${alone} speeches that only they say:`, no: `Cut ${them}`, yes: `Give ${them} to`, who: "Who gets the speeches" }
+    : { question: "Their place in the stage directions:", no: "Nobody takes it", yes: "Give it to", who: "Who takes their place" };
   const effects = [
     ...(part.shared > 0 ? [`${countOf(part.shared, "speech", "speeches")} shared with others: left to the others.`] : []),
     ...(part.added > 0 && !isGiving ? [`${countOf(part.added, "speech", "speeches")} you added: deleted, not only cut.`] : []),
@@ -57,22 +62,20 @@ export default function RemoveCharacterDialog({ play, activeCut, characterId, on
         <h2 className="font-semibold text-stone-700 dark:text-stone-200 text-sm">Remove {name} from this draft</h2>
       </div>
       <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4 text-sm text-stone-700 dark:text-stone-200">
-        {alone > 0 && (
+        {(alone > 0 || mainHeir) && (
           <fieldset className="space-y-2">
-            <legend className="mb-2">
-              {alone === 1 ? "The speech that only they say:" : `The ${alone} speeches that only they say:`}
-            </legend>
+            <legend className="mb-2">{choice.question}</legend>
             <label className="flex items-center gap-2">
-              <input type="radio" name={fieldId} checked={!isGiving} onChange={() => setIsGiving(false)} className="accent-amber-600" data-autofocus />
-              Cut {alone === 1 ? "it" : "them"}
+              <input type="radio" name={fieldId} checked={!isGiving} onChange={() => setIsGiving(false)} className="accent-amber-600" data-autofocus={!isGiving || undefined} />
+              {choice.no}
             </label>
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-2 shrink-0">
-                <input type="radio" name={fieldId} checked={isGiving} onChange={() => setIsGiving(true)} className="accent-amber-600" />
-                Give {alone === 1 ? "it" : "them"} to
+                <input type="radio" name={fieldId} checked={isGiving} onChange={() => setIsGiving(true)} className="accent-amber-600" data-autofocus={isGiving || undefined} />
+                {choice.yes}
               </label>
               <select
-                aria-label="Who gets the speeches"
+                aria-label={choice.who}
                 value={chosenId}
                 onChange={(e) => { setChosenId(e.target.value); setIsGiving(e.target.value !== ""); }}
                 className="min-w-0 flex-1 border border-stone-300 dark:border-stone-600 rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400"

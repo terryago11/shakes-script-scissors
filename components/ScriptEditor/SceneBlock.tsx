@@ -38,7 +38,7 @@ interface Props {
   sceneTime: RunningTime;
   /** Show only these speeches and directions. Null shows all. */
   filteredIds: Set<string> | null;
-  /** Directions that still have the name of someone who is no longer in the draft */
+  /** Directions, and speeches with a note, that still have the name of someone who is no longer in the draft */
   toReword: Set<string>;
   /** Characters with a kept entrance somewhere in the play */
   charsWithEntrance: Set<string>;
@@ -165,6 +165,7 @@ export default memo(function SceneBlock({
             onReassign: (characterIds) => projectDispatch({ type: "REASSIGN_SPEECH", sceneUnits, unitId: id, characterIds }),
             onSplit: (lineIndex, wordOffset) => projectDispatch({ type: "SPLIT_SPEECH", speech: wholeSpeech(id), unitId: id, lineIndex, wordOffset }),
             onMerge: id.endsWith(":s2") ? () => projectDispatch({ type: "MERGE_SPEECH", speech: wholeSpeech(id), unitId: id }) : undefined,
+            isNoteToReword: toReword.has(id),
           }}
         />
       );

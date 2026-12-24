@@ -48,7 +48,7 @@ export default function FilterBar({ label, onClear, character, nameOf }: Props) 
         ? "bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-800 dark:text-red-300"
         : "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300"}`}>
         <span className="truncate">
-          {isGone ? <><s className="font-bold">{label}</s> is no longer in this draft</> : <>Showing: <strong>{label}</strong></>}
+          {isGone ? <><s className="font-bold">{label}</s> <span className="sm:hidden">is gone</span><span className="hidden sm:inline">is no longer in this draft</span></> : <>Showing: <strong>{label}</strong></>}
         </span>
         <button onClick={onClear} aria-label="Show everyone" title="Show everyone" className="font-medium ml-1 hover:opacity-70">✕</button>
       </div>

@@ -144,7 +144,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     () => (filter?.type === "character" ? characterParts(play, activeCut).get(filter.id) ?? NO_PART : null),
     [filter, play, activeCut]
   );
-  /** Directions with the name of the filtered character, who is no longer in the draft */
+  /** Directions, and speeches with a note, that have the name of the filtered character, who is no longer in the draft */
   const toReword = useMemo(
     () => new Set(filteredPart && !isDiff && gone.has(filter!.id) ? [...filteredPart.directions, ...filteredPart.namedOnly].map(({ id }) => id) : []),
     [filteredPart, isDiff, gone, filter]
@@ -173,16 +173,16 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // The tool ends with this page. Its bar would cover the bar of the next one, and undo edits nobody sees there.
   useEffect(() => () => setActiveTool("none"), [setActiveTool]);
 
-  // Esc leaves edit mode; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. While the user
-  // is typing in a field these keys belong to the field.
+  // Esc leaves edit mode; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z or Ctrl+Y redoes, also without a tool, because
+  // a character can be removed without one. While the user is typing in a field these keys belong to the field.
   useEffect(() => {
-    if (activeTool === "none") return;
+    if (viewMode !== "standard") return;
     function handleKeyDown(e: KeyboardEvent) {
       if (document.querySelector("dialog[open]")) return; // these keys are for the dialog
       if (isTyping(e.target)) return;
       const key = e.key.toLowerCase();
       if (e.key === "Escape") {
-        if (e.target instanceof HTMLSelectElement) return; // Esc closes its list
+        if (activeTool === "none" || e.target instanceof HTMLSelectElement) return; // Esc closes the list
         if (!searchOpen) keepPlace(() => setActiveTool("none")); // the first Esc closes Find
       } else if ((e.metaKey || e.ctrlKey) && (key === "z" || key === "y")) {
         e.preventDefault();
@@ -191,7 +191,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [activeTool, setActiveTool, searchOpen, dispatch]);
+  }, [viewMode, activeTool, setActiveTool, searchOpen, dispatch]);
 
   // Highlight the current search match in the DOM
   useEffect(() => {

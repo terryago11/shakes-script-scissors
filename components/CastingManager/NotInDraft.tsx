@@ -36,9 +36,9 @@ export default function NotInDraft({ characters, nameOf, projectId, onBringBack,
             ...(mentions > 0 ? [countOf(mentions, "stage direction")] : []),
           ].join(" and ");
           return (
-            <li key={id} className="px-4 py-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <li key={id} className="px-4 py-2 sm:flex sm:items-baseline gap-x-3">
               <span className="text-sm font-semibold text-muted">{isGone ? <s>{name}</s> : `⚑ ${name}`}</span>
-              <span className="flex-1 min-w-48 text-xs text-muted">
+              <span className="ml-3 sm:ml-0 flex-1 text-xs text-muted">
                 {isGone ? whatBecameOf(part, nameOf).join(" · ") : "Marked for removal"}
                 {left && (
                   <>
@@ -52,15 +52,17 @@ export default function NotInDraft({ characters, nameOf, projectId, onBringBack,
                   </>
                 )}
               </span>
-              <Link href={`/projects/${projectId}?character=${encodeURIComponent(id)}`} className={ACTION}>Show in script</Link>
-              {isGone ? (
-                <button onClick={() => onBringBack(id)} className={ACTION} title="Give them back all that the play has for them">Bring back</button>
-              ) : (
-                <>
-                  <button onClick={() => onRemove(id)} className={ACTION}>Remove…</button>
-                  <button onClick={() => onUnmark(id)} className={ACTION}>Unmark</button>
-                </>
-              )}
+              <span className="flex gap-3 mt-1 sm:mt-0 shrink-0">
+                <Link href={`/projects/${projectId}?character=${encodeURIComponent(id)}`} className={ACTION}>Show in script</Link>
+                {isGone ? (
+                  <button onClick={() => onBringBack(id)} className={ACTION} title="Give them back all that the play has for them">Bring back</button>
+                ) : (
+                  <>
+                    <button onClick={() => onRemove(id)} className={ACTION}>Remove…</button>
+                    <button onClick={() => onUnmark(id)} className={ACTION}>Unmark</button>
+                  </>
+                )}
+              </span>
             </li>
           );
         })}

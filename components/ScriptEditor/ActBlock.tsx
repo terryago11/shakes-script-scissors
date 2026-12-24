@@ -30,7 +30,7 @@ interface Props {
   isShown: (sceneId: string) => boolean;
   /** The speeches and directions of the filter, or null to show all */
   filteredIds: Set<string> | null;
-  /** Directions that still have the name of someone who is no longer in the draft */
+  /** Directions, and speeches with a note, that still have the name of someone who is no longer in the draft */
   toReword: Set<string>;
   focusedSceneId: string | null;
   /** Characters with a kept entrance somewhere in the play */

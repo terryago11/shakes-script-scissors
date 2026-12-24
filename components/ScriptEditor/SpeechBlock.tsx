@@ -35,6 +35,8 @@ interface Editing {
   onSplit: (atLineIndex: number, shownAt?: number) => void;
   /** Joins it to the part before it. Only the later parts of a split speech have this. */
   onMerge?: () => void;
+  /** The note beside the name names someone who is no longer in the draft */
+  isNoteToReword?: boolean;
 }
 
 interface Props {
@@ -153,7 +155,7 @@ export default function SpeechBlock({ item, cut, castList, actorColor, editing }
           )}
 
           {!isCut && !isContinuation && (
-            <DeliveryNote speech={speech} cut={cut} note={item.deliveryNote} canEdit={tool === "edit-sds"} isClean={isClean} />
+            <DeliveryNote speech={speech} cut={cut} note={item.deliveryNote} canEdit={tool === "edit-sds"} needsRewording={editing?.isNoteToReword && viewMode === "standard"} isClean={isClean} />
           )}
 
           {/* "cont." already says it of a part that carries on */}

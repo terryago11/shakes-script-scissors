@@ -6,6 +6,7 @@ import { computeCuts } from "@/lib/cuts/CutEngine";
 import { StageTracker } from "@/lib/cuts/onStage";
 import { bringBackCharacter, removeCharacter } from "@/lib/cuts/removeCharacter";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
+import { buildSceneView } from "@/lib/cuts/scriptView";
 import type { Play, Scene } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
@@ -104,11 +105,22 @@ test("a direction that names them only in its words is found, and not one that n
     makeSpeech("s1", "Verges", 5), makeSpeech("s2", "Dogberry", 5),
     { ...makeDirection("out", "exit", ["Dogberry"]), text: "All but Verges exit." },
     { ...makeDirection("son", "entrance", ["Dogberry"]), text: "Enter Verges’s dog with Dogberry" },
+    { ...makeSpeech("s3", "Dogberry", 5), deliveryNote: "[aside to Verges]" },
   ]]]);
   const cut = removeCharacter(play, makeCut(), "Verges", null);
-  assert.deepEqual(partOf(play, cut, "Verges").namedOnly.map((d) => d.id), ["in", "out"]);
-  const reworded = { ...cut, sdTextEdits: { in: "Enter Dogberry", out: "Dogberry exits." } };
+  assert.deepEqual(partOf(play, cut, "Verges").namedOnly.map((d) => d.text), [
+    "Enter Dogberry and his partner Verges", "All but Verges exit.", "Dogberry [aside to Verges]",
+  ]);
+  const reworded = { ...cut, sdTextEdits: { in: "Enter Dogberry", out: "Dogberry exits." }, deliveryNoteEdits: { s3: "[aside]" } };
   assert.deepEqual(partOf(play, reworded, "Verges").namedOnly, []);
+});
+
+test("a speech for ALL is still for ALL without them", { skip: skipWithoutTexts }, async () => {
+  const play = await loadPlay("Mac");
+  const cut = removeCharacter(play, makeCut(), "#Donalbain_Mac", null);
+  const soAll = buildSceneView(play.acts[1].scenes[2], cut, play.castList).find((item) => item.id === "sp-0880");
+  assert.ok(soAll?.type === "speech" && !soAll.resolved.speakers.includes("#Donalbain_Mac"));
+  assert.deepEqual(soAll.marked, [{ type: "kept", text: "ALL" }]);
 });
 
 test("in every play, anyone can be removed or replaced, nobody else loses a line, and they can come back", { skip: skipWithoutTexts }, async () => {

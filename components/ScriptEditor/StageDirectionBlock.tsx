@@ -32,6 +32,19 @@ export function DirectionText({ item, children }: { item: ScriptDirection; child
   );
 }
 
+/** Beside words that still name someone who is no longer in the draft */
+export function RewordButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="not-italic ml-1.5 text-xs font-normal px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-400 dark:hover:bg-amber-900/50 transition-colors"
+      title="It still has the name of someone who is no longer in this draft"
+    >
+      ✎ Reword
+    </button>
+  );
+}
+
 /** Who comes on or leaves, only to read */
 export function CharacterChips({ names }: { names: string[] }) {
   if (names.length === 0) return null;
@@ -200,11 +213,7 @@ export default function StageDirectionBlock({ item, cut, castList, onCut, onRest
                 >✎</button>
               )}
               {needsRewording && !canEdit && viewMode === "standard" && (
-                <button
-                  onClick={() => setDraft(item.text)}
-                  className="not-italic ml-1.5 text-xs px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-400 dark:hover:bg-amber-900/50 transition-colors"
-                  title="It still has the name of someone who is no longer in this draft"
-                >✎ Reword</button>
+                <RewordButton onClick={() => setDraft(item.text)} />
               )}
               {minutes !== undefined && (
                 <span className="not-italic ml-1.5 text-xs text-amber-700 dark:text-amber-400">

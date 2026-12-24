@@ -47,7 +47,7 @@ export default function SpeakerLabel({ item, isReassigned, isClean, nameOf, acto
   const names = speakers.map(nameOf);
   const originalNames = originalSpeakers.map(nameOf);
 
-  if (isReassigned && !isCut && !isClean) {
+  if (isReassigned && !isCut && !isClean && (!group || group !== originalGroup)) {
     return (
       <span className="flex items-center flex-wrap gap-y-0.5">
         {originalGroup

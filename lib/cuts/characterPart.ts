@@ -29,7 +29,7 @@ export interface CharacterPart {
   leftToOthers: number;
   /** Kept stage directions that list them */
   directions: DirectionPlace[];
-  /** Kept stage directions that do not list them, but name them in their words */
+  /** Kept stage directions, notes beside a name included, that do not list them but name them in their words */
   namedOnly: DirectionPlace[];
 }
 
@@ -51,6 +51,13 @@ export function characterParts(play: Play, cut: Cut): Map<string, CharacterPart>
       const speaking = new Set(scene.units.flatMap((unit) => (unit.type === "speech" ? [unit.characterId] : [])));
       /** By speech: who has it in the play, and who still says some of it */
       const speeches = new Map<string, { printed: Set<string>; left: Set<string>; isAdded: boolean }>();
+      const placeOf = (id: string, text: string): DirectionPlace => ({ id, actTitle: act.title, sceneTitle: scene.title, text });
+      /** Of several with one name, those who speak in the scene or are `printed` in this direction can be meant. */
+      const addNamed = (place: DirectionPlace, words: string, listed: string[], printed: string[] = []) => {
+        for (const id of namedInText(words, names, (one) => speaking.has(one) || printed.includes(one))) {
+          if (!listed.includes(id)) of(id).namedOnly.push(place);
+        }
+      };
 
       for (const item of buildSceneView(scene, cut, play.castList)) {
         if (item.type === "divider") continue;
@@ -61,13 +68,14 @@ export function characterParts(play: Play, cut: Cut): Map<string, CharacterPart>
           const speech = speeches.get(key) ?? { printed: new Set(), left: new Set(), isAdded: isInsertion };
           speeches.set(key, speech);
           if (!isInsertion) originalSpeakers.forEach((id) => speech.printed.add(id));
-          if (resolved.status === "kept") speakers.forEach((id) => speech.left.add(id));
+          if (resolved.status === "cut") continue;
+          speakers.forEach((id) => speech.left.add(id));
+          if (item.deliveryNote) addNamed(placeOf(item.id, `${item.speaker} ${item.deliveryNote}`), item.deliveryNote, speakers);
         } else if (resolved.status === "kept") {
           const { characters } = item.resolved;
-          const place = { id: item.id, actTitle: act.title, sceneTitle: scene.title, text: item.text.trim() };
+          const place = placeOf(item.id, item.text.trim());
           for (const id of characters) of(id).directions.push(place);
-          const canMean = (id: string) => speaking.has(id) || item.resolved.unit.characters.includes(id);
-          for (const id of namedInText(item.text, names, canMean)) if (!characters.includes(id)) of(id).namedOnly.push(place);
+          addNamed(place, item.text, characters, item.resolved.unit.characters);
         }
       }
 
