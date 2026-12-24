@@ -19,6 +19,7 @@ import PrefaceBlock from "./PrefaceBlock";
 import DiffView from "./DiffView";
 import DraftPickers from "./DraftPickers";
 import { useCutSelection } from "./useCutSelection";
+import FindBar, { useFindKeys } from "@/components/FindBar";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
 import { useSceneJump } from "@/lib/ui/SceneJumpContext";
@@ -105,7 +106,6 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const { setWpm } = useMetric();
   const { searchOpen, setSearchOpen } = useSearch();
   const scriptColRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
   const [searchHighlight, setSearchHighlight] = useState<string | null>(null);
@@ -174,7 +174,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       if (isTyping(e.target)) return;
       const key = e.key.toLowerCase();
       if (e.key === "Escape") {
-        keepPlace(() => setActiveTool("none"));
+        if (!searchOpen) keepPlace(() => setActiveTool("none")); // the first Esc closes Find
       } else if ((e.metaKey || e.ctrlKey) && (key === "z" || key === "y")) {
         e.preventDefault();
         dispatch({ type: key === "y" || e.shiftKey ? "REDO" : "UNDO" });
@@ -182,7 +182,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [activeTool, setActiveTool, dispatch]);
+  }, [activeTool, setActiveTool, searchOpen, dispatch]);
 
   // Highlight the current search match in the DOM
   useEffect(() => {
@@ -210,27 +210,13 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     pendingScrollRef.current = null;
   }, [collapsedActs, collapsedScenes, focusedSceneId]);
 
-  // Cmd+F / Ctrl+F opens in-script search; Esc closes it
-  useEffect(() => {
-    function handleSearchKey(e: KeyboardEvent) {
-      if (e.key === "f" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setSearchOpen(true);
-      }
-      if (e.key === "Escape") setSearchOpen(false);
-    }
-    document.addEventListener("keydown", handleSearchKey);
-    return () => document.removeEventListener("keydown", handleSearchKey);
-  }, [setSearchOpen]);
+  useFindKeys(setSearchOpen);
 
   useEffect(() => {
-    if (searchOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 0);
-    } else {
-      setSearchQuery("");
-      setSearchMatchIdx(0);
-      setSearchHighlight(null);
-    }
+    if (searchOpen) return;
+    setSearchQuery("");
+    setSearchMatchIdx(0);
+    setSearchHighlight(null);
   }, [searchOpen]);
 
   // Tell the toolbar which units the active tool has changed
@@ -644,45 +630,16 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
 
         {/* In-script search bar — fixed so it floats over the content regardless of scroll position */}
         {searchOpen && (
-          <div className="no-print fixed top-14 left-0 right-0 z-40 bg-white/95 dark:bg-stone-900/95 backdrop-blur-sm border-b border-stone-200 dark:border-stone-800 px-4 py-2 flex items-center gap-2 shadow-sm">
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => handleSearchQueryChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") moveMatch(e.shiftKey ? -1 : 1);
-              }}
-              placeholder="Find in script…"
-              className="flex-1 min-w-0 text-sm bg-transparent border border-stone-300 dark:border-stone-600 rounded px-2.5 py-1 outline-none focus:border-amber-400 dark:focus:border-amber-500 dark:text-stone-100 placeholder:text-stone-400"
-            />
-            <span className="text-xs text-stone-500 dark:text-stone-400 shrink-0 tabular-nums min-w-[4rem] text-center">
-              {searchQuery.trim() ? (searchMatches.length > 0 ? `${clampedMatchIdx + 1} / ${searchMatches.length}` : "0 results") : ""}
-            </span>
-            <button
-              onClick={() => moveMatch(-1)}
-              disabled={searchMatches.length === 0}
-              className="p-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30"
-              title="Previous match (Shift+Enter)"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 9l4-4 4 4"/></svg>
-            </button>
-            <button
-              onClick={() => moveMatch(1)}
-              disabled={searchMatches.length === 0}
-              className="p-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 disabled:opacity-30"
-              title="Next match (Enter)"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7l4 4 4-4"/></svg>
-            </button>
-            <button
-              onClick={() => setSearchOpen(false)}
-              className="p-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
-              title="Close (Esc)"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-            </button>
-          </div>
+          <FindBar
+            placeholder="Find in script…"
+            query={searchQuery}
+            onQueryChange={handleSearchQueryChange}
+            count={searchMatches.length}
+            current={clampedMatchIdx}
+            onMove={moveMatch}
+            onClose={() => setSearchOpen(false)}
+            className="fixed top-14 left-0 right-0 z-40"
+          />
         )}
 
         {/* Diff mode: true paired-row DiffView */}

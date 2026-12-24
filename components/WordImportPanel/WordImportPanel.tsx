@@ -10,6 +10,7 @@ import {
   type WordImportError,
 } from "@/lib/import/WordCutParser";
 import { fetchPlay } from "@/lib/ui/usePlay";
+import { countOf } from "@/lib/ui/textUtils";
 
 interface Props {
   onCloseModal: () => void;
@@ -247,7 +248,7 @@ function PreviewPanel({
 }) {
   const { matchRate, speechesCut, linesCut, linesPartlyCut, unplaced } = result;
   const isAmber = matchRate < 0.7;
-  const lines = (n: number) => `${n} line${n !== 1 ? "s" : ""}`;
+  const lines = (n: number) => countOf(n, "line");
 
   return (
     <div className="text-xs space-y-3">

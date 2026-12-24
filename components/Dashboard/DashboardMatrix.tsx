@@ -8,6 +8,7 @@ import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import type { MissingDirections as Missing } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
 export interface CharSceneData {
@@ -526,7 +527,7 @@ export default function DashboardMatrix({
                           }`}
                           title={
                             present
-                              ? `${nameOf(charId)}: ${display}${metric === "time" ? " on stage" : ` ${metric}`}${isUncertain(charId, sceneId) ? `, ${UNCERTAIN_TIME}` : ""}`
+                              ? `${nameOf(charId)}: ${metric === "time" ? `${display} on stage` : countOf(val, metric === "words" ? "word" : "line")}${isUncertain(charId, sceneId) ? `, ${UNCERTAIN_TIME}` : ""}`
                               : undefined
                           }
                         >

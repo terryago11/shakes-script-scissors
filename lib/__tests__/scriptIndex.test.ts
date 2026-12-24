@@ -3,10 +3,12 @@ import test from "node:test";
 import type { Cut } from "@/types/project";
 import { reassignSpeech, setDirectionCharacters, setDirectionFlags, setLineSong } from "@/lib/cuts/editCut";
 import { expandScene } from "@/lib/cuts/expandUtils";
-import { buildEditIndex, buildSearchIndex, findInScript } from "@/lib/cuts/scriptIndex";
+import { cueTexts } from "@/lib/cuts/cueLines";
+import { buildEditIndex, buildSearchIndex, findInScript, splitAtMatches } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves } from "@/lib/cuts/scriptView";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { moveEdit, updateEdits } from "@/lib/ui/EditNavContext";
+import { countOf } from "@/lib/ui/textUtils";
 import { makeCut, makeDirection, makePlay, makeSpeech } from "./helpers";
 
 const play = makePlay([[[
@@ -39,6 +41,33 @@ test("Find takes straight quotes for curly ones, and letters without accents for
   assert.deepEqual(found("\"O heavy lightness! (he"), ["“ O heavy lightness! ( he sighs)"], "the texts have spaces after opening marks");
   assert.deepEqual(found("\" O heavy lightness! ( he"), ["“ O heavy lightness! ( he sighs)"], "or typed as it is on screen");
   assert.deepEqual(found(" "), []);
+});
+
+test("Find marks the printed words, also where they are not what was typed", () => {
+  assert.deepEqual(splitAtMatches("’Tis bitter, ’tis cold", "'tis"), ["", "’Tis", " bitter, ", "’tis", " cold"]);
+  assert.deepEqual(splitAtMatches("Of unimprovèd mettle", "unimproved"), ["Of ", "unimprovèd", " mettle"]);
+  assert.deepEqual(splitAtMatches("She said “ O heavy”", '"o heavy'), ["She said ", "“ O heavy", "”"]);
+  assert.deepEqual(splitAtMatches("What? (Aside.) No.", "? (a"), ["What", "? (A", "side.) No."], "signs that mean something in a pattern");
+  assert.deepEqual(splitAtMatches("Good night.", " "), ["Good night."]);
+  assert.deepEqual(splitAtMatches("Good night.", ""), ["Good night."]);
+});
+
+test("Find in a cue script looks through cues, their speakers, the actor's lines and directions", () => {
+  const texts = cueTexts([
+    { type: "stage", text: "Enter Ann.\nShe carries a lantern." },
+    { type: "cue", text: "a brave answer", cueSpeakerName: "BEN" },
+    { type: "lines", text: "That’s all one,\nour play is done", characterName: "ANN" },
+  ]);
+  const found = (query: string) => findInScript(texts, query).map((t) => t.id);
+  assert.deepEqual(found("ann"), ["0-0", "2-name"]);
+  assert.deepEqual(found("ben"), ["1-name"]);
+  assert.deepEqual(found("that's all one"), ["2-0"]);
+  assert.deepEqual(found("done"), ["2-1"]);
+  assert.deepEqual(found("lantern"), ["0-0"], "a direction is one text on the page, also when it has two lines");
+});
+
+test("one of a thing is not many", () => {
+  assert.deepEqual([0, 1, 2, 1234].map((n) => countOf(n, "line")), ["0 lines", "1 line", "2 lines", "1,234 lines"]);
 });
 
 test("Find sees what the director added, and in Clean view only what is left", () => {

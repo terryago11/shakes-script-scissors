@@ -1,3 +1,6 @@
+/** A number with what it counts: "1 line", "1,234 lines". */
+export const countOf = (count: number, one: string) => `${count.toLocaleString()} ${one}${count === 1 ? "" : "s"}`;
+
 export interface WordGap {
   /** Character offset in the original string where a word starts (or the end of the string). */
   offset: number;

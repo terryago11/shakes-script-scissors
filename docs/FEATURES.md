@@ -34,7 +34,7 @@ Click **✎ Edit** in the script to see these tools.
 
 | Feature | Details |
 |---------|---------|
-| **Cut** | Drag across any text, from one word to several speeches, or click **✂ cut** beside a name for the whole speech. On a touch screen, select text and tap **✂ Cut selection** |
+| **Cut** | Drag across any text, from one word to several speeches, or click **✂ cut** beside a name for the whole speech. For a long passage, click where it begins and **Shift**+click where it ends. On a touch screen, select text and tap **✂ Cut selection** |
 | **Insert words** | Click in a line and type. Added words are green and underlined |
 | **Insert a speech** | **+ Insert here** between any two speeches, for any character. Marked "inserted" |
 | **Restore** | Bring back a speech, a stage direction or its printed words, or every cut in a scene |
@@ -171,7 +171,7 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 |---------|---------|
 | **Find in script** | **Cmd+F** (Mac) or **Ctrl+F** (Windows, Linux), or the magnifying glass |
 | **Where it looks** | Speeches, names, stage directions and notes, with your changes. In the Clean view it leaves out what is cut. Plain quotes and letters without accents find the printed ones |
-| **Find in a cue script** | The same keys on the Cue Scripts page |
+| **Find in a cue script** | The same keys on the Cue Scripts page. It looks in the cues, the names above them, the actor's lines and the stage directions |
 
 ---
 
@@ -180,8 +180,10 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 | Shortcut | Where | Action |
 |----------|-------|--------|
 | **Cmd/Ctrl+F** | Script, Cue Scripts | Find |
-| **Enter**, **Shift+Enter** | Find in the script | Next match, previous match |
-| **Esc** | Find, edit mode, any dialog | Close, or leave edit mode |
+| **Enter**, **Shift+Enter** | Find | Next match, previous match |
+| **Esc** | Find, edit mode, any dialog | Close, or leave edit mode. In edit mode the first press closes Find |
+| **Shift**+click | Cut tool | Cut from the last click to here |
+| Double click, triple click | Cut tool | Cut the word, cut the line |
 | **Cmd/Ctrl+Z** | Edit mode | Undo |
 | **Cmd/Ctrl+Shift+Z**, **Ctrl+Y** | Edit mode | Redo |
 | **Space**, **→** | Line Buddy | Reveal the next speech |

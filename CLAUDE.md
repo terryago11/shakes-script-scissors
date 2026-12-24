@@ -82,7 +82,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/cuts/presence.ts` | `buildPresence` — where each speech, act line and act heading of the Presence chart stands, in the order the cut plays the scenes. `Line.ftln` is no use for places: the numbers in the source are not in order everywhere |
 | `components/LineCounts/CountChange.tsx` | Every before/after count on the script page ("11 / 13 −15%"): red for less, green for more |
 | `lib/cuts/editCut.ts` | Every edit to a cut as a pure `(cut, …) => cut` function. Returns the same object when nothing changes, so the store adds no undo step. An override that equals the play is deleted, not stored. `insertItem` and `removeInserted` take the scene's expanded units, because each inserted item is saved as following the one right before it on screen, or `sceneTop()` |
-| `lib/cuts/scriptIndex.ts` | `buildSearchIndex` and `findInScript` (Find), and `buildEditIndex` (edit navigation; what equals the play is not an edit), built from the scene view |
+| `lib/cuts/scriptIndex.ts` | `buildSearchIndex` and `findInScript` (Find), `splitAtMatches` (the words to mark), and `buildEditIndex` (edit navigation; what equals the play is not an edit), built from the scene view |
 | `lib/cuts/onStage.ts` | `StageTracker` and `stageMovements` — who is on stage: entrances and exits decide; no entrance in a scene means on from its start, no exit means on until its end (rules in `docs/architecture.md`, "Stage Time Engine"). `speakersOffStage` lists people who speak from off stage |
 | `lib/cuts/CutEngine.ts` | Pure fn: `(Play, Cut, assignments, actors)` → `LineCounts` + filtered units |
 | `lib/cuts/StageTimeEngine.ts` | `computeStageTime` — on-stage time for each character, running time for each scene and part (`byScene`), warnings. Also `computeActorTime` (on-stage time for each actor, each moment once), `findMissingDirections` (who has no written entrance or exit in a scene; always warn about these), `computePairwiseSharedMinutes` (shared time, for doubling), `computeOnStageByScene` (On Stage sidebar) |
@@ -96,7 +96,8 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/export/pdfText.ts` | All text in PDFs goes through `PdfText`: wrapping, a wider font for letters the built-in fonts lack, right-to-left order |
 | `lib/export/exportRoute.ts` | `exportRoute(schema, render)` — the request check and response that every `/api/export/*` route shares. Routes take `playId`, not the play's text |
 | `lib/export/fileNames.ts` | `sanitizeName`, and `actorFileNames` (one file name per actor, also when names are the same) |
-| `lib/cuts/cueLines.ts` | Which lines of a cue-script entry are sung, and the ♪ / ⊛ marks |
+| `lib/cuts/cueLines.ts` | Which lines of a cue-script entry are sung, the ♪ / ⊛ marks, and `cueTexts` (what Find looks through on the Cue Scripts page) |
+| `components/FindBar.tsx` | The Find bar of the Script and Cue Scripts pages, and `useFindKeys` (Cmd/Ctrl+F, Esc) |
 | `lib/ui/download.ts` | `downloadExport`, `fetchOrExplain`, `saveFile` — fetch with messages people can read |
 | `lib/ui/usePlay.ts` | `usePlay`, `fetchPlay`, `fetchJson` — the one way for pages to call the app's API; an expired login goes to `/login` |
 | `components/Dialog.tsx` | Base for every modal dialog (Escape, Tab, focus). Mark the first field with `data-autofocus`; React's `autoFocus` does nothing in it |
@@ -123,6 +124,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/ui/useAskBeforeUnload.ts` | `useAskBeforeUnload(active)` — the browser asks before the page is closed or reloaded. The desktop app puts the question in `will-prevent-unload` (`electron/main.ts`) |
 | `lib/ui/browserSetting.ts` | `readSetting`, `saveSetting`: settings of this browser (theme, line numbers). Use them instead of `localStorage`, which throws when the browser blocks storage |
 | `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown |
+| `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line". Use it for every number with a noun |
 | `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between nav `NavSearchButton` and `ScriptEditor` |

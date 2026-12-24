@@ -35,14 +35,32 @@ export function buildSearchIndex(items: ScriptItem[], cut: Cut, isClean: boolean
   });
 }
 
-/** The texts have a space after an opening quotation mark or bracket ("“ keeping"), which nobody types. */
-const plain = (text: string) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/(?<=["'([])\s+/g, "").toLowerCase();
+/**
+ * A pattern for the printed words, from words as anybody types them: "'tis" finds "’Tis", and "unimproved" finds
+ * "unimprovèd". The texts have a space after an opening quotation mark or bracket ("“ keeping"), which nobody types.
+ * It is for text in NFD, where an accent stands behind its letter. Null when there is nothing to find.
+ */
+function wordsPattern(query: string): string | null {
+  const straight = query.normalize("NFD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  const chars = [...straight.trim().replace(/(?<=["'([])\s+/g, "")];
+  const asPrinted = (char: string) =>
+    char === "'" ? "['‘’]" : char === '"' ? '["“”]' : `${char.replace(/[\\^$.*+?()[\]{}|/]/, "\\$&")}\\p{M}*`;
+  const isAfterOpening = (i: number) => i > 0 && /["'([]/.test(chars[i - 1]);
+  return chars.map((char, i) => (isAfterOpening(i) ? "\\s*" : "") + asPrinted(char)).join("") || null;
+}
 
-/** Where the words stand, as anybody types them: "'tis" finds "’Tis", and "unimproved" finds "unimprovèd". */
-export function findInScript(index: SearchEntry[], query: string): SearchEntry[] {
-  const wanted = plain(query.trim());
-  return wanted ? index.filter((entry) => plain(entry.text).includes(wanted)) : [];
+/** The texts that have these words. */
+export function findInScript<T extends { text: string }>(index: T[], query: string): T[] {
+  const pattern = wordsPattern(query);
+  if (!pattern) return [];
+  const words = new RegExp(pattern, "iu");
+  return index.filter((entry) => words.test(entry.text.normalize("NFD")));
+}
+
+/** A text divided at the words that Find looks for: they are the second part, the fourth, and so on. */
+export function splitAtMatches(text: string, query: string): string[] {
+  const pattern = wordsPattern(query);
+  return pattern ? text.normalize("NFD").split(new RegExp(`(${pattern})`, "iu")).map((part) => part.normalize("NFC")) : [text];
 }
 
 /** The units that a tool has changed, in reading order. Restore lists the changes of every tool. */

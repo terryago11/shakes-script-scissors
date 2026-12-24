@@ -14,6 +14,7 @@ import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { chosenOption, sameAssignments, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { countOf } from "@/lib/ui/textUtils";
 import type { Actor, ActorAssignment } from "@/types/project";
 import { MissingDirectionsNotice } from "@/components/MissingDirections";
 import AuditionBar from "./AuditionBar";
@@ -108,7 +109,7 @@ export default function CastingManager({ playId }: Props) {
       dispatch({ type: "BULK_SET_CAST", actors: nextActors, assignments: nextAssignments });
     } else {
       const count = new Set(nextAssignments.map((a) => a.actorId)).size;
-      dispatch({ type: "REPLACE_CAST", actors: nextActors, assignments: nextAssignments, name: `Suggested, ${count} actors` });
+      dispatch({ type: "REPLACE_CAST", actors: nextActors, assignments: nextAssignments, name: `Suggested, ${countOf(count, "actor")}` });
     }
   }
 
@@ -612,9 +613,9 @@ export default function CastingManager({ playId }: Props) {
                     {/* #17 Actor stats */}
                     {assignedCount > 0 && (stats.lines > 0 || stats.words > 0 || stats.time > 0) && (
                       <div className={`text-xs mt-0.5 tabular-nums ${isLowTime ? "text-amber-600 dark:text-amber-400" : "text-stone-400 dark:text-stone-500"}`}>
-                        {stats.lines > 0 && `${stats.lines.toLocaleString()} lines`}
+                        {stats.lines > 0 && countOf(stats.lines, "line")}
                         {stats.lines > 0 && stats.words > 0 && " · "}
-                        {stats.words > 0 && `${stats.words.toLocaleString()} words`}
+                        {stats.words > 0 && countOf(stats.words, "word")}
                         {(stats.lines > 0 || stats.words > 0) && stats.time > 0 && " · "}
                         {stats.time > 0 && formatMinutes(stats.time)}
                       </div>
