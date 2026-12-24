@@ -16,7 +16,7 @@ import { nameReferences } from "@/lib/cuts/nameReferences";
 import { scanProps } from "@/lib/cuts/PropsEngine";
 import { buildRehearsalBlocks, buildSubScenes, peopleNeeded, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { addSceneSplit, buildSceneEntries, findUnitAtLine, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
-import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
+import { buildSceneView, speakersShown, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { MetricProvider } from "@/lib/ui/MetricContext";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
@@ -305,16 +305,26 @@ function timePanel(play: Play, cut: Cut, props: Partial<ComponentProps<typeof Li
   return renderToStaticMarkup(createElement(InTime, null, panel));
 }
 
-test("in the counts panel, people without a speech cannot be clicked, unless the script is filtered by them", () => {
-  const play = makePlay([[[makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 100)]]]);
-  const actors = [{ id: "a", name: "Ann", color: "" }, { id: "b", name: "Bo", color: "" }];
-  const assignments = [{ characterId: "A", actorId: "a" }, { characterId: "B", actorId: "b" }];
-  const clickable = (filter: ComponentProps<typeof LineCountPanel>["filter"]) =>
-    timePanel(play, makeCut(), { actors, assignments, speakers: new Set(["A"]), filter })
-      .split("-mx-1 ").slice(1).filter((row) => /^[^"]*cursor-pointer/.test(row)).map((row) => />([^<>]+)</.exec(row)![1]);
-  assert.deepEqual(clickable(null), ["Ann", "A"]);
-  assert.deepEqual(clickable({ type: "actor", id: "b" }), ["Ann", "Bo", "A"]);
-  assert.deepEqual(clickable({ type: "character", id: "B" }), ["Ann", "A", "B"]);
+test("in the counts panel, only people whose speeches the script shows can be clicked, or by whom it is filtered", () => {
+  // The first scene is in focus. B is silent there and speaks in the second. What C says is given to A.
+  const play = makePlay([
+    [[makeDirection("in", "entrance", ["A", "B", "C"]), makeSpeech("s1", "A", 100), makeSpeech("s2", "C", 100)]],
+    [[makeSpeech("s3", "B", 100)]],
+  ]);
+  const actors = [{ id: "a", name: "Ann", color: "" }, { id: "b", name: "Bo", color: "" }, { id: "c", name: "Cy", color: "" }];
+  const assignments = ["A", "B", "C"].map((characterId) => ({ characterId, actorId: characterId.toLowerCase() }));
+  const clickable = (filter: ComponentProps<typeof LineCountPanel>["filter"], cutMap: Cut["cutMap"] = {}, isClean = false) => {
+    const cut = makeCut({ cutMap, speechReassignments: { s2: ["A"] } });
+    const items = play.acts.flatMap((act) => act.scenes).flatMap((scene) => buildSceneView(scene, cut, play.castList));
+    const html = timePanel({ ...play, acts: play.acts.slice(0, 1) }, cut, { actors, assignments, speakers: speakersShown(items, isClean), filter, isFocused: true });
+    return html.split("-mx-1 ").slice(1).filter((row) => /^[^"]*cursor-pointer/.test(row)).map((row) => />([^<>]+)</.exec(row)![1]).sort();
+  };
+  assert.deepEqual(clickable(null), ["A", "Ann", "B", "Bo"]);
+  assert.deepEqual(clickable({ type: "actor", id: "c" }), ["A", "Ann", "B", "Bo", "Cy"]);
+  assert.deepEqual(clickable({ type: "character", id: "C" }), ["A", "Ann", "B", "Bo", "C"]);
+  // A cut speech is struck through, but the clean view leaves it out
+  assert.deepEqual(clickable(null, { s3: "cut" }), ["A", "Ann", "B", "Bo"]);
+  assert.deepEqual(clickable(null, { s3: "cut" }, true), ["A", "Ann"]);
 });
 
 test("a pause does not hide what was cut in the Time panel", () => {

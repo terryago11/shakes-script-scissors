@@ -73,7 +73,7 @@ On a small screen, Edit, Find and Print are in the **☰** menu. On a phone, the
 - Click the small circle at the left end of the strip. Only the current scene is shown, the panel on the right counts only that scene, and the printer prints only that scene. Click the circle again to see the whole play.
 
 **See one character's part**
-- In the panel on the right, click a character or an actor. The script then shows only their own speeches and the stage directions that involve them. The list of scenes greys out the scenes where they say nothing. People without a speech in the draft, such as the attendants under **Time**, cannot be clicked.
+- In the panel on the right, click a character or an actor. The script then shows only their own speeches and the stage directions that involve them. The list of scenes greys out the scenes where they say nothing. People without a speech in the draft, such as the attendants under **Time**, cannot be clicked, and in the Clean view neither can people whose speeches are all cut.
 - Click **Clear filter** to see everything again.
 
 **Who is on stage**

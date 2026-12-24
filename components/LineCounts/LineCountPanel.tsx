@@ -72,7 +72,7 @@ interface Props {
   settings?: ProjectSettings;
   /** Cut-level character display-name aliases */
   characterAliases?: Record<string, string>;
-  /** Everyone who has a speech in this draft, also outside the scene in focus */
+  /** Everyone whose speeches the script shows, also outside the scene in focus */
   speakers: Set<string>;
   filter: ScriptFilter;
   onFilterCharacter: (characterId: string | null) => void;

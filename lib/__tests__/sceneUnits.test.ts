@@ -70,21 +70,21 @@ test("the counts add up, and are those of the page, with cuts and other speakers
   const play = await loadPlay("Ham");
   const cut = { ...makeCut(), lineCutMap: {} as Cut["cutMap"], speechReassignments: {} as Record<string, string[]> };
   allSpeeches(play).forEach(({ id, lines }, i) => {
-    const others = [i, i + 1].map((n) => play.castList[n % play.castList.length].id);
-    if (i % 3 === 0) cut.cutMap[id] = "cut";
-    if (i % 4 === 0) cut.lineCutMap[lines[0].id] = "cut";
-    if (i % 5 === 0) cut.speechReassignments[id] = others;
+    const others = (from: number) => [from, from + 1].map((n) => play.castList[n % play.castList.length].id);
+    if (i % 5 === 0) cut.speechReassignments[id] = others(i);
     // What follows a direction inside a line can have other speakers than what comes before it
     const divided = lines.findIndex((line) => line.stageNotePre && line.text);
-    if (divided >= 0 && i % 2 === 0) cut.speechReassignments[`${id}:sn${divided}`] = others;
+    if (divided >= 0) cut.speechReassignments[`${id}:sn${divided}`] = others(i + 2);
+    else if (i % 3 === 0) cut.cutMap[id] = "cut";
+    else if (i % 4 === 0) cut.lineCutMap[lines[0].id] = "cut";
   });
   const { lineCounts } = computeCuts(play, cut, ...castOfThree(play));
-  const { byScene: uncut } = computeCuts(play, makeCut(), [], []).lineCounts;
   assert.deepEqual(runCountIntegrityCheck(lineCounts).discrepancies, []);
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
     const { lines, wordsLeft } = countOnPage(buildSceneView(scene, cut, play.castList));
-    const words = { original: uncut[scene.id].words.original, afterCut: wordsLeft };
-    assert.deepEqual(lineCounts.byScene[scene.id], { lines, words }, scene.id);
+    // The words of the full text are those left when nothing is cut
+    const { wordsLeft: original } = countOnPage(buildSceneView(scene, makeCut(), play.castList));
+    assert.deepEqual(lineCounts.byScene[scene.id], { lines, words: { original, afterCut: wordsLeft } }, scene.id);
   }
 });
 

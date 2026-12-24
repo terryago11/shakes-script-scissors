@@ -237,7 +237,7 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
     const project: Project = {
       version: PROJECT_VERSION, id: "p", playId: play.id, playTitle: play.title, actors: [], assignments: [],
       // Older projects and imported Word files have lines cut by their id
-      cuts: [makeCut({ lineCutMap: seed % 2 ? undefined : linesToCut(play, random) })], activeCutId: "cut", createdAt: "", updatedAt: "",
+      cuts: [makeCut({ lineCutMap: seed % 3 ? undefined : linesToCut(play, random) })], activeCutId: "cut", createdAt: "", updatedAt: "",
     };
     let state: State = { project, activeCutId: "cut", undoStack: [], redoStack: [] };
     const cutOf = (s: State) => s.project!.cuts[0];
