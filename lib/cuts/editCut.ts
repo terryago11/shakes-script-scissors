@@ -28,12 +28,14 @@ export function patch<T>(record: Record<string, T> | undefined, changes: Record<
 }
 
 // ---------------------------------------------------------------------------
-// Directions, notes and songs. What reads as in the play is not stored.
+// Directions, notes, songs, names and pauses. What reads as in the play is not stored.
 // ---------------------------------------------------------------------------
 
-type OverrideField = "stageDirectionEdits" | "sdFlagOverrides" | "sdTextEdits" | "deliveryNoteEdits" | "lineSongOverrides";
+type OverrideField =
+  | "stageDirectionEdits" | "sdFlagOverrides" | "sdTextEdits" | "deliveryNoteEdits" | "lineSongOverrides"
+  | "partIndentOverrides" | "characterAliases" | "stageDurations" | "pauses";
 
-/** Set what one direction, speech or line has instead of what the play has. Undefined goes back to the play. */
+/** Set what one direction, speech, line, character or scene has instead of what the play has. Undefined goes back to the play. */
 export function setOverride<F extends OverrideField>(cut: Cut, field: F, id: string, value: NonNullable<Cut[F]>[string] | undefined): Cut {
   const overrides: Record<string, unknown> | undefined = cut[field];
   return overrides?.[id] === value ? cut : { ...cut, [field]: patch(overrides, { [id]: value }) };

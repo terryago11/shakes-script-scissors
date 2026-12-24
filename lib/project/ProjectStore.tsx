@@ -7,8 +7,8 @@ import type { AddedWords, EditOp, SpeechEdit } from "@/types/edit";
 import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
 import {
-  applyCuts, insertItem, mergeSpeech, reassignSpeech, removeInserted, removeWords, restoreSpeech, restoreUnits, setDirectionCharacters,
-  setDirectionFlags, setLineSong, setOverride, setWords, splitSpeech, updateInsertedSD, updateInsertion,
+  applyCuts, insertItem, mergeSpeech, patch, reassignSpeech, removeInserted, removeWords, restoreSpeech, restoreUnits,
+  setDirectionCharacters, setDirectionFlags, setLineSong, setOverride, setWords, splitSpeech, updateInsertedSD, updateInsertion,
 } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, newActors, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
@@ -114,76 +114,32 @@ type ProjectAction =
     };
 
 export function reducer(state: ProjectState, action: ProjectAction): ProjectState {
-  if (!state.project && action.type !== "LOAD") {
-    return state;
-  }
+  if (action.type === "LOAD") return load(action.project);
+  const { project } = state;
+  if (!project) return state;
+  const activeCut = activeCutOf(state);
 
   switch (action.type) {
-    case "LOAD": {
-      const { cuts, activeCutId } = action.project;
-      const activeCut = cuts.find((c) => c.id === activeCutId) ?? cuts[0];
-      return { project: action.project, activeCutId: activeCut.id, undoStack: [], redoStack: [] };
-    }
-
     case "SYNC": {
-      const before = state.project!.cuts.find((c) => c.id === state.activeCutId);
       const after = action.project.cuts.find((c) => c.id === state.activeCutId);
-      if (!after) return reducer(state, { type: "LOAD", project: action.project });
+      if (!after) return load(action.project);
       // The undo steps hold whole drafts, so on a changed draft they would undo the other tab's edits
       const undoable = (cut?: Cut) => JSON.stringify({ ...cut, ...notUndone({} as Cut) });
-      const sameDraft = undoable(before) === undoable(after);
-      return {
-        ...state,
-        project: action.project,
-        ...(sameDraft ? {} : { undoStack: [], redoStack: [] }),
-      };
+      const sameDraft = undoable(activeCut) === undoable(after);
+      return { ...state, project: action.project, ...(sameDraft ? {} : { undoStack: [], redoStack: [] }) };
     }
 
     case "UNLOAD":
-      return { project: null, activeCutId: null, undoStack: [], redoStack: [] };
+      return initialState;
 
     case "SET_ACTIVE_CUT":
-      return {
-        ...state,
-        activeCutId: action.cutId,
-        undoStack: [],
-        redoStack: [],
-        project: state.project
-          ? { ...state.project, activeCutId: action.cutId, updatedAt: now() }
-          : null,
-      };
+      return openCut(state, project.cuts, action.cutId);
 
-    case "UNDO": {
-      if (!state.undoStack.length || !state.project || !state.activeCutId) return state;
-      const prev = state.undoStack[state.undoStack.length - 1];
-      const curr = state.project.cuts.find((c) => c.id === state.activeCutId)!;
-      return {
-        ...state,
-        project: {
-          ...state.project,
-          cuts: state.project.cuts.map((c) => c === curr ? { ...prev, ...notUndone(curr) } : c),
-          updatedAt: now(),
-        },
-        undoStack: state.undoStack.slice(0, -1),
-        redoStack: [...state.redoStack, curr],
-      };
-    }
+    case "UNDO":
+      return takeStep(state, "undoStack", "redoStack");
 
-    case "REDO": {
-      if (!state.redoStack.length || !state.project || !state.activeCutId) return state;
-      const next = state.redoStack[state.redoStack.length - 1];
-      const curr = state.project.cuts.find((c) => c.id === state.activeCutId)!;
-      return {
-        ...state,
-        project: {
-          ...state.project,
-          cuts: state.project.cuts.map((c) => c === curr ? { ...next, ...notUndone(curr) } : c),
-          updatedAt: now(),
-        },
-        undoStack: [...state.undoStack, curr],
-        redoStack: state.redoStack.slice(0, -1),
-      };
-    }
+    case "REDO":
+      return takeStep(state, "redoStack", "undoStack");
 
     case "APPLY_CUTS":
       return withUndo(state, (c) => applyCuts(c, action.sceneUnits, action.unitIds, action.ops));
@@ -207,244 +163,139 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       return withUndo(state, (c) => setDirectionCharacters(c, action.stage, action.characters));
 
     case "ADD_CUT": {
-      const p = state.project!;
-      const source = p.cuts.find((c) => c.id === action.cloneFromId)
-        ?? { cutMap: {}, characterLinks: activeCutOf(state)?.characterLinks };
-      const newCut: Cut = { ...source, id: generateId(), name: action.name, createdAt: now() };
-      const newProject = {
-        ...p,
-        cuts: [...p.cuts, newCut],
-        activeCutId: newCut.id,
-        updatedAt: now(),
-      };
-      return { project: newProject, activeCutId: newCut.id, undoStack: [], redoStack: [] };
+      const source = project.cuts.find((c) => c.id === action.cloneFromId);
+      return addCut(state, action.name, source ?? { cutMap: {}, characterLinks: activeCut?.characterLinks });
     }
 
     case "ADD_IMPORTED_CUT": {
-      const p = state.project!;
-      const importedCut: Cut = {
-        id: generateId(),
-        name: action.name,
-        createdAt: now(),
-        cutMap: action.cutData.cutMap,
-        speechEdits: action.cutData.speechEdits ?? {},
-        characterLinks: activeCutOf(state)?.characterLinks,
-      };
-      const newProject = {
-        ...p,
-        cuts: [...p.cuts, importedCut],
-        activeCutId: importedCut.id,
-        updatedAt: now(),
-      };
-      return { project: newProject, activeCutId: importedCut.id, undoStack: [], redoStack: [] };
+      const { cutMap, speechEdits = {} } = action.cutData;
+      return addCut(state, action.name, { cutMap, speechEdits, characterLinks: activeCut?.characterLinks });
     }
 
-    case "RENAME_CUT": {
-      const p = state.project!;
-      return {
-        ...state,
-        project: {
-          ...p,
-          cuts: p.cuts.map((c) =>
-            c.id === action.cutId ? { ...c, name: action.name } : c
-          ),
-          updatedAt: now(),
-        },
-      };
-    }
+    case "RENAME_CUT":
+      return updateProject(state, {
+        cuts: project.cuts.map((c) => (c.id === action.cutId ? { ...c, name: action.name } : c)),
+      });
 
     case "DELETE_CUT": {
-      const p = state.project!;
-      if (p.cuts.length <= 1) return state; // can't delete the last cut
-      const remaining = p.cuts.filter((c) => c.id !== action.cutId);
-      const newActiveCutId =
-        state.activeCutId === action.cutId ? remaining[0].id : state.activeCutId;
-      return {
-        project: {
-          ...p,
-          cuts: remaining,
-          activeCutId: newActiveCutId,
-          updatedAt: now(),
-        },
-        activeCutId: newActiveCutId,
-        undoStack: [],
-        redoStack: [],
-      };
+      if (project.cuts.length <= 1) return state; // can't delete the last cut
+      const remaining = project.cuts.filter((c) => c.id !== action.cutId);
+      return openCut(state, remaining, state.activeCutId === action.cutId ? remaining[0].id : state.activeCutId);
     }
 
     case "ADD_ACTOR": {
-      const p = state.project!;
-      const [actor] = newActors(1, p.actors);
-      return {
-        ...state,
-        project: {
-          ...p,
-          actors: [...p.actors, { ...actor, name: action.name }],
-          updatedAt: now(),
-        },
-      };
+      const [actor] = newActors(1, project.actors);
+      return updateProject(state, { actors: [...project.actors, { ...actor, name: action.name }] });
     }
 
     case "UPDATE_ACTOR": {
-      const p = state.project!;
-      return {
-        ...state,
-        project: {
-          ...p,
-          actors: p.actors.map((a) =>
-            a.id === action.actorId
-              ? { ...a, name: action.name, color: action.color }
-              : a
-          ),
-          updatedAt: now(),
-        },
-      };
+      const { actorId, name, color } = action;
+      return updateProject(state, { actors: project.actors.map((a) => (a.id === actorId ? { ...a, name, color } : a)) });
     }
 
     case "DELETE_ACTOR": {
-      const p = state.project!;
-      const actors = p.actors.filter((a) => a.id !== action.actorId);
-      const project = { ...dropPartsOfGone({ ...p, actors }), updatedAt: now() };
-      return { ...state, project: checkAhead(project, activeCutOf(state)?.characterLinks) };
+      const actors = project.actors.filter((a) => a.id !== action.actorId);
+      return updateProject(state, checkAhead(dropPartsOfGone({ ...project, actors }), activeCut?.characterLinks));
     }
 
     case "ASSIGN_CHARACTER": {
-      const p = state.project!;
-      const filtered = p.assignments.filter(
-        (a) => a.characterId !== action.characterId
-      );
-      const newAssignments: ActorAssignment[] = action.actorId
-        ? [...filtered, { characterId: action.characterId, actorId: action.actorId }]
-        : filtered;
-      return { ...state, project: { ...setCast(p, newAssignments), updatedAt: now() } };
+      const { characterId, actorId } = action;
+      const others = project.assignments.filter((a) => a.characterId !== characterId);
+      return updateProject(state, setCast(project, actorId ? [...others, { characterId, actorId }] : others));
     }
 
     case "SET_PAUSE":
       return withUndo(state, (c) => {
-        const key = `after:${action.afterSceneId}`;
-        const before = c.pauses?.[key];
-        if (before?.name === action.name && before.minutes === action.minutes) return c;
-        return { ...c, pauses: { ...c.pauses, [key]: { name: action.name, minutes: action.minutes } } };
+        const { afterSceneId, name, minutes } = action;
+        const before = c.pauses?.[`after:${afterSceneId}`];
+        if (before?.name === name && before.minutes === minutes) return c;
+        return setOverride(c, "pauses", `after:${afterSceneId}`, { name, minutes });
       });
 
-    case "REMOVE_PAUSE": {
-      const pauseKey = `after:${action.afterSceneId}`;
-      const existing = state.project!.cuts.find((c) => c.id === state.activeCutId)?.pauses ?? {};
-      const { [pauseKey]: _removed, ...rest } = existing;
-      return withUndo(state, (c) => ({ ...c, pauses: rest }));
-    }
+    case "REMOVE_PAUSE":
+      return withUndo(state, (c) => setOverride(c, "pauses", `after:${action.afterSceneId}`, undefined));
 
     case "UPDATE_SETTINGS":
-      return {
-        ...state,
-        project: { ...withSettings(state.project!, action.name, action.settings), updatedAt: now() },
-      };
+      return updateProject(state, withSettings(project, action.name, action.settings));
 
     case "REASSIGN_SPEECH":
       return withUndo(state, (c) => reassignSpeech(c, action.sceneUnits, action.unitId, action.characterIds));
 
     case "SET_CHARACTER_ALIAS":
-      return withUndo(state, (c) => {
-        const { [action.characterId]: before, ...others } = c.characterAliases ?? {};
-        if (before === (action.alias ?? undefined)) return c;
-        return { ...c, characterAliases: action.alias ? { ...others, [action.characterId]: action.alias } : others };
-      });
+      // An empty name takes the alias away
+      return withUndo(state, (c) => setOverride(c, "characterAliases", action.characterId, action.alias || undefined));
 
     case "TOGGLE_CHARACTER_LINK": {
-      const p = state.project!;
       const isPairIn = (c?: Cut) => isLinked(c?.characterLinks, action.charIdA, action.charIdB);
-      const before = isPairIn(activeCutOf(state));
+      const before = isPairIn(activeCut);
       // In older projects the pairs of the cuts can differ, so only this pair changes in each
-      const cuts = p.cuts.map((c) => (isPairIn(c) === before
-        ? { ...c, characterLinks: toggleLink(c.characterLinks, action.charIdA, action.charIdB) }
-        : c));
-      const next = { ...state, project: { ...p, cuts, updatedAt: now() } };
-      return { ...next, project: checkAhead(next.project, activeCutOf(next)?.characterLinks) };
+      const next = updateProject(state, {
+        cuts: project.cuts.map((c) => (isPairIn(c) === before
+          ? { ...c, characterLinks: toggleLink(c.characterLinks, action.charIdA, action.charIdB) }
+          : c)),
+      });
+      return { ...next, project: checkAhead(next.project!, activeCutOf(next)?.characterLinks) };
     }
 
-    case "TOGGLE_MARK_FOR_REMOVAL": {
-      const existing = activeCutOf(state)?.markedForRemoval ?? [];
-      const isMarked = existing.includes(action.characterId);
-      const next = isMarked
-        ? existing.filter((id) => id !== action.characterId)
-        : [...existing, action.characterId];
-      return updateCut(state, (c) => ({ ...c, markedForRemoval: next.length > 0 ? next : undefined }));
-    }
+    case "TOGGLE_MARK_FOR_REMOVAL":
+      return updateCut(state, (c) => {
+        const before = c.markedForRemoval ?? [];
+        const after = before.includes(action.characterId)
+          ? before.filter((id) => id !== action.characterId)
+          : [...before, action.characterId];
+        return { ...c, markedForRemoval: after.length > 0 ? after : undefined };
+      });
 
     case "BULK_SET_CAST":
-      return {
-        ...state,
-        project: { ...setCast(state.project!, action.assignments, action.actors), updatedAt: now() },
-      };
+      return updateProject(state, setCast(project, action.assignments, action.actors));
 
     case "REPLACE_CAST":
-      return {
-        ...state,
-        project: { ...replaceCast(state.project!, action.assignments, action.actors, action.name), updatedAt: now() },
-      };
+      return updateProject(state, replaceCast(project, action.assignments, action.actors, action.name));
 
     case "ENSURE_CHOSEN_OPTION": {
-      const p = state.project!;
-      const chosen = chosenOption(p);
-      if (chosen && chosen.id === p.activeCastOptionId) return state;
-      const project = chosen ? markChosen(p, chosen.id) : addCastAsOption(p, action.newOptionId);
-      return { ...state, project: { ...project, updatedAt: now() } };
+      const chosen = chosenOption(project);
+      if (chosen && chosen.id === project.activeCastOptionId) return state;
+      return updateProject(state, chosen ? markChosen(project, chosen.id) : addCastAsOption(project, action.newOptionId));
     }
 
     case "SAVE_CAST_OPTION":
-      return { ...state, project: { ...dropPartsOfGone(addCastOption(state.project!, action.option)), updatedAt: now() } };
+      return updateProject(state, dropPartsOfGone(addCastOption(project, action.option)));
 
     case "APPLY_CAST_OPTION": {
-      const option = state.project!.castOptions?.find((o) => o.id === action.optionId);
+      const option = project.castOptions?.find((o) => o.id === action.optionId);
       if (!option) return state;
-      const cutLinks = activeCutOf(state)?.characterLinks ?? [];
-      const { characterLinks } = option;
-      const project = markChosen(state.project!, option.id);
-      return {
-        ...state,
-        project: {
-          ...project,
-          assignments: option.assignments,
-          cuts: characterLinks ? project.cuts.map((c) => ({ ...c, characterLinks })) : project.cuts,
-          castOptions: project.castOptions!.map((o) => {
-            // The cuts hold the chosen option's pairs now. Options that relied on the pairs they
-            // held before get their own copy.
-            if (o.id === option.id) return { ...o, characterLinks: undefined };
-            const reliedOnCut = characterLinks && !o.characterLinks && !sameLinks(characterLinks, cutLinks);
-            return reliedOnCut ? { ...o, characterLinks: cutLinks } : o;
-          }),
-          updatedAt: now(),
-        },
-      };
+      const cutLinks = activeCut?.characterLinks ?? [];
+      const { assignments, characterLinks } = option;
+      const marked = markChosen(project, option.id);
+      return updateProject(state, {
+        ...marked,
+        assignments,
+        cuts: characterLinks ? project.cuts.map((c) => ({ ...c, characterLinks })) : project.cuts,
+        castOptions: marked.castOptions!.map((o) => {
+          // The cuts hold the chosen option's pairs now. Options that relied on the pairs they
+          // held before get their own copy.
+          if (o.id === option.id) return { ...o, characterLinks: undefined };
+          const reliedOnCut = characterLinks && !o.characterLinks && !sameLinks(characterLinks, cutLinks);
+          return reliedOnCut ? { ...o, characterLinks: cutLinks } : o;
+        }),
+      });
     }
 
-    case "RENAME_CAST_OPTION": {
-      const p = state.project!;
-      const opts = (p.castOptions ?? []).map((o) =>
-        o.id === action.optionId ? { ...o, name: action.name } : o,
-      );
-      return { ...state, project: { ...p, castOptions: opts, updatedAt: now() } };
-    }
+    case "RENAME_CAST_OPTION":
+      return updateProject(state, {
+        castOptions: (project.castOptions ?? []).map((o) => (o.id === action.optionId ? { ...o, name: action.name } : o)),
+      });
 
     case "DELETE_CAST_OPTION": {
-      const p = state.project!;
-      const opts = (p.castOptions ?? []).filter((o) => o.id !== action.optionId);
-      const wasActive = p.activeCastOptionId === action.optionId;
-      return {
-        ...state,
-        project: {
-          ...p,
-          castOptions: opts,
-          ...(wasActive ? { activeCastOptionId: undefined } : {}),
-          updatedAt: now(),
-        },
-      };
+      const wasActive = project.activeCastOptionId === action.optionId;
+      return updateProject(state, {
+        castOptions: (project.castOptions ?? []).filter((o) => o.id !== action.optionId),
+        ...(wasActive ? { activeCastOptionId: undefined } : {}),
+      });
     }
 
-    case "UPDATE_CAST_OPTION": {
-      const project = updateCastOption(state.project!, action.optionId, action.changes, activeCutOf(state)?.characterLinks);
-      return { ...state, project: { ...project, updatedAt: now() } };
-    }
+    case "UPDATE_CAST_OPTION":
+      return updateProject(state, updateCastOption(project, action.optionId, action.changes, activeCut?.characterLinks));
 
     case "SPLIT_SPEECH":
       return withUndo(state, (c) => splitSpeech(c, action.speech, action.unitId, action.lineIndex, action.wordOffset));
@@ -461,35 +312,14 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     case "UPDATE_INSERTION":
       return withUndo(state, (c) => updateInsertion(c, action.insertionId, action.characterId, action.lines));
 
-    case "SET_STAGE_DURATION": {
-      return withUndo(state, (c) => c.stageDurations?.[action.stageId] === action.minutes ? c : {
-        ...c,
-        stageDurations: { ...(c.stageDurations ?? {}), [action.stageId]: action.minutes },
-      });
-    }
+    case "SET_STAGE_DURATION":
+      return withUndo(state, (c) => setOverride(c, "stageDurations", action.stageId, action.minutes));
 
-    case "CLEAR_STAGE_DURATION": {
-      return withUndo(state, (c) => {
-        if (c.stageDurations?.[action.stageId] === undefined) return c;
-        const newDurations = { ...(c.stageDurations ?? {}) };
-        delete newDurations[action.stageId];
-        return {
-          ...c,
-          stageDurations: Object.keys(newDurations).length > 0 ? newDurations : undefined,
-        };
-      });
-    }
+    case "CLEAR_STAGE_DURATION":
+      return withUndo(state, (c) => setOverride(c, "stageDurations", action.stageId, undefined));
 
-    case "SET_PART_INDENT_OVERRIDE": {
-      return withUndo(state, (c) => {
-        if (action.value === null) {
-          const ovr = { ...(c.partIndentOverrides ?? {}) };
-          delete ovr[action.lineId];
-          return { ...c, partIndentOverrides: Object.keys(ovr).length > 0 ? ovr : undefined };
-        }
-        return { ...c, partIndentOverrides: { ...(c.partIndentOverrides ?? {}), [action.lineId]: action.value } };
-      });
-    }
+    case "SET_PART_INDENT_OVERRIDE":
+      return withUndo(state, (c) => setOverride(c, "partIndentOverrides", action.lineId, action.value ?? undefined));
 
     case "INSERT_SD":
       return withUndo(state, (c) => insertItem(c, action.sceneUnits, { direction: action.sd }));
@@ -510,39 +340,13 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
       return withUndo(state, (c) => setLineSong(c, action.unitId, action.line, action.isSong));
 
     case "SET_ACT_DESCRIPTION": {
-      const p = state.project!;
-      const actDescriptions = { ...(p.actDescriptions ?? {}) };
-      if (action.description === null) {
-        delete actDescriptions[action.actId];
-      } else {
-        actDescriptions[action.actId] = action.description;
-      }
-      return {
-        ...state,
-        project: {
-          ...p,
-          actDescriptions: Object.keys(actDescriptions).length > 0 ? actDescriptions : undefined,
-          updatedAt: now(),
-        },
-      };
+      const { actId, description } = action;
+      return updateProject(state, { actDescriptions: patch(project.actDescriptions, { [actId]: description ?? undefined }) });
     }
 
     case "SET_SCENE_DESCRIPTION": {
-      const p = state.project!;
-      const sceneDescriptions = { ...(p.sceneDescriptions ?? {}) };
-      if (action.description === null) {
-        delete sceneDescriptions[action.sceneId];
-      } else {
-        sceneDescriptions[action.sceneId] = action.description;
-      }
-      return {
-        ...state,
-        project: {
-          ...p,
-          sceneDescriptions: Object.keys(sceneDescriptions).length > 0 ? sceneDescriptions : undefined,
-          updatedAt: now(),
-        },
-      };
+      const { sceneId, description } = action;
+      return updateProject(state, { sceneDescriptions: patch(project.sceneDescriptions, { [sceneId]: description ?? undefined }) });
     }
 
     case "ADD_SCENE_SPLIT": {
@@ -552,30 +356,41 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
 
     case "REMOVE_SCENE_SPLIT":
       return withUndo(state, (c) => removeSceneSplit(c, action.realSceneId, action.sceneUnits, action.splitId));
-
-    default:
-      return state;
   }
+}
+
+function load(project: Project): ProjectState {
+  const activeCut = project.cuts.find((c) => c.id === project.activeCutId) ?? project.cuts[0];
+  return { ...initialState, project, activeCutId: activeCut.id };
 }
 
 function activeCutOf(state: ProjectState): Cut | undefined {
   return state.project?.cuts.find((c) => c.id === state.activeCutId);
 }
 
+/** Change the project. `changes`: the fields that change, or all of them. */
+function updateProject(state: ProjectState, changes: Partial<Project>): ProjectState {
+  return { ...state, project: { ...state.project!, ...changes, updatedAt: now() } };
+}
+
+/** Open a draft. The undo steps belong to the one that was open, so they go. */
+function openCut(state: ProjectState, cuts: Cut[], cutId: string | null): ProjectState {
+  return { ...updateProject(state, { cuts, activeCutId: cutId }), activeCutId: cutId, undoStack: [], redoStack: [] };
+}
+
+/** Add a draft and open it. */
+function addCut(state: ProjectState, name: string, content: Omit<Cut, "id" | "name" | "createdAt">): ProjectState {
+  const cut = { ...content, id: generateId(), name, createdAt: now() };
+  return openCut(state, [...state.project!.cuts, cut], cut.id);
+}
+
 /** Change the active cut without an undo step: for `notUndone` only. */
 function updateCut(state: ProjectState, updater: (cut: Cut) => Cut): ProjectState {
   const before = activeCutOf(state);
-  if (!state.project || !before) return state;
+  if (!before) return state;
   const after = updater(before);
   if (after === before) return state;
-  return {
-    ...state,
-    project: {
-      ...state.project,
-      cuts: state.project.cuts.map((c) => (c === before ? after : c)),
-      updatedAt: now(),
-    },
-  };
+  return updateProject(state, { cuts: state.project!.cuts.map((c) => (c === before ? after : c)) });
 }
 
 /**
@@ -598,6 +413,19 @@ function withUndo(state: ProjectState, updater: (cut: Cut) => Cut): ProjectState
     ...next,
     undoStack: [...state.undoStack, activeCutOf(state)!].slice(-MAX_HISTORY),
     redoStack: [],
+  };
+}
+
+type Stack = "undoStack" | "redoStack";
+
+/** Undo or Redo: bring back the last draft of one stack, and keep the one there was on the other. */
+function takeStep(state: ProjectState, from: Stack, to: Stack): ProjectState {
+  const step = state[from].at(-1);
+  if (!step) return state;
+  return {
+    ...updateCut(state, (c) => ({ ...step, ...notUndone(c) })),
+    [from]: state[from].slice(0, -1),
+    [to]: [...state[to], activeCutOf(state)!],
   };
 }
 
