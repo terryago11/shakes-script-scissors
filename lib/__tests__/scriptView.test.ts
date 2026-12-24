@@ -109,7 +109,7 @@ function openExported(html: string, column: object, list: object = column): Expo
 /** What the script of the exported HTML fills in: the page after a click on one of its views, or the list of characters. */
 function exportedPage(source: Play, cut: Cut, mode: "clean" | "standard" | "diff" | "characters", cast: Partial<Project> = {}): string {
   const html = generateScriptHtml(source, cut, undefined, cast.actors, cast.assignments);
-  const script = { innerHTML: "", scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }) };
+  const script = { innerHTML: "", getBoundingClientRect: () => ({ top: 0 }), querySelectorAll: () => [] };
   const page = openExported(html, script);
   if (mode === "characters") page.clearFilter();
   else page.setMode(mode);
@@ -135,7 +135,7 @@ test("the original side of the exported comparison keeps the indents of the uncu
   const line = (shared.acts[0].scenes[0].units[1] as Speech).lines[0];
   Object.assign(line, { partIndent: true, partIndentChars: 19 });
   const cut = makeCut({ partIndentOverrides: { "s2-l1": false, "s2-l2": true } });
-  const indents = [...exportedPage(shared, cut, "diff").matchAll(/<div(?: style="padding-left:(\d+)ch")?><span class="line-num">/g)].map((m) => Number(m[1] ?? 0));
+  const indents = [...exportedPage(shared, cut, "diff").matchAll(/<div data-at="[\d.]+"(?: style="padding-left:(\d+)ch")?><span class="line-num">/g)].map((m) => Number(m[1] ?? 0));
   assert.deepEqual(indents, [0, 0, 0, 10, 19, 0], "s1 on both sides, then the two lines of s2 as they are now and as they were");
 });
 
@@ -206,36 +206,53 @@ test("the exported HTML names its three views as the app does", () => {
 });
 
 test("in the exported HTML, a part begins at its top, and nothing else moves what is being read", () => {
-  const scene = makePlay([[Array.from({ length: 20 }, (_, i) => makeSpeech(`s${i}`, i % 4 ? "A" : "B", "one"))]]);
-  // A page of blocks that are 100 high, seen through a window of 600 that begins 50 below the top of the screen
+  // Scene 1 has 20 speeches of two lines. In scene 2, the first speech and the middle of the last one are cut
+  const speeches = Array.from({ length: 20 }, (_, i) => makeSpeech(`s${i}`, i % 4 ? "A" : "B", "one|two"));
+  const last = makeSpeech("t2", "A", "a|b|c|d|e|f");
+  const scene = makePlay([[speeches, [makeSpeech("t0", "A", "one|two"), makeDirection("d", "entrance", ["B"]), makeSpeech("t1", "B", "one"), last]]]);
+  const cut = makeCut({ cutMap: { t0: "cut" }, lineCutMap: Object.fromEntries(last.lines.slice(1, 5).map((l) => [l.id, "cut"])) });
+  // A page where every heading, line and direction is 10 high, seen through a window of 600 that begins 50 below the top of the screen
   const column = {
     innerHTML: "", scrollTop: 0, clientHeight: 600,
-    getBoundingClientRect: () => ({ top: 50, bottom: 650 }),
-    querySelectorAll: () => [...column.innerHTML.matchAll(/data-unit="0\.(\d+)"/g)].map(([, unit], i) => {
-      const top = 50 + i * 100 - column.scrollTop;
-      return { dataset: { unit: `0.${unit}` }, getBoundingClientRect: () => ({ top, bottom: top + 100 }) };
+    getBoundingClientRect: () => ({ top: 50 }),
+    querySelectorAll: () => [...column.innerHTML.matchAll(/<div[^>]*data-at="([^"]+)"[^>]*>/g)].map(([tag, at], i) => {
+      const top = 50 + i * 10 - column.scrollTop;
+      return { dataset: { at, type: /data-type="(\w+)"/.exec(tag)?.[1] }, getBoundingClientRect: () => ({ top }) };
     }),
-    querySelector: (selector: string) => column.querySelectorAll().find((el) => selector === `[data-unit="${el.dataset.unit}"]`) ?? null,
   };
-  const page = openExported(generateScriptHtml(scene, makeCut({ cutMap: { s8: "cut" } })), column, { innerHTML: "" });
-  /** The first speech in sight, and how far it stands above the edge */
-  const atTop = () => {
-    const el = column.querySelectorAll().find((unit) => unit.getBoundingClientRect().bottom > 50)!;
-    return [el.dataset.unit, 50 - el.getBoundingClientRect().top];
+  const page = openExported(generateScriptHtml(scene, cut), column, { innerHTML: "" });
+  const placeOf = (at: string) => column.querySelectorAll().find((el) => el.dataset.at === at)!.getBoundingClientRect().top - 50;
+  const putAtTop = (at: string) => { column.scrollTop += placeOf(at); };
+  /** Do something, and say how far that moved a place on the screen */
+  const moved = (at: string, change: () => void) => {
+    const was = placeOf(at);
+    change();
+    return placeOf(at) - was;
   };
 
   page.setMode("standard");
-  column.scrollTop = 1230;
+  putAtTop("0.17.1");
   page.filterChar("B");
-  assert.deepEqual([column.scrollTop, atTop()], [0, ["0.0", 0]]);
-  column.scrollTop = 230;
-  assert.deepEqual(atTop(), ["0.8", 30]);
-  page.clearFilter();
-  assert.deepEqual([column.scrollTop, atTop()], [830, ["0.8", 30]]);
-  page.setMode("diff");
-  assert.deepEqual(atTop(), ["0.8", 30]);
-  page.setMode("clean");
-  assert.deepEqual([atTop(), column.querySelectorAll().length], [["0.7", 30], 19], "s8 is cut: s9 stays where it was");
+  assert.equal(column.scrollTop, 0);
+  assert.equal(moved("0", () => page.clearFilter()), 0);
+
+  page.filterChar("B");
+  putAtTop("0.12.1");
+  assert.equal(moved("0.12.1", () => page.clearFilter()), 0, "everyone again, from the middle of a part");
+  page.filterChar("B");
+  putAtTop("1");
+  assert.equal(moved("1", () => page.filterChar("B")), 0, "everyone again, with the same name");
+
+  for (const [from, to] of [["standard", "clean"], ["clean", "standard"], ["clean", "diff"], ["diff", "clean"], ["diff", "standard"], ["standard", "diff"]]) {
+    for (const at of ["0.7.1", "1", "1.3.5"]) {
+      page.setMode(from);
+      putAtTop(at);
+      assert.equal(moved(at, () => page.setMode(to)), 0, `${at} from ${from} to ${to}`);
+    }
+  }
+  page.setMode("standard");
+  putAtTop("1.3.2");
+  assert.equal(moved("1.3.5", () => page.setMode("clean")), 0, "the lines at the top are cut: the next one that is left stays");
 });
 
 test("saving and opening a project keeps everything in it", () => {

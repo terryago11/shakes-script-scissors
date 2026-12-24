@@ -10,7 +10,7 @@ Completed feature groups for shakes-script-scissors.
   - **Esc** closes Find first and leaves edit mode only when it is pressed again.
   - **Settings** does not accept a shortest rehearsal block that is longer than the longest, and shows the field to change.
   - **+ Insert** can add words before a full stop, a comma or a closing quote, after an opening quote, and beside a dash: "nine." becomes "nine sharp." Before, they could only go after the full stop.
-  - **Exported HTML**: a click on a character's name goes to the beginning of that part. Showing everyone again, or another view, keeps what you are reading where it is. Files exported before do not change: export them again.
+  - **Exported HTML**: a click on a character's name goes to the beginning of that part. Showing everyone again, or another view, keeps what you are reading where it is, and "Jump to scene" is there at once. Files exported before do not change: export them again.
   - The Dashboard counts the places where a scene can be divided, not the parts that would come out: "7 places to divide this scene" where it said "8 natural subdivisions detected".
   - The two ZIP buttons on the Cue Scripts page no longer move while a file is being made.
   - "1 line" instead of "1 lines", wherever something is counted.

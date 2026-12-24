@@ -339,6 +339,7 @@ ins,.added{text-decoration:none;color:#16a34a}
 var D=window.__SCRIPT__;
 var mode='clean';
 var filterChar=null;
+D.scenes.forEach(function(sc,i){sc.units.forEach(function(u,j){u.at=i+'.'+j;});});
 
 function esc(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -377,10 +378,10 @@ function render(){
       lastAct=sc.actId;
       h.push('<div class="act-header">'+esc(sc.actTitle)+'</div>');
     }
-    h.push('<div id="sc-'+sc.id.replace(/[^a-zA-Z0-9]/g,'_')+'" class="scene-header">'+esc(sc.sceneTitle)+'</div>');
+    h.push('<div id="sc-'+sc.id.replace(/[^a-zA-Z0-9]/g,'_')+'" class="scene-header" data-at="'+i+'">'+esc(sc.sceneTitle)+'</div>');
     for(var j=0;j<sc.units.length;j++){
       var r=renderUnit(sc.units[j]);
-      if(r)h.push('<div data-unit="'+i+'.'+j+'">'+r+'</div>');
+      if(r)h.push(r);
     }
     var pause=D.pauses['after:'+sc.id];
     if(pause)h.push(pauseHtml(pause));
@@ -388,23 +389,35 @@ function render(){
   col.innerHTML=h.join('');
 }
 
-// Draw the script anew and keep what is being read where it is on the screen
-function redraw(){
+// Where the scenes, lines and directions stand, in their order, by names that are the same in every view
+function places(){
   var col=document.getElementById('script-col');
   var top=col.getBoundingClientRect().top;
-  var seen=[];
-  if(col.scrollTop>0)col.querySelectorAll('[data-unit]').forEach(function(el){
-    var box=el.getBoundingClientRect();
-    if(box.bottom>top)seen.push({unit:el.dataset.unit,top:box.top});
+  var known=new Set();
+  var list=[];
+  col.querySelectorAll('[data-at]').forEach(function(el){
+    var name=el.dataset.at;
+    // Side by side has most lines twice: the left one counts
+    if(known.has(name))return;
+    known.add(name);
+    list.push({name:name,top:el.getBoundingClientRect().top-top,isDirection:el.dataset.type==='direction'});
   });
+  return list;
+}
+
+// Draw the script anew and keep what is being read where it is, as the app does (lib/ui/scriptPlace.ts)
+function redraw(){
+  var visible=places().filter(function(p){return p.top>=-1;});
   render();
-  for(var i=0;i<seen.length;i++){
-    var el=col.querySelector('[data-unit="'+seen[i].unit+'"]');
-    if(!el)continue;
-    // What was at the top may be gone, and the next thing that is left far down the page
-    col.scrollTop+=el.getBoundingClientRect().top-Math.min(seen[i].top,top+col.clientHeight/3);
-    return;
-  }
+  var after=new Map(places().map(function(p){return [p.name,p.top];}));
+  var first=visible[0];
+  var text=visible.filter(function(p){return !p.isDirection;});
+  var kept=first&&after.has(first.name)?first:text.find(function(p){return after.has(p.name);});
+  if(!kept)return;
+  var col=document.getElementById('script-col');
+  // What was at the top may be gone, and the next thing that is left far down the page
+  var top=kept===first||kept===text[0]?kept.top:Math.min(kept.top,col.clientHeight/3);
+  col.scrollTop+=after.get(kept.name)-top;
 }
 
 function showCharacter(id){
@@ -441,16 +454,16 @@ function renderNow(u){
 }
 
 function renderBefore(u){
-  if(u.type==='stage')return '<div class="stage-dir">['+esc(u.originalText)+']</div>';
-  return '<div class="speech">'+heading(esc(u.originalSpeaker),u.originalNote,u.originalIsContinuation)+u.lines.map(function(l){
-    return lineHtml(esc(l.original),l.originalNumber,l.originalIndent,'');
+  if(u.type==='stage')return '<div class="stage-dir" data-type="direction" data-at="'+u.at+'">['+esc(u.originalText)+']</div>';
+  return '<div class="speech">'+heading(esc(u.originalSpeaker),u.originalNote,u.originalIsContinuation)+u.lines.map(function(l,i){
+    return lineHtml(u.at+'.'+i,esc(l.original),l.originalNumber,l.originalIndent,'');
   }).join('')+'</div>';
 }
 
 function renderDirection(u){
   var marks=(u.isSong?'<span class="song">♪ </span>':'')+(u.isDance?'<span class="dance">⊛ </span>':'');
   var change=mode==='clean'?'':u.isInserted?'inserted':u.isEdited?'edited':'';
-  return '<div class="stage-dir'+(change?' stage-dir-edited':'')+(u.isCut?' cut':'')+'"'+(change?' data-change="'+change+'"':'')+'>'
+  return '<div data-type="direction" data-at="'+u.at+'" class="stage-dir'+(change?' stage-dir-edited':'')+(u.isCut?' cut':'')+'"'+(change?' data-change="'+change+'"':'')+'>'
     +marks+'['+esc(u.text)+']</div>';
 }
 
@@ -462,8 +475,8 @@ function heading(name,note,isContinuation){
   return '<div class="char-name">'+name+(note?' <span class="name-note">'+esc(note)+'</span>':'')+'</div>';
 }
 
-function lineHtml(html,num,indent,cls){
-  return '<div'+(cls?' class="'+cls+'"':'')+(indent?' style="padding-left:'+indent+'ch"':'')+'>'
+function lineHtml(at,html,num,indent,cls){
+  return '<div data-at="'+at+'"'+(cls?' class="'+cls+'"':'')+(indent?' style="padding-left:'+indent+'ch"':'')+'>'
     +'<span class="line-num">'+(num===null?'':num)+'</span>'+html+'</div>';
 }
 
@@ -471,10 +484,10 @@ function renderSpeech(u){
   var marked=mode==='standard'&&u.markedSpeaker;
   var song=u.hasSong&&!u.isCut?'<span class="song">♪ </span>':'';
   var name=heading(song+(marked||esc(u.speaker)),u.note,u.isContinuation&&!marked);
-  var lines=u.lines.map(function(l){
+  var lines=u.lines.map(function(l,i){
     var cls=l.isSong?'song':'';
-    if(mode!=='standard')return l.kept?lineHtml(esc(l.kept),l.keptNumber,l.indent,cls):'';
-    return lineHtml(l.marked,l.originalNumber,l.indent,u.isInserted?'added':cls);
+    if(mode!=='standard')return l.kept?lineHtml(u.at+'.'+i,esc(l.kept),l.keptNumber,l.indent,cls):'';
+    return lineHtml(u.at+'.'+i,l.marked,l.originalNumber,l.indent,u.isInserted?'added':cls);
   }).join('');
   return '<div class="speech">'+name+lines+'</div>';
 }
@@ -531,7 +544,7 @@ function populateJump(){
   }
   sel.addEventListener('change',function(){
     var el=document.getElementById('sc-'+sel.value.replace(/[^a-zA-Z0-9]/g,'_'));
-    if(el){el.scrollIntoView({behavior:'smooth',block:'start'});}
+    if(el)el.scrollIntoView();
     setTimeout(function(){sel.value='';},200);
   });
 }

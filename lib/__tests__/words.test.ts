@@ -96,6 +96,24 @@ test("words before a full stop stay there when the word is cut, comes back or be
   assert.equal(read(line, at, { change: "now", to: "," }), "So foul,. And fair");
 });
 
+test("words can still go before a mark that took the place of the printed one", () => {
+  const line = "So foul. And fair";
+  const now = { type: "now", at: ". And" };
+  /** Replace the full stop, then click behind "foul" */
+  const replaced = (mark: string, ...steps: Step[]) => {
+    const speech = makeSpeech("s", "A", line);
+    const cut = edit(speech, [{ cut: "." }, { type: mark, at: "." }]);
+    const typed = setWords(cut, "s", speech.lines[0], line.indexOf("."), "now");
+    return [cut, typed, ...(steps.length ? [restoreUnits(typed, [speech], ["s"])] : [])].map((c) => segmentsToText(segmentsOf(speech.lines[0], c)));
+  };
+  assert.deepEqual(replaced("!"), ["So foul! And fair", "So foul now! And fair"]);
+  assert.deepEqual(replaced("—"), ["So foul— And fair", "So foul now— And fair"]);
+  assert.deepEqual(replaced("!", "restore all").at(-1), "So foul now.! And fair");
+  assert.equal(read(line, { cut: "." }, { type: "—", at: "." }, "restore all"), "So foul.— And fair");
+  assert.equal(read("the wife’s day", { cut: "’s" }, { type: ",", at: "’s" }), "the wife, day");
+  assert.equal(read(line, now, { cut: "." }, { type: "!", at: "." }), "So foul now! And fair");
+});
+
 test("words in the place of cut words have the spaces of those", () => {
   assert.equal(read("To be, or not", { cut: "or" }, { type: "and", at: "or" }), "To be, and not");
   assert.equal(read("To be, or not", { cut: "or " }, { type: "and", at: "or" }), "To be, and not");

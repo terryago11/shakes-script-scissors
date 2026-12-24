@@ -123,7 +123,9 @@ export function endOfCut(ops: EditOp[], words: AddedWords[], at: number): number
 export function placeWords(text: string, ops: EditOp[], at: number, before: AddedWords | undefined, words: string): number {
   if (!FOLLOWS.test(words)) return at;
   const wordEnd = text.slice(0, Math.ceil(at)).split("").findLastIndex((char, i) => /\S/.test(char) && !isCutAt(ops, i)) + 1;
-  return Math.min(Math.max(wordEnd, Math.ceil(before?.offset ?? 0)), at);
+  const place = Math.min(Math.max(wordEnd, Math.ceil(before?.offset ?? 0)), at);
+  // In the place of a struck mark of that word, it stays there, so that words can still be added before it
+  return /\s/.test(text.slice(place, Math.ceil(at))) ? place : at;
 }
 
 /**
