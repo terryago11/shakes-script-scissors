@@ -8,14 +8,15 @@ import { charactersInText, stageTypeInText, type CharacterNames } from "@/lib/cu
 import { generateId, resolveCharacterName } from "@/lib/project/projectUtils";
 
 interface Props {
+  /** The unit it comes right after */
   afterUnitId: string;
   scene: Scene;
   castList: Character[];
   characterNames: CharacterNames;
   characterAliases?: Record<string, string>;
-  /** When set, pre-fills from this SD (edit mode) */
+  /** The direction to change. Leave out for a new one. */
   existing?: InsertedSD;
-  onConfirm: (sd: InsertedSD) => void;
+  onSave: (sd: InsertedSD) => void;
   onClose: () => void;
 }
 
@@ -28,7 +29,7 @@ const SD_TYPES: Array<{ value: InsertedSD["stageType"]; label: string }> = [
 
 const movesCharacters = (stageType: InsertedSD["stageType"]) => stageType === "entrance" || stageType === "exit";
 
-export default function InsertedSDModal({ afterUnitId, scene, castList, characterNames, characterAliases, existing, onConfirm, onClose }: Props) {
+export default function InsertedSDModal({ afterUnitId, scene, castList, characterNames, characterAliases, existing, onSave, onClose }: Props) {
   const [text, setText] = useState(existing?.text ?? "");
   // The type and the characters follow the text until the user chooses them
   const [chosenType, setChosenType] = useState(existing && (existing.stageType ?? "business"));
@@ -45,15 +46,14 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
-    const sd: InsertedSD = {
+    onSave({
       ...existing,
       id: existing?.id ?? generateId(),
-      afterUnitId: existing?.afterUnitId ?? afterUnitId,
+      afterUnitId,
       text: text.trim(),
       characters: showChars ? selectedChars : [],
       stageType,
-    };
-    onConfirm(sd);
+    });
     onClose();
   }
 

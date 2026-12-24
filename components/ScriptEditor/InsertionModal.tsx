@@ -3,36 +3,23 @@
 import { useState } from "react";
 import Dialog from "@/components/Dialog";
 import type { Character } from "@/types/play";
-import type { Insertion, InsertedLine } from "@/types/insertion";
+import type { Insertion } from "@/types/insertion";
 import { generateId, resolveCharacterName } from "@/lib/project/projectUtils";
 
 interface Props {
-  /** The unit after which this insertion will be placed (used when creating new) */
+  /** The unit it comes right after */
   afterUnitId: string;
   castList: Character[];
   characterAliases?: Record<string, string>;
-  /** When set, modal pre-fills from this insertion and saves via onSave with the same id */
-  existingInsertion?: Insertion;
+  /** The speech to change. Leave out for a new one. */
+  existing?: Insertion;
   onSave: (insertion: Insertion) => void;
-  onCancel: () => void;
+  onClose: () => void;
 }
 
-export default function InsertionModal({
-  afterUnitId,
-  castList,
-  characterAliases,
-  existingInsertion,
-  onSave,
-  onCancel,
-}: Props) {
-  const isEditing = existingInsertion !== undefined;
-
-  const [characterId, setCharacterId] = useState(
-    existingInsertion?.characterId ?? castList[0]?.id ?? ""
-  );
-  const [text, setText] = useState(
-    existingInsertion ? existingInsertion.lines.map((l) => l.text).join("\n") : ""
-  );
+export default function InsertionModal({ afterUnitId, castList, characterAliases, existing, onSave, onClose }: Props) {
+  const [characterId, setCharacterId] = useState(existing?.characterId ?? castList[0]?.id ?? "");
+  const [text, setText] = useState(existing?.lines.map((l) => l.text).join("\n") ?? "");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,42 +29,20 @@ export default function InsertionModal({
       .filter(Boolean);
     if (rawLines.length === 0 || !characterId) return;
 
-    if (isEditing) {
-      // Editing: preserve existing insertion id and afterUnitId
-      const lines: InsertedLine[] = rawLines.map((lineText, idx) => ({
-        id: `ins_${existingInsertion!.id}_${idx}`,
-        text: lineText,
-      }));
-      onSave({
-        id: existingInsertion!.id,
-        afterUnitId: existingInsertion!.afterUnitId,
-        characterId,
-        lines,
-      });
-    } else {
-      // Creating new
-      const insertionId = generateId();
-      const lines: InsertedLine[] = rawLines.map((lineText, idx) => ({
-        id: `ins_${insertionId}_${idx}`,
-        text: lineText,
-      }));
-      onSave({
-        id: insertionId,
-        afterUnitId,
-        characterId,
-        lines,
-      });
-    }
+    const id = existing?.id ?? generateId();
+    const lines = rawLines.map((line, i) => ({ id: `ins_${id}_${i}`, text: line }));
+    onSave({ id, afterUnitId, characterId, lines });
+    onClose();
   }
 
   return (
-    <Dialog label={isEditing ? "Edit Insertion" : "Insert Text"} onClose={onCancel} className="max-w-md border border-stone-200 dark:border-stone-700">
+    <Dialog label={existing ? "Edit Insertion" : "Insert Text"} onClose={onClose} className="max-w-md border border-stone-200 dark:border-stone-700">
       <div className="flex items-center justify-between px-5 py-4 border-b border-stone-200 dark:border-stone-700">
         <h2 className="font-semibold text-stone-700 dark:text-stone-200 text-sm">
-          {isEditing ? "Edit Insertion" : "Insert Text"}
+          {existing ? "Edit Insertion" : "Insert Text"}
         </h2>
         <button
-          onClick={onCancel}
+          onClick={onClose}
           className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-lg leading-none"
           aria-label="Close"
         >
@@ -122,7 +87,7 @@ export default function InsertionModal({
         <div className="flex items-center justify-end gap-2 pt-1">
           <button
             type="button"
-            onClick={onCancel}
+            onClick={onClose}
             className="text-sm px-4 py-2 rounded-lg border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
           >
             Cancel
@@ -132,7 +97,7 @@ export default function InsertionModal({
             disabled={!text.trim() || !characterId}
             className="text-sm px-4 py-2 rounded-lg bg-green-700 hover:bg-green-800 text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {isEditing ? "Save" : "Insert"}
+            {existing ? "Save" : "Insert"}
           </button>
         </div>
       </form>

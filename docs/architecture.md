@@ -36,7 +36,8 @@ components/
     SpeakerLabel.tsx        ← who speaks; the old names struck when the speech was given to others
     SpeakerChipEditor.tsx   ← Reassign: the box where speakers are chosen
     DeliveryNote.tsx, WordBox.tsx ← the note beside a name; the box to type added words in
-    StageDirectionBlock.tsx ← SD display; entrance/exit show character chips (add/remove)
+    StageDirectionBlock.tsx ← a direction as the scene view has it; `DirectionText` gives its colour and signs, `CharacterEditor` changes who comes on or leaves
+    InsertedSDBlock.tsx     ← a direction the director added
     DiffView.tsx            ← side-by-side diff: modified (left) vs original (right)
     OnStageSidebar.tsx      ← "On Stage" sidebar panel: characters on stage for the visible scene, actor dots
   LineCounts/
