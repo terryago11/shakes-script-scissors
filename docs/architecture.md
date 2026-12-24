@@ -51,11 +51,16 @@ components/
     SuggestPanel.tsx        ← suggested cast and its preview
     CharacterCard.tsx       ← actor dropdown with ⚠ conflicts; cut counts; alias editing; character link pills
   Dashboard/
-    SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
-    SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
+    SceneDashboard.tsx      ← works out counts, stage time and actor groups for the tabs; metric/tab state
+    dashboardUtils.ts       ← the size of a scene in lines, words or minutes; characters grouped by actor
+    SceneList.tsx           ← drag-reorder scene list
+    PauseRow.tsx            ← the pause after a scene or part, changed in place
+    SongDanceRow.tsx        ← a song or dance of a scene and the minutes added for it
+    SplitSuggestions.tsx    ← the places where a scene could be divided
     SplitDialog.tsx         ← asks after which line to divide a scene, and shows where the next part would begin
     NoteEditor.tsx          ← the note of an act or a scene, changed in place
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals
+    BarChart.tsx            ← the size of each part as bars
     PresenceChart.tsx       ← Tableau-style presence chart; a row for each character along the whole play, in playing order (`lib/cuts/presence.ts`) + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
     IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters, and the next two
@@ -205,9 +210,9 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 **Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; **+ Add pause** inserts named intermissions with durations. A scene can be divided into parts: `ADD_SCENE_SPLIT` and `REMOVE_SCENE_SPLIT` carry the expanded units of the scene (`sceneUnits`), and pauses at divisions get new keys when the divisions change.
 
-**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in `SceneDashboard.tsx` re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. CutEngine is the sole place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
+**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in the same file re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. `resolveScene` is the only place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
 
-**Tab 3 — Charts** (`PresenceChart.tsx` and the bars in `SceneDashboard.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
+**Tab 3 — Charts** (`BarChart.tsx` and `PresenceChart.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
 
 **Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours; a long scene with most of the cast is a block of its own).
 

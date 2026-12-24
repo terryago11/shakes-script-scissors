@@ -1,254 +1,115 @@
 "use client";
 
 import React, { useState } from "react";
-import type { Act, Character, Scene } from "@/types/play";
-import type { Actor, ActorAssignment } from "@/types/project";
-import { resolveCharacterName } from "@/lib/project/projectUtils";
-import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
+import type { LineCounts } from "@/types/cut";
+import type { Act, Scene } from "@/types/play";
+import type { Actor, Cut, Project } from "@/types/project";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
-import type { MissingDirections as Missing } from "@/lib/cuts/StageTimeEngine";
-import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import type { MissingDirections as Missing, StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { actorText } from "@/lib/ui/actorText";
+import type { Metric } from "@/lib/ui/MetricContext";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
-
-export interface CharSceneData {
-  linesOrig: number;
-  linesAfterCut: number;
-  wordsOrig: number;
-  wordsAfterCut: number;
-}
+import { formatMeasure, measureScene, toggled, UNCAST_COLOR, type ActorGroup } from "./dashboardUtils";
 
 interface Props {
-  effectiveSceneOrder: string[];
+  project: Project;
+  activeCut: Cut;
+  actorGroups: ActorGroup[];
+  nameOf: (charId: string) => string;
+  /** The rows: scenes in the order of this draft, each part of a divided one by itself */
+  columnEntries: EffectiveSceneEntry[];
   sceneById: Map<string, Scene>;
   sceneActMap: Map<string, Act>;
-  /** Full cast list from the play */
-  characters: Character[];
-  actors: Actor[];
-  assignments: ActorAssignment[];
-  /** Character × scene line/word data */
-  cellMatrix: Map<string, Map<string, CharSceneData>>;
-  /** Per-character stage-time data (for Time metric) */
-  stageTimeByChar: Record<string, CharacterStageTime>;
+  lineCounts: LineCounts;
+  stageTime: StageTimeResult;
   /** By real scene ID */
   missingDirections: Map<string, Missing>;
-  pauses?: Record<string, { name: string; minutes: number }>;
-  metric: "lines" | "words" | "time";
-  /** Scene IDs where all speeches are cut (dim these rows) */
-  cutSceneIds: Set<string>;
-  /** Cut-level character display-name aliases */
-  characterAliases?: Record<string, string>;
-  /** Which view to render — controlled by parent tab selection */
-  viewType: "table" | "chart";
-  /** Running time of each scene, for correct row totals in time metric */
-  sceneTimings?: Map<string, number>;
-  /** Scene-level line totals from CutEngine (de-duplicated; avoids multi-speaker inflation) */
-  sceneLineTotals?: Map<string, number>;
-  /** Scene-level word totals from CutEngine (de-duplicated; avoids multi-speaker inflation) */
-  sceneWordTotals?: Map<string, number>;
-  actDescriptions?: Record<string, string>;
-  sceneDescriptions?: Record<string, string>;
-  /** When provided, replaces effectiveSceneOrder for columns — expands subdivided scenes to A/B/C sub-columns */
-  columnEntries?: EffectiveSceneEntry[];
+  metric: Metric;
+}
+
+/** Scene ID → character ID → the lines, words or minutes that the cuts leave. A part of a scene has a row of its own. */
+function buildCharSceneMatrix(
+  columnEntries: EffectiveSceneEntry[], metric: Metric, lineCounts: LineCounts, stageTime: StageTimeResult,
+): Map<string, Map<string, number>> {
+  const matrix = new Map(columnEntries.map((entry) => [entry.id, new Map<string, number>()]));
+  if (metric === "time") {
+    for (const { characterId, scenes } of Object.values(stageTime.byCharacter)) {
+      for (const { sceneId, minutes } of scenes) matrix.get(sceneId)!.set(characterId, minutes);
+    }
+    return matrix;
+  }
+  for (const { id: sceneId, units } of columnEntries) {
+    const row = matrix.get(sceneId)!;
+    for (const speech of units.flatMap((unit) => lineCounts.byUnit[unit.id] ?? [])) {
+      for (const charId of speech.effectiveSpeakers) {
+        row.set(charId, (row.get(charId) ?? 0) + speech[metric].afterCut);
+      }
+    }
+  }
+  return matrix;
+}
+
+function numberStyle(actor: Actor | null): React.CSSProperties {
+  return { backgroundColor: `${actor?.color ?? UNCAST_COLOR}20`, ...actorText(actor?.color) };
 }
 
 export default function DashboardMatrix({
-  effectiveSceneOrder,
+  project,
+  activeCut,
+  actorGroups,
+  nameOf,
+  columnEntries,
   sceneById,
   sceneActMap,
-  characters,
-  actors,
-  assignments,
-  cellMatrix,
-  stageTimeByChar,
+  lineCounts,
+  stageTime,
   missingDirections,
-  pauses,
   metric,
-  cutSceneIds,
-  characterAliases,
-  viewType,
-  sceneTimings,
-  sceneLineTotals,
-  sceneWordTotals,
-  actDescriptions,
-  sceneDescriptions,
-  columnEntries,
 }: Props) {
   // Row filter: scenes that contain at least one of these characters
-  const [filterCharIds, setFilterCharIds] = useState<Set<string>>(new Set());
-  // Column filter: only show characters present in any of these scenes
-  const [filterSceneIds, setFilterSceneIds] = useState<Set<string>>(new Set());
+  const [filterCharIds, setFilterCharIds] = useState(new Set<string>());
+  // Column filter: only characters present in any of these scenes
+  const [filterSceneIds, setFilterSceneIds] = useState(new Set<string>());
   const [showHelp, setShowHelp] = useState(false);
 
-  // When columnEntries is provided (subdivisions exist), use virtual IDs as column/row keys
-  const columnIds: string[] = columnEntries ? columnEntries.map((e) => e.id) : effectiveSceneOrder;
-  const columnEntryMap = new Map(columnEntries?.map((e) => [e.id, e]) ?? []);
+  const matrix = buildCharSceneMatrix(columnEntries, metric, lineCounts, stageTime);
 
-  // Build lookup maps
-  const actorToChars = new Map<string, string[]>();
-  const charToActor = new Map<string, string>();
-  for (const a of assignments) {
-    charToActor.set(a.characterId, a.actorId);
-    if (!actorToChars.has(a.actorId)) actorToChars.set(a.actorId, []);
-    actorToChars.get(a.actorId)!.push(a.characterId);
+  function valueOf(charId: string, sceneId: string): number {
+    return matrix.get(sceneId)?.get(charId) ?? 0;
   }
 
-  const castCharIds = new Set(assignments.map((a) => a.characterId));
-
-  // Determine which characters appear in at least one scene, before or after the cut
-  const activeCharIds = new Set<string>();
-  for (const [charId, sceneMap] of cellMatrix) {
-    for (const data of sceneMap.values()) {
-      if (data.linesOrig > 0 || data.linesAfterCut > 0) {
-        activeCharIds.add(charId);
-        break;
-      }
-    }
-  }
-  for (const [charId, ct] of Object.entries(stageTimeByChar)) {
-    // Not a group that only stage directions name, such as "Attendants"
-    if ((ct.originalMinutes > 0 || ct.minutes > 0) && characters.some((c) => c.id === charId)) activeCharIds.add(charId);
+  function isUncertain(charId: string, { realSceneId }: EffectiveSceneEntry): boolean {
+    return metric === "time" && Object.values(missingDirections.get(realSceneId) ?? {}).flat().includes(charId);
   }
 
-  // Build column groups: cast characters grouped by actor, then uncast
-  const colGroups: Array<{ actor: Actor | null; charIds: string[] }> = [];
-  for (const actor of actors) {
-    const charIds = (actorToChars.get(actor.id) ?? []).filter((id) => activeCharIds.has(id));
-    if (charIds.length > 0) colGroups.push({ actor, charIds });
-  }
-  // Speakers the cast list leaves out come last, so that the columns add up to the total
-  const uncastCharIds = [...new Set([...characters.map((c) => c.id), ...activeCharIds])]
-    .filter((id) => activeCharIds.has(id) && !castCharIds.has(id));
-  if (uncastCharIds.length > 0) colGroups.push({ actor: null, charIds: uncastCharIds });
+  const isShown = (charId: string) =>
+    filterSceneIds.size === 0 || [...filterSceneIds].some((sceneId) => valueOf(charId, sceneId) > 0);
+  const shownGroups = actorGroups
+    .map((group) => ({ ...group, shownIds: group.charIds.filter(isShown) }))
+    .filter((group) => group.shownIds.length > 0);
+  const columns = shownGroups.flatMap(({ actor, shownIds }) =>
+    shownIds.map((charId, i) => ({ charId, actor, isGroupStart: i === 0 })));
 
-  const orderedCharIds = colGroups.flatMap((g) => g.charIds);
+  const rows = columnEntries.filter((entry) =>
+    filterCharIds.size === 0 || [...filterCharIds].some((charId) => valueOf(charId, entry.id) > 0));
+  const totalOfScene = (entry: EffectiveSceneEntry) => measureScene(entry.id, metric, lineCounts, stageTime).afterCut;
+  const grandTotal = rows.reduce((sum, entry) => sum + totalOfScene(entry), 0);
 
-  if (orderedCharIds.length === 0) {
-    return (
-      <p className="text-sm text-muted py-4">
-        No character data found for any scene in this draft.
-      </p>
-    );
+  function toggleCharacter(charId: string) {
+    setFilterCharIds((ids) => toggled(ids, charId));
   }
 
-  /** Some speeches in the source name no speaker */
-  function nameOf(charId: string): string {
-    return charId ? resolveCharacterName(charId, characterAliases, characters) : "Unattributed";
+  /** Adds the characters of an actor to the filter, or takes them out if it has them all */
+  function toggleActor(charIds: string[]) {
+    const hasAll = charIds.every((id) => filterCharIds.has(id));
+    const others = [...filterCharIds].filter((id) => !charIds.includes(id));
+    setFilterCharIds(new Set(hasAll ? others : [...filterCharIds, ...charIds]));
   }
 
-  function isUncertain(charId: string, sceneId: string): boolean {
-    const missing = missingDirections.get(columnEntryMap.get(sceneId)?.realSceneId ?? sceneId);
-    return metric === "time" && Object.values(missing ?? {}).flat().includes(charId);
-  }
-
-  function charHasPresence(charId: string, sceneId: string): boolean {
-    return getCellValue(charId, sceneId) > 0;
-  }
-
-  function getCellValue(charId: string, sceneId: string): number {
-    if (metric === "time") {
-      const entry = stageTimeByChar[charId];
-      return entry?.scenes.find((s) => s.sceneId === sceneId)?.minutes ?? 0;
-    }
-    const data = cellMatrix.get(charId)?.get(sceneId);
-    if (!data) return 0;
-    return metric === "words" ? data.wordsAfterCut : data.linesAfterCut;
-  }
-
-  function formatValue(val: number): string {
-    if (val <= 0) return "";
-    if (metric === "time") return formatMinutesSeconds(val);
-    return val.toLocaleString();
-  }
-
-  // Derived visible rows: scenes where any filterChar has presence
-  const visibleSceneIds = filterCharIds.size > 0
-    ? columnIds.filter((sceneId) =>
-        [...filterCharIds].some((cid) => charHasPresence(cid, sceneId))
-      )
-    : columnIds;
-
-  // Derived visible columns: characters present in any filtered scene (or all if no scene filter)
-  const visibleCharIds = filterSceneIds.size > 0
-    ? orderedCharIds.filter((cid) => [...filterSceneIds].some((sid) => charHasPresence(cid, sid)))
-    : orderedCharIds;
-
-  const visibleCharIdSet = new Set(visibleCharIds);
-
-  // Recompute group-start set for visible columns only
-  const visibleGroupStartSet = new Set<string>();
-  for (const group of colGroups) {
-    const firstVisible = group.charIds.find((id) => visibleCharIdSet.has(id));
-    if (firstVisible) visibleGroupStartSet.add(firstVisible);
-  }
-
-  /** Row total: use scene-level engine data to avoid double-counting multi-speaker speeches */
-  function getRowTotal(sceneId: string): number {
-    if (metric === "time" && sceneTimings) return sceneTimings.get(sceneId) ?? 0;
-    if (metric === "lines" && sceneLineTotals) return sceneLineTotals.get(sceneId) ?? 0;
-    if (metric === "words" && sceneWordTotals) return sceneWordTotals.get(sceneId) ?? 0;
-    return visibleCharIds.reduce((sum, charId) => sum + getCellValue(charId, sceneId), 0);
-  }
-
-  function getColTotal(charId: string): number {
-    return visibleSceneIds.reduce((sum, sceneId) => sum + getCellValue(charId, sceneId), 0);
-  }
-
-  const grandTotal = (() => {
-    if (metric === "time" && sceneTimings)
-      return visibleSceneIds.reduce((sum, sid) => sum + (sceneTimings.get(sid) ?? 0), 0);
-    if (metric === "lines" && sceneLineTotals)
-      return visibleSceneIds.reduce((sum, sid) => sum + (sceneLineTotals.get(sid) ?? 0), 0);
-    if (metric === "words" && sceneWordTotals)
-      return visibleSceneIds.reduce((sum, sid) => sum + (sceneWordTotals.get(sid) ?? 0), 0);
-    return visibleCharIds.reduce((sum, charId) => sum + getColTotal(charId), 0);
-  })();
-
-  // Chart data: per-character totals across all (unfiltered) columns, sorted descending
-  const charTotals = orderedCharIds
-    .map((charId) => ({
-      charId,
-      total: columnIds.reduce((sum, sid) => sum + getCellValue(charId, sid), 0),
-      actor: charToActor.get(charId)
-        ? actors.find((a) => a.id === charToActor.get(charId)) ?? null
-        : null,
-    }))
-    .filter((d) => d.total > 0)
-    .sort((a, b) => b.total - a.total);
-
-  const maxTotal = charTotals.length > 0 ? charTotals[0].total : 1;
-
-  // Handlers
-  function handleColClick(charId: string) {
-    setFilterCharIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(charId)) next.delete(charId);
-      else next.add(charId);
-      return next;
-    });
-  }
-
-  function handleActorHeaderClick(actorCharIds: string[]) {
-    setFilterCharIds((prev) => {
-      const allPresent = actorCharIds.every((id) => prev.has(id));
-      const next = new Set(prev);
-      if (allPresent) {
-        actorCharIds.forEach((id) => next.delete(id));
-      } else {
-        actorCharIds.forEach((id) => next.add(id));
-      }
-      return next;
-    });
-  }
-
-  function handleRowLabelClick(sceneId: string) {
-    setFilterSceneIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(sceneId)) next.delete(sceneId);
-      else next.add(sceneId);
-      return next;
-    });
+  /** The filter stays when another draft is chosen, which may divide its scenes differently */
+  function titleOf(sceneId: string): string {
+    return columnEntries.find((entry) => entry.id === sceneId)?.title ?? sceneById.get(sceneId)?.title ?? sceneId;
   }
 
   function clearFilters() {
@@ -258,51 +119,6 @@ export default function DashboardMatrix({
 
   const hasFilter = filterCharIds.size > 0 || filterSceneIds.size > 0;
 
-  // ── Chart view ──────────────────────────────────────────────────────────────
-  if (viewType === "chart") {
-    return (
-      <div className="max-w-2xl space-y-1.5">
-        {charTotals.map(({ charId, total, actor }) => {
-          const charDisplayName = nameOf(charId);
-          const barPct = (total / maxTotal) * 100;
-          return (
-            <div key={charId} className="flex items-center gap-3">
-              <div
-                className="text-actor text-xs font-medium text-right shrink-0 w-28 truncate"
-                style={actorText(actor?.color)}
-                title={charDisplayName}
-              >
-                {charDisplayName}
-              </div>
-              <div className="flex-1 h-5 bg-stone-100 dark:bg-stone-800 rounded overflow-hidden">
-                <div
-                  className="h-full rounded transition-all"
-                  style={{
-                    width: `${barPct}%`,
-                    backgroundColor: actor ? actor.color + "80" : "#a8a29e80",
-                  }}
-                />
-              </div>
-              <div
-                className="text-actor text-xs tabular-nums font-semibold shrink-0 w-14 text-right whitespace-nowrap"
-                style={actorText(actor?.color)}
-              >
-                {formatValue(total)}
-              </div>
-              <div className="text-xs text-muted shrink-0 w-24 truncate">
-                {actor ? actor.name : ""}
-              </div>
-            </div>
-          );
-        })}
-        {charTotals.length === 0 && (
-          <p className="text-sm text-muted py-4">No data to display.</p>
-        )}
-      </div>
-    );
-  }
-
-  // ── Table view ──────────────────────────────────────────────────────────────
   return (
     <div>
       {/* Toolbar: filter indicator + help */}
@@ -313,21 +129,13 @@ export default function DashboardMatrix({
               {filterCharIds.size > 0 && (
                 <span className="text-muted">
                   Scenes with{" "}
-                  <span className="font-medium">
-                    {[...filterCharIds]
-                      .map(nameOf)
-                      .join(", ")}
-                  </span>
+                  <span className="font-medium">{[...filterCharIds].map(nameOf).join(", ")}</span>
                 </span>
               )}
               {filterSceneIds.size > 0 && (
                 <span className="text-muted">
                   {filterCharIds.size > 0 ? " · " : ""}Characters in{" "}
-                  <span className="font-medium">
-                    {[...filterSceneIds]
-                      .map((sid) => columnEntryMap.get(sid)?.title ?? sceneById.get(sid)?.title ?? sid)
-                      .join(", ")}
-                  </span>
+                  <span className="font-medium">{[...filterSceneIds].map(titleOf).join(", ")}</span>
                 </span>
               )}
               <button
@@ -372,41 +180,37 @@ export default function DashboardMatrix({
             {/* Row 1: Actor group spanning headers */}
             <tr>
               <th className="sticky left-0 top-0 z-40 bg-white dark:bg-stone-950 min-w-44 border-b border-stone-200 dark:border-stone-700 py-1" />
-              {colGroups.map((group) => {
-                const visibleCols = group.charIds.filter((id) => visibleCharIdSet.has(id));
-                if (visibleCols.length === 0) return null;
-                return group.actor ? (
-                  <th
-                    key={group.actor.id}
-                    colSpan={visibleCols.length}
-                    className="text-actor sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left border-l border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50 select-none"
-                    style={actorText(group.actor.color)}
-                    onClick={() => handleActorHeaderClick(group.charIds)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleActorHeaderClick(group.charIds); } }}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`Filter to ${group.actor.name}'s scenes`}
-                    title={`Click to filter to ${group.actor.name}'s scenes`}
-                  >
-                    <div className="flex items-center justify-start gap-1">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: group.actor.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate max-w-24" title={group.actor.name}>{group.actor.name}</span>
-                    </div>
-                  </th>
-                ) : (
-                  <th
-                    key="uncast"
-                    colSpan={visibleCols.length}
-                    className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left text-muted border-l border-b border-stone-200 dark:border-stone-700"
-                  >
-                    Uncast
-                  </th>
-                );
-              })}
+              {shownGroups.map(({ actor, charIds, shownIds }) => actor ? (
+                <th
+                  key={actor.id}
+                  colSpan={shownIds.length}
+                  className="text-actor sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left border-l border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50 select-none"
+                  style={actorText(actor.color)}
+                  onClick={() => toggleActor(charIds)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleActor(charIds); } }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Filter to ${actor.name}'s scenes`}
+                  title={`Click to filter to ${actor.name}'s scenes`}
+                >
+                  <div className="flex items-center justify-start gap-1">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: actor.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate max-w-24" title={actor.name}>{actor.name}</span>
+                  </div>
+                </th>
+              ) : (
+                <th
+                  key="uncast"
+                  colSpan={shownIds.length}
+                  className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left text-muted border-l border-b border-stone-200 dark:border-stone-700"
+                >
+                  Uncast
+                </th>
+              ))}
               <th className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left text-muted border-l border-b border-stone-200 dark:border-stone-700">
                 Total
               </th>
@@ -417,12 +221,9 @@ export default function DashboardMatrix({
               <th className="sticky left-0 top-7 z-40 bg-white dark:bg-stone-950 py-1.5 text-left text-xs font-semibold text-muted uppercase tracking-wider pr-4 min-w-44">
                 Scene
               </th>
-              {visibleCharIds.map((charId) => {
-                const charDisplayName = nameOf(charId);
-                const actorId = charToActor.get(charId);
-                const actor = actorId ? actors.find((a) => a.id === actorId) : null;
+              {columns.map(({ charId, actor, isGroupStart }) => {
+                const name = nameOf(charId);
                 const isFiltered = filterCharIds.has(charId);
-                const isGroupStart = visibleGroupStartSet.has(charId);
                 return (
                   <th
                     key={charId}
@@ -434,15 +235,15 @@ export default function DashboardMatrix({
                         : "bg-white dark:bg-stone-950 hover:bg-stone-50 dark:hover:bg-stone-800/50"
                     }`}
                     style={actorText(actor?.color)}
-                    onClick={() => handleColClick(charId)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleColClick(charId); } }}
+                    onClick={() => toggleCharacter(charId)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCharacter(charId); } }}
                     tabIndex={0}
                     role="button"
-                    aria-label={`Filter to scenes with ${charDisplayName}`}
-                    title={`Click to filter to scenes with ${charDisplayName}`}
+                    aria-label={`Filter to scenes with ${name}`}
+                    title={`Click to filter to scenes with ${name}`}
                   >
                     <div className="flex flex-col items-center gap-0.5">
-                      <span className="truncate block max-w-24" title={charDisplayName}>{charDisplayName}</span>
+                      <span className="truncate block max-w-24" title={name}>{name}</span>
                       {isFiltered && (
                         <span className="text-amber-700 dark:text-amber-400 text-xs leading-none">▼</span>
                       )}
@@ -457,21 +258,18 @@ export default function DashboardMatrix({
           </thead>
 
           <tbody>
-            {visibleSceneIds.map((sceneId) => {
-              const entry = columnEntryMap.get(sceneId);
-              const realSceneId = entry?.realSceneId ?? sceneId;
-              const scene = sceneById.get(realSceneId);
-              const act = sceneActMap.get(realSceneId);
-              if (!scene || !act) return null;
-
-              const subLabel = entry?.label ?? "";
-              const isCut = cutSceneIds.has(sceneId);
-              const pause = pauses?.[`after:${entry?.pauseAfter ?? sceneId}`];
-              const rowTotal = getRowTotal(sceneId);
-              const isSceneFiltered = filterSceneIds.has(sceneId);
+            {rows.map((entry) => {
+              const { realSceneId, scene, label } = entry;
+              const act = sceneActMap.get(realSceneId)!;
+              const { lines } = lineCounts.byScene[entry.id];
+              const isCut = lines.original > 0 && lines.afterCut === 0;
+              const isFiltered = filterSceneIds.has(entry.id);
+              const note = project.sceneDescriptions?.[realSceneId] || project.actDescriptions?.[act.id];
+              const pause = activeCut.pauses?.[`after:${entry.pauseAfter}`];
+              const total = totalOfScene(entry);
 
               return (
-                <React.Fragment key={sceneId}>
+                <React.Fragment key={entry.id}>
                   <tr
                     className={`border-b border-stone-100 dark:border-stone-800 transition-colors ${
                       isCut ? "" : "hover:bg-stone-50/70 dark:hover:bg-stone-800/50"
@@ -480,11 +278,11 @@ export default function DashboardMatrix({
                     {/* Scene row label — clickable to filter columns */}
                     <td
                       className={`py-1.5 pr-4 sticky left-0 cursor-pointer select-none transition-colors ${
-                        isSceneFiltered
+                        isFiltered
                           ? "bg-amber-50 dark:bg-amber-950/50"
                           : "bg-white dark:bg-stone-950 hover:bg-stone-50 dark:hover:bg-stone-800"
                       }`}
-                      onClick={() => handleRowLabelClick(sceneId)}
+                      onClick={() => setFilterSceneIds((ids) => toggled(ids, entry.id))}
                       title="Click to filter columns to characters in this scene"
                     >
                       <div className="flex items-center gap-1.5 text-xs truncate max-w-40">
@@ -492,33 +290,25 @@ export default function DashboardMatrix({
                         <span className="text-stone-300 dark:text-stone-600 shrink-0">·</span>
                         <span
                           className={`font-medium ${
-                            isSceneFiltered
+                            isFiltered
                               ? "text-amber-700 dark:text-amber-300"
                               : isCut ? "text-muted" : "text-stone-700 dark:text-stone-200"
                           } ${isCut ? "line-through" : ""}`}
                         >
                           {scene.title}
                         </span>
-                        {subLabel && (
+                        {label && (
                           <span className="shrink-0 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/40 px-1 py-0.5 rounded leading-none">
-                            {subLabel}
+                            {label}
                           </span>
                         )}
                       </div>
-                      {(() => {
-                        const note = sceneDescriptions?.[realSceneId] || actDescriptions?.[act.id];
-                        return note ? (
-                          <div className="text-[10px] text-muted truncate max-w-40 italic mt-0.5">{note}</div>
-                        ) : null;
-                      })()}
+                      {note && <div className="text-[10px] text-muted truncate max-w-40 italic mt-0.5">{note}</div>}
                     </td>
-                    {visibleCharIds.map((charId) => {
-                      const actorId = charToActor.get(charId);
-                      const actor = actorId ? actors.find((a) => a.id === actorId) : null;
-                      const isGroupStart = visibleGroupStartSet.has(charId);
-                      const val = getCellValue(charId, sceneId);
-                      const present = val > 0;
-                      const display = formatValue(val);
+                    {columns.map(({ charId, actor, isGroupStart }) => {
+                      const value = valueOf(charId, entry.id);
+                      const isPresent = value > 0;
+                      const display = formatMeasure(value, metric);
 
                       return (
                         <td
@@ -527,20 +317,17 @@ export default function DashboardMatrix({
                             isGroupStart ? "border-l border-stone-100 dark:border-stone-800" : ""
                           }`}
                           title={
-                            present
-                              ? `${nameOf(charId)}: ${metric === "time" ? `${display} on stage` : countOf(val, metric === "words" ? "word" : "line")}${isUncertain(charId, sceneId) ? `, ${UNCERTAIN_TIME}` : ""}`
+                            isPresent
+                              ? `${nameOf(charId)}: ${metric === "time" ? `${display} on stage` : countOf(value, metric === "words" ? "word" : "line")}${isUncertain(charId, entry) ? `, ${UNCERTAIN_TIME}` : ""}`
                               : undefined
                           }
                         >
-                          {present ? (
+                          {isPresent ? (
                             <span
                               className="text-actor text-xs tabular-nums font-medium px-1.5 py-0.5 rounded whitespace-nowrap"
-                              style={{
-                                backgroundColor: actor ? actor.color + "20" : "#a8a29e20",
-                                ...actorText(actor?.color),
-                              }}
+                              style={numberStyle(actor)}
                             >
-                              {display}{isUncertain(charId, sceneId) && " ⚠"}
+                              {display}{isUncertain(charId, entry) && " ⚠"}
                             </span>
                           ) : (
                             <span className="text-stone-200 dark:text-stone-700 text-xs">·</span>
@@ -550,9 +337,9 @@ export default function DashboardMatrix({
                     })}
                     {/* Row total */}
                     <td className="py-1.5 px-2 text-center border-l border-stone-100 dark:border-stone-800">
-                      {rowTotal > 0 ? (
+                      {total > 0 ? (
                         <span className="text-xs tabular-nums font-semibold text-muted whitespace-nowrap">
-                          {formatValue(rowTotal)}
+                          {formatMeasure(total, metric)}
                         </span>
                       ) : (
                         <span className="text-stone-200 dark:text-stone-700 text-xs">·</span>
@@ -561,7 +348,7 @@ export default function DashboardMatrix({
                   </tr>
                   {pause && (
                     <tr>
-                      <td colSpan={visibleCharIds.length + 2} className="py-1 px-3">
+                      <td colSpan={columns.length + 2} className="py-1 px-3">
                         <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded px-3 py-1">
                           <span>⏸</span>
                           <span className="font-medium">{pause.name}</span>
@@ -581,11 +368,8 @@ export default function DashboardMatrix({
               <td className="py-1.5 pr-4 sticky left-0 bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-muted uppercase tracking-wider">
                 Total
               </td>
-              {visibleCharIds.map((charId) => {
-                const actorId = charToActor.get(charId);
-                const actor = actorId ? actors.find((a) => a.id === actorId) : null;
-                const isGroupStart = visibleGroupStartSet.has(charId);
-                const total = getColTotal(charId);
+              {columns.map(({ charId, actor, isGroupStart }) => {
+                const total = rows.reduce((sum, entry) => sum + valueOf(charId, entry.id), 0);
 
                 return (
                   <td
@@ -597,12 +381,9 @@ export default function DashboardMatrix({
                     {total > 0 ? (
                       <span
                         className="text-actor text-xs tabular-nums font-semibold px-1.5 py-0.5 rounded whitespace-nowrap"
-                        style={{
-                          backgroundColor: actor ? actor.color + "20" : "#a8a29e20",
-                          ...actorText(actor?.color),
-                        }}
+                        style={numberStyle(actor)}
                       >
-                        {formatValue(total)}
+                        {formatMeasure(total, metric)}
                       </span>
                     ) : (
                       <span className="text-stone-300 dark:text-stone-600 text-xs">—</span>
@@ -613,7 +394,7 @@ export default function DashboardMatrix({
               {/* Grand total */}
               <td className="py-1.5 px-2 text-center border-l border-stone-200 dark:border-stone-700">
                 <span className="text-xs tabular-nums font-bold text-stone-600 dark:text-stone-300 whitespace-nowrap">
-                  {formatValue(grandTotal)}
+                  {grandTotal > 0 && formatMeasure(grandTotal, metric)}
                 </span>
               </td>
             </tr>

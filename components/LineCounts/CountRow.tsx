@@ -11,7 +11,7 @@ export interface CountRowData {
   /** Only for an actor: their colour, and the names of the characters they play */
   actor?: { color: string; characters: string };
   /** Says nothing in the script, so filtering it by them would leave it empty */
-  isSilent?: boolean;
+  isSilent: boolean;
 }
 
 interface Props {
