@@ -4,7 +4,6 @@ import { splitAtMatches } from "@/lib/cuts/scriptIndex";
 
 interface Props {
   cueScript: CueScript;
-  characterNames?: string[];
   find: Find;
 }
 
@@ -32,8 +31,8 @@ function FoundText({ id, text, find }: { id: string; text: string; find: Find })
   );
 }
 
-export default function CueScriptDocument({ cueScript, characterNames = [], find }: Props) {
-  const { actorName, playTitle, cutName, entries } = cueScript;
+export default function CueScriptDocument({ cueScript, find }: Props) {
+  const { actorName, playTitle, cutName, characterNames, entries } = cueScript;
 
   const charList = characterNames.join(", ");
   const charDisplay = charList.length > 60 ? charList.slice(0, 58) + "…" : charList;

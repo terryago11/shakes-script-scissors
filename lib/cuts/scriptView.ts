@@ -79,17 +79,17 @@ export interface ScriptDivider {
 
 export type ScriptItem = ScriptSpeech | ScriptDirection | ScriptDivider;
 
-/** Whether any of these characters speaks the speech, or is named in the direction, in this cut. */
-export function involves(item: ScriptItem, characterIds: Set<string>): boolean {
-  if (item.type === "divider") return false;
-  const present = item.type === "speech" ? item.resolved.speakers : item.resolved.characters;
-  return present.some((id) => characterIds.has(id));
-}
-
-/** Whose speeches the script shows here. Cut ones are struck through, or left out in the clean view. */
-export function speakersShown(items: ScriptItem[], isClean: boolean): Set<string> {
-  return new Set(items.flatMap((item) =>
-    item.type === "speech" && !(isClean && item.resolved.status === "cut") ? item.resolved.speakers : []));
+/**
+ * Whether a script that shows only these characters has the item. It shows their whole part, also what they
+ * have in the play and lost in this cut: speeches cut or given to others, and directions they were taken out of.
+ * The clean view has only what is left.
+ */
+export function involves(item: ScriptItem, characterIds: Set<string>, isClean = false): boolean {
+  if (item.type === "divider" || (isClean && item.resolved.status === "cut")) return false;
+  const [now, inPlay] = item.type === "speech"
+    ? [item.resolved.speakers, item.resolved.originalSpeakers]
+    : [item.resolved.characters, item.resolved.unit.characters];
+  return now.some((id) => characterIds.has(id)) || (!isClean && inPlay.some((id) => characterIds.has(id)));
 }
 
 /** Indent used when the director marks a line as shared but the text gives no width. */

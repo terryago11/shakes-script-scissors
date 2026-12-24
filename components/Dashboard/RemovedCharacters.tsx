@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DirectionMention } from "@/lib/cuts/characterActivity";
+import type { DirectionPlace } from "@/lib/cuts/characterPart";
 import { countOf } from "@/lib/ui/textUtils";
 import Fold, { ALL_FINE, NothingFound } from "./Fold";
 
@@ -12,7 +12,8 @@ export interface RemovedCharacter {
   isFullyCut: boolean;
   /** What is left of them in the draft */
   speeches: number;
-  directions: DirectionMention[];
+  /** For someone fully cut, also the directions that only name them in their words */
+  directions: DirectionPlace[];
 }
 
 const AMBER = "text-amber-700 dark:text-amber-400";
@@ -28,11 +29,12 @@ function Remaining({ count, one, many }: { count: number; one: string; many?: st
   );
 }
 
-function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
+function CharacterCard({ character, isOpen, onToggle, onUnmark, onRemove, ref }: {
   character: RemovedCharacter;
   isOpen: boolean;
   onToggle: () => void;
   onUnmark?: () => void;
+  onRemove?: () => void;
   ref?: React.Ref<HTMLDivElement>;
 }) {
   const { name, isMarked, isFullyCut, speeches, directions } = character;
@@ -58,6 +60,11 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
           <span className={`text-[10px] px-1.5 py-0.5 rounded font-normal shrink-0 ${isFullyCut ? `bg-green-100 dark:bg-green-900/40 ${GREEN}` : `bg-amber-100 dark:bg-amber-900/40 ${AMBER}`}`}>
             {isFullyCut ? "⚑ Marked · ✓ Fully cut" : "⚑ Marked"}
           </span>
+          {onRemove && !isFullyCut && (
+            <button onClick={onRemove} className="text-red-700 dark:text-red-400 hover:underline text-[10px] shrink-0 ml-1" title="Take them out of the script in one step">
+              Remove…
+            </button>
+          )}
           {onUnmark && (
             <button onClick={onUnmark} className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-[10px] shrink-0 ml-1" title="Unmark for removal">
               × Unmark
@@ -105,12 +112,13 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
 }
 
 /** Characters marked for removal or fully cut, and what is still left of them. */
-export default function RemovedCharacters({ characters, openCharacter, onToggleMarked }: {
+export default function RemovedCharacters({ characters, openCharacter, onToggleMarked, onRemove }: {
   /** The marked ones first */
   characters: RemovedCharacter[];
   /** Shown open when the page is reached by a link about this character */
   openCharacter?: string;
   onToggleMarked?: (characterId: string) => void;
+  onRemove?: (characterId: string) => void;
 }) {
   const [openIds, setOpenIds] = useState(new Set(openCharacter === undefined ? [] : [openCharacter]));
   const openedCard = useRef<HTMLDivElement>(null);
@@ -137,7 +145,7 @@ export default function RemovedCharacters({ characters, openCharacter, onToggleM
       ) : (
         <div className="space-y-2">
           <p className="text-xs text-muted mb-3">
-            Characters marked for removal or fully cut. Check for remaining SD mentions that may need attention.
+            Characters marked for removal or fully cut, and the stage directions that still list them or have their name in the text.
           </p>
           {characters.map((character) => (
             <CharacterCard
@@ -147,6 +155,7 @@ export default function RemovedCharacters({ characters, openCharacter, onToggleM
               isOpen={openIds.has(character.id)}
               onToggle={() => toggle(character.id)}
               onUnmark={onToggleMarked && (() => onToggleMarked(character.id))}
+              onRemove={onRemove && (() => onRemove(character.id))}
             />
           ))}
         </div>

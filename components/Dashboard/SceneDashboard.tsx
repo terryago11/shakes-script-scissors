@@ -158,7 +158,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const searchParams = useSearchParams();
   const initialTab = (searchParams.get("tab") as Tab | null) ?? "scenes";
   const [tab, setTab] = useState<Tab>(initialTab);
-  // The character whose card on the Casting page brought people here, until they look at another tab
+  // The character whose link on the Casting page brought people here, until they look at another tab
   const [openCharacter, setOpenCharacter] = useState(searchParams.get("character") ?? undefined);
   const [chartMode, setChartMode] = useState<"bar" | "presence">("bar");
 
@@ -200,9 +200,9 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     lineCounts.byUnit, sceneEntries, stageTime, missingDirections, project.actors, project.assignments, needed
   );
 
-  const actorGroups = groupByActor(
-    activeCharacters(sceneEntries, lineCounts, stageTime, play.castList), play.castList, project.actors, project.assignments
-  );
+  const gone = fullyCutCharacters(play, activeCut);
+  const present = [...activeCharacters(sceneEntries, lineCounts, stageTime, play.castList)].filter((id) => !gone.has(id));
+  const actorGroups = groupByActor(new Set(present), play.castList, project.actors, project.assignments);
   // Some speeches in the source name no speaker
   const nameOf = (charId: string) =>
     charId ? resolveCharacterName(charId, activeCut.characterAliases, play.castList) : "Unattributed";
@@ -232,7 +232,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         <div className="shrink-0">
           <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100 mb-1">Production Dashboard</h1>
           <p className="text-muted text-sm">
-            {play.acts.filter((act) => !act.divType).length} acts · {effectiveSceneOrder.length} scenes · {play.castList.length} characters · {countOf(project.actors.length, "actor")}
+            {play.acts.filter((act) => !act.divType).length} acts · {effectiveSceneOrder.length} scenes · {countOf(play.castList.filter((c) => !gone.has(c.id)).length, "character")} · {countOf(project.actors.length, "actor")}
           </p>
         </div>
 
@@ -343,7 +343,6 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           actorGroups={actorGroups}
           nameOf={nameOf}
           sceneEntries={sceneEntries}
-          sceneById={sceneById}
           sceneActMap={sceneActMap}
           lineCounts={lineCounts}
           stageTime={stageTime}
@@ -430,7 +429,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           activeCut={activeCut}
           stageTime={stageTime}
           missingDirections={missingDirections}
-          fullyCut={fullyCutCharacters(play, activeCut, lineCounts.byCharacter)}
+          gone={gone}
           characterAliases={activeCut.characterAliases}
           openCharacter={openCharacter}
           onToggleMarkedForRemoval={(characterId) =>

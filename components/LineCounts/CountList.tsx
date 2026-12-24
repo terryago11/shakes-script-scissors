@@ -13,7 +13,7 @@ interface Props {
   onFilter: (id: string | null) => void;
 }
 
-/** The actors or the characters. A click filters the script by one who speaks, a second click shows everything again. */
+/** The actors or the characters. A click filters the script by one, a second click shows everything again. */
 export default function CountList({ type, title, rows, isTime, format, filter, onFilter }: Props) {
   if (rows.length === 0) return null;
   const isFiltering = filter?.type === type;
@@ -40,7 +40,7 @@ export default function CountList({ type, title, rows, isTime, format, filter, o
               format={format}
               longest={longest}
               isFiltered={isFiltered}
-              onClick={row.isSilent && !isFiltered ? undefined : () => onFilter(isFiltered ? null : row.id)}
+              onClick={() => onFilter(isFiltered ? null : row.id)}
             />
           );
         })}

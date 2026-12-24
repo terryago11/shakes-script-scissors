@@ -144,11 +144,14 @@ test("a change in the second half of a split speech is listed at that half", () 
   assert.deepEqual(buildEditIndex(viewOf(cut), cut, "cut"), ["a:s2"]);
 });
 
-test("a filter follows a speech to its new speaker", () => {
-  const cut = makeCut({ speechReassignments: { b: ["ann"] } });
-  const spoken = (id: string) => viewOf(cut).filter((i) => i.type === "speech" && involves(i, new Set([id]))).map((i) => i.id);
-  assert.deepEqual(spoken("ann"), ["a", "b", "c"]);
-  assert.deepEqual(spoken("ben"), []);
+test("a filter shows a speech that was given away for both its speakers, and in the clean view for the new one", () => {
+  const cut = makeCut({ speechReassignments: { b: ["ann"] }, cutMap: { c: "cut" } });
+  const spoken = (id: string, isClean: boolean) =>
+    viewOf(cut).filter((i) => i.type === "speech" && involves(i, new Set([id]), isClean)).map((i) => i.id);
+  assert.deepEqual(spoken("ann", false), ["a", "b", "c"]);
+  assert.deepEqual(spoken("ben", false), ["b"]);
+  assert.deepEqual(spoken("ann", true), ["a", "b"]);
+  assert.deepEqual(spoken("ben", true), []);
 });
 
 test("reassigning a speech takes the part after an inline direction with it", () => {

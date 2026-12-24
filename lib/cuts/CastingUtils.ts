@@ -343,22 +343,25 @@ export const hasLines = (lines: { original: number; afterCut: number }) => lines
 
 /** Who needs an actor in this cut: everyone with something to say, unless they are fully cut or marked for removal */
 export function charactersToCast(play: Play, cut: Cut, lines: Record<string, { original: number; afterCut: number }>): Set<string> {
-  const leftOut = new Set([...fullyCutCharacters(play, cut, lines), ...(cut.markedForRemoval ?? [])]);
+  const leftOut = new Set([...fullyCutCharacters(play, cut), ...(cut.markedForRemoval ?? [])]);
   return new Set(play.castList.filter((c) => hasLines(lines[c.id]) && !leftOut.has(c.id)).map((c) => c.id));
 }
 
 /**
- * Characters with nothing left to do in the cut: no words to say, their own or given to them,
- * and no entrance or exit. Every page and export that leaves characters out asks here.
+ * Characters who are no longer in the draft: the play has a speech, entrance or exit for them, and the cut has none
+ * left, not even one given to them. Every page and export that leaves characters out asks here.
  */
-export function fullyCutCharacters(play: Play, cut: Cut, linesLeft: Record<string, { afterCut: number }>): Set<string> {
-  const moved = new Set<string>();
+export function fullyCutCharacters(play: Play, cut: Cut): Set<string> {
+  const gone = new Set<string>();
+  const left = new Set<string>();
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
     for (const resolved of resolveScene(scene, cut, play.castList)) {
-      if (isResolvedSpeech(resolved) || resolved.status === "cut") continue;
-      const { stageType } = resolved.unit;
-      if (stageType === "entrance" || stageType === "exit") resolved.characters.forEach((id) => moved.add(id));
+      const isSpeech = isResolvedSpeech(resolved);
+      if (!isSpeech && resolved.unit.stageType !== "entrance" && resolved.unit.stageType !== "exit") continue;
+      if (!resolved.isInsertion) (isSpeech ? resolved.originalSpeakers : resolved.unit.characters).forEach((id) => gone.add(id));
+      if (resolved.status === "kept") (isSpeech ? resolved.speakers : resolved.characters).forEach((id) => left.add(id));
     }
   }
-  return new Set(Object.keys(linesLeft).filter((id) => !moved.has(id) && linesLeft[id].afterCut === 0));
+  left.forEach((id) => gone.delete(id));
+  return gone;
 }

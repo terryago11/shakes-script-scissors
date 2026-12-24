@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import type { LineCounts } from "@/types/cut";
-import type { Act, Scene } from "@/types/play";
+import type { Act } from "@/types/play";
 import type { Actor, Cut, Project } from "@/types/project";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import type { MissingDirections as Missing, StageTimeResult } from "@/lib/cuts/StageTimeEngine";
@@ -19,7 +19,6 @@ interface Props {
   nameOf: (charId: string) => string;
   /** The rows: scenes in the order of this draft, each part of a divided one by itself */
   sceneEntries: EffectiveSceneEntry[];
-  sceneById: Map<string, Scene>;
   sceneActMap: Map<string, Act>;
   lineCounts: LineCounts;
   stageTime: StageTimeResult;
@@ -60,7 +59,6 @@ export default function DashboardMatrix({
   actorGroups,
   nameOf,
   sceneEntries,
-  sceneById,
   sceneActMap,
   lineCounts,
   stageTime,
@@ -70,10 +68,12 @@ export default function DashboardMatrix({
   // Row filter: scenes that contain at least one of these characters
   const [filterCharIds, setFilterCharIds] = useState(new Set<string>());
   // Column filter: only characters present in any of these scenes
-  const [filterSceneIds, setFilterSceneIds] = useState(new Set<string>());
+  const [chosenSceneIds, setChosenSceneIds] = useState(new Set<string>());
   const [showHelp, setShowHelp] = useState(false);
 
   const matrix = buildCharSceneMatrix(sceneEntries, metric, lineCounts, stageTime);
+  // They stay chosen in another draft, which may divide its scenes differently and lack some of them
+  const filterSceneIds = new Set(sceneEntries.map((entry) => entry.id).filter((id) => chosenSceneIds.has(id)));
 
   function valueOf(charId: string, sceneId: string): number {
     return matrix.get(sceneId)?.get(charId) ?? 0;
@@ -107,14 +107,9 @@ export default function DashboardMatrix({
     setFilterCharIds(new Set(hasAll ? others : [...filterCharIds, ...charIds]));
   }
 
-  /** The filter stays when another draft is chosen, which may divide its scenes differently */
-  function titleOf(sceneId: string): string {
-    return sceneEntries.find((entry) => entry.id === sceneId)?.title ?? sceneById.get(sceneId)?.title ?? sceneId;
-  }
-
   function clearFilters() {
     setFilterCharIds(new Set());
-    setFilterSceneIds(new Set());
+    setChosenSceneIds(new Set());
   }
 
   const hasFilter = filterCharIds.size > 0 || filterSceneIds.size > 0;
@@ -135,7 +130,7 @@ export default function DashboardMatrix({
               {filterSceneIds.size > 0 && (
                 <span className="text-muted">
                   {filterCharIds.size > 0 ? " · " : ""}Characters in{" "}
-                  <span className="font-medium">{[...filterSceneIds].map(titleOf).join(", ")}</span>
+                  <span className="font-medium">{sceneEntries.filter((entry) => filterSceneIds.has(entry.id)).map((entry) => entry.title).join(", ")}</span>
                 </span>
               )}
               <button
@@ -282,14 +277,14 @@ export default function DashboardMatrix({
                           ? "bg-amber-50 dark:bg-amber-950/50"
                           : "bg-white dark:bg-stone-950 hover:bg-stone-50 dark:hover:bg-stone-800"
                       }`}
-                      onClick={() => setFilterSceneIds((ids) => toggled(ids, entry.id))}
+                      onClick={() => setChosenSceneIds((ids) => toggled(ids, entry.id))}
                       title="Click to filter columns to characters in this scene"
                     >
-                      <div className="flex items-center gap-1.5 text-xs truncate max-w-40">
+                      <div className="flex items-center gap-1.5 text-xs max-w-40">
                         <span className="text-muted shrink-0">{act.title}</span>
                         <span className="text-stone-300 dark:text-stone-600 shrink-0">·</span>
                         <span
-                          className={`font-medium ${
+                          className={`font-medium truncate ${
                             isFiltered
                               ? "text-amber-700 dark:text-amber-300"
                               : isCut ? "text-muted" : "text-stone-700 dark:text-stone-200"

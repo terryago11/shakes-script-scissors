@@ -3,7 +3,6 @@ import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
 import { renderCueScriptPdf } from "@/lib/export/cueScriptPdf";
 import { CastExportRequest, exportRoute } from "@/lib/export/exportRoute";
 import { actorFileNames, sanitizeName } from "@/lib/export/fileNames";
-import { resolveCharacterName } from "@/lib/project/projectUtils";
 
 export const POST = exportRoute(CastExportRequest, async ({ cut, actors, assignments }, play, missing) => {
   const zip = new JSZip();
@@ -11,11 +10,7 @@ export const POST = exportRoute(CastExportRequest, async ({ cut, actors, assignm
 
   // Generate PDFs sequentially (pdfkit is not concurrent-safe)
   for (const [i, actor] of actors.entries()) {
-    const cueScript = buildCueScript(play, cut, actor, assignments);
-    const characterNames = assignments
-      .filter((a) => a.actorId === actor.id)
-      .map((a) => resolveCharacterName(a.characterId, cut.characterAliases, play.castList));
-    zip.file(fileNames[i], await renderCueScriptPdf(cueScript, characterNames, missing));
+    zip.file(fileNames[i], await renderCueScriptPdf(buildCueScript(play, cut, actor, assignments), missing));
   }
 
   return {

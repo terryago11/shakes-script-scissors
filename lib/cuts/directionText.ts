@@ -31,6 +31,11 @@ export function characterNames(play: Play, aliases: Record<string, string> = {})
 export function charactersInText(text: string, names: CharacterNames, scene: Scene): string[] {
   if (/\b(but|except|remains?)\b/i.test(text)) return []; // "Exeunt all but Brutus"
   const speaking = new Set(scene.units.flatMap((unit) => (unit.type === "speech" ? [unit.characterId] : [])));
+  return namedInText(text, names, (id) => speaking.has(id));
+}
+
+/** The characters whose names stand in a text. `canMean`: which of those who share a name can be meant. */
+export function namedInText(text: string, names: CharacterNames, canMean: (id: string) => boolean): string[] {
   const words = wordsIn(text).map((word) => word.text);
   const found = new Set<string>();
   for (let start = 0; start < words.length; start++) {
@@ -38,7 +43,7 @@ export function charactersInText(text: string, names: CharacterNames, scene: Sce
     for (let end = words.length; end > start; end--) {
       const ids = [...(names.get(words.slice(start, end).join(" ")) ?? [])];
       if (ids.length === 0) continue;
-      const meant = ids.length === 1 ? ids : ids.filter((id) => speaking.has(id));
+      const meant = ids.length === 1 ? ids : ids.filter(canMean);
       if (meant.length === 1 && words[end] !== "s") found.add(meant[0]); // not "Siward's son"
       start = end - 1;
       break;

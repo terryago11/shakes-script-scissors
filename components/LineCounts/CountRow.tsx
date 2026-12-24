@@ -10,8 +10,8 @@ export interface CountRowData {
   counts: CountPair;
   /** Only for an actor: their colour, and the names of the characters they play */
   actor?: { color: string; characters: string };
-  /** The script shows no speech of theirs, so filtering it by them would leave it empty */
-  isSilent: boolean;
+  /** Nothing is left of this character in the draft */
+  isGone?: boolean;
 }
 
 interface Props {
@@ -20,7 +20,7 @@ interface Props {
   /** Only in Time: what a whole bar stands for. In Lines and Words it is the part itself, before the cuts. */
   longest?: number;
   isFiltered: boolean;
-  onClick?: () => void;
+  onClick: () => void;
 }
 
 /** An actor or a character: the name, the counts, and a bar. */
@@ -39,9 +39,7 @@ export default function CountRow({ row, format, longest, isFiltered, onClick }: 
 
   return (
     <div
-      className={`py-1 rounded px-1 -mx-1 transition-colors ${
-        onClick ? "cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800" : ""
-      } ${isFiltered ? "bg-amber-50 dark:bg-amber-950/50" : ""}`}
+      className={`py-1 rounded px-1 -mx-1 transition-colors cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800 ${isFiltered ? "bg-amber-50 dark:bg-amber-950/50" : ""}`}
       onClick={onClick}
     >
       {/* An actor's name stays on one line. A character's can take several, with the counts beside the first. */}
@@ -50,7 +48,7 @@ export default function CountRow({ row, format, longest, isFiltered, onClick }: 
         <span className={`min-w-0 ${actor ? "font-medium truncate" : "leading-snug"} ${
           isFiltered ? "font-medium text-amber-800 dark:text-amber-200" : "text-stone-700 dark:text-stone-200"
         }`}>
-          {name}
+          {row.isGone ? <s title="No longer in this draft">{name}</s> : name}
         </span>
         <span className="ml-auto shrink-0 text-muted tabular-nums">
           <CountChange {...counts} format={format} />

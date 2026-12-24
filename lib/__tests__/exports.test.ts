@@ -17,7 +17,7 @@ import { makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "
 const post = (body: unknown) => new Request("http://test/", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 const cast = (...names: string[]) => names.map((name, i) => ({ id: `a${i}`, name, color: "#3b82f6" }));
 const cueScript = (over: Partial<CueScript> = {}): CueScript =>
-  ({ actorId: "a", actorName: "Ann", playTitle: "Play", cutName: "Cut", entries: [], ...over });
+  ({ actorId: "a", actorName: "Ann", playTitle: "Play", cutName: "Cut", characterNames: [], entries: [], ...over });
 const inScene = { sceneId: "1.1", sceneTitle: "Scene 1", actTitle: "Act 1" };
 
 test("every actor gets a file of their own in a ZIP", () => {
@@ -52,7 +52,7 @@ test("a request that is not an export request is answered with 400", async () =>
 test("a PDF has a font for every letter, or says which it lacks", async () => {
   const render = async (text: string) => {
     const missing = new Set<string>();
-    const pdf = await renderCueScriptPdf(cueScript({ entries: [{ type: "lines", text, ...inScene }] }), [], missing);
+    const pdf = await renderCueScriptPdf(cueScript({ entries: [{ type: "lines", text, ...inScene }] }), missing);
     return { usesWiderFont: pdf.includes("DejaVuSans"), missing: [...missing].join("") };
   };
   assert.deepEqual(await render("José says café — “quoted”"), { usesWiderFont: false, missing: "" });
@@ -87,18 +87,20 @@ test("the casting sheet keeps a role whose lines are cut but who still comes and
   assert.deepEqual(listed({ s2: "cut", d1: "cut" }), ["Lead"]);
 });
 
-test("the Word file strikes a name only when the character is gone", async () => {
+test("the Word file strikes a name only when the character is gone, and a clean one leaves it out", async () => {
   const play = makePlay([[[
     makeSpeech("s1", "Lead", 5), makeDirection("d1", "entrance", ["Osric", "Lords"]), makeSpeech("s2", "Osric", 5), makeSpeech("s3", "Ghost", 5),
   ]]]);
-  const struck = async (cutMap: Cut["cutMap"]) => {
-    const zip = await JSZip.loadAsync(await renderScriptDocx(play, makeCut({ cutMap }), "clean"));
+  const characters = async (cutMap: Cut["cutMap"], viewMode: "standard" | "clean" = "standard") => {
+    const zip = await JSZip.loadAsync(await renderScriptDocx(play, makeCut({ cutMap }), viewMode));
     const xml = await zip.file("word/document.xml")!.async("string");
-    return [...xml.matchAll(/<w:r>(?:(?!<\/w:r>).)*?<w:strike\/>.*?<w:t[^>]*>(.*?)<\/w:t>/g)].map((m) => m[1]);
+    const list = xml.slice(xml.indexOf(">Characters<"), xml.indexOf("<w:pBdr>", xml.indexOf(">Characters<")));
+    return [...list.matchAll(/<w:r>((?:(?!<\/w:r>).)*?)<w:t[^>]*>(.*?)<\/w:t>/g)].map(([, look, name]) => (look.includes("<w:strike/>") ? `-${name}` : name));
   };
-  assert.deepEqual(await struck({}), []);
-  assert.deepEqual(await struck({ s2: "cut", s3: "cut" }), ["Ghost"]); // Osric still enters
-  assert.deepEqual(await struck({ s2: "cut", s3: "cut", d1: "cut" }), ["Osric", "Ghost"]); // Lords never spoke
+  assert.deepEqual(await characters({}), ["Lead", "Osric", "Lords", "Ghost"]);
+  assert.deepEqual(await characters({ s2: "cut", s3: "cut" }), ["Lead", "Osric", "Lords", "-Ghost"]); // Osric still enters
+  assert.deepEqual(await characters({ s2: "cut", s3: "cut", d1: "cut" }), ["Lead", "-Osric", "-Lords", "-Ghost"]);
+  assert.deepEqual(await characters({ s2: "cut", s3: "cut", d1: "cut" }, "clean"), ["Lead"]);
 });
 
 test("the casting sheet of a small company fits on a few pages", { skip: skipWithoutTexts }, async () => {

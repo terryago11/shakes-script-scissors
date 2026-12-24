@@ -26,9 +26,12 @@ interface Props {
   activeCut: Cut;
   lineCounts: LineCounts;
   sceneTimes: StageTimeResult["byScene"];
-  /** Whether the filtered characters say nothing in this scene */
-  isSilent: (sceneId: string) => boolean;
-  filteredCharacterIds: Set<string>;
+  /** Whether the filtered characters have a part in this scene */
+  isShown: (sceneId: string) => boolean;
+  /** The speeches and directions of the filter, or null to show all */
+  filteredIds: Set<string> | null;
+  /** Directions that still have the name of someone who is no longer in the draft */
+  toReword: Set<string>;
   focusedSceneId: string | null;
   /** Characters with a kept entrance somewhere in the play */
   charsWithEntrance: Set<string>;
@@ -40,12 +43,12 @@ interface Props {
 }
 
 export default function ActBlock({
-  act, scenes, isContinued, views, lineCounts, sceneTimes, isSilent, filteredCharacterIds, focusedSceneId, activeCut,
+  act, scenes, isContinued, views, lineCounts, sceneTimes, isShown, focusedSceneId, activeCut,
   collapsed, onToggleCollapsed, collapsedScenes, onToggleScene, ...sceneProps
 }: Props) {
   const { metric } = useMetric();
 
-  const displayScenes = scenes.filter(({ id }) => (focusedSceneId ? id === focusedSceneId : !isSilent(id)));
+  const displayScenes = scenes.filter(({ id }) => (focusedSceneId ? id === focusedSceneId : isShown(id)));
 
   // Hide act entirely if no scenes to show
   if (displayScenes.length === 0) return null;
@@ -87,7 +90,6 @@ export default function ActBlock({
                   scene={scene}
                   view={views.get(scene.id)!}
                   activeCut={activeCut}
-                  filteredCharacterIds={filteredCharacterIds}
                   sceneCounts={lineCounts.byScene[scene.id]}
                   sceneTime={sceneTimes[scene.id]}
                   collapsed={collapsedScenes.has(scene.id)}

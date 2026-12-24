@@ -3,7 +3,7 @@
 import { Fragment, memo, useMemo } from "react";
 import type { Act, Character, Play, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
-import { involves, ORIGINAL_TEXT, pairViews, type ScriptItem } from "@/lib/cuts/scriptView";
+import { ORIGINAL_TEXT, pairViews, type ScriptItem } from "@/lib/cuts/scriptView";
 import { ViewModeProvider } from "@/lib/ui/ViewModeContext";
 import SpeechBlock from "./SpeechBlock";
 import StageDirectionBlock from "./StageDirectionBlock";
@@ -23,7 +23,8 @@ interface Props {
   rightViews: Map<string, ScriptItem[]>;
   assignments: ActorAssignment[];
   actors: Actor[];
-  filteredCharacterIds?: Set<string>;
+  /** The speeches and directions of the filter, or null to show all */
+  filteredIds: Set<string> | null;
   focusedSceneId: string | null;
 }
 
@@ -74,7 +75,7 @@ function isCut(item: ScriptItem): boolean {
 
 /** `memo` helps only while every prop stays the same object: pass no function made in place. */
 export default memo(function DiffView({
-  play, orderedGroups, leftCut, rightCut, leftViews, rightViews, assignments, actors, filteredCharacterIds, focusedSceneId,
+  play, orderedGroups, leftCut, rightCut, leftViews, rightViews, assignments, actors, filteredIds, focusedSceneId,
 }: Props) {
   const right = rightCut ?? ORIGINAL_TEXT;
   const rowsByScene = useMemo(
@@ -87,7 +88,6 @@ export default memo(function DiffView({
     const actor = actors.find((ac) => ac.id === a.actorId);
     if (actor) charColor[a.characterId] = actor.color;
   }
-  const filter = filteredCharacterIds?.size ? filteredCharacterIds : null;
   const shared = { castList: play.castList, charColor };
 
   const sameCut = leftCut.id === right.id;
@@ -105,7 +105,7 @@ export default memo(function DiffView({
           .filter((s) => !focusedSceneId || s.id === focusedSceneId)
           .map((scene) => ({
             scene,
-            rows: rowsByScene.get(scene.id)!.filter((row) => !filter || [...row.left, ...row.right].some((item) => involves(item, filter))),
+            rows: rowsByScene.get(scene.id)!.filter((row) => !filteredIds || [...row.left, ...row.right].some((item) => filteredIds.has(item.id))),
           }))
           .filter(({ rows }) => rows.length > 0);
         if (scenes.length === 0) return null;

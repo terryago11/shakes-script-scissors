@@ -10,6 +10,7 @@ import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, type DoublingLimit } from "@/lib/cuts/CastingUtils";
+import { characterParts } from "@/lib/cuts/characterPart";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { chosenOption, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
@@ -17,8 +18,10 @@ import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
 import type { Actor, ActorAssignment } from "@/types/project";
 import { MissingDirectionsNotice } from "@/components/MissingDirections";
+import RemoveCharacterDialog from "@/components/RemoveCharacterDialog";
 import AuditionBar from "./AuditionBar";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
+import NotInDraft from "./NotInDraft";
 import SuggestPanel from "./SuggestPanel";
 
 interface Props {
@@ -45,6 +48,7 @@ export default function CastingManager({ playId }: Props) {
   const [showUnassignConfirm, setShowUnassignConfirm] = useState(false);
   const [localDesiredCount, setLocalDesiredCount] = useState<number | null>(null);
   const [suggestOpen, setSuggestOpen] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   // Auditions end when leaving the casting page
   const { leave: leaveAuditions } = audition;
@@ -123,38 +127,32 @@ export default function CastingManager({ playId }: Props) {
   const nameOf = (charId: string) => resolveCharacterName(charId, activeCut.characterAliases, play.castList);
   const sceneLabels = new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, sceneLabel(act, s)])));
 
-  const { lineCounts } = computeCuts(play, activeCut, assignments, actors);
   const stageTime = computeStageTime(play, activeCut, settings);
 
-  const speakingChars = play.castList.filter((c) => hasLines(lineCounts.byCharacter[c.id]));
-  const fullyCutCharIds = fullyCutCharacters(play, activeCut, lineCounts.byCharacter);
-  const markedSet = new Set(activeCut.markedForRemoval ?? []);
-  const effectivelyExcludedIds = new Set([...fullyCutCharIds, ...markedSet]);
-  const toCast = charactersToCast(play, activeCut, lineCounts.byCharacter);
-  const activeChars = speakingChars
-    .filter((c) => toCast.has(c.id))
-    .map((c) => ({ id: c.id, name: nameOf(c.id) }));
-
+  const fullyCutCharIds = fullyCutCharacters(play, activeCut);
+  const effectivelyExcludedIds = new Set([...fullyCutCharIds, ...activeCut.markedForRemoval ?? []]);
   // A removed character needs no actor, so whoever is down for the part has no clash with it
   const withoutExcluded = (list: ActorAssignment[]) => list.filter((a) => !effectivelyExcludedIds.has(a.characterId));
   const activeAssignments = withoutExcluded(assignments);
+  const { lineCounts } = computeCuts(play, activeCut, activeAssignments, actors);
+  const toCast = charactersToCast(play, activeCut, lineCounts.byCharacter);
+  const shownChars = play.castList.filter((c) => toCast.has(c.id));
+  const activeChars = shownChars.map((c) => ({ id: c.id, name: nameOf(c.id) }));
+  const absent = play.castList.filter((c) => effectivelyExcludedIds.has(c.id) && hasLines(lineCounts.byCharacter[c.id]));
+  const parts = absent.length > 0 ? characterParts(play, activeCut) : null;
+
   const charToActor: Record<string, string> = Object.fromEntries(activeAssignments.map((a) => [a.characterId, a.actorId]));
   const quickChangesOf = (list: ActorAssignment[]) => computeQuickChanges(play, activeCut, withoutExcluded(list), settings).warnings;
   const quickChanges = quickChangesOf(assignments);
 
-  // How many kept directions name each character, and in what order the actors first speak
-  const directionCounts = new Map<string, number>();
+  // In what order the actors first speak
   const actorsByFirstLine: string[] = [];
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
     for (const resolved of resolveScene(scene, activeCut, play.castList)) {
-      if (resolved.status === "cut") continue;
-      if (isResolvedSpeech(resolved)) {
-        for (const charId of resolved.speakers) {
-          const actorId = charToActor[charId];
-          if (actorId && !actorsByFirstLine.includes(actorId)) actorsByFirstLine.push(actorId);
-        }
-      } else {
-        for (const charId of resolved.characters) directionCounts.set(charId, (directionCounts.get(charId) ?? 0) + 1);
+      if (resolved.status === "cut" || !isResolvedSpeech(resolved)) continue;
+      for (const charId of resolved.speakers) {
+        const actorId = charToActor[charId];
+        if (actorId && !actorsByFirstLine.includes(actorId)) actorsByFirstLine.push(actorId);
       }
     }
   }
@@ -214,7 +212,7 @@ export default function CastingManager({ playId }: Props) {
 
   // Link violation: any "must double" linked character is assigned to a different actor
   const hasLinkViolationMap = new Map<string, boolean>();
-  for (const char of speakingChars) {
+  for (const char of shownChars) {
     const myActor = charToActor[char.id];
     const linkedIds = linkedCharIdsMap.get(char.id);
     if (!myActor || !linkedIds) continue;
@@ -227,7 +225,7 @@ export default function CastingManager({ playId }: Props) {
 
   // #17 Per-actor stats (from effective casting)
   const actorStatsMap = new Map<string, { lines: number; words: number; time: number }>();
-  const actorTime = computeActorTime(stageTime, assignments);
+  const actorTime = computeActorTime(stageTime, activeAssignments);
   for (const actor of actors) {
     actorStatsMap.set(actor.id, {
       lines: lineCounts.byActor[actor.id].afterCut,
@@ -477,7 +475,7 @@ export default function CastingManager({ playId }: Props) {
             {sortedActors.map((actor) => {
               const isEditing = editingActorId === actor.id;
               const isConfirmingDelete = confirmDeleteActorId === actor.id;
-              const assignedCharIds = assignments
+              const assignedCharIds = activeAssignments
                 .filter((a) => a.actorId === actor.id)
                 .map((a) => a.characterId);
               const assignedCount = assignedCharIds.length;
@@ -771,7 +769,7 @@ export default function CastingManager({ playId }: Props) {
           const quickChangeCharIds = new Set<string>(
             quickChanges.flatMap((w) => [w.exitCharacterId, w.enterCharacterId])
           );
-          return speakingChars.map((char) => (
+          return shownChars.map((char) => (
             <CharacterCard
               key={char.id}
               character={char}
@@ -780,11 +778,8 @@ export default function CastingManager({ playId }: Props) {
               onAssign={(actorId) => applyAssignCharacter(char.id, actorId)}
               conflictCount={conflictsPerChar.get(char.id) ?? 0}
               conflictingActorIds={getConflictingActorIds(char.id)}
-              isFullyCut={fullyCutCharIds.has(char.id)}
-              isMarkedForRemoval={markedSet.has(char.id)}
-              onToggleMarkedForRemoval={() =>
-                dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId: char.id })
-              }
+              onMarkForRemoval={() => dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId: char.id })}
+              onRemove={() => setRemovingId(char.id)}
               lineCounts={lineCounts.byCharacter[char.id]}
               wordCounts={lineCounts.words.byCharacter[char.id]}
               stageMinutes={stageTime.byCharacter[char.id]?.minutes}
@@ -792,18 +787,27 @@ export default function CastingManager({ playId }: Props) {
               onSetAlias={(alias) =>
                 dispatch({ type: "SET_CHARACTER_ALIAS", characterId: char.id, alias })
               }
-              linkedChars={[...linkedCharIdsMap.get(char.id) ?? []].map((id) => ({ id, name: nameOf(id) }))}
+              linkedChars={[...linkedCharIdsMap.get(char.id) ?? []].filter((id) => toCast.has(id)).map((id) => ({ id, name: nameOf(id) }))}
               allActiveChars={activeChars}
               onToggleLink={(otherId) => applyToggleLink(char.id, otherId)}
               compatibilityList={compatibilityMap.get(char.id)}
               hasLinkViolation={hasLinkViolationMap.get(char.id) ?? false}
-              sdRemnantCount={directionCounts.get(char.id)}
-              projectId={projectId}
               hasQuickChange={quickChangeCharIds.has(char.id)}
             />
           ));
         })()}
       </div>
+      <NotInDraft
+        characters={absent.map(({ id }) => ({ id, name: nameOf(id), part: parts!.get(id)!, isGone: fullyCutCharIds.has(id) }))}
+        nameOf={nameOf}
+        projectId={projectId}
+        onBringBack={(characterId) => dispatch({ type: "BRING_BACK_CHARACTER", play, characterId })}
+        onRemove={setRemovingId}
+        onUnmark={(characterId) => dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId })}
+      />
+      {removingId && (
+        <RemoveCharacterDialog play={play} activeCut={activeCut} characterId={removingId} onClose={() => setRemovingId(null)} />
+      )}
 
     </div>
     </div>

@@ -1,7 +1,8 @@
 import type { Play, StageDirection } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CueScript, CueEntry } from "@/types/cut";
-import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/projectUtils";
+import { fullyCutCharacters } from "./CastingUtils";
 import { wholeSpeechId } from "./expandUtils";
 import { StageTracker } from "./onStage";
 import { buildSceneView, type ScriptSpeech } from "./scriptView";
@@ -27,6 +28,7 @@ export function buildCueScript(
   const actorCharIds = new Set(
     assignments.filter((a) => a.actorId === actor.id).map((a) => a.characterId)
   );
+  const gone = fullyCutCharacters(play, cut);
   const isActors = (charIds: string[]) => charIds.some((id) => actorCharIds.has(id));
 
   const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, { act, scene }])));
@@ -109,6 +111,7 @@ export function buildCueScript(
     actorName: actor.name,
     playTitle: play.title,
     cutName: cut.name,
+    characterNames: [...actorCharIds].filter((id) => !gone.has(id)).map((id) => resolveCharacterName(id, cut.characterAliases, play.castList)),
     entries,
   };
 }

@@ -58,5 +58,7 @@ export interface CueScript {
   actorName: string;
   playTitle: string;
   cutName: string;
+  /** The parts of the actor, without those that are no longer in the draft */
+  characterNames: string[];
   entries: CueEntry[];
 }

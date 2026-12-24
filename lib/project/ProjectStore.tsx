@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useReducer, useEffect, useCallback, useState } from "react";
 import type { Project, Actor, ActorAssignment, CastOption, Cut, ProjectSettings } from "@/types/project";
-import type { Line, ScriptUnit, Speech, StageDirection } from "@/types/play";
+import type { Line, Play, ScriptUnit, Speech, StageDirection } from "@/types/play";
 import type { AddedWords, EditOp, SpeechEdit } from "@/types/edit";
 import type { Insertion, InsertedLine } from "@/types/insertion";
 import type { InsertedSD } from "@/types/insertedsd";
@@ -10,6 +10,7 @@ import {
   applyCuts, insertItem, mergeSpeech, patch, reassignSpeech, removeInserted, removeWords, restoreSpeech, restoreUnits,
   setDirectionCharacters, setDirectionFlags, setLineSong, setOverride, setWords, splitSpeech, updateInsertedSD, updateInsertion,
 } from "@/lib/cuts/editCut";
+import { bringBackCharacter, removeCharacter } from "@/lib/cuts/removeCharacter";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, newActors, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
 import { exportProject } from "./projectIO";
@@ -71,6 +72,9 @@ type ProjectAction =
   | { type: "SET_CHARACTER_ALIAS"; characterId: string; alias: string | null }
   | { type: "TOGGLE_CHARACTER_LINK"; charIdA: string; charIdB: string }
   | { type: "TOGGLE_MARK_FOR_REMOVAL"; characterId: string }
+  /** `heirId`: who gets what only this character says and does. Null cuts it. */
+  | { type: "REMOVE_CHARACTER"; play: Play; characterId: string; heirId: string | null }
+  | { type: "BRING_BACK_CHARACTER"; play: Play; characterId: string }
   /** The full list of actors, and who plays whom */
   | { type: "BULK_SET_CAST"; actors: Actor[]; assignments: ActorAssignment[] }
   /** The same, but the cast so far stays available as an option */
@@ -238,13 +242,15 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     }
 
     case "TOGGLE_MARK_FOR_REMOVAL":
-      return updateCut(state, (c) => {
-        const before = c.markedForRemoval ?? [];
-        const after = before.includes(action.characterId)
-          ? before.filter((id) => id !== action.characterId)
-          : [...before, action.characterId];
-        return { ...c, markedForRemoval: after.length > 0 ? after : undefined };
-      });
+      return updateCut(state, (c) => toggleMark(c, action.characterId));
+
+    case "REMOVE_CHARACTER":
+      return withUndo(state, (c) => removeCharacter(action.play, c, action.characterId, action.heirId));
+
+    case "BRING_BACK_CHARACTER": {
+      const unmarked = updateCut(state, (c) => (c.markedForRemoval?.includes(action.characterId) ? toggleMark(c, action.characterId) : c));
+      return withUndo(unmarked, (c) => bringBackCharacter(action.play, c, action.characterId));
+    }
 
     case "BULK_SET_CAST":
       return updateProject(state, setCast(project, action.assignments, action.actors));
@@ -382,6 +388,12 @@ function openCut(state: ProjectState, cuts: Cut[], cutId: string | null): Projec
 function addCut(state: ProjectState, name: string, content: Omit<Cut, "id" | "name" | "createdAt">): ProjectState {
   const cut = { ...content, id: generateId(), name, createdAt: now() };
   return openCut(state, [...state.project!.cuts, cut], cut.id);
+}
+
+function toggleMark(cut: Cut, characterId: string): Cut {
+  const before = cut.markedForRemoval ?? [];
+  const after = before.includes(characterId) ? before.filter((id) => id !== characterId) : [...before, characterId];
+  return { ...cut, markedForRemoval: after.length > 0 ? after : undefined };
 }
 
 /** Change the active cut without an undo step: for `notUndone` only. */

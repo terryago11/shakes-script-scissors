@@ -6,6 +6,7 @@ import type { Project, CastOption } from "@/types/project";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { computeCuts } from "@/lib/cuts/CutEngine";
+import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { computeActorTime, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
@@ -66,8 +67,10 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
     [project.castOptions, stageTime]
   );
 
+  const gone = useMemo(() => fullyCutCharacters(play, activeCut), [play, activeCut]);
+
   function actorStats(option: CastOption, actorId: string): { chars: string[]; value: number } | null {
-    const charIds = option.assignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
+    const charIds = option.assignments.filter((a) => a.actorId === actorId && !gone.has(a.characterId)).map((a) => a.characterId);
     if (charIds.length === 0) return null;
     const counts = countsByOption.get(option.id)!;
     return {

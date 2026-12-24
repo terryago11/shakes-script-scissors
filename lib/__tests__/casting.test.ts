@@ -21,7 +21,7 @@ const exit = (id: string, ...chars: string[]) => makeDirection(id, "exit", chars
 
 function suggestFor(play: Play, desiredActorCount?: number, cut = makeCut(), options: SuggestOptions = {}) {
   const { lineCounts } = computeCuts(play, cut, [], []);
-  const gone = fullyCutCharacters(play, cut, lineCounts.byCharacter);
+  const gone = fullyCutCharacters(play, cut);
   const chars = play.castList.filter((c) => lineCounts.byCharacter[c.id].original > 0 && !gone.has(c.id));
   const limits = computeDoublingLimits(play, cut);
   const { alreadyCast = {} } = options;
@@ -270,7 +270,7 @@ test("a character with lines given to them is not fully cut", () => {
   const play = makePlay([[[enter("in", "A", "B"), makeSpeech("s1", "A", 10), makeSpeech("s2", "B", 10)]]]);
   const removed = (over: Partial<Cut>) => {
     const cut = makeCut(over);
-    return [...fullyCutCharacters(play, cut, computeCuts(play, cut, [], []).lineCounts.byCharacter)];
+    return [...fullyCutCharacters(play, cut)];
   };
   const withoutB = { cutMap: { s2: "cut" as const }, stageDirectionEdits: { in: ["A"] } };
   assert.deepEqual(removed(withoutB), ["B"]);

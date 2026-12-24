@@ -10,13 +10,13 @@ import { buildActorSceneMatrix } from "@/components/Dashboard/SceneDashboard";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { charactersToCast } from "@/lib/cuts/CastingUtils";
-import { characterActivity } from "@/lib/cuts/characterActivity";
+import { characterParts, whatBecameOf } from "@/lib/cuts/characterPart";
 import { expandScene } from "@/lib/cuts/expandUtils";
 import { nameReferences } from "@/lib/cuts/nameReferences";
 import { scanProps } from "@/lib/cuts/PropsEngine";
 import { buildRehearsalBlocks, buildSubScenes, peopleNeeded, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { addSceneSplit, buildSceneEntries, findUnitAtLine, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
-import { buildSceneView, speakersShown, type ScriptSpeech } from "@/lib/cuts/scriptView";
+import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { MetricProvider } from "@/lib/ui/MetricContext";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
@@ -177,13 +177,16 @@ test("a character's remaining speeches follow reassignment and line-by-line cuts
     cutMap: { in2: "cut", s4: "cut" }, speechReassignments: { s3: ["D"], s1: ["B"] }, lineCutMap: { "s2-l1": "cut" },
     stageDirectionEdits: { in: ["B"] },
   });
-  const activity = characterActivity(play, cut);
-  assert.equal(activity.get("C")!.speeches, 0, "C gave the speech away");
-  assert.equal(activity.get("C")!.directions.length, 0);
-  assert.equal(activity.get("D")!.speeches, 1, "D lost one and was given another");
-  assert.equal(activity.get("B")!.speeches, 1);
-  assert.equal(activity.get("B")!.directions.length, 1);
-  assert.equal(activity.get("A")!.speeches, 1);
+  const parts = characterParts(play, cut);
+  assert.equal(parts.get("C")!.speeches, 0, "C gave the speech away");
+  assert.equal(parts.get("C")!.directions.length, 0);
+  assert.equal(parts.get("D")!.speeches, 1, "D lost one and was given another");
+  assert.equal(parts.get("B")!.speeches, 1);
+  assert.equal(parts.get("B")!.directions.length, 1);
+  assert.equal(parts.get("A")!.speeches, 1);
+  const lost = (id: string) => whatBecameOf(parts.get(id)!, (other) => other).join(", ");
+  assert.equal(lost("C"), "1 speech given to D");
+  assert.equal(lost("D"), "1 speech cut");
 });
 
 test("the props list follows the cut, added directions and the script's line numbers", () => {
@@ -262,8 +265,8 @@ test("Integrity counts every direction that names a flagged character, and opens
     cutMap: { s1: "cut", s5: "cut" }, markedForRemoval: ["A"],
     insertedSDs: { sits: { id: "sits", afterUnitId: "s2", text: "A sits.", characters: ["A"], stageType: "business" } },
   });
-  const render = (openCharacter?: string, fullyCut: string[] = [], activeCut = cut) => renderToStaticMarkup(createElement(IntegrityChecks, {
-    play, activeCut, openCharacter, fullyCut: new Set(fullyCut), missingDirections: new Map(),
+  const render = (openCharacter?: string, gone: string[] = [], activeCut = cut) => renderToStaticMarkup(createElement(IntegrityChecks, {
+    play, activeCut, openCharacter, gone: new Set(gone), missingDirections: new Map(),
     stageTime: computeStageTime(play, cut, settings),
   }));
   assert.doesNotMatch(render(), /remaining/);
@@ -300,31 +303,19 @@ function timePanel(play: Play, cut: Cut, props: Partial<ComponentProps<typeof Li
   const { actors = [], assignments = [] } = props;
   const panel = createElement(LineCountPanel, {
     play, lineCounts: computeCuts(play, cut, assignments, actors).lineCounts, stageTime: computeStageTime(play, cut, settings), settings,
-    actors, assignments, speakers: new Set<string>(), filter: null, onFilterCharacter: () => {}, onFilterActor: () => {}, isFocused: false, ...props,
+    actors, assignments, gone: new Set<string>(), filter: null, onFilterCharacter: () => {}, onFilterActor: () => {}, isFocused: false, ...props,
   });
   return renderToStaticMarkup(createElement(InTime, null, panel));
 }
 
-test("in the counts panel, only people whose speeches the script shows can be clicked, or by whom it is filtered", () => {
-  // The first scene is in focus. B is silent there and speaks in the second. What C says is given to A.
-  const play = makePlay([
-    [[makeDirection("in", "entrance", ["A", "B", "C"]), makeSpeech("s1", "A", 100), makeSpeech("s2", "C", 100)]],
-    [[makeSpeech("s3", "B", 100)]],
-  ]);
-  const actors = [{ id: "a", name: "Ann", color: "" }, { id: "b", name: "Bo", color: "" }, { id: "c", name: "Cy", color: "" }];
-  const assignments = ["A", "B", "C"].map((characterId) => ({ characterId, actorId: characterId.toLowerCase() }));
-  const clickable = (filter: ComponentProps<typeof LineCountPanel>["filter"], cutMap: Cut["cutMap"] = {}, isClean = false) => {
-    const cut = makeCut({ cutMap, speechReassignments: { s2: ["A"] } });
-    const items = play.acts.flatMap((act) => act.scenes).flatMap((scene) => buildSceneView(scene, cut, play.castList));
-    const html = timePanel({ ...play, acts: play.acts.slice(0, 1) }, cut, { actors, assignments, speakers: speakersShown(items, isClean), filter, isFocused: true });
-    return html.split("-mx-1 ").slice(1).filter((row) => /^[^"]*cursor-pointer/.test(row)).map((row) => />([^<>]+)</.exec(row)![1]).sort();
-  };
-  assert.deepEqual(clickable(null), ["A", "Ann", "B", "Bo"]);
-  assert.deepEqual(clickable({ type: "actor", id: "c" }), ["A", "Ann", "B", "Bo", "Cy"]);
-  assert.deepEqual(clickable({ type: "character", id: "C" }), ["A", "Ann", "B", "Bo", "C"]);
-  // A cut speech is struck through, but the clean view leaves it out
-  assert.deepEqual(clickable(null, { s3: "cut" }), ["A", "Ann", "B", "Bo"]);
-  assert.deepEqual(clickable(null, { s3: "cut" }, true), ["A", "Ann"]);
+test("everyone in the counts panel can be clicked, and who is no longer in the draft is crossed out", () => {
+  const actors = [{ id: "a", name: "Ann", color: "" }];
+  const html = timePanel(play, makeCut(), { actors, assignments: [{ characterId: "A", actorId: "a" }, { characterId: "B", actorId: "a" }], gone: new Set(["B"]) });
+  const rows = html.split("-mx-1 ").slice(1);
+  assert.equal(rows.length, 5);
+  assert.ok(rows.every((row) => row.includes("cursor-pointer")));
+  assert.deepEqual([...html.matchAll(/<s [^>]*>([^<]*)</g)].map(([, name]) => name), ["B"]);
+  assert.match(rows[0], /truncate">A<\/div>/, "nor is it a part of the actor");
 });
 
 test("a pause does not hide what was cut in the Time panel", () => {

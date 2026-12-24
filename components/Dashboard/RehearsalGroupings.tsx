@@ -8,7 +8,7 @@ import type { LineCounts } from "@/types/cut";
 import type { ActorSceneTotals } from "./SceneDashboard";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
-import { charactersToCast } from "@/lib/cuts/CastingUtils";
+import { charactersToCast, fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { buildRehearsalBlocks, buildSubScenes, peopleNeeded, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { actorText } from "@/lib/ui/actorText";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
@@ -73,7 +73,9 @@ export default function RehearsalGroupings({
 
   const charToActor = new Map<string, string>();
   const actorToChars = new Map<string, string[]>();
+  const gone = fullyCutCharacters(play, activeCut);
   for (const a of assignments) {
+    if (gone.has(a.characterId)) continue;
     charToActor.set(a.characterId, a.actorId);
     if (!actorToChars.has(a.actorId)) actorToChars.set(a.actorId, []);
     actorToChars.get(a.actorId)!.push(a.characterId);

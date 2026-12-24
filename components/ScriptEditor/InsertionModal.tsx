@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Dialog from "@/components/Dialog";
 import type { Character } from "@/types/play";
 import type { Insertion } from "@/types/insertion";
@@ -18,6 +18,7 @@ interface Props {
 }
 
 export default function InsertionModal({ afterUnitId, castList, characterAliases, existing, onSave, onClose }: Props) {
+  const fieldId = useId();
   const [characterId, setCharacterId] = useState(existing?.characterId ?? castList[0]?.id ?? "");
   const [text, setText] = useState(existing?.lines.map((l) => l.text).join("\n") ?? "");
 
@@ -53,10 +54,11 @@ export default function InsertionModal({ afterUnitId, castList, characterAliases
       <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
         {/* Character selector */}
         <div>
-          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
+          <label htmlFor={`${fieldId}-character`} className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Character
           </label>
           <select
+            id={`${fieldId}-character`}
             value={characterId}
             onChange={(e) => setCharacterId(e.target.value)}
             className="w-full text-sm border border-stone-300 dark:border-stone-600 rounded-lg px-3 py-2 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600"
@@ -70,10 +72,11 @@ export default function InsertionModal({ afterUnitId, castList, characterAliases
 
         {/* Text area — one line per line of verse/prose */}
         <div>
-          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
+          <label htmlFor={`${fieldId}-lines`} className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Lines <span className="normal-case font-normal">(one line per line of verse/prose)</span>
           </label>
           <textarea
+            id={`${fieldId}-lines`}
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={5}

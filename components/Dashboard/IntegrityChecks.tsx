@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import MissingDirections, { countMissing } from "@/components/MissingDirections";
-import { characterActivity } from "@/lib/cuts/characterActivity";
+import RemoveCharacterDialog from "@/components/RemoveCharacterDialog";
+import { characterParts, NO_PART } from "@/lib/cuts/characterPart";
 import type { MissingDirections as Missing, StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { countOf } from "@/lib/ui/textUtils";
@@ -41,15 +43,15 @@ interface Props {
   stageTime: StageTimeResult;
   /** Scene ID → whose entrance or exit is not written there, and who speaks from off stage */
   missingDirections: Map<string, Missing>;
-  /** Characters with nothing left to do in the cut */
-  fullyCut: Set<string>;
+  /** Characters who are no longer in the draft */
+  gone: Set<string>;
   characterAliases?: Record<string, string>;
   /** Shown open when the page is reached by a link about this character */
   openCharacter?: string;
   onToggleMarkedForRemoval?: (characterId: string) => void;
 }
 
-export default function IntegrityChecks({ play, activeCut, stageTime, missingDirections, fullyCut, characterAliases, openCharacter, onToggleMarkedForRemoval }: Props) {
+export default function IntegrityChecks({ play, activeCut, stageTime, missingDirections, gone, characterAliases, openCharacter, onToggleMarkedForRemoval }: Props) {
   const nameOf = (id: string) => resolveCharacterName(id, characterAliases, play.castList);
 
   const missingCount = countMissing(missingDirections);
@@ -58,18 +60,16 @@ export default function IntegrityChecks({ play, activeCut, stageTime, missingDir
     ? [{ id: w.characterId, name: nameOf(w.characterId), count: countOf(w.lineCount ?? 0, "line") }] : []));
   const issueCount = missingCount + silent.length + nearlyCut.length;
 
-  const activity = characterActivity(play, activeCut);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const parts = characterParts(play, activeCut);
   const marked = activeCut.markedForRemoval ?? [];
-  const removed = (id: string): RemovedCharacter => ({
-    id,
-    name: nameOf(id),
-    isMarked: marked.includes(id),
-    isFullyCut: fullyCut.has(id) && Boolean(activity.get(id)?.speaksInOriginal),
-    speeches: activity.get(id)?.speeches ?? 0,
-    directions: activity.get(id)?.directions ?? [],
-  });
-  const foundCut = [...activity.keys()].map(removed)
-    .filter((c) => c.isFullyCut && !c.isMarked)
+  const removed = (id: string): RemovedCharacter => {
+    const { speeches, directions, namedOnly } = parts.get(id) ?? NO_PART;
+    const isFullyCut = gone.has(id);
+    return { id, name: nameOf(id), isMarked: marked.includes(id), isFullyCut, speeches, directions: isFullyCut ? [...directions, ...namedOnly] : directions };
+  };
+  const foundCut = [...gone].map(removed)
+    .filter((c) => !c.isMarked)
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
@@ -87,7 +87,7 @@ export default function IntegrityChecks({ play, activeCut, stageTime, missingDir
               </div>
             )}
             {(silent.length > 0 || nearlyCut.length > 0) && (
-              <div className="grid grid-cols-2 gap-8">
+              <div className="grid sm:grid-cols-2 gap-8">
                 <CharacterWarnings
                   title="Presence-only"
                   description="These characters appear in kept stage directions but have no kept speeches. They appear on stage but never speak."
@@ -105,7 +105,15 @@ export default function IntegrityChecks({ play, activeCut, stageTime, missingDir
           <NothingFound>No entrance/exit integrity issues found in this draft.</NothingFound>
         )}
       </Fold>
-      <RemovedCharacters characters={[...marked.map(removed), ...foundCut]} openCharacter={openCharacter} onToggleMarked={onToggleMarkedForRemoval} />
+      <RemovedCharacters
+        characters={[...marked.map(removed), ...foundCut]}
+        openCharacter={openCharacter}
+        onToggleMarked={onToggleMarkedForRemoval}
+        onRemove={onToggleMarkedForRemoval && setRemovingId}
+      />
+      {removingId && (
+        <RemoveCharacterDialog play={play} activeCut={activeCut} characterId={removingId} onClose={() => setRemovingId(null)} />
+      )}
       <NameDiagnostics play={play} characterAliases={characterAliases} />
     </div>
   );

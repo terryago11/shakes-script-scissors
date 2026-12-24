@@ -28,19 +28,21 @@ export default function PresenceChart({
   nameOf,
 }: Props) {
   const [selectedCharIds, setSelectedCharIds] = useState<Set<string>>(new Set());
-  const [selectedSceneIds, setSelectedSceneIds] = useState<Set<string>>(new Set());
+  const [chosenSceneIds, setChosenSceneIds] = useState<Set<string>>(new Set());
+  // They stay chosen in another draft, which may divide its scenes differently and lack some of them
+  const selectedSceneIds = new Set(sceneEntries.map((entry) => entry.id).filter((id) => chosenSceneIds.has(id)));
 
   function toggleChar(charId: string) {
     setSelectedCharIds((ids) => toggled(ids, charId));
   }
 
   function toggleScene(sceneId: string) {
-    setSelectedSceneIds((ids) => toggled(ids, sceneId));
+    setChosenSceneIds((ids) => toggled(ids, sceneId));
   }
 
   function clearFilters() {
     setSelectedCharIds(new Set());
-    setSelectedSceneIds(new Set());
+    setChosenSceneIds(new Set());
   }
 
   const actorOf = new Map(assignments.map((a) => [a.characterId, actors.find((actor) => actor.id === a.actorId)]));
