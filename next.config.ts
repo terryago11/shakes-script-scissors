@@ -38,6 +38,9 @@ const nextConfig = (phase: string): NextConfig => ({
     // Copies of the fonts in app/layout.tsx must come with their licence.
     "/login": ["./node_modules/@fontsource/*/LICENSE"],
   },
+  // Only next/image needs these, and the app does not use it. They are half of the standalone build on Linux.
+  // Take this out if a page ever uses next/image. "**" and not "/*", because the server itself brings them along.
+  outputFileTracingExcludes: { "**": ["./node_modules/sharp/**", "./node_modules/@img/**"] },
   async headers() {
     return [
       {

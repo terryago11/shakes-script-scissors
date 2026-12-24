@@ -72,19 +72,9 @@ export default memo(function SceneBlock({
   collapsed, onToggle, onRestoreScene,
 }: Props) {
   const { characterAliases } = activeCut;
-  // Unified insertion modal state: null = closed, create = new insertion, edit = editing existing
-  type InsertionModalState =
-    | null
-    | { mode: "create"; afterUnitId: string }
-    | { mode: "edit"; insertion: Insertion };
-
-  type InsertSDModalState =
-    | null
-    | { mode: "create"; afterUnitId: string }
-    | { mode: "edit"; sd: InsertedSD };
-
-  const [insertionModalState, setInsertionModalState] = useState<InsertionModalState>(null);
-  const [insertSDModalState, setInsertSDModalState] = useState<InsertSDModalState>(null);
+  /** The open dialog: for something new after a unit, or to change what is there already */
+  const [speechDialog, setSpeechDialog] = useState<{ afterUnitId: string; existing?: Insertion } | null>(null);
+  const [directionDialog, setDirectionDialog] = useState<{ afterUnitId: string; existing?: InsertedSD } | null>(null);
   const { metric } = useMetric();
   const { activeTool } = useEditMode();
   const { dispatch: projectDispatch } = useProject();
@@ -154,7 +144,7 @@ export default memo(function SceneBlock({
             characterAliases={characterAliases}
             isContinuation={item.isContinuation}
             onRemove={removeInserted}
-            onEdit={() => setInsertionModalState({ mode: "edit", insertion })}
+            onEdit={() => setSpeechDialog({ afterUnitId: insertion.afterUnitId, existing: insertion })}
           />
         );
       }
@@ -178,40 +168,36 @@ export default memo(function SceneBlock({
       );
     }
 
-    const { status, unit } = item.resolved;
     const insertedSD = activeCut.insertedSDs?.[id];
     if (insertedSD) {
       return (
         <InsertedSDBlock
-          sd={insertedSD}
-          status={status}
+          item={item}
           castList={castList}
           characterAliases={characterAliases}
           onRestore={() => restoreUnits([id])}
           onRemove={removeInserted}
-          onEdit={(sd) => setInsertSDModalState({ mode: "edit", sd })}
+          onEdit={() => setDirectionDialog({ afterUnitId: insertedSD.afterUnitId, existing: insertedSD })}
         />
       );
     }
     return (
       <StageDirectionBlock
-        stage={unit}
-        status={status}
+        item={item}
         cut={activeCut}
+        castList={castList}
         onCut={() => cutUnit(id)}
         // A direction inside a cut speech comes back with the speech
         onRestore={activeCut.cutMap[id] === "cut" ? () => restoreUnits([id]) : undefined}
-        castList={castList}
-        onStageAtSd={unit.stageType === "exit" ? onStageAtUnit.get(id) : undefined}
-        couldEnter={couldEnterAt.get(id)}
+        toSync={item.resolved.unit.stageType === "exit" ? onStageAtUnit.get(id) : couldEnterAt.get(id)}
       />
     );
   }
 
   const insertZones = (afterUnitId: string) => (
     <>
-      {canInsert && <InsertZone label="+ Insert here" tone="green" onClick={() => setInsertionModalState({ mode: "create", afterUnitId })} />}
-      {canInsertSD && <InsertZone label="+ Insert SD" tone="sky" onClick={() => setInsertSDModalState({ mode: "create", afterUnitId })} />}
+      {canInsert && <InsertZone label="+ Insert here" tone="green" onClick={() => setSpeechDialog({ afterUnitId })} />}
+      {canInsertSD && <InsertZone label="+ Insert SD" tone="sky" onClick={() => setDirectionDialog({ afterUnitId })} />}
     </>
   );
 
@@ -289,47 +275,26 @@ export default memo(function SceneBlock({
         </div>
       )}
 
-      {/* Insertion modal — rendered outside the collapsed check so it stays mounted */}
-      {insertionModalState && (
+      {speechDialog && (
         <InsertionModal
-          afterUnitId={
-            insertionModalState.mode === "create"
-              ? insertionModalState.afterUnitId
-              : insertionModalState.insertion.afterUnitId
-          }
-          existingInsertion={insertionModalState.mode === "edit" ? insertionModalState.insertion : undefined}
+          {...speechDialog}
           castList={castList}
           characterAliases={characterAliases}
-          onSave={(ins) => {
-            if (insertionModalState.mode === "edit") {
-              projectDispatch({ type: "UPDATE_INSERTION", insertionId: ins.id, characterId: ins.characterId, lines: ins.lines });
-            } else {
-              projectDispatch({ type: "ADD_INSERTION", sceneUnits, insertion: ins });
-            }
-            setInsertionModalState(null);
-          }}
-          onCancel={() => setInsertionModalState(null)}
+          onSave={(insertion) => projectDispatch(speechDialog.existing
+            ? { type: "UPDATE_INSERTION", insertionId: insertion.id, characterId: insertion.characterId, lines: insertion.lines }
+            : { type: "ADD_INSERTION", sceneUnits, insertion })}
+          onClose={() => setSpeechDialog(null)}
         />
       )}
-
-      {/* Insert SD modal — rendered outside the collapsed check so it stays mounted */}
-      {insertSDModalState && (
+      {directionDialog && (
         <InsertedSDModal
-          afterUnitId={
-            insertSDModalState.mode === "create"
-              ? insertSDModalState.afterUnitId
-              : insertSDModalState.sd.afterUnitId
-          }
+          {...directionDialog}
           scene={scene}
           castList={castList}
           characterNames={characterNames}
           characterAliases={characterAliases}
-          existing={insertSDModalState.mode === "edit" ? insertSDModalState.sd : undefined}
-          onConfirm={(sd) => {
-            projectDispatch(insertSDModalState.mode === "edit" ? { type: "UPDATE_INSERTED_SD", sd } : { type: "INSERT_SD", sceneUnits, sd });
-            setInsertSDModalState(null);
-          }}
-          onClose={() => setInsertSDModalState(null)}
+          onSave={(sd) => projectDispatch(directionDialog.existing ? { type: "UPDATE_INSERTED_SD", sd } : { type: "INSERT_SD", sceneUnits, sd })}
+          onClose={() => setDirectionDialog(null)}
         />
       )}
     </div>

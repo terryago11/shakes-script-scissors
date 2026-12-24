@@ -14,6 +14,7 @@ import { actorText } from "@/lib/ui/actorText";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
+import { toggled } from "./dashboardUtils";
 
 interface Props {
   play: Play;
@@ -28,13 +29,13 @@ interface Props {
   metric: "lines" | "words" | "time";
   wpm: number;
   characterAliases?: Record<string, string>;
-  minBlockMinutes?: number;
-  maxBlockMinutes?: number;
+  minBlockMinutes: number;
+  maxBlockMinutes: number;
   activeCut: Cut;
   actDescriptions?: Record<string, string>;
   sceneDescriptions?: Record<string, string>;
-  /** When provided and has subdivisions, enables the Scenes/Sub-scenes rehearsal toggle */
-  columnEntries?: EffectiveSceneEntry[];
+  /** With a divided scene among them, rehearsals can go by scene or by part */
+  sceneEntries: EffectiveSceneEntry[];
 }
 
 export default function RehearsalGroupings({
@@ -49,29 +50,25 @@ export default function RehearsalGroupings({
   metric,
   wpm,
   characterAliases,
-  minBlockMinutes = 5,
-  maxBlockMinutes = 60,
+  minBlockMinutes,
+  maxBlockMinutes,
   activeCut,
   actDescriptions,
   sceneDescriptions,
-  columnEntries,
+  sceneEntries,
 }: Props) {
   const [clusterMode, setClusterMode] = useState<"character" | "actor">("character");
   const [showHelp, setShowHelp] = useState(false);
   const [rehearsalSubMode, setRehearsalSubMode] = useState<"scenes" | "subscenes">("scenes");
 
   // Show sub-scene toggle only when the active cut has director-defined subdivisions
-  const hasSubdivisions = columnEntries?.some((e) => e.partCount > 1) ?? false;
+  const hasSubdivisions = sceneEntries.some((e) => e.partCount > 1);
   const usesDirectorsParts = hasSubdivisions && rehearsalSubMode === "subscenes";
   const [actorSearch, setActorSearch] = useState("");
   const [collapsedActors, setCollapsedActors] = useState(new Set<string>());
 
   function toggleCollapse(id: string) {
-    setCollapsedActors((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
+    setCollapsedActors((ids) => toggled(ids, id));
   }
 
   const charToActor = new Map<string, string>();

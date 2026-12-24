@@ -37,15 +37,13 @@ export default function SettingsModal({
   const [docxViewMode, setDocxViewMode] = useState<"clean" | "standard">("clean");
 
   const [name, setName] = useState(project.name ?? "");
-  const [wpm, setWpm] = useState(String(project.settings?.wordsPerMinute ?? DEFAULT_WPM));
+  const [wpm, setWpm] = useState(project.settings?.wordsPerMinute ?? DEFAULT_WPM);
   const [threshold, setThreshold] = useState(
     String(project.settings?.quickChangeThresholdMinutes ?? 2.0)
   );
   const [minBlock, setMinBlock] = useState(String(project.settings?.rehearsalMinBlockMinutes ?? 5));
   const [maxBlock, setMaxBlock] = useState(String(project.settings?.rehearsalMaxBlockMinutes ?? 60));
   const [minActorTime, setMinActorTime] = useState(String(project.settings?.minActorStageTimeMinutes ?? 10));
-  const [wpmError, setWpmError] = useState("");
-  const [thresholdError, setThresholdError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const draftSelect = useRef<HTMLSelectElement>(null);
 
@@ -57,30 +55,11 @@ export default function SettingsModal({
     minBlockInput.current!.setCustomValidity(shortestBlock > longestBlock ? "The shortest block cannot be longer than the longest" : "");
   }, [shortestBlock, longestBlock]);
 
-  function validate(): boolean {
-    let ok = formRef.current!.reportValidity();
-    const wpmNum = Number(wpm);
-    if (!wpm || isNaN(wpmNum) || wpmNum < 50 || wpmNum > 500) {
-      setWpmError("Enter a number between 50 and 500");
-      ok = false;
-    } else {
-      setWpmError("");
-    }
-    const tNum = Number(threshold);
-    if (!threshold || isNaN(tNum) || tNum < 0 || tNum > 30) {
-      setThresholdError("Enter a number between 0 and 30");
-      ok = false;
-    } else {
-      setThresholdError("");
-    }
-    return ok;
-  }
-
   /** Save what was typed, and close. Exports go through here so that the file has it too. */
   function saveAndClose(then?: (project: Project) => void) {
-    if (!validate()) return;
+    if (!formRef.current!.reportValidity()) return;
     const settings = {
-      wordsPerMinute: Number(wpm),
+      wordsPerMinute: wpm,
       quickChangeThresholdMinutes: Number(threshold),
       rehearsalMinBlockMinutes: shortestBlock,
       rehearsalMaxBlockMinutes: longestBlock,
@@ -350,8 +329,8 @@ export default function SettingsModal({
               min={80}
               max={220}
               step={5}
-              value={Number(wpm) || DEFAULT_WPM}
-              onChange={(e) => setWpm(e.target.value)}
+              value={wpm}
+              onChange={(e) => setWpm(Number(e.target.value))}
               className="w-full accent-amber-500 mb-2"
             />
             <div className="flex gap-1 flex-wrap">
@@ -365,9 +344,9 @@ export default function SettingsModal({
                 <button
                   key={v}
                   type="button"
-                  onClick={() => setWpm(String(v))}
+                  onClick={() => setWpm(v)}
                   className={`text-xs px-2 py-1 rounded border transition-colors ${
-                    Number(wpm) === v
+                    wpm === v
                       ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-900/50 dark:border-amber-700 dark:text-amber-300"
                       : "border-stone-200 dark:border-stone-700 text-muted hover:bg-stone-50 dark:hover:bg-stone-800"
                   }`}
@@ -376,13 +355,13 @@ export default function SettingsModal({
                 </button>
               ))}
             </div>
-            {wpmError && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{wpmError}</p>}
           </div>
 
           <div>
             <label className={sectionLabel}>Quick-change threshold (minutes)</label>
             <input
               type="number"
+              required
               value={threshold}
               onChange={(e) => setThreshold(e.target.value)}
               min={0}
@@ -390,11 +369,7 @@ export default function SettingsModal({
               step={0.5}
               className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-lg text-sm bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
-            {thresholdError ? (
-              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{thresholdError}</p>
-            ) : (
-              <p className="mt-1 text-xs text-muted">Changes shorter than this are flagged in Casting.</p>
-            )}
+            <p className="mt-1 text-xs text-muted">Changes shorter than this are flagged in Casting.</p>
           </div>
 
           <div>

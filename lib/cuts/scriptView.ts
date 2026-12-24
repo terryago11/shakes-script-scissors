@@ -86,6 +86,12 @@ export function involves(item: ScriptItem, characterIds: Set<string>): boolean {
   return present.some((id) => characterIds.has(id));
 }
 
+/** Whose speeches the script shows here. Cut ones are struck through, or left out in the clean view. */
+export function speakersShown(items: ScriptItem[], isClean: boolean): Set<string> {
+  return new Set(items.flatMap((item) =>
+    item.type === "speech" && !(isClean && item.resolved.status === "cut") ? item.resolved.speakers : []));
+}
+
 /** Indent used when the director marks a line as shared but the text gives no width. */
 const DEFAULT_INDENT_CHARS = 10;
 

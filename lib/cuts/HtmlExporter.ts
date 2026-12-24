@@ -226,6 +226,12 @@ function buildScriptData(
 // Main export
 // ---------------------------------------------------------------------------
 
+/** Escape a string value for embedding in a CSS content: "..." property */
+function escapeCss(s: string): string {
+  // "<" is written as a CSS escape so that a name cannot close the <style> tag
+  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/</g, "\\3c ").replace(/[\r\n]+/g, " ");
+}
+
 /**
  * Generate a self-contained HTML mini-app of the cut script.
  *
@@ -235,12 +241,6 @@ function buildScriptData(
  * - Sticky top bar with title, mode switcher, scene jump select, and print button
  * - Correct project name, character aliases, speech reassignments, scene order, pauses
  */
-/** Escape a string value for embedding in a CSS content: "..." property */
-function escapeCss(s: string): string {
-  // "<" is written as a CSS escape so that a name cannot close the <style> tag
-  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/</g, "\\3c ").replace(/[\r\n]+/g, " ");
-}
-
 export function generateScriptHtml(
   play: Play,
   cut: Cut,

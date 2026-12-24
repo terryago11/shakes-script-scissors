@@ -2,23 +2,23 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { Play, Act, Scene } from "@/types/play";
+import type { Play, Act, Character, Scene } from "@/types/play";
 import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
 import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { runCountIntegrityCheck } from "@/lib/cuts/countIntegrityCheck";
 import type { LineCounts } from "@/types/cut";
-import { expandScene } from "@/lib/cuts/expandUtils";
 import { DEFAULT_WPM } from "@/lib/cuts/onStage";
-import { buildSubScenes, type SubScene } from "@/lib/cuts/rehearsalBlocks";
+import { buildSubScenes } from "@/lib/cuts/rehearsalBlocks";
 import { buildSceneEntries, parseSubSceneId, type EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeActorTime, computeStageTime, findMissingDirections, type MissingDirections as Missing, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { useProject } from "@/lib/project/ProjectStore";
-import { getEffectiveSceneOrder } from "@/lib/project/projectUtils";
+import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/projectUtils";
 import { useMetric } from "@/lib/ui/MetricContext";
+import BarChart from "./BarChart";
+import { groupByActor } from "./dashboardUtils";
 import DashboardMatrix from "./DashboardMatrix";
-import type { CharSceneData } from "./DashboardMatrix";
 import PresenceChart from "./PresenceChart";
 import SceneList from "./SceneList";
 import RehearsalGroupings from "./RehearsalGroupings";
@@ -53,43 +53,23 @@ interface Props {
 
 type Tab = "scenes" | "matrix" | "chart" | "rehearsal" | "props" | "integrity";
 
-/** Build character × scene matrix by re-bucketing CutEngine's per-unit counts onto column
- *  entry IDs. CutEngine is the only place that interprets cutMap / lineCutMap / speechEdits /
- *  speechReassignments — this function is purely a re-bucketing pass. Columns may use virtual
- *  sub-scene IDs when scenes are subdivided. */
-function buildCharSceneMatrix(
-  byUnit: LineCounts["byUnit"],
-  columnEntries: EffectiveSceneEntry[],
-): Map<string, Map<string, CharSceneData>> {
-  const matrix = new Map<string, Map<string, CharSceneData>>();
-
-  function ensureEntry(charId: string, sceneKey: string): CharSceneData {
-    if (!matrix.has(charId)) matrix.set(charId, new Map());
-    const charMap = matrix.get(charId)!;
-    if (!charMap.has(sceneKey)) charMap.set(sceneKey, { linesOrig: 0, linesAfterCut: 0, wordsOrig: 0, wordsAfterCut: 0 });
-    return charMap.get(sceneKey)!;
-  }
-
-  for (const entry of columnEntries) {
-    for (const unit of entry.units) {
-      if (unit.type !== "speech") continue;
-      const u = byUnit[unit.id];
-      if (!u) continue;
-
-      for (const charId of u.originalSpeakers) {
-        const data = ensureEntry(charId, entry.id);
-        data.linesOrig += u.lines.original;
-        data.wordsOrig += u.words.original;
-      }
-      for (const charId of u.effectiveSpeakers) {
-        const data = ensureEntry(charId, entry.id);
-        data.linesAfterCut += u.lines.afterCut;
-        data.wordsAfterCut += u.words.afterCut;
-      }
-    }
-  }
-
-  return matrix;
+/**
+ * Everyone who speaks or is on stage, before or after the cuts; the speakers in playing order. The cast list leaves
+ * out groups that only directions name, such as "Attendants". They count when they were given a speech.
+ */
+function activeCharacters(
+  sceneEntries: EffectiveSceneEntry[], lineCounts: LineCounts, stageTime: StageTimeResult, castList: Character[],
+): Set<string> {
+  const speeches = sceneEntries.flatMap((entry) => entry.units).flatMap((unit) => lineCounts.byUnit[unit.id] ?? []);
+  const speakers = speeches.flatMap((s) => [...s.originalSpeakers, ...s.effectiveSpeakers]).filter((charId) => {
+    const { original, afterCut } = lineCounts.byCharacter[charId];
+    return original > 0 || afterCut > 0;
+  });
+  const onStage = castList.map((c) => c.id).filter((charId) => {
+    const time = stageTime.byCharacter[charId];
+    return time && (time.originalMinutes > 0 || time.minutes > 0);
+  });
+  return new Set([...speakers, ...onStage]);
 }
 
 /**
@@ -98,7 +78,7 @@ function buildCharSceneMatrix(
  */
 export function buildActorSceneMatrix(
   byUnit: LineCounts["byUnit"],
-  columnEntries: EffectiveSceneEntry[],
+  sceneEntries: EffectiveSceneEntry[],
   stageTime: StageTimeResult,
   missingDirections: Map<string, Missing>,
   actors: Actor[],
@@ -118,7 +98,7 @@ export function buildActorSceneMatrix(
     [...new Set([...charIds].map((id) => charToActor.get(id) ?? ""))].filter((actorId) => matrix.has(actorId));
 
   for (const [sceneId, charIds] of needed) actorsOf(charIds).forEach((actorId) => ensureCell(actorId, sceneId));
-  for (const entry of columnEntries) {
+  for (const entry of sceneEntries) {
     for (const { id } of entry.units) {
       if (!byUnit[id]?.lines.afterCut) continue;
       for (const actorId of actorsOf(byUnit[id].effectiveSpeakers)) {
@@ -193,21 +173,16 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     }
   }
 
-  // Build column entries — expand subdivided scenes into virtual A/B/C sub-columns
-  const columnEntries: EffectiveSceneEntry[] = effectiveSceneOrder.flatMap((sceneId) => {
+  // The scenes in the order of this draft, each part of a divided one by itself
+  const sceneEntries: EffectiveSceneEntry[] = effectiveSceneOrder.flatMap((sceneId) => {
     const scene = sceneById.get(sceneId);
     if (!scene) return [];
     return buildSceneEntries(scene, activeCut, play);
   });
 
-  // Detect natural subdivision points for scenes that haven't been manually split yet
-  const detectedSubdivisions = new Map<string, SubScene[]>();
-  for (const act of play.acts) {
-    for (const scene of act.scenes) {
-      const subs = buildSubScenes(scene, activeCut, wpm, play.castList);
-      if (subs.length > 1) detectedSubdivisions.set(scene.id, subs);
-    }
-  }
+  const suggestedParts = new Map(
+    [...sceneById].map(([sceneId, scene]) => [sceneId, buildSubScenes(scene, activeCut, wpm, play.castList)])
+  );
 
   const { lineCounts } = computeCuts(play, activeCut, project.assignments, project.actors);
   const integrityReport = runCountIntegrityCheck(lineCounts);
@@ -217,79 +192,24 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     console.error("[CountIntegrity]", integrityReport);
   }
   const stageTime = computeStageTime(play, activeCut, project.settings);
-  const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
   const missingDirections = findMissingDirections(play, activeCut);
   const needed = new Map([...sceneById].map(([sceneId, scene]) => (
     [sceneId, buildSubScenes(scene, activeCut, wpm, play.castList, "none")[0]?.charSet ?? new Set<string>()]
   )));
   const actorSceneMatrix = buildActorSceneMatrix(
-    lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments, needed
+    lineCounts.byUnit, sceneEntries, stageTime, missingDirections, project.actors, project.assignments, needed
   );
 
-  // Scene totals — include virtual sub-scene IDs when subdivided
-  const sceneTimings = new Map<string, number>();
-  const sceneLineTotals = new Map<string, number>();
-  const sceneWordTotals = new Map<string, number>();
-  for (const [sceneKey, sc] of Object.entries(lineCounts.byScene)) {
-    sceneTimings.set(sceneKey, stageTime.byScene[sceneKey]?.minutes ?? 0);
-    sceneLineTotals.set(sceneKey, sc.lines.afterCut);
-    sceneWordTotals.set(sceneKey, sc.words.afterCut);
-  }
-
-  // Fully-cut scenes: had lines originally but afterCut = 0
-  // Uses columnEntries so virtual sub-scene IDs are correctly checked
-  const cutSceneIds = new Set<string>(
-    columnEntries
-      .map((e) => e.id)
-      .filter((id) => {
-        const sc = lineCounts.byScene[id];
-        return sc && sc.lines.original > 0 && sc.lines.afterCut === 0;
-      })
+  const actorGroups = groupByActor(
+    activeCharacters(sceneEntries, lineCounts, stageTime, play.castList), play.castList, project.actors, project.assignments
   );
+  // Some speeches in the source name no speaker
+  const nameOf = (charId: string) =>
+    charId ? resolveCharacterName(charId, activeCut.characterAliases, play.castList) : "Unattributed";
 
-  const sceneSongDanceItems = new Map(
+  const songsAndDances = new Map(
     [...sceneById].map(([sceneId, scene]) => [sceneId, findSongsAndDances(scene, activeCut, play)])
   );
-
-  function expandedUnits(sceneId: string) {
-    return expandScene(sceneById.get(sceneId)!.units, activeCut, play.castList);
-  }
-
-  function handleAddSceneSplit(realSceneId: string, afterUnitId: string) {
-    dispatch({ type: "ADD_SCENE_SPLIT", realSceneId, sceneUnits: expandedUnits(realSceneId), afterUnitId });
-  }
-
-  function handleRemoveSceneSplit(realSceneId: string, splitId: string) {
-    dispatch({ type: "REMOVE_SCENE_SPLIT", realSceneId, sceneUnits: expandedUnits(realSceneId), splitId });
-  }
-
-  function handleSetPause(afterSceneId: string, name: string, minutes: number) {
-    dispatch({ type: "SET_PAUSE", afterSceneId, name, minutes });
-  }
-
-  function handleRemovePause(afterSceneId: string) {
-    dispatch({ type: "REMOVE_PAUSE", afterSceneId });
-  }
-
-  function handleSetSceneOrder(newOrder: string[]) {
-    dispatch({ type: "SET_SCENE_ORDER", sceneOrder: newOrder });
-  }
-
-  function handleSetStageDuration(stageId: string, minutes: number) {
-    dispatch({ type: "SET_STAGE_DURATION", stageId, minutes });
-  }
-
-  function handleClearStageDuration(stageId: string) {
-    dispatch({ type: "CLEAR_STAGE_DURATION", stageId });
-  }
-
-  function handleSetActDescription(actId: string, description: string | null) {
-    dispatch({ type: "SET_ACT_DESCRIPTION", actId, description });
-  }
-
-  function handleSetSceneDescription(sceneId: string, description: string | null) {
-    dispatch({ type: "SET_SCENE_DESCRIPTION", sceneId, description });
-  }
 
   const pauseTotal = stageTime.pauseMinutes;
   const hasCuts = stageTime.totalMinutes - pauseTotal < stageTime.originalTotalMinutes - 0.01;
@@ -398,32 +318,19 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
       {tab === "scenes" && (
         <div className="max-w-3xl">
           <SceneList
+            play={play}
+            project={project}
+            activeCut={activeCut}
             effectiveSceneOrder={effectiveSceneOrder}
             sceneById={sceneById}
             sceneActMap={sceneActMap}
-            actors={project.actors}
+            sceneEntries={sceneEntries}
             actorSceneMatrix={actorSceneMatrix}
             lineCounts={lineCounts}
             stageTime={stageTime}
-            pauses={activeCut.pauses}
-            onSetPause={handleSetPause}
-            onRemovePause={handleRemovePause}
-            onSetSceneOrder={handleSetSceneOrder}
             metric={metric}
-            sceneSongDanceSDs={sceneSongDanceItems}
-            stageDurations={activeCut.stageDurations}
-            onSetStageDuration={handleSetStageDuration}
-            onClearStageDuration={handleClearStageDuration}
-            actDescriptions={project.actDescriptions}
-            sceneDescriptions={project.sceneDescriptions}
-            onSetActDescription={handleSetActDescription}
-            onSetSceneDescription={handleSetSceneDescription}
-            activeCut={activeCut}
-            play={play}
-            onAddSceneSplit={handleAddSceneSplit}
-            onRemoveSceneSplit={handleRemoveSceneSplit}
-            columnEntries={columnEntries}
-            detectedSubdivisions={detectedSubdivisions}
+            songsAndDances={songsAndDances}
+            suggestedParts={suggestedParts}
           />
         </div>
       )}
@@ -431,26 +338,17 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
       {/* Tab: Matrix */}
       {tab === "matrix" && (
         <DashboardMatrix
-          effectiveSceneOrder={effectiveSceneOrder}
-          columnEntries={columnEntries}
+          project={project}
+          activeCut={activeCut}
+          actorGroups={actorGroups}
+          nameOf={nameOf}
+          sceneEntries={sceneEntries}
           sceneById={sceneById}
           sceneActMap={sceneActMap}
-          characters={play.castList}
-          actors={project.actors}
-          assignments={project.assignments}
-          cellMatrix={cellMatrix}
-          stageTimeByChar={stageTime.byCharacter}
+          lineCounts={lineCounts}
+          stageTime={stageTime}
           missingDirections={missingDirections}
-          pauses={activeCut.pauses}
           metric={metric}
-          cutSceneIds={cutSceneIds}
-          characterAliases={activeCut.characterAliases}
-          viewType="table"
-          sceneTimings={sceneTimings}
-          sceneLineTotals={sceneLineTotals}
-          sceneWordTotals={sceneWordTotals}
-          actDescriptions={project.actDescriptions}
-          sceneDescriptions={project.sceneDescriptions}
         />
       )}
 
@@ -475,27 +373,12 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           </div>
 
           {chartMode === "bar" && (
-            <DashboardMatrix
-              effectiveSceneOrder={effectiveSceneOrder}
-              columnEntries={columnEntries}
-              sceneById={sceneById}
-              sceneActMap={sceneActMap}
-              characters={play.castList}
-              actors={project.actors}
-              assignments={project.assignments}
-              cellMatrix={cellMatrix}
-              stageTimeByChar={stageTime.byCharacter}
-              missingDirections={missingDirections}
-              pauses={activeCut.pauses}
+            <BarChart
+              actorGroups={actorGroups}
+              nameOf={nameOf}
+              lineCounts={lineCounts}
+              stageTime={stageTime}
               metric={metric}
-              cutSceneIds={cutSceneIds}
-              characterAliases={activeCut.characterAliases}
-              viewType="chart"
-              sceneTimings={sceneTimings}
-              sceneLineTotals={sceneLineTotals}
-              sceneWordTotals={sceneWordTotals}
-              actDescriptions={project.actDescriptions}
-              sceneDescriptions={project.sceneDescriptions}
             />
           )}
 
@@ -503,11 +386,10 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
             <PresenceChart
               play={play}
               byUnit={lineCounts.byUnit}
-              columnEntries={columnEntries}
+              sceneEntries={sceneEntries}
               actors={project.actors}
               assignments={project.assignments}
-              characters={play.castList}
-              characterAliases={activeCut.characterAliases}
+              nameOf={nameOf}
             />
           )}
         </div>
@@ -518,7 +400,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         <RehearsalGroupings
           play={play}
           effectiveSceneOrder={effectiveSceneOrder}
-          columnEntries={columnEntries}
+          sceneEntries={sceneEntries}
           sceneById={sceneById}
           sceneActMap={sceneActMap}
           actors={project.actors}

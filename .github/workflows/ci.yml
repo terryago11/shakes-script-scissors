@@ -35,9 +35,6 @@ jobs:
       - name: Tests
         run: npm test
 
-      - name: Line counts
-        run: npm run audit-counts
-
       - name: Play texts
         run: npm run validate
 

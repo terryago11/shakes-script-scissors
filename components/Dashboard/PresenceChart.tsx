@@ -1,53 +1,41 @@
 "use client";
 
 import { useState } from "react";
-import type { Character, Play } from "@/types/play";
+import type { Play } from "@/types/play";
 import type { LineCounts } from "@/types/cut";
 import type { Actor, ActorAssignment } from "@/types/project";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildPresence, type SpeechBar } from "@/lib/cuts/presence";
-import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { actorText } from "@/lib/ui/actorText";
 import { countOf } from "@/lib/ui/textUtils";
+import { groupByActor, toggled, UNCAST_COLOR } from "./dashboardUtils";
 
 interface Props {
   play: Play;
   byUnit: LineCounts["byUnit"];
-  columnEntries: EffectiveSceneEntry[];
+  sceneEntries: EffectiveSceneEntry[];
   actors: Actor[];
   assignments: ActorAssignment[];
-  characters: Character[];
-  characterAliases?: Record<string, string>;
+  nameOf: (charId: string) => string;
 }
 
 export default function PresenceChart({
   play,
   byUnit,
-  columnEntries,
+  sceneEntries,
   actors,
   assignments,
-  characters,
-  characterAliases,
+  nameOf,
 }: Props) {
   const [selectedCharIds, setSelectedCharIds] = useState<Set<string>>(new Set());
   const [selectedSceneIds, setSelectedSceneIds] = useState<Set<string>>(new Set());
 
   function toggleChar(charId: string) {
-    setSelectedCharIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(charId)) next.delete(charId);
-      else next.add(charId);
-      return next;
-    });
+    setSelectedCharIds((ids) => toggled(ids, charId));
   }
 
   function toggleScene(sceneId: string) {
-    setSelectedSceneIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(sceneId)) next.delete(sceneId);
-      else next.add(sceneId);
-      return next;
-    });
+    setSelectedSceneIds((ids) => toggled(ids, sceneId));
   }
 
   function clearFilters() {
@@ -55,42 +43,16 @@ export default function PresenceChart({
     setSelectedSceneIds(new Set());
   }
 
-  // ── Lookups ──────────────────────────────────────────────────────────────
-  const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
-  const actorById = new Map(actors.map((a) => [a.id, a]));
+  const actorOf = new Map(assignments.map((a) => [a.characterId, actors.find((actor) => actor.id === a.actorId)]));
 
-  function getActor(charId: string): Actor | null {
-    const actorId = charToActor.get(charId);
-    return actorId ? (actorById.get(actorId) ?? null) : null;
-  }
-
-  const { scenes, acts, totalLines } = buildPresence(play, columnEntries, byUnit);
+  const { scenes, acts, totalLines } = buildPresence(play, sceneEntries, byUnit);
 
   const charSpeeches = new Map<string, SpeechBar[]>();
   for (const bar of scenes.flatMap((scene) => scene.bars)) {
     for (const charId of bar.charIds) charSpeeches.set(charId, [...(charSpeeches.get(charId) ?? []), bar]);
   }
 
-  // ── Active character IDs (any speech in the play) ─────────────────────────
-  const activeCharIds = new Set(charSpeeches.keys());
-
-  // ── Actor groups (mirror DashboardMatrix grouping) ────────────────────────
-  const actorToChars = new Map<string, string[]>();
-  for (const a of assignments) {
-    if (!actorToChars.has(a.actorId)) actorToChars.set(a.actorId, []);
-    actorToChars.get(a.actorId)!.push(a.characterId);
-  }
-  const castCharIds = new Set(assignments.map((a) => a.characterId));
-
-  const actorGroups: Array<{ actor: Actor | null; charIds: string[] }> = [];
-  for (const actor of actors) {
-    const charIds = (actorToChars.get(actor.id) ?? []).filter((id) => activeCharIds.has(id));
-    if (charIds.length > 0) actorGroups.push({ actor, charIds });
-  }
-  // Uncast characters, and last the speakers the cast list leaves out
-  const uncastCharIds = [...new Set([...characters.map((c) => c.id), ...activeCharIds])]
-    .filter((id) => activeCharIds.has(id) && !castCharIds.has(id));
-  if (uncastCharIds.length > 0) actorGroups.push({ actor: null, charIds: uncastCharIds });
+  const actorGroups = groupByActor(new Set(charSpeeches.keys()), play.castList, actors, assignments);
 
   // ── Scene → character membership (for scene filter) ───────────────────────
   const sceneToCharIds = new Map(scenes.map(({ id, bars }) => [id, new Set(bars.flatMap((bar) => bar.charIds))]));
@@ -99,6 +61,8 @@ export default function PresenceChart({
   const percent = (lines: number) => (lines / totalLines) * 100;
   const tickStep = totalLines <= 500 ? 100 : totalLines <= 1000 ? 200 : 500;
   const ticks = Array.from({ length: Math.floor(totalLines / tickStep) }, (_, i) => (i + 1) * tickStep);
+
+  const maxSceneLines = Math.max(...scenes.map((scene) => scene.lines));
 
   /** Solid for the share of the speech that is left, faint for the rest */
   function barFill(bar: SpeechBar, color: string): string {
@@ -109,20 +73,7 @@ export default function PresenceChart({
   function barTitle(bar: SpeechBar): string {
     const lines = countOf(bar.lines, "line");
     const left = bar.keptLines === 0 ? `${lines} (cut)` : bar.keptLines < bar.lines ? `${bar.keptLines} of ${lines} left` : lines;
-    return `${bar.charIds.map(charName).join(" & ")} · ${bar.sceneLabel} · ${left}`;
-  }
-
-  function charName(charId: string): string {
-    // Some speeches in the source name no speaker
-    return charId ? resolveCharacterName(charId, characterAliases, characters) : "Unattributed";
-  }
-
-  if (actorGroups.length === 0) {
-    return (
-      <p className="text-sm text-muted py-4">
-        No character data to display.
-      </p>
-    );
+    return `${bar.charIds.map(nameOf).join(" & ")} · ${bar.sceneLabel} · ${left}`;
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -188,7 +139,7 @@ export default function PresenceChart({
 
                 {/* Character swimlanes */}
                 {charIds.map((charId) => {
-                  const color = actor?.color ?? "#a8a29e";
+                  const color = actor?.color ?? UNCAST_COLOR;
                   const speeches = charSpeeches.get(charId) ?? [];
                   const dimmed =
                     (selectedCharIds.size > 0 && !selectedCharIds.has(charId)) ||
@@ -203,11 +154,11 @@ export default function PresenceChart({
                       <button
                         className="text-actor w-28 shrink-0 text-right text-xs truncate pr-1 hover:underline cursor-pointer bg-transparent border-0 p-0"
                         style={{ ...actorText(actor?.color), fontWeight: selectedCharIds.has(charId) ? 700 : 400 }}
-                        title={`Filter to ${charName(charId)}`}
-                        aria-label={`Filter to ${charName(charId)}`}
+                        title={`Filter to ${nameOf(charId)}`}
+                        aria-label={`Filter to ${nameOf(charId)}`}
                         onClick={() => toggleChar(charId)}
                       >
-                        {charName(charId)}
+                        {nameOf(charId)}
                       </button>
 
                       {/* Track */}
@@ -250,61 +201,55 @@ export default function PresenceChart({
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-3">
           By scene
         </h3>
-        {(() => {
-          const maxSceneLines = Math.max(1, ...scenes.map((scene) => scene.lines));
-
-          return (
-            <div className="space-y-px">
-              {scenes.map(({ id, label, bars, lines }) => {
-                const sceneSelected = selectedSceneIds.has(id);
-                const sceneDimmed = selectedSceneIds.size > 0 && !sceneSelected;
-                return (
-                <div
-                  key={id}
-                  className="flex items-center gap-2"
-                  style={{ opacity: sceneDimmed ? 0.25 : 1, transition: "opacity 0.15s" }}
+        <div className="space-y-px">
+          {scenes.map(({ id, label, bars, lines }) => {
+            const sceneSelected = selectedSceneIds.has(id);
+            const sceneDimmed = selectedSceneIds.size > 0 && !sceneSelected;
+            return (
+              <div
+                key={id}
+                className="flex items-center gap-2"
+                style={{ opacity: sceneDimmed ? 0.25 : 1, transition: "opacity 0.15s" }}
+              >
+                {/* Scene label — clickable filter */}
+                <button
+                  className={`w-36 shrink-0 text-xs truncate text-right bg-transparent border-0 p-0 cursor-pointer hover:underline ${sceneSelected ? "font-bold text-stone-700 dark:text-stone-100" : ""}`}
+                  title={`Filter to ${label}`}
+                  aria-label={`Filter to ${label}`}
+                  onClick={() => toggleScene(id)}
                 >
-                  {/* Scene label — clickable filter */}
-                  <button
-                    className={`w-36 shrink-0 text-xs truncate text-right bg-transparent border-0 p-0 cursor-pointer hover:underline ${sceneSelected ? "font-bold text-stone-700 dark:text-stone-100" : ""}`}
-                    title={`Filter to ${label}`}
-                    aria-label={`Filter to ${label}`}
-                    onClick={() => toggleScene(id)}
-                  >
-                    {label}
-                  </button>
+                  {label}
+                </button>
 
-                  {/* Speech strip — width proportional to scene vs longest scene */}
-                  <div
-                    className="flex h-5 rounded overflow-hidden bg-stone-100 dark:bg-stone-800"
-                    style={{ width: `${(lines / maxSceneLines) * 100}%` }}
-                  >
-                    {bars.map((bar) => {
-                      const color = getActor(bar.charIds[0])?.color ?? "#a8a29e";
-                      const dimmed = selectedCharIds.size > 0 && !bar.charIds.some((id) => selectedCharIds.has(id));
-                      return (
-                        <div
-                          key={bar.id}
-                          className="h-full shrink-0 cursor-pointer"
-                          style={{
-                            width: `${(bar.lines / lines) * 100}%`,
-                            minWidth: "3px",
-                            background: barFill(bar, color),
-                            opacity: dimmed ? 0.1 : 1,
-                            transition: "opacity 0.15s",
-                          }}
-                          title={barTitle(bar)}
-                          onClick={() => bar.charIds.forEach(toggleChar)}
-                        />
-                      );
-                    })}
-                  </div>
+                {/* Speech strip — width proportional to scene vs longest scene */}
+                <div
+                  className="flex h-5 rounded overflow-hidden bg-stone-100 dark:bg-stone-800"
+                  style={{ width: `${(lines / maxSceneLines) * 100}%` }}
+                >
+                  {bars.map((bar) => {
+                    const color = actorOf.get(bar.charIds[0])?.color ?? UNCAST_COLOR;
+                    const dimmed = selectedCharIds.size > 0 && !bar.charIds.some((id) => selectedCharIds.has(id));
+                    return (
+                      <div
+                        key={bar.id}
+                        className="h-full shrink-0 cursor-pointer"
+                        style={{
+                          width: `${(bar.lines / lines) * 100}%`,
+                          minWidth: "3px",
+                          background: barFill(bar, color),
+                          opacity: dimmed ? 0.1 : 1,
+                          transition: "opacity 0.15s",
+                        }}
+                        title={barTitle(bar)}
+                        onClick={() => bar.charIds.forEach(toggleChar)}
+                      />
+                    );
+                  })}
                 </div>
-                );
-              })}
-            </div>
-          );
-        })()}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -11,7 +11,6 @@ npm start        # Serve the build, also to other computers on the network (npm 
 npm run lint     # ESLint check
 npx tsc --noEmit # TypeScript check (no build output)
 npm test                    # Unit tests (SEEDS=2000 npm test tries many more random edits)
-npm run audit-counts        # Cross-checks every line and word count
 npm run validate            # Checks the text of all 38 plays
 npm run electron:typecheck  # TypeScript check of the desktop app
 ```
@@ -122,6 +121,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `app/api/plays/route.ts` | GET: returns `PLAYS` listing |
 | `components/ProjectNav/` | The bar of a project, one file for each part. `useScriptExports` is the one way for the bar and Settings to save the project, HTML or Word |
 | `components/ScriptEditor/SpeechBlock.tsx` | A speech in the editor and side by side. `editing` has everything it takes to change it; leave it out and nothing can be changed, whatever tool is active. `SpeechLine` and the other parts stand beside it. `speechBlock.test.ts` compares what it shows with the scene view |
+| `components/ScriptEditor/StageDirectionBlock.tsx` | A direction in the editor and side by side. It shows the `ScriptDirection` of the scene view and never looks into the cut for text, signs or characters. `DirectionText` is the only place for its colour and the ♪ / ⊛ signs; `InsertedSDBlock` uses it too. `stageDirectionBlock.test.ts` compares both with the scene view |
 | `components/ScriptEditor/useCutSelection.ts` | The Cut tool's selection: letting go of the mouse cuts from where it was pressed to the line at the height of the pointer; touch waits for a "Cut selection" button. `lib/cuts/resolveSelection.ts` turns the selection into line offsets |
 | `lib/ui/scriptPlace.ts` | `keepPlace(change)`: make every change that adds or hides parts of the script (tools, views, filters, drafts) through it, so that what people read stays where it is on the screen |
 | `lib/cuts/directionText.ts` | `stageTypeInText`, `charactersInText`: what a new direction does and whom it names, going by its words. Suggestions for the Insert SD dialog only |
@@ -149,8 +149,8 @@ Both updates should be done together. The normalizer stops if any letter of the 
 - `projectUtils.ts`: Always use `getEffectiveSceneOrder(play, cut)` instead of `cut.sceneOrder ?? defaultOrder` in engines. It puts a scene that the saved order lacks right after the scene before it in the play.
 - `defaultColors` excludes reds and greens (reserved for cut/addition UI indicators).
 - `TeiParser.ts` `splitProseByLb`: `<q>/<lg>` nodes with `<l>` children inside `<p>` are now routed to `extractLgLines` (flush pending text first). The `<l>` child guard is precise — `type="letter"` bodies with `<lb>` not `<l>` are unaffected.
-- `DashboardMatrix.tsx` accepts optional `sceneLineTotals?: Map<string, number>` and `sceneWordTotals?: Map<string, number>` props (passed from `SceneDashboard`). When present, `getRowTotal` and `grandTotal` read from these Maps instead of summing per-character cells (which inflated counts for multi-speaker speeches).
-- `CutEngine.ts` `LineCounts` now includes `byUnit: Record<unitId, UnitCounts>` and `byCharacterByScene`. `buildCharSceneMatrix` in `SceneDashboard` is a **pure re-bucketing** over `byUnit` — it does not re-interpret `cutMap`/`lineCutMap`/`speechEdits`/`speechReassignments`. Any future count surface exposed to the UI should re-bucket from `byUnit`, never recompute independently. Run `npm run audit-counts` to validate (9-pass harness, exits non-zero on discrepancy). A printed line that a direction or a split divides counts once: use `ResolvedSpeech.lineCounts`, never `lines.length`.
+- `components/Dashboard/dashboardUtils.ts`: `measureScene` gives the lines, words or minutes of a scene or of a part of one. Use it for every total of a scene and never add up its characters, because a speech of two people would count twice. `groupByActor` gives the order of the characters in the Matrix and the Presence chart.
+- `CutEngine.ts` `LineCounts` now includes `byUnit: Record<unitId, UnitCounts>` and `byCharacterByScene`. `buildCharSceneMatrix` in `DashboardMatrix` is a **pure re-bucketing** over `byUnit` — it does not re-interpret `cutMap`/`lineCutMap`/`speechEdits`/`speechReassignments`. Any future count surface exposed to the UI should re-bucket from `byUnit`, never recompute independently. `npm test` compares the counts with the script on the page, also after random edits. A printed line that a direction or a split divides counts once: use `ResolvedSpeech.lineCounts`, never `lines.length`.
 
 ## Data Models
 

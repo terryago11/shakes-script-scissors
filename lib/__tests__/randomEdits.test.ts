@@ -5,7 +5,6 @@ import { runCountIntegrityCheck } from "@/lib/cuts/countIntegrityCheck";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { buildSceneEntries } from "@/lib/cuts/SceneSubdivisionUtils";
 import { isSceneTop, sceneTop } from "@/lib/cuts/expandUtils";
-import { countWords } from "@/lib/cuts/sceneUnits";
 import { buildSceneView, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { CutSchema } from "@/lib/project/projectIO";
@@ -13,7 +12,7 @@ import { reducer } from "@/lib/project/ProjectStore";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Play, Speech } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
-import { loadPlay, makeCut, randomFrom, skipWithoutTexts } from "./helpers";
+import { allSpeeches, castOfThree, countOnPage, loadPlay, makeCut, randomFrom, skipWithoutTexts } from "./helpers";
 
 type Action = Parameters<typeof reducer>[1];
 type State = ReturnType<typeof reducer>;
@@ -29,6 +28,11 @@ function excerpt(play: Play, random: (max: number) => number): Play {
     unit.type === "speech" && unit.lines.some((l) => l.stageNote) ? [{ act, scene, i }] : [])));
   const { act, scene, i } = places[random(places.length)];
   return { ...play, acts: [{ ...act, scenes: [{ ...scene, units: scene.units.slice(Math.max(0, i - 4), i + 5) }] }] };
+}
+
+/** About one line in ten */
+function linesToCut(play: Play, random: (max: number) => number): Cut["cutMap"] {
+  return Object.fromEntries(allSpeeches(play).flatMap((speech) => speech.lines).filter(() => random(10) === 0).map((line) => [line.id, "cut"]));
 }
 
 /** Struck through */
@@ -75,7 +79,7 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
   const parts = buildSceneEntries(scene, cut, play);
   const anywhere = () => pick([sceneTop(scene.units), ...items.map((i) => i.id)])!;
 
-  switch (random(18)) {
+  switch (random(19)) {
     case 0: {
       if (!speech || !line) return null;
       const start = random(line.line.text.length);
@@ -128,6 +132,10 @@ function randomEdit(random: (max: number) => number, play: Play, cut: Cut, step:
       return added ? { type: "REMOVE_WORDS", ...added } : null;
     }
     case 16: return { type: "RESTORE_UNITS", sceneUnits, unitIds: items.filter(() => random(2)).map((i) => i.id) };
+    case 17: {
+      const given = pick(speeches);
+      return given ? { type: "REASSIGN_SPEECH", sceneUnits, unitId: given.id, characterIds: [...new Set([pick(play.castList)!.id, pick(play.castList)!.id])] } : null;
+    }
     default: {
       const song = pick(findSongsAndDances(scene, cut, play));
       if (song && random(2)) return { type: "SET_STAGE_DURATION", stageId: song.id, minutes: 1 + random(5) };
@@ -193,11 +201,8 @@ function lengthOf(play: Play, cut: Cut): [lines: number, words: number] {
 function checkCounts(play: Play, cut: Cut, uncut: [lines: number, words: number]) {
   const scene = play.acts[0].scenes[0];
   const view = buildSceneView(scene, cut, play.castList);
-  const lines = view.flatMap((i) => (i.type === "speech" ? i.lines.filter((l) => l.text) : []));
-  const words = lines.reduce((sum, l) => sum + countWords(l.text), 0);
-  // The halves of a line around a direction or a split are one line
-  const lineCount = new Set(lines.map((l) => l.line.id.split(":")[0])).size;
-  assert.equal(lineCount, Math.max(0, ...lines.map((l) => l.keptNumber!)));
+  const { lines, wordsLeft: words } = countOnPage(view);
+  assert.equal(lines.afterCut, Math.max(0, ...view.flatMap((i) => (i.type === "speech" ? i.lines.map((l) => l.keptNumber ?? 0) : []))));
   const sumOf = (list: number[]) => list.reduce((sum, n) => sum + n, 0);
 
   const parts = buildSceneEntries(scene, cut, play);
@@ -205,9 +210,9 @@ function checkCounts(play: Play, cut: Cut, uncut: [lines: number, words: number]
   for (const item of view) if (item.type === "divider") onPage.push([]); else onPage.at(-1)!.push(item.id);
   assert.deepEqual(parts.map((p) => p.units.map((u) => u.id)), onPage);
 
-  const { lineCounts } = computeCuts(play, cut, [], []);
+  const { lineCounts } = computeCuts(play, cut, ...castOfThree(play));
   const { byScene } = lineCounts;
-  assert.deepEqual([byScene[scene.id].words.afterCut, byScene[scene.id].lines.afterCut], [words, lineCount]);
+  assert.deepEqual([byScene[scene.id].words.afterCut, byScene[scene.id].lines], [words, lines]);
   assert.deepEqual(lengthOf(play, cut), uncut, "the full text has the same length in every draft");
   assert.deepEqual(runCountIntegrityCheck(lineCounts).discrepancies, []);
 
@@ -231,7 +236,8 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
     const view = (cut: Cut) => buildSceneView(play.acts[0].scenes[0], cut, play.castList);
     const project: Project = {
       version: PROJECT_VERSION, id: "p", playId: play.id, playTitle: play.title, actors: [], assignments: [],
-      cuts: [makeCut()], activeCutId: "cut", createdAt: "", updatedAt: "",
+      // Older projects and imported Word files have lines cut by their id
+      cuts: [makeCut({ lineCutMap: seed % 3 ? undefined : linesToCut(play, random) })], activeCutId: "cut", createdAt: "", updatedAt: "",
     };
     let state: State = { project, activeCutId: "cut", undoStack: [], redoStack: [] };
     const cutOf = (s: State) => s.project!.cuts[0];
@@ -256,5 +262,5 @@ test("random edits keep the order on the page, the counts and Undo right", { ski
       state = next;
     }
   }
-  assert.ok(Object.keys(done).length === 15 && Object.values(done).every((n) => n > SEEDS / 2), `every kind of edit is made: ${JSON.stringify(done)}`);
+  assert.ok(Object.keys(done).length === 16 && Object.values(done).every((n) => n > SEEDS / 2), `every kind of edit is made: ${JSON.stringify(done)}`);
 });

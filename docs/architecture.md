@@ -36,24 +36,31 @@ components/
     SpeakerLabel.tsx        ← who speaks; the old names struck when the speech was given to others
     SpeakerChipEditor.tsx   ← Reassign: the box where speakers are chosen
     DeliveryNote.tsx, WordBox.tsx ← the note beside a name; the box to type added words in
-    StageDirectionBlock.tsx ← SD display; entrance/exit show character chips (add/remove)
+    StageDirectionBlock.tsx ← a direction as the scene view has it; `DirectionText` gives its colour and signs, `CharacterEditor` changes who comes on or leaves
+    InsertedSDBlock.tsx     ← a direction the director added
     DiffView.tsx            ← side-by-side diff: modified (left) vs original (right)
     OnStageSidebar.tsx      ← "On Stage" sidebar panel: characters on stage for the visible scene, actor dots
   LineCounts/
     LineCountPanel.tsx      ← Lines / Words / Time tabs; focus-mode scoped counts
-    CharacterRow.tsx        ← single character row with bar chart
-    ActorRow.tsx            ← single actor row with bar chart
+    CountList.tsx           ← the actors or the characters, for all three metrics; a click filters the script
+    CountRow.tsx            ← one actor or character: name, counts, bar
+    CountChange.tsx         ← a before/after count, "11 / 13 −15%"
   CastingManager/
     CastingManager.tsx      ← the cast or the draft on trial, conflict warnings, actors; ? help
     AuditionBar.tsx         ← saved options, Update Option, + New Option, Choose
     SuggestPanel.tsx        ← suggested cast and its preview
     CharacterCard.tsx       ← actor dropdown with ⚠ conflicts; cut counts; alias editing; character link pills
   Dashboard/
-    SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
-    SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
+    SceneDashboard.tsx      ← works out counts, stage time and actor groups for the tabs; metric/tab state
+    dashboardUtils.ts       ← the size of a scene in lines, words or minutes; characters grouped by actor
+    SceneList.tsx           ← drag-reorder scene list
+    PauseRow.tsx            ← the pause after a scene or part, changed in place
+    SongDanceRow.tsx        ← a song or dance of a scene and the minutes added for it
+    SplitSuggestions.tsx    ← the places where a scene could be divided
     SplitDialog.tsx         ← asks after which line to divide a scene, and shows where the next part would begin
     NoteEditor.tsx          ← the note of an act or a scene, changed in place
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals
+    BarChart.tsx            ← the size of each part as bars
     PresenceChart.tsx       ← Tableau-style presence chart; a row for each character along the whole play, in playing order (`lib/cuts/presence.ts`) + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
     IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters, and the next two
@@ -129,31 +136,17 @@ What that means in practice:
 
 `StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
 
-## Count Audit Harness (`scripts/audit-counts.ts`)
+## Line and Word Counts
 
 CutEngine is the single source of truth for every line/word count exposed to UI. Two layers protect that invariant:
 
 1. **Runtime check** — `lib/cuts/countIntegrityCheck.ts` runs on every dashboard render. It cross-checks the counts of characters by unit and by scene, of actors by unit, of the whole play by unit, act and scene, and of the parts of scenes against the totals. On failure it logs `[CountIntegrity]` to the console with the discrepancy list — it does **not** throw, so a regression surfaces in dev/QA without crashing user dashboards.
 
-2. **Offline regression harness** — `scripts/audit-counts.ts` (run via `npm run audit-counts`) loads Hamlet, builds 9 synthetic Cut variants covering the matrix below, runs `computeCuts` + `runCountIntegrityCheck` on each, and exits non-zero on any discrepancy:
-
-| Pass | Cut state |
-|------|-----------|
-| P1 | No cuts at all |
-| P2 | Speech-level cuts (`cutMap`) |
-| P3 | Line-level cuts (`lineCutMap`) |
-| P4 | Word-level edits (`speechEdits`) |
-| P5 | Reassignments (`speechReassignments`) |
-| P6 | Combined |
-| P7 | Speeches split in the middle of a line |
-| P8 | Halves of a line given to different speakers, or one half cut |
-| P9 | Scenes divided between the halves of a line |
-
-In every pass the audit also counts the printed lines itself and compares them with the counts and with `buildSceneView`. The length of the full text must be the same in every pass.
+2. **Unit tests** — with everyone cast, they run `computeCuts` and `runCountIntegrityCheck` and compare the lines and words with what `buildSceneView` shows. `randomEdits.test.ts` does so after random cuts, added words, splits, insertions, new speakers, pauses and songs, and checks that the full text keeps its length. `sceneUnits.test.ts` does so for *Hamlet* with cuts and other speakers in every scene, because some faults show only after the first act, and counts the printed lines of all plays.
 
 A printed line is one line. `ResolvedSpeech.lineCounts` holds the lines of a unit. Never use `lines.length` or `lineCount` of a part: the halves of a divided line would count twice.
 
-**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add another pass if a new cut surface is introduced. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
+**When to extend**: any time a new aggregation is exposed to UI (new `byX` field in `LineCounts`), add an invariant to `runCountIntegrityCheck` that cross-checks it against `byCharacter` (or another already-trusted total) and add any new kind of edit to `randomEdits.test.ts`. Rule of thumb: any UI count must be derivable from `lineCounts.byUnit` without re-interpreting cuts/edits.
 
 ## Doubling Limits (`lib/cuts/CastingUtils.ts`)
 
@@ -203,9 +196,9 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 **Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; **+ Add pause** inserts named intermissions with durations. A scene can be divided into parts: `ADD_SCENE_SPLIT` and `REMOVE_SCENE_SPLIT` carry the expanded units of the scene (`sceneUnits`), and pauses at divisions get new keys when the divisions change.
 
-**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in `SceneDashboard.tsx` re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. CutEngine is the sole place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
+**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in the same file re-buckets `lineCounts.byUnit` onto the rows (`sceneEntries`: scenes, and parts of divided ones) — it does **not** re-interpret cuts/edits. `resolveScene` is the only place that decides what is cut, what words are left and who speaks.
 
-**Tab 3 — Charts** (`PresenceChart.tsx` and the bars in `SceneDashboard.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
+**Tab 3 — Charts** (`BarChart.tsx` and `PresenceChart.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
 
 **Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours; a long scene with most of the cast is a block of its own).
 
@@ -215,7 +208,7 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 ## Speech Reassignment
 
-`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
+`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. In `LineCounts`, the original counts stay with the printed speakers, and what is left goes to the new ones.
 
 ## Running Line Counter
 

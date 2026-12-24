@@ -462,13 +462,18 @@ test("a pause saved as it was adds no undo step and leaves Redo alone", () => {
   };
   assert.deepEqual(steps(pause(15), pause(20), { type: "UNDO" }, pause(15)), [1, 1]);
   assert.deepEqual(steps(pause(15), pause(20), { type: "UNDO" }, pause(10)), [2, 0]);
+  assert.deepEqual(steps(pause(15), { type: "UNDO" }, { type: "REMOVE_PAUSE", afterSceneId: "1.1" }), [0, 1], "there is none to remove");
 });
 
-test("a character renamed to the name they have adds no undo step", () => {
+test("a character renamed to the name they have adds no undo step, and an empty name takes the alias away", () => {
   const rename = (alias: string | null): Action => ({ type: "SET_CHARACTER_ALIAS", characterId: "A", alias });
   const start = reducer({ project: null, activeCutId: null, undoStack: [], redoStack: [] }, { type: "LOAD", project: makeProject() });
-  const steps = (...actions: Action[]) => actions.reduce(reducer, start).undoStack.length;
-  assert.deepEqual([steps(rename(null)), steps(rename("X"), rename("X")), steps(rename("X"), rename(null))], [0, 1, 2]);
+  const after = (...actions: Action[]) => {
+    const { undoStack, project } = actions.reduce(reducer, start);
+    return [undoStack.length, project!.cuts[0].characterAliases?.A];
+  };
+  assert.deepEqual([after(rename(null)), after(rename(""))], [[0, undefined], [0, undefined]]);
+  assert.deepEqual([after(rename("X"), rename("X")), after(rename("X"), rename(null)), after(rename("X"), rename(""))], [[1, "X"], [2, undefined], [2, undefined]]);
 });
 
 test("a project saved with 0 as the desired number of actors still opens", () => {

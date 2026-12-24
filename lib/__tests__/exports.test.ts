@@ -18,6 +18,7 @@ const post = (body: unknown) => new Request("http://test/", { method: "POST", bo
 const cast = (...names: string[]) => names.map((name, i) => ({ id: `a${i}`, name, color: "#3b82f6" }));
 const cueScript = (over: Partial<CueScript> = {}): CueScript =>
   ({ actorId: "a", actorName: "Ann", playTitle: "Play", cutName: "Cut", entries: [], ...over });
+const inScene = { sceneId: "1.1", sceneTitle: "Scene 1", actTitle: "Act 1" };
 
 test("every actor gets a file of their own in a ZIP", () => {
   const names = ["Dana Lee", "dana lee", "Dana Lee 2", "נעמי כהן", "李小龙", "José Núñez", "***", "?"];
@@ -51,7 +52,7 @@ test("a request that is not an export request is answered with 400", async () =>
 test("a PDF has a font for every letter, or says which it lacks", async () => {
   const render = async (text: string) => {
     const missing = new Set<string>();
-    const pdf = await renderCueScriptPdf(cueScript({ entries: [{ type: "lines", text }] }), [], missing);
+    const pdf = await renderCueScriptPdf(cueScript({ entries: [{ type: "lines", text, ...inScene }] }), [], missing);
     return { usesWiderFont: pdf.includes("DejaVuSans"), missing: [...missing].join("") };
   };
   assert.deepEqual(await render("José says café — “quoted”"), { usesWiderFont: false, missing: "" });
@@ -107,12 +108,12 @@ test("the casting sheet of a small company fits on a few pages", { skip: skipWit
 
 test("Line Buddy shows names as they were typed", () => {
   const evil = '</script><img src=x onerror="alert(1)">';
-  const html = exportLineBuddy(cueScript({ actorName: evil, cutName: evil, entries: [{ type: "lines", text: evil, characterName: evil, sceneTitle: evil }] }));
+  const html = exportLineBuddy(cueScript({ actorName: evil, cutName: evil, entries: [{ type: "lines", text: evil, characterName: evil, ...inScene, sceneTitle: evil }] }));
   assert.equal(html.match(/<\/script>/g)?.length, 1);
   assert.ok(!html.includes("<img"));
 });
 
 test("a partly sung speech shows which lines are sung", () => {
-  const html = exportLineBuddy(cueScript({ entries: [{ type: "lines", text: "I will sing\nHey nonny", songLines: [false, true] }] }));
+  const html = exportLineBuddy(cueScript({ entries: [{ type: "lines", text: "I will sing\nHey nonny", songLines: [false, true], ...inScene }] }));
   assert.match(html, /"lines":\[\{"text":"I will sing","isSong":false\},\{"text":"Hey nonny","isSong":true\}\]/);
 });

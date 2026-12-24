@@ -1,8 +1,11 @@
 import { existsSync } from "node:fs";
+import { countWords } from "@/lib/cuts/sceneUnits";
+import type { ScriptItem } from "@/lib/cuts/scriptView";
 import { fetchPlayXml, PLAYS } from "@/lib/folger/FolgerClient";
 import { parseTei } from "@/lib/folger/TeiParser";
+import type { CountPair } from "@/types/cut";
 import type { Play, ScriptUnit, Speech, StageDirection } from "@/types/play";
-import type { Cut } from "@/types/project";
+import type { Actor, ActorAssignment, Cut } from "@/types/project";
 
 export { PLAYS };
 
@@ -34,6 +37,28 @@ export function randomFrom(seed: number) {
 
 export function makeCut(overrides: Partial<Cut> = {}): Cut {
   return { id: "cut", name: "Test cut", createdAt: "2026-01-01T00:00:00.000Z", cutMap: {}, ...overrides };
+}
+
+/** Everyone is cast, with three actors, so that an actor can have two speakers of one speech. For `computeCuts`. */
+export function castOfThree(play: Play): [ActorAssignment[], Actor[]] {
+  const actors = ["Ann", "Bo", "Cy"].map((name) => ({ id: name, name, color: "" }));
+  return [play.castList.map(({ id }, i) => ({ characterId: id, actorId: actors[i % 3].id })), actors];
+}
+
+/** The lines and words of a scene, counted on its page and not by CutEngine */
+export function countOnPage(view: ScriptItem[]): { lines: CountPair; wordsLeft: number } {
+  // The parts of a line around a direction or a split are one line, unless their speakers differ
+  const linesLeft = new Set<string>();
+  let [printed, wordsLeft] = [0, 0];
+  for (const item of view) {
+    if (item.type !== "speech") continue;
+    for (const { line, text, originalNumber } of item.lines) {
+      printed = Math.max(printed, originalNumber ?? 0);
+      if (text) linesLeft.add(`${line.id.split(":")[0]} ${[...item.resolved.speakers].sort()}`);
+      wordsLeft += countWords(text);
+    }
+  }
+  return { lines: { original: printed, afterCut: linesLeft.size }, wordsLeft };
 }
 
 export function allUnits(play: Play): ScriptUnit[] {

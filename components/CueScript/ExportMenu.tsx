@@ -45,7 +45,7 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
     .map((a) => resolveCharacterName(a.characterId, cut.characterAliases, play.castList));
 
   const cueScript = useMemo(
-    () => selectedActor ? buildCueScript(play, cut, selectedActor, assignments, cut.characterAliases) : null,
+    () => selectedActor ? buildCueScript(play, cut, selectedActor, assignments) : null,
     [play, cut, selectedActor, assignments]
   );
 

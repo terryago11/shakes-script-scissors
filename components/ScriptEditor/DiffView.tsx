@@ -60,12 +60,10 @@ function Column({ items, cut, castList, charColor }: {
         <SpeechBlock key={item.id} item={item} cut={cut} castList={castList} actorColor={charColor[item.resolved.speakers[0]]} />
       );
     }
-    const insertedSD = cut.insertedSDs?.[item.id];
-    const { status, unit } = item.resolved;
-    return insertedSD ? (
-      <InsertedSDBlock key={item.id} sd={insertedSD} status={status} castList={castList} characterAliases={cut.characterAliases} />
+    return item.resolved.isInsertion ? (
+      <InsertedSDBlock key={item.id} item={item} castList={castList} characterAliases={cut.characterAliases} />
     ) : (
-      <StageDirectionBlock key={item.id} stage={unit} status={status} cut={cut} castList={castList} />
+      <StageDirectionBlock key={item.id} item={item} cut={cut} castList={castList} />
     );
   });
 }

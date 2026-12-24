@@ -22,16 +22,13 @@ export function buildCueScript(
   play: Play,
   cut: Cut,
   actor: Actor,
-  assignments: ActorAssignment[],
-  characterAliases?: Record<string, string>
+  assignments: ActorAssignment[]
 ): CueScript {
   const actorCharIds = new Set(
     assignments.filter((a) => a.actorId === actor.id).map((a) => a.characterId)
   );
   const isActors = (charIds: string[]) => charIds.some((id) => actorCharIds.has(id));
 
-  // Aliases can be passed separately from the cut
-  const namedCut = characterAliases ? { ...cut, characterAliases } : cut;
   const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, { act, scene }])));
   const entries: CueEntry[] = [];
 
@@ -39,7 +36,7 @@ export function buildCueScript(
     const found = sceneById.get(sceneId);
     if (!found) continue;
     const { act, scene } = found;
-    const context = { sceneId: scene.id, actId: act.id, sceneTitle: scene.title, actTitle: act.title };
+    const context = { sceneId, sceneTitle: scene.title, actTitle: act.title };
 
     // The latest speech by someone else that the actor has not been cued by yet. A scene
     // starts without one: the end of the scene before is not a cue.
@@ -54,8 +51,8 @@ export function buildCueScript(
       lastOther = null;
     };
 
-    const tracker = new StageTracker(resolveScene(scene, namedCut, play.castList));
-    const view = buildSceneView(scene, namedCut, play.castList);
+    const tracker = new StageTracker(resolveScene(scene, cut, play.castList));
+    const view = buildSceneView(scene, cut, play.castList);
     for (const [i, item] of view.entries()) {
       if (item.type === "divider") continue;
       const { entered, left } = tracker.step(item.resolved);

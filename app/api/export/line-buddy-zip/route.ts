@@ -8,7 +8,7 @@ export const POST = exportRoute(CastExportRequest, async ({ cut, actors, assignm
   const zip = new JSZip();
   const fileNames = actorFileNames(actors, LINE_BUDDY_SUFFIX);
   actors.forEach((actor, i) => {
-    zip.file(fileNames[i], exportLineBuddy(buildCueScript(play, cut, actor, assignments, cut.characterAliases)));
+    zip.file(fileNames[i], exportLineBuddy(buildCueScript(play, cut, actor, assignments)));
   });
 
   return {

@@ -10,7 +10,7 @@ import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEngine";
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
 import { buildEditIndex, buildSearchIndex, findInScript, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
-import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/cuts/scriptView";
+import { buildSceneView, involves, ORIGINAL_TEXT, speakersShown, type ScriptItem } from "@/lib/cuts/scriptView";
 import { characterNames } from "@/lib/cuts/directionText";
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
@@ -20,6 +20,7 @@ import DraftPickers from "./DraftPickers";
 import { useCutSelection } from "./useCutSelection";
 import FindBar, { useFindKeys } from "@/components/FindBar";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
+import type { ScriptFilter } from "@/components/LineCounts/CountList";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useEditNav } from "@/lib/ui/EditNavContext";
@@ -75,8 +76,7 @@ export default function ScriptEditor({ playId }: Props) {
 
 function LoadedEditor({ play, project, activeCut }: { play: Play; project: Project; activeCut: Cut }) {
   const { dispatch } = useProject();
-  type FilterState = { type: "character"; id: string } | { type: "actor"; id: string } | null;
-  const [filter, setFilter] = useState<FilterState>(null);
+  const [filter, setFilter] = useState<ScriptFilter>(null);
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<"info" | "onstage">("info");
@@ -115,6 +115,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     () => new Map([...views].flatMap(([sceneId, items]) => items.map((item) => [item.id, sceneId] as const))),
     [views]
   );
+  const speakersByScene = useMemo(
+    () => new Map([...views].map(([sceneId, items]) => [sceneId, speakersShown(items, viewMode === "clean")])),
+    [views, viewMode]
+  );
+  const speakers = useMemo(() => new Set([...speakersByScene.values()].flatMap((ids) => [...ids])), [speakersByScene]);
   const { sceneById, actOfScene } = useMemo(() => {
     const pairs = play.acts.flatMap((act) => act.scenes.map((scene) => ({ act, scene })));
     return {
@@ -226,9 +231,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moves]);
 
-  /** Scenes where the filtered characters say nothing cannot be jumped to. */
+  /** Scenes where the filtered characters say nothing are not shown, and cannot be jumped to. */
   const isSilent = (sceneId: string) =>
-    filteredCharacterIds.size > 0 && !views.get(sceneId)?.some((item) => item.type === "speech" && involves(item, filteredCharacterIds));
+    filteredCharacterIds.size > 0 && ![...filteredCharacterIds].some((id) => speakersByScene.get(sceneId)?.has(id));
 
   /** The scene name and the On Stage panel go with the scene at the top of the screen. */
   const followScript = useCallback(() => {
@@ -418,6 +423,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     actors,
     castList: play.castList,
     characterNames: names,
+    isSilent,
     filteredCharacterIds,
     focusedSceneId,
     charsWithEntrance,
@@ -456,6 +462,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           settings={settings}
           isFocused={!!focusedSceneId}
           characterAliases={activeCut.characterAliases}
+          speakers={speakers}
         />
       ) : (
         <OnStageSidebar
