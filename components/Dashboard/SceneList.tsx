@@ -373,7 +373,7 @@ export default function SceneList({
 
       {canReorder && (
         <p className="text-xs text-stone-400 dark:text-stone-400 mb-3 flex items-center gap-1">
-          <span>⠿</span> Drag scenes to reorder · click split icon to subdivide scene · add notes as needed · add pauses as needed between any unit
+          <span>⠿</span> Drag scenes to reorder · click split icon to subdivide scene · add notes as needed · add a pause after any scene or part
         </p>
       )}
       {(() => {

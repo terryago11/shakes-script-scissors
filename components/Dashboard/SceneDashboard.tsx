@@ -25,6 +25,7 @@ import RehearsalGroupings from "./RehearsalGroupings";
 import IntegrityChecks, { PropsTab } from "./IntegrityChecks";
 import { countMissing, MissingDirectionsNotice } from "@/components/MissingDirections";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
+import { countOf } from "@/lib/ui/textUtils";
 
 export interface SongDanceItem {
   id: string;
@@ -311,7 +312,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         <div className="shrink-0">
           <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100 mb-1">Production Dashboard</h1>
           <p className="text-stone-500 dark:text-stone-400 text-sm">
-            {play.acts.filter((act) => !act.divType).length} acts · {effectiveSceneOrder.length} scenes · {play.castList.length} characters · {project.actors.length} actors
+            {play.acts.filter((act) => !act.divType).length} acts · {effectiveSceneOrder.length} scenes · {play.castList.length} characters · {countOf(project.actors.length, "actor")}
           </p>
         </div>
 

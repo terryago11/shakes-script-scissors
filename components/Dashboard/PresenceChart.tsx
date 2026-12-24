@@ -7,6 +7,7 @@ import type { Actor, ActorAssignment } from "@/types/project";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildPresence, type SpeechBar } from "@/lib/cuts/presence";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import { countOf } from "@/lib/ui/textUtils";
 
 interface Props {
   play: Play;
@@ -105,7 +106,7 @@ export default function PresenceChart({
   }
 
   function barTitle(bar: SpeechBar): string {
-    const lines = `${bar.lines} line${bar.lines !== 1 ? "s" : ""}`;
+    const lines = countOf(bar.lines, "line");
     const left = bar.keptLines === 0 ? `${lines} (cut)` : bar.keptLines < bar.lines ? `${bar.keptLines} of ${lines} left` : lines;
     return `${bar.charIds.map(charName).join(" & ")} · ${bar.sceneLabel} · ${left}`;
   }

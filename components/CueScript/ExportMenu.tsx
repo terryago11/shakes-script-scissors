@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useCallback, useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
+import { cueTexts } from "@/lib/cuts/cueLines";
+import { findInScript } from "@/lib/cuts/scriptIndex";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { exportLineBuddy, LINE_BUDDY_SUFFIX } from "@/lib/cuts/LineBuddyExporter";
 import { sanitizeName } from "@/lib/export/fileNames";
 import { downloadExport, saveFile } from "@/lib/ui/download";
+import FindBar, { useFindKeys } from "@/components/FindBar";
 import CueScriptDocument from "./CueScriptDocument";
 
 interface Props {
@@ -25,7 +28,9 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  // Which match Find shows. A new object for every step, so that Enter also goes back to the only match
+  const [found, setFound] = useState({ index: 0 });
+  const page = useRef<HTMLDivElement>(null);
 
   const selectedActor = actors.find((a) => a.id === selectedActorId) || null;
 
@@ -38,24 +43,19 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
     [play, cut, selectedActor, assignments]
   );
 
+  const texts = useMemo(() => cueTexts(cueScript?.entries ?? []), [cueScript]);
+  const matches = useMemo(() => findInScript(texts, searchQuery), [texts, searchQuery]);
+  const current = matches.length > 0 ? found.index % matches.length : 0;
+
+  const openFind = useCallback((open: boolean) => {
+    setSearchOpen(open);
+    if (!open) setSearchQuery("");
+  }, []);
+  useFindKeys(openFind);
+
   useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "f") {
-        e.preventDefault();
-        setSearchOpen((o) => !o);
-      } else if (e.key === "Escape" && searchOpen) {
-        setSearchOpen(false);
-        setSearchQuery("");
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    if (searchOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 0);
-    } else {
-      setSearchQuery("");
-    }
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [searchOpen]);
+    page.current?.querySelector("[data-find-current]")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [found]);
 
   function handlePrint() {
     window.print();
@@ -91,7 +91,7 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div ref={page} className="max-w-4xl mx-auto">
       {/* Controls — hidden when printing */}
       <div className="no-print px-6 py-4 border-b border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900">
         {/* Single control row: actor selector + per-actor actions + search + batch */}
@@ -102,7 +102,7 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
           <select
             id="cue-script-actor"
             value={selectedActorId}
-            onChange={(e) => setSelectedActorId(e.target.value)}
+            onChange={(e) => { setSelectedActorId(e.target.value); setFound({ index: 0 }); }}
             className="border border-stone-300 dark:border-stone-600 rounded px-3 py-1.5 text-sm bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-400"
           >
             {actors.map((a) => (
@@ -129,7 +129,7 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
 
           {/* Search toggle */}
           <button
-            onClick={() => setSearchOpen((o) => !o)}
+            onClick={() => openFind(!searchOpen)}
             title="Find in cue script (Cmd+F / Ctrl+F)"
             className={`p-1.5 rounded border transition-colors ${
               searchOpen
@@ -162,34 +162,27 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
           </div>
         </div>
 
-        {/* Search bar — shown when open */}
-        {searchOpen && (
-          <div className="flex items-center gap-2 mt-3 pt-3 border-t border-stone-100 dark:border-stone-800">
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Find in cue script…"
-              className="flex-1 border border-stone-300 dark:border-stone-600 rounded px-3 py-1.5 text-sm bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-amber-400"
-            />
-            <button
-              onClick={() => { setSearchOpen(false); setSearchQuery(""); }}
-              className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 text-sm px-2 py-1.5"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
         {exportMessage && (
           <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{exportMessage}</p>
         )}
       </div>
 
+      {searchOpen && (
+        <FindBar
+          placeholder="Find in cue script…"
+          query={searchQuery}
+          onQueryChange={(query) => { setSearchQuery(query); setFound({ index: 0 }); }}
+          count={matches.length}
+          current={current}
+          onMove={(by) => setFound({ index: current + by + matches.length })}
+          onClose={() => openFind(false)}
+          className="sticky top-14 z-30"
+        />
+      )}
+
       {/* Cue script preview */}
       {cueScript ? (
-        <CueScriptDocument cueScript={cueScript} characterNames={actorCharacterNames} searchQuery={searchQuery || undefined} />
+        <CueScriptDocument cueScript={cueScript} characterNames={actorCharacterNames} find={{ query: searchQuery, currentId: matches[current]?.id }} />
       ) : (
         <div className="text-stone-400 dark:text-stone-400 text-sm p-6">Select an actor above.</div>
       )}

@@ -10,6 +10,7 @@ import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildRehearsalBlocks, buildSubScenes, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
+import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
 interface Props {
@@ -196,10 +197,10 @@ export default function RehearsalGroupings({
                       {actor.name}
                     </span>
                     <span className="text-xs text-stone-400 dark:text-stone-400 ml-auto tabular-nums">
-                      {entries.length} {entries.length === 1 ? "scene" : "scenes"} ·{" "}
+                      {countOf(entries.length, "scene")} ·{" "}
                       {metric === "time"
                         ? formatMinutes(total)
-                        : total.toLocaleString() + (metric === "words" ? " words" : " lines")}
+                        : countOf(total, metric === "words" ? "word" : "line")}
                     </span>
                   </button>
                   {!isCollapsed && (

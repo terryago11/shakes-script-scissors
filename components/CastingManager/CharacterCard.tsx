@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Character } from "@/types/play";
 import type { Actor } from "@/types/project";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
+import { countOf } from "@/lib/ui/textUtils";
 
 export interface CompatEntry {
   charId: string;
@@ -218,7 +219,7 @@ export default function CharacterCard({
               <div className="text-xs text-stone-400 dark:text-stone-400 tabular-nums mt-0.5 flex flex-wrap gap-x-2 items-center">
                 {lineCounts && lineCounts.afterCut > 0 && (
                   <span className="flex items-center gap-0.5">
-                    {lineCounts.afterCut.toLocaleString()} lines
+                    {countOf(lineCounts.afterCut, "line")}
                     <span className="relative group/linetip">
                       <span className="text-[9px] opacity-40 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none ml-0.5">?</span>
                       <span className="absolute bottom-full left-0 mb-1 hidden group-hover/linetip:block w-48 max-w-[min(12rem,calc(100vw-1rem))] bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none text-left font-normal normal-case tracking-normal">
@@ -228,7 +229,7 @@ export default function CharacterCard({
                   </span>
                 )}
                 {wordCounts && wordCounts.afterCut > 0 && (
-                  <span>{wordCounts.afterCut.toLocaleString()} words</span>
+                  <span>{countOf(wordCounts.afterCut, "word")}</span>
                 )}
                 {stageMinutes != null && stageMinutes > 0.01 && (
                   <span>{formatMinutes(stageMinutes, "m")}</span>

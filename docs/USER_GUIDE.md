@@ -118,7 +118,7 @@ Click **✎ Edit**. The bar turns red, and the **✂ Cut** tool is ready. The re
 - **?** explains the tool you are using. For the Cut tool it also has advice on how to cut a play.
 - **‹ 3 / 12 edits ›** takes you from one of this tool's changes to the next. With Restore it goes through all changes. You see it once there is something to go to. A speech with several changes counts once.
 - **⟲ Undo** and **⟳ Redo**, or **Cmd/Ctrl+Z** and **Cmd/Ctrl+Shift+Z** (or **Ctrl+Y**), go back and forward up to 20 steps. The steps are forgotten when you change to another draft or reload the page.
-- **✕ Done**, or **Esc**, leaves edit mode. Your changes are already saved.
+- **✕ Done**, or **Esc**, leaves edit mode. While Find is open, the first **Esc** closes Find. Your changes are already saved.
 
 ### Making cuts
 
@@ -542,7 +542,7 @@ A cue script has one actor's lines, each with the last few words of the speech b
 
 For everyone at once, click **Download All as ZIP**. You get a PDF for each actor.
 
-To search the script on the page, press **Cmd+F** or **Ctrl+F**.
+To find words in the cue script on the page, press **Cmd+F** or **Ctrl+F**, or click the magnifying glass. It works as [on the Script page](#1-the-script-editor): **Enter** goes to the next match, **Shift+Enter** to the one before, and **Esc** closes it. It also finds names, such as one of your parts.
 
 **Names in other alphabets**: the PDFs can print Latin, Greek, Cyrillic, Hebrew and Arabic letters. Others, such as Chinese or Japanese, appear as □, and the app tells you which. For those actors, use **Print / Save PDF**.
 
@@ -580,7 +580,7 @@ Click **⚙** at the right of the bar. If the red bar or the blue Auditions bar 
 | **Import cut from pre-existing Word doc** | Makes a new draft from the highlighting in a Word document |
 | **Words per minute** | How fast your company speaks. All times depend on it. It starts at 135 |
 | **Quick-change threshold (minutes)** | Changes shorter than this are listed in Casting. It starts at 2 |
-| **Rehearsal block duration (minutes)** | The shortest and longest block that the Rehearsal tab suggests. It starts at 5 and 60 |
+| **Rehearsal block duration (minutes)** | The shortest and longest block that the Rehearsal tab suggests. They start at 5 and 60 |
 | **Min actor stage time (minutes)** | Actors with less time on stage get a ⚠ in Casting. It starts at 10. Set it to 0 for no warnings |
 
 ---

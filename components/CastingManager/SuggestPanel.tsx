@@ -3,6 +3,7 @@ import { suggestMinimumCast, type DoublingLimits, type SuggestResult } from "@/l
 import type { QuickChangeWarning } from "@/lib/cuts/QuickChangeEngine";
 import { newActors } from "@/lib/project/castOptions";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { countOf } from "@/lib/ui/textUtils";
 import type { Actor, ActorAssignment } from "@/types/project";
 
 type Mode = "replace" | "extend";
@@ -218,7 +219,7 @@ export default function SuggestPanel({
           You asked for {desiredCount}.{" "}
           {total < desiredCount
             ? `There are only enough parts for ${total}.`
-            : `${castBefore} actors already have parts, and Extend keeps them.`}
+            : `${countOf(castBefore, "actor")} already ${castBefore === 1 ? "has" : "have"} parts, and Extend keeps them.`}
         </p>
       )}
       <div className="space-y-1 mb-2">

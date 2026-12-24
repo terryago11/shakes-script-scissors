@@ -171,7 +171,7 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 |---------|---------|
 | **Find in script** | **Cmd+F** (Mac) or **Ctrl+F** (Windows, Linux), or the magnifying glass |
 | **Where it looks** | Speeches, names, stage directions and notes, with your changes. In the Clean view it leaves out what is cut. Plain quotes and letters without accents find the printed ones |
-| **Find in a cue script** | The same keys on the Cue Scripts page |
+| **Find in a cue script** | The same keys on the Cue Scripts page. It looks in the cues, the names above them, the actor's lines and the stage directions |
 
 ---
 
@@ -180,8 +180,8 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 | Shortcut | Where | Action |
 |----------|-------|--------|
 | **Cmd/Ctrl+F** | Script, Cue Scripts | Find |
-| **Enter**, **Shift+Enter** | Find in the script | Next match, previous match |
-| **Esc** | Find, edit mode, any dialog | Close, or leave edit mode |
+| **Enter**, **Shift+Enter** | Find | Next match, previous match |
+| **Esc** | Find, edit mode, any dialog | Close, or leave edit mode. In edit mode the first press closes Find |
 | **Shift**+click | Cut tool | Cut from the last click to here |
 | Double click, triple click | Cut tool | Cut the word, cut the line |
 | **Cmd/Ctrl+Z** | Edit mode | Undo |

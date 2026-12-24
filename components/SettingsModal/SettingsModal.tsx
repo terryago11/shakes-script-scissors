@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { Project } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
@@ -103,6 +103,14 @@ export default function SettingsModal({
   const formRef = useRef<HTMLFormElement>(null);
   const draftSelect = useRef<HTMLSelectElement>(null);
 
+  const shortestBlock = Number(minBlock) || 5;
+  const longestBlock = Number(maxBlock) || 60;
+  const minBlockInput = useRef<HTMLInputElement>(null);
+  // The browser then shows this at the field, and scrolls to it, also when a button far above was clicked
+  useEffect(() => {
+    minBlockInput.current!.setCustomValidity(shortestBlock > longestBlock ? "The shortest block cannot be longer than the longest" : "");
+  }, [shortestBlock, longestBlock]);
+
   function validate(): boolean {
     let ok = formRef.current!.reportValidity();
     const wpmNum = Number(wpm);
@@ -128,8 +136,8 @@ export default function SettingsModal({
     const settings = {
       wordsPerMinute: Number(wpm),
       quickChangeThresholdMinutes: Number(threshold),
-      rehearsalMinBlockMinutes: Number(minBlock) || 5,
-      rehearsalMaxBlockMinutes: Number(maxBlock) || 60,
+      rehearsalMinBlockMinutes: shortestBlock,
+      rehearsalMaxBlockMinutes: longestBlock,
       minActorStageTimeMinutes: minActorTime === "" ? 10 : Number(minActorTime),
     };
     dispatch({ type: "UPDATE_SETTINGS", name: name.trim(), settings });
@@ -450,6 +458,7 @@ export default function SettingsModal({
               <div className="flex-1">
                 <label className="text-xs text-stone-400 mb-1 block">Min</label>
                 <input
+                  ref={minBlockInput}
                   type="number"
                   value={minBlock}
                   onChange={(e) => setMinBlock(e.target.value)}

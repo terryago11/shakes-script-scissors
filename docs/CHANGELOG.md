@@ -4,6 +4,14 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
+- **Version 1.3.1**
+  - **Find on the Cue Scripts page** goes to the match, counts them ("3 / 12") and moves with Enter and Shift+Enter, as on the Script page. An apostrophe finds the printed one, and names are found too. The bar stays in view while you scroll.
+  - **Line Buddy**: Space, the arrow keys, [ and ] work right after a scene is chosen in the list. Before, they did nothing until a click on the page. Files that actors already have do not change: export them again.
+  - **Esc** closes Find first and leaves edit mode only when it is pressed again.
+  - **Settings** does not accept a shortest rehearsal block that is longer than the longest, and shows the field to change.
+  - "1 line" instead of "1 lines", wherever something is counted.
+  - The hint on the Dashboard says where a pause can stand: after a scene or a part.
+  - The user guide was compared with the app, statement by statement.
 - ***The Two Noble Kinsmen* is complete**: the play was converted again from the Folger's original file. Back in the text are the Epilogue, the first eight lines of the Daughter's song and the Schoolmaster's blessing in 3.5, a line of her song in 4.1, 71 stage directions inside speeches and 65 notes such as "[aside]". The songs are in verse again, without page headings in them, and long verse lines count as one line. Because the entrances and exits are there now, the play has 2 missing entrances and 2 missing exits instead of 17 and 16, and the smallest cast is 14 instead of 15. Projects from released versions are converted when you open them, and cuts stay on the same words.
 - **All 38 plays compared word by word with the Folger's original files**: no spoken word and no stage direction is missing. Three errors are corrected: "vvz" and "av" in *Romeo and Juliet* 3.3 are "is" and "hence" again, and a doubled "’s" in *King John* 3.1 is gone. "And thou shall live" in *Hamlet* 3.2 is "shalt" now, as the Folger prints it today. The headings above songs ("Song.") are shown as directions now and go with the song when you cut it. The printed preface of *Troilus and Cressida* can be read above Act 1; it was never spoken, so it is not counted or exported.
 - **Every speech has a speaker**: the Folger names nobody for the refrain in *As You Like It* 4.2, the wedding song in 5.4, a call from within in *Hamlet* 4.5 and the cries in *The Tempest* 1.1. They now belong to Jaques and the Lords, Hymen, Laertes' Followers and the Mariners, and stand in their cue scripts. The reasons are in [code-review-2026-12.md](./code-review-2026-12.md); change it with the Speaker tool if you stage it differently.

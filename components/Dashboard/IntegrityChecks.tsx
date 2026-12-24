@@ -28,6 +28,7 @@ import { characterIdToName } from "@/lib/folger/TeiParser";
 import { scanProps } from "@/lib/cuts/PropsEngine";
 import type { PropReference } from "@/lib/cuts/PropsEngine";
 import { characterActivity, type CharacterActivity, type DirectionMention } from "@/lib/cuts/characterActivity";
+import { countOf } from "@/lib/ui/textUtils";
 import MissingDirections, { countMissing } from "@/components/MissingDirections";
 
 interface SimpleCharDetail {
@@ -189,7 +190,7 @@ function NearCutSection({
             <span className="flex-1 min-w-0 truncate text-stone-600 dark:text-stone-300">{charName}</span>
             {showLineCount && lineCount != null && (
               <span className="text-stone-400 dark:text-stone-500 shrink-0 tabular-nums">
-                {lineCount} line{lineCount !== 1 ? "s" : ""}
+                {countOf(lineCount, "line")}
               </span>
             )}
           </div>

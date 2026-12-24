@@ -1,15 +1,17 @@
 import type { CueScript, CueEntry } from "@/types/cut";
 import { cueLines, directionMark } from "@/lib/cuts/cueLines";
+import { splitAtMatches } from "@/lib/cuts/scriptIndex";
 
 interface Props {
   cueScript: CueScript;
   characterNames?: string[];
-  searchQuery?: string;
+  find: Find;
 }
 
-function buildSearchRegex(query: string | undefined): RegExp | undefined {
-  if (!query || query.trim().length < 2) return undefined;
-  return new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
+/** The words looked for, and the text they were found in last: an id of `cueTexts` */
+interface Find {
+  query: string;
+  currentId?: string;
 }
 
 /** Escape a string value for embedding in a CSS content: "..." property */
@@ -17,26 +19,21 @@ function escapeCssString(s: string): string {
   return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-/** Split text and wrap matches in <mark> spans for search highlighting. */
-function HighlightedText({ text, regex }: { text: string; regex?: RegExp }) {
-  if (!regex) return <>{text}</>;
-  const parts = text.split(regex);
+/** A text with the words that Find looks for marked, darker where Find is now. `id` is that of `cueTexts`. */
+function FoundText({ id, text, find }: { id: string; text: string; find: Find }) {
+  const isCurrent = id === find.currentId;
+  const color = isCurrent ? "bg-amber-400 text-stone-900" : "bg-amber-200 dark:bg-amber-800 dark:text-stone-100";
   return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <mark key={i} className="bg-amber-200 dark:bg-amber-800 rounded-sm px-0.5">{part}</mark>
-        ) : (
-          part
-        )
+    <span data-find-current={isCurrent || undefined}>
+      {splitAtMatches(text, find.query).map((part, i) =>
+        i % 2 === 1 ? <mark key={i} className={`${color} rounded-sm`}>{part}</mark> : part
       )}
-    </>
+    </span>
   );
 }
 
-export default function CueScriptDocument({ cueScript, characterNames = [], searchQuery }: Props) {
+export default function CueScriptDocument({ cueScript, characterNames = [], find }: Props) {
   const { actorName, playTitle, cutName, entries } = cueScript;
-  const searchRegex = buildSearchRegex(searchQuery);
 
   const charList = characterNames.join(", ");
   const charDisplay = charList.length > 60 ? charList.slice(0, 58) + "…" : charList;
@@ -83,25 +80,26 @@ export default function CueScriptDocument({ cueScript, characterNames = [], sear
       {/* Entries */}
       <div className="space-y-3">
         {entries.map((entry, i) => (
-          <CueEntryView key={i} entry={entry} searchRegex={searchRegex} />
+          <CueEntryView key={i} index={i} entry={entry} find={find} />
         ))}
       </div>
     </div>
   );
 }
 
-function CueEntryView({ entry, searchRegex }: { entry: CueEntry; searchRegex?: RegExp }) {
+function CueEntryView({ entry, index, find }: { entry: CueEntry; index: number; find: Find }) {
+  const name = (text: string) => <FoundText id={`${index}-name`} text={text} find={find} />;
+  const line = (text: string, i = 0) => <FoundText id={`${index}-${i}`} text={text} find={find} />;
+
   if (entry.type === "cue") {
     return (
       <div className="break-inside-avoid text-right pr-2 border-r-2 border-stone-300">
         {entry.cueSpeakerName && (
           <div className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-0.5">
-            {entry.cueSpeakerName}
+            {name(entry.cueSpeakerName)}
           </div>
         )}
-        <div className="text-sm italic text-stone-500">
-          <HighlightedText text={entry.text} regex={searchRegex} />
-        </div>
+        <div className="text-sm italic text-stone-500">{line(entry.text)}</div>
       </div>
     );
   }
@@ -109,7 +107,7 @@ function CueEntryView({ entry, searchRegex }: { entry: CueEntry; searchRegex?: R
   if (entry.type === "stage") {
     return (
       <div className="break-inside-avoid text-sm italic text-stone-500 text-center">
-        [{directionMark(entry)}<HighlightedText text={entry.text} regex={searchRegex} />]
+        [{directionMark(entry)}{line(entry.text)}]
       </div>
     );
   }
@@ -119,13 +117,13 @@ function CueEntryView({ entry, searchRegex }: { entry: CueEntry; searchRegex?: R
     <div className="break-inside-avoid pl-2">
       {entry.characterName && (
         <div className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-0.5">
-          {entry.characterName}
+          {name(entry.characterName)}
         </div>
       )}
       <div className="text-base leading-relaxed text-stone-900 dark:text-stone-100">
-        {cueLines(entry).map((line, i) => (
-          <div key={i} className={line.isSong ? "text-violet-700 dark:text-violet-400 italic" : undefined}>
-            <HighlightedText text={line.text} regex={searchRegex} />
+        {cueLines(entry).map(({ text, isSong }, i) => (
+          <div key={i} className={isSong ? "text-violet-700 dark:text-violet-400 italic" : undefined}>
+            {line(text, i)}
           </div>
         ))}
       </div>

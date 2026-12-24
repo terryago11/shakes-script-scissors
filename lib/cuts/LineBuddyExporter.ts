@@ -360,7 +360,7 @@ function render() {
   // Scene heading
   var heading = scene.actTitle ? scene.actTitle + ' · ' + scene.sceneTitle : scene.sceneTitle;
   var progress = lineIdxs.length > 0
-    ? '<div class="progress-label">' + (allRevealed ? lineIdxs.length : revealIdx + 1) + ' / ' + lineIdxs.length + ' lines</div>'
+    ? '<div class="progress-label">' + (allRevealed ? lineIdxs.length : revealIdx + 1) + ' / ' + lineIdxs.length + (lineIdxs.length === 1 ? ' line' : ' lines') + '</div>'
     : '';
 
   // Build item HTML
@@ -487,9 +487,13 @@ function esc(s) {
     .replace(/"/g, '&quot;');
 }
 
+function isListOpen() {
+  try { return document.querySelector('select:open') !== null; } catch (e) { return false; } // older browsers
+}
+
 document.addEventListener('keydown', function(e) {
-  var tag = (e.target || {}).tagName;
-  if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+  // The list keeps the focus after a choice. While it is open, all keys are its own; up and down always are.
+  if (isListOpen() || ALL_SCENES.length === 0) return;
   if (e.key === ' ' || e.key === 'ArrowRight') {
     e.preventDefault();
     advance();
