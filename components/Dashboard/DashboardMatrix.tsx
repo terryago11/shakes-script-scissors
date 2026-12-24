@@ -8,6 +8,7 @@ import type { CharacterStageTime } from "@/lib/cuts/StageTimeEngine";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import type { MissingDirections as Missing } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { actorText } from "@/lib/ui/actorText";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
@@ -125,8 +126,8 @@ export default function DashboardMatrix({
 
   if (orderedCharIds.length === 0) {
     return (
-      <p className="text-sm text-stone-400 dark:text-stone-400 py-4">
-        No character data found for any scene in the current cut.
+      <p className="text-sm text-muted py-4">
+        No character data found for any scene in this draft.
       </p>
     );
   }
@@ -267,8 +268,8 @@ export default function DashboardMatrix({
           return (
             <div key={charId} className="flex items-center gap-3">
               <div
-                className="text-xs font-medium text-right shrink-0 w-28 truncate"
-                style={{ color: actor ? actor.color : "#78716c" }}
+                className="text-actor text-xs font-medium text-right shrink-0 w-28 truncate"
+                style={actorText(actor?.color)}
                 title={charDisplayName}
               >
                 {charDisplayName}
@@ -283,19 +284,19 @@ export default function DashboardMatrix({
                 />
               </div>
               <div
-                className="text-xs tabular-nums font-semibold shrink-0 w-14 text-right"
-                style={{ color: actor ? actor.color : "#78716c" }}
+                className="text-actor text-xs tabular-nums font-semibold shrink-0 w-14 text-right whitespace-nowrap"
+                style={actorText(actor?.color)}
               >
                 {formatValue(total)}
               </div>
-              <div className="text-xs text-stone-400 dark:text-stone-400 shrink-0 w-24 truncate">
+              <div className="text-xs text-muted shrink-0 w-24 truncate">
                 {actor ? actor.name : ""}
               </div>
             </div>
           );
         })}
         {charTotals.length === 0 && (
-          <p className="text-sm text-stone-400 dark:text-stone-400 py-4">No data to display.</p>
+          <p className="text-sm text-muted py-4">No data to display.</p>
         )}
       </div>
     );
@@ -310,7 +311,7 @@ export default function DashboardMatrix({
           {hasFilter ? (
             <>
               {filterCharIds.size > 0 && (
-                <span className="text-stone-500 dark:text-stone-400">
+                <span className="text-muted">
                   Scenes with{" "}
                   <span className="font-medium">
                     {[...filterCharIds]
@@ -320,7 +321,7 @@ export default function DashboardMatrix({
                 </span>
               )}
               {filterSceneIds.size > 0 && (
-                <span className="text-stone-500 dark:text-stone-400">
+                <span className="text-muted">
                   {filterCharIds.size > 0 ? " · " : ""}Characters in{" "}
                   <span className="font-medium">
                     {[...filterSceneIds]
@@ -331,13 +332,13 @@ export default function DashboardMatrix({
               )}
               <button
                 onClick={clearFilters}
-                className="text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 underline ml-1"
+                className="text-muted hover:text-stone-800 dark:hover:text-stone-200 underline ml-1"
               >
                 Clear
               </button>
             </>
           ) : (
-            <span className="text-stone-400 dark:text-stone-500 italic">
+            <span className="text-muted italic">
               Click columns or rows to filter
             </span>
           )}
@@ -347,7 +348,7 @@ export default function DashboardMatrix({
         <div className="relative shrink-0">
           <button
             onClick={() => setShowHelp((h) => !h)}
-            className="text-xs text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 w-5 h-5 rounded-full border border-stone-300 dark:border-stone-600 flex items-center justify-center font-medium"
+            className="text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 w-5 h-5 rounded-full border border-stone-300 dark:border-stone-600 flex items-center justify-center font-medium"
             title="How filtering works"
             aria-label="How filtering works"
           >
@@ -358,7 +359,7 @@ export default function DashboardMatrix({
               <p><span className="font-medium">Character column</span> — filter to scenes where that character appears</p>
               <p><span className="font-medium">Actor header</span> — filter to scenes for all of that actor&apos;s characters</p>
               <p><span className="font-medium">Scene row label</span> — filter columns to characters in that scene</p>
-              <p className="text-stone-400 dark:text-stone-500 pt-0.5">Filters are additive (OR). Click again to remove.</p>
+              <p className="text-muted pt-0.5">Filters are additive (OR). Click again to remove.</p>
             </div>
           )}
         </div>
@@ -378,8 +379,8 @@ export default function DashboardMatrix({
                   <th
                     key={group.actor.id}
                     colSpan={visibleCols.length}
-                    className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left border-l border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50 select-none"
-                    style={{ color: group.actor.color }}
+                    className="text-actor sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left border-l border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50 select-none"
+                    style={actorText(group.actor.color)}
                     onClick={() => handleActorHeaderClick(group.charIds)}
                     onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleActorHeaderClick(group.charIds); } }}
                     tabIndex={0}
@@ -400,20 +401,20 @@ export default function DashboardMatrix({
                   <th
                     key="uncast"
                     colSpan={visibleCols.length}
-                    className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left text-stone-400 dark:text-stone-400 border-l border-b border-stone-200 dark:border-stone-700"
+                    className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left text-muted border-l border-b border-stone-200 dark:border-stone-700"
                   >
                     Uncast
                   </th>
                 );
               })}
-              <th className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left text-stone-400 dark:text-stone-400 border-l border-b border-stone-200 dark:border-stone-700">
+              <th className="sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left text-muted border-l border-b border-stone-200 dark:border-stone-700">
                 Total
               </th>
             </tr>
 
             {/* Row 2: Character headers (clickable to filter rows) */}
             <tr className="border-b-2 border-stone-200 dark:border-stone-700">
-              <th className="sticky left-0 top-7 z-40 bg-white dark:bg-stone-950 py-1.5 text-left text-xs font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider pr-4 min-w-44">
+              <th className="sticky left-0 top-7 z-40 bg-white dark:bg-stone-950 py-1.5 text-left text-xs font-semibold text-muted uppercase tracking-wider pr-4 min-w-44">
                 Scene
               </th>
               {visibleCharIds.map((charId) => {
@@ -425,14 +426,14 @@ export default function DashboardMatrix({
                 return (
                   <th
                     key={charId}
-                    className={`sticky top-7 z-20 py-1.5 px-2 text-xs font-medium text-center min-w-20 max-w-28 cursor-pointer select-none transition-colors ${
+                    className={`text-actor sticky top-7 z-20 py-1.5 px-2 text-xs font-medium text-center min-w-20 max-w-28 cursor-pointer select-none transition-colors ${
                       isGroupStart ? "border-l border-stone-200 dark:border-stone-700" : ""
                     } ${
                       isFiltered
                         ? "bg-amber-50 dark:bg-amber-950/50"
                         : "bg-white dark:bg-stone-950 hover:bg-stone-50 dark:hover:bg-stone-800/50"
                     }`}
-                    style={{ color: actor ? actor.color : "#a8a29e" }}
+                    style={actorText(actor?.color)}
                     onClick={() => handleColClick(charId)}
                     onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleColClick(charId); } }}
                     tabIndex={0}
@@ -443,13 +444,13 @@ export default function DashboardMatrix({
                     <div className="flex flex-col items-center gap-0.5">
                       <span className="truncate block max-w-24" title={charDisplayName}>{charDisplayName}</span>
                       {isFiltered && (
-                        <span className="text-amber-500 text-xs leading-none">▼</span>
+                        <span className="text-amber-700 dark:text-amber-400 text-xs leading-none">▼</span>
                       )}
                     </div>
                   </th>
                 );
               })}
-              <th className="sticky top-7 z-20 bg-white dark:bg-stone-950 py-1.5 px-2 text-xs font-semibold text-center text-stone-500 dark:text-stone-400 border-l border-stone-200 dark:border-stone-700 min-w-20">
+              <th className="sticky top-7 z-20 bg-white dark:bg-stone-950 py-1.5 px-2 text-xs font-semibold text-center text-muted border-l border-stone-200 dark:border-stone-700 min-w-20">
                 Total
               </th>
             </tr>
@@ -473,7 +474,7 @@ export default function DashboardMatrix({
                 <React.Fragment key={sceneId}>
                   <tr
                     className={`border-b border-stone-100 dark:border-stone-800 transition-colors ${
-                      isCut ? "opacity-30" : "hover:bg-stone-50/70 dark:hover:bg-stone-800/50"
+                      isCut ? "" : "hover:bg-stone-50/70 dark:hover:bg-stone-800/50"
                     }`}
                   >
                     {/* Scene row label — clickable to filter columns */}
@@ -487,19 +488,19 @@ export default function DashboardMatrix({
                       title="Click to filter columns to characters in this scene"
                     >
                       <div className="flex items-center gap-1.5 text-xs truncate max-w-40">
-                        <span className="text-stone-400 dark:text-stone-400 shrink-0">{act.title}</span>
+                        <span className="text-muted shrink-0">{act.title}</span>
                         <span className="text-stone-300 dark:text-stone-600 shrink-0">·</span>
                         <span
                           className={`font-medium ${
                             isSceneFiltered
                               ? "text-amber-700 dark:text-amber-300"
-                              : "text-stone-700 dark:text-stone-200"
-                          }`}
+                              : isCut ? "text-muted" : "text-stone-700 dark:text-stone-200"
+                          } ${isCut ? "line-through" : ""}`}
                         >
                           {scene.title}
                         </span>
                         {subLabel && (
-                          <span className="shrink-0 text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/40 px-1 py-0.5 rounded leading-none">
+                          <span className="shrink-0 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/40 px-1 py-0.5 rounded leading-none">
                             {subLabel}
                           </span>
                         )}
@@ -507,7 +508,7 @@ export default function DashboardMatrix({
                       {(() => {
                         const note = sceneDescriptions?.[realSceneId] || actDescriptions?.[act.id];
                         return note ? (
-                          <div className="text-[10px] text-stone-400 dark:text-stone-500 truncate max-w-40 italic mt-0.5">{note}</div>
+                          <div className="text-[10px] text-muted truncate max-w-40 italic mt-0.5">{note}</div>
                         ) : null;
                       })()}
                     </td>
@@ -533,10 +534,10 @@ export default function DashboardMatrix({
                         >
                           {present ? (
                             <span
-                              className="text-xs tabular-nums font-medium px-1.5 py-0.5 rounded"
+                              className="text-actor text-xs tabular-nums font-medium px-1.5 py-0.5 rounded whitespace-nowrap"
                               style={{
                                 backgroundColor: actor ? actor.color + "20" : "#a8a29e20",
-                                color: actor ? actor.color : "#78716c",
+                                ...actorText(actor?.color),
                               }}
                             >
                               {display}{isUncertain(charId, sceneId) && " ⚠"}
@@ -550,7 +551,7 @@ export default function DashboardMatrix({
                     {/* Row total */}
                     <td className="py-1.5 px-2 text-center border-l border-stone-100 dark:border-stone-800">
                       {rowTotal > 0 ? (
-                        <span className="text-xs tabular-nums font-semibold text-stone-500 dark:text-stone-400">
+                        <span className="text-xs tabular-nums font-semibold text-muted whitespace-nowrap">
                           {formatValue(rowTotal)}
                         </span>
                       ) : (
@@ -564,7 +565,7 @@ export default function DashboardMatrix({
                         <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded px-3 py-1">
                           <span>⏸</span>
                           <span className="font-medium">{pause.name}</span>
-                          <span className="text-amber-500">{pause.minutes} min</span>
+                          <span className="text-amber-700 dark:text-amber-400">{pause.minutes} min</span>
                         </div>
                       </td>
                     </tr>
@@ -577,7 +578,7 @@ export default function DashboardMatrix({
           {/* Totals footer row */}
           <tfoot>
             <tr className="border-t-2 border-stone-200 dark:border-stone-700 bg-stone-50/80 dark:bg-stone-900/80">
-              <td className="py-1.5 pr-4 sticky left-0 bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
+              <td className="py-1.5 pr-4 sticky left-0 bg-stone-50 dark:bg-stone-900 text-xs font-semibold text-muted uppercase tracking-wider">
                 Total
               </td>
               {visibleCharIds.map((charId) => {
@@ -595,10 +596,10 @@ export default function DashboardMatrix({
                   >
                     {total > 0 ? (
                       <span
-                        className="text-xs tabular-nums font-semibold px-1.5 py-0.5 rounded"
+                        className="text-actor text-xs tabular-nums font-semibold px-1.5 py-0.5 rounded whitespace-nowrap"
                         style={{
                           backgroundColor: actor ? actor.color + "20" : "#a8a29e20",
-                          color: actor ? actor.color : "#78716c",
+                          ...actorText(actor?.color),
                         }}
                       >
                         {formatValue(total)}
@@ -611,7 +612,7 @@ export default function DashboardMatrix({
               })}
               {/* Grand total */}
               <td className="py-1.5 px-2 text-center border-l border-stone-200 dark:border-stone-700">
-                <span className="text-xs tabular-nums font-bold text-stone-600 dark:text-stone-300">
+                <span className="text-xs tabular-nums font-bold text-stone-600 dark:text-stone-300 whitespace-nowrap">
                   {formatValue(grandTotal)}
                 </span>
               </td>

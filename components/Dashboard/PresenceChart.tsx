@@ -7,6 +7,7 @@ import type { Actor, ActorAssignment } from "@/types/project";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildPresence, type SpeechBar } from "@/lib/cuts/presence";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import { actorText } from "@/lib/ui/actorText";
 import { countOf } from "@/lib/ui/textUtils";
 
 interface Props {
@@ -118,7 +119,7 @@ export default function PresenceChart({
 
   if (actorGroups.length === 0) {
     return (
-      <p className="text-sm text-stone-400 dark:text-stone-400 py-4">
+      <p className="text-sm text-muted py-4">
         No character data to display.
       </p>
     );
@@ -130,13 +131,13 @@ export default function PresenceChart({
       {/* ── Panel 1: Play-level swimlane ───────────────────────────────── */}
       <div>
         <div className="flex items-center gap-3 mb-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-400 dark:text-stone-500">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
             By line number
           </h3>
           {(selectedCharIds.size > 0 || selectedSceneIds.size > 0) && (
             <button
               onClick={clearFilters}
-              className="text-xs text-stone-400 dark:text-stone-500 underline hover:text-stone-600 dark:hover:text-stone-300"
+              className="text-xs text-muted underline hover:text-stone-800 dark:hover:text-stone-200"
             >
               Clear filters
             </button>
@@ -164,7 +165,7 @@ export default function PresenceChart({
                 {acts.map(({ act, start, lines }) => (
                   <div
                     key={start}
-                    className="absolute inset-y-0 text-[10px] leading-4 font-semibold text-stone-500 dark:text-stone-400 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 border-r border-white dark:border-stone-950 truncate"
+                    className="absolute inset-y-0 text-[10px] leading-4 font-semibold text-muted bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 border-r border-white dark:border-stone-950 truncate"
                     style={{ left: `${percent(start)}%`, width: `${percent(lines)}%` }}
                     title={act.title}
                   >
@@ -179,8 +180,8 @@ export default function PresenceChart({
               <div key={actor?.id ?? "uncast"} className="mb-2">
                 {/* Actor header */}
                 <div
-                  className="text-[10px] font-semibold uppercase tracking-wide mb-0.5 pl-1"
-                  style={{ color: actor?.color ?? "#78716c", paddingLeft: "calc(7rem + 0.5rem + 2px)" }}
+                  className="text-actor text-[10px] font-semibold uppercase tracking-wide mb-0.5 pl-1"
+                  style={{ ...actorText(actor?.color), paddingLeft: "calc(7rem + 0.5rem + 2px)" }}
                 >
                   {actor?.name ?? "Uncast"}
                 </div>
@@ -200,8 +201,8 @@ export default function PresenceChart({
                     >
                       {/* Name label — clickable filter */}
                       <button
-                        className="w-28 shrink-0 text-right text-xs truncate pr-1 hover:underline cursor-pointer bg-transparent border-0 p-0 text-right"
-                        style={{ color, fontWeight: selectedCharIds.has(charId) ? 700 : 400 }}
+                        className="text-actor w-28 shrink-0 text-right text-xs truncate pr-1 hover:underline cursor-pointer bg-transparent border-0 p-0"
+                        style={{ ...actorText(actor?.color), fontWeight: selectedCharIds.has(charId) ? 700 : 400 }}
                         title={`Filter to ${charName(charId)}`}
                         aria-label={`Filter to ${charName(charId)}`}
                         onClick={() => toggleChar(charId)}
@@ -232,7 +233,7 @@ export default function PresenceChart({
                 {ticks.map((tick) => (
                   <span
                     key={tick}
-                    className="absolute top-0.5 text-[9px] text-stone-400 dark:text-stone-500 -translate-x-1/2"
+                    className="absolute top-0.5 text-[9px] text-muted -translate-x-1/2"
                     style={{ left: `${percent(tick)}%` }}
                   >
                     {tick}
@@ -246,7 +247,7 @@ export default function PresenceChart({
 
       {/* ── Panel 2: Scene-level strips ────────────────────────────────── */}
       <div>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-400 dark:text-stone-500 mb-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-3">
           By scene
         </h3>
         {(() => {

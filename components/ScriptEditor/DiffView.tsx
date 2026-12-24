@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, memo, useMemo } from "react";
 import type { Act, Character, Play, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { involves, ORIGINAL_TEXT, pairViews, type ScriptItem } from "@/lib/cuts/scriptView";
@@ -27,7 +27,7 @@ interface Props {
   focusedSceneId: string | null;
 }
 
-/** One side of a row: the parts of a unit as one version has them. Without onCut and onRestore, they are read-only. */
+/** One side of a row: the parts of a unit as one version has them, only to read. */
 function Column({ items, cut, castList, charColor }: {
   items: ScriptItem[];
   cut: Cut;
@@ -39,7 +39,7 @@ function Column({ items, cut, castList, charColor }: {
       return (
         <Fragment key={item.id}>
           {item.pause && <PauseIndicator {...item.pause} />}
-          <div className="text-center text-xs font-bold text-amber-600 dark:text-amber-400 my-2">
+          <div className="text-center text-xs font-bold text-amber-700 dark:text-amber-400 my-2">
             Part {item.label}
           </div>
         </Fragment>
@@ -57,15 +57,7 @@ function Column({ items, cut, castList, charColor }: {
           isContinuation={item.isContinuation}
         />
       ) : (
-        <SpeechBlock
-          key={item.id}
-          item={item}
-          cut={cut}
-          actorColor={charColor[item.resolved.speakers[0]]}
-          castList={castList}
-          characterAliases={cut.characterAliases}
-          speechReassignedTo={cut.speechReassignments?.[item.id] ?? null}
-        />
+        <SpeechBlock key={item.id} item={item} cut={cut} castList={castList} actorColor={charColor[item.resolved.speakers[0]]} />
       );
     }
     const insertedSD = cut.insertedSDs?.[item.id];
@@ -82,7 +74,8 @@ function isCut(item: ScriptItem): boolean {
   return item.type !== "divider" && item.resolved.status === "cut";
 }
 
-export default function DiffView({
+/** `memo` helps only while every prop stays the same object: pass no function made in place. */
+export default memo(function DiffView({
   play, orderedGroups, leftCut, rightCut, leftViews, rightViews, assignments, actors, filteredCharacterIds, focusedSceneId,
 }: Props) {
   const right = rightCut ?? ORIGINAL_TEXT;
@@ -104,8 +97,8 @@ export default function DiffView({
   return (
     <div className="px-4 pb-6 pt-12">
       {sameCut && (
-        <div className="mb-4 text-xs text-stone-400 dark:text-stone-500 italic px-1">
-          Both columns showing the same cut.
+        <div className="mb-4 text-xs text-muted italic px-1">
+          Both columns show the same draft.
         </div>
       )}
 
@@ -122,7 +115,7 @@ export default function DiffView({
         return (
           <div key={`${group.act.id}-${scenes[0].scene.id}`} className="mb-8">
             <div className="mb-3">
-              <span className="text-xs font-semibold uppercase tracking-widest text-stone-400 dark:text-stone-400">
+              <span className="text-xs font-semibold uppercase tracking-widest text-muted">
                 {group.act.title}
               </span>
             </div>
@@ -150,7 +143,7 @@ export default function DiffView({
                         <div className="w-px bg-stone-100 dark:bg-stone-800 shrink-0" />
                         <ViewModeProvider forceValue="standard">
                           <div className={`flex-1 min-w-0 bg-stone-50/50 dark:bg-stone-900/50 ${
-                            rightIsCut ? "bg-red-50/30 dark:bg-red-950/20" : row.isChanged ? "" : "opacity-50"
+                            rightIsCut ? "bg-red-50/30 dark:bg-red-950/20" : row.isChanged ? "" : "opacity-75"
                           }`}>
                             <Column items={row.right} cut={right} {...shared} />
                           </div>
@@ -173,4 +166,4 @@ export default function DiffView({
       })}
     </div>
   );
-}
+});

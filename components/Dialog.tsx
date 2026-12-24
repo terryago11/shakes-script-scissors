@@ -6,7 +6,7 @@ interface Props {
   /** What the dialog is for, read out by screen readers */
   label: string;
   onClose: () => void;
-  /** Width of the box. Put padding on the content: a press on the dialog itself closes it. */
+  /** Width of the box */
   className: string;
   children: React.ReactNode;
 }
@@ -33,7 +33,12 @@ export default function Dialog({ label, onClose, className, children }: Props) {
       aria-label={label}
       // React also passes on the closing of a dialog nested in this one, so check that this one closed
       onClose={() => { if (ref.current && !ref.current.open) onClose(); }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      // A press beside the box closes it. One on its scroll bar or border also has the dialog as its target.
+      onMouseDown={(e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        const isInside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+        if (e.target === e.currentTarget && !isInside) onClose();
+      }}
       // Holding Enter down must not send a form again and again
       onKeyDown={(e) => { if (e.repeat && e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault(); }}
       className={`m-auto w-[calc(100%-2rem)] text-inherit bg-white dark:bg-stone-900 rounded-xl shadow-xl backdrop:bg-black/30 ${className}`}

@@ -47,20 +47,14 @@ interface PlayReport {
   zeroLineCharacters: string[];
   parseError?: string;
   missingFile?: boolean;
-  dracorOnly?: boolean;
 }
 
 async function validatePlay(
   id: string,
   slug: string,
   title: string,
-  localFile: string | undefined,
-  noLocal: boolean | undefined
+  localFile: string | undefined
 ): Promise<PlayReport> {
-  if (noLocal) {
-    return { id, title, lineCount: 0, characterCount: 0, zeroLineCharacters: [], dracorOnly: true };
-  }
-
   const filename = localFile ?? slug;
   const filePath = TEI_DIRS.map((dir) => path.join(process.cwd(), dir, `${filename}.xml`)).find(existsSync);
   if (!filePath) {
@@ -115,11 +109,9 @@ async function main() {
 
   for (const play of PLAYS) {
     process.stdout.write(`  ${play.title}... `);
-    const report = await validatePlay(play.id, play.slug, play.title, play.localFile, play.noLocal);
+    const report = await validatePlay(play.id, play.slug, play.title, play.localFile);
     reports.push(report);
-    if (report.dracorOnly) {
-      console.log("DraCor-only (not in submodule)");
-    } else if (report.missingFile) {
+    if (report.missingFile) {
       console.log("MISSING FILE");
     } else if (report.parseError) {
       console.log(`PARSE ERROR`);
@@ -137,7 +129,7 @@ async function main() {
   const issues: string[] = [];
 
   for (const r of reports) {
-    const flag = r.dracorOnly ? "(DraCor only)" : r.missingFile ? "MISSING" : r.parseError ? "ERROR" : "";
+    const flag = r.missingFile ? "MISSING" : r.parseError ? "ERROR" : "";
     console.log(
       `${r.id.padEnd(6)} ${String(r.lineCount).padStart(6)} ${String(r.characterCount).padStart(6)}  ${r.title} ${flag}`
     );
@@ -148,7 +140,7 @@ async function main() {
     if (r.parseError) {
       issues.push(`PARSE ERROR: ${r.id} (${r.title}) — ${r.parseError}`);
     }
-    if (!r.dracorOnly && !r.missingFile && !r.parseError) {
+    if (!r.missingFile && !r.parseError) {
       if (r.lineCount < 200) {
         issues.push(`LOW LINE COUNT: ${r.id} only has ${r.lineCount} lines`);
       }
@@ -161,7 +153,7 @@ async function main() {
     }
 
     // Validate known counts
-    if (KNOWN_COUNTS[r.id] !== undefined && !r.dracorOnly && !r.missingFile && !r.parseError) {
+    if (KNOWN_COUNTS[r.id] !== undefined && !r.missingFile && !r.parseError) {
       const expected = KNOWN_COUNTS[r.id];
       const diff = Math.abs(r.lineCount - expected);
       if (diff > KNOWN_TOLERANCE) {
@@ -172,18 +164,16 @@ async function main() {
     }
   }
 
-  const parsed = reports.filter((r) => !r.dracorOnly && !r.missingFile && !r.parseError);
-  const dracorOnly = reports.filter((r) => r.dracorOnly);
+  const parsed = reports.filter((r) => !r.missingFile && !r.parseError);
 
   console.log(LINE);
   console.log(`\nTotal plays: ${reports.length}`);
   console.log(`Parsed from local files: ${parsed.length}`);
-  console.log(`DraCor API only: ${dracorOnly.map((r) => r.id).join(", ") || "none"}`);
 
   // Known count summary
   for (const id of Object.keys(KNOWN_COUNTS)) {
     const r = reports.find((r) => r.id === id);
-    if (r && !r.dracorOnly && !r.missingFile && !r.parseError) {
+    if (r && !r.missingFile && !r.parseError) {
       const expected = KNOWN_COUNTS[id];
       const diff = Math.abs(r.lineCount - expected);
       if (diff <= KNOWN_TOLERANCE) {

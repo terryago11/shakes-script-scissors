@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Play, Act, Scene, ScriptUnit, Speech } from "@/types/play";
+import type { Play, Act, Scene, ScriptUnit } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
 import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/projectUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEngine";
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
-import { wholeSpeechId } from "@/lib/cuts/expandUtils";
 import { buildEditIndex, buildSearchIndex, findInScript, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/cuts/scriptView";
 import { characterNames } from "@/lib/cuts/directionText";
@@ -22,18 +21,20 @@ import { useCutSelection } from "./useCutSelection";
 import FindBar, { useFindKeys } from "@/components/FindBar";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
-import { useSceneJump } from "@/lib/ui/SceneJumpContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useEditNav } from "@/lib/ui/EditNavContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
-import { useMetric } from "@/lib/ui/MetricContext";
 import { useSearch } from "@/lib/ui/SearchContext";
+import { useClickOutside } from "@/lib/ui/useClickOutside";
 import { usePlay } from "@/lib/ui/usePlay";
 import { keepPlace, scenesOnPage, topOfScript } from "@/lib/ui/scriptPlace";
 
-const DEFAULT_WPM = 135;
-
 const SHORT_LABELS: Partial<Record<string, string>> = { prologue: "pr", epilogue: "ep", induction: "in", chorus: "ch" };
+
+/** "1:2", "pr:1", "3:ch". By number: counting would name the scene after a chorus one too high. */
+function shortLabel(act: Act, scene: Scene): string {
+  return `${SHORT_LABELS[act.divType ?? "act"] ?? act.number}:${SHORT_LABELS[scene.sceneType ?? "scene"] ?? (scene.number || 1)}`;
+}
 
 /** The play with one scene in it, to count that scene alone. */
 function onlyScene(play: Play, sceneId: string): Play {
@@ -61,29 +62,12 @@ interface Props {
 export default function ScriptEditor({ playId }: Props) {
   const { project, activeCut } = useProject();
   const { play, error } = usePlay(playId);
-  const { setScenes } = useSceneJump();
-
-  useEffect(() => {
-    if (!play) return;
-    // Short labels: "1:1", "1:2", "2:1" — special acts/scenes use type abbreviations:
-    //   prologue act → "pr", epilogue → "ep", induction → "in"
-    //   chorus scene → "ch" (e.g. "3:ch"), scene epilogue/prologue → "ep"/"pr"
-    const scenes = play.acts.flatMap((act) => {
-      const actLabel = SHORT_LABELS[act.divType ?? "act"] ?? act.number;
-      return act.scenes.map((scene) => ({
-        id: scene.id,
-        // By number: counting would name the scene after a chorus one too high
-        label: `${actLabel}:${SHORT_LABELS[scene.sceneType ?? "scene"] ?? (scene.number || 1)}`,
-      }));
-    });
-    setScenes(scenes);
-  }, [play, setScenes]);
 
   if (error) {
-    return <div className="flex items-center justify-center py-24 text-red-500">{error}</div>;
+    return <div className="flex items-center justify-center py-24 text-red-600 dark:text-red-400">{error}</div>;
   }
   if (!play) {
-    return <div className="flex items-center justify-center py-24 text-stone-400">Loading {playId}…</div>;
+    return <div className="flex items-center justify-center py-24 text-muted">Loading {playId}…</div>;
   }
   if (!project || !activeCut) return null;
   return <LoadedEditor play={play} project={project} activeCut={activeCut} />;
@@ -99,11 +83,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // Side by side pickers: null = active cut (left) / original text (right)
   const [diffLeftId, setDiffLeftId] = useState<string | null>(null);
   const [diffRightId, setDiffRightId] = useState<string | null>(null);
-  const { scenes, activeSceneId, setActiveSceneId, jumpToScene, jumpingRef, focusedSceneId, setFocusedSceneId, hiddenSceneIds, setHiddenSceneIds } = useSceneJump();
+  /** True from a jump until its scroll event. The scene jumped to may be too near the end to reach the top. */
+  const jumpingRef = useRef(false);
   const { activeTool, setActiveTool } = useEditMode();
   const { setEdits, currentUnitId, moves } = useEditNav();
-  const { viewMode } = useViewMode();
-  const { setWpm } = useMetric();
+  const { viewMode, focusedSceneId, setFocusedSceneId } = useViewMode();
   const { searchOpen, setSearchOpen } = useSearch();
   const scriptColRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -114,6 +98,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // Selector to scroll to once its act and scene have been opened
   const pendingScrollRef = useRef<string | null>(null);
   const [scenePickerOpen, setScenePickerOpen] = useState(false);
+  const scenePickerRef = useRef<HTMLDivElement>(null);
 
   // ── What is on screen ─────────────────────────────────────────────────────
   const isDiff = viewMode === "diff";
@@ -124,6 +109,8 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const views = useMemo(() => buildViews(play, shownCut), [play, shownCut]);
   const rightViews = useMemo(() => (isDiff ? buildViews(play, rightDiffCut ?? ORIGINAL_TEXT) : null), [play, isDiff, rightDiffCut]);
   const sceneOrder = useMemo(() => getEffectiveSceneOrder(play, shownCut), [play, shownCut]);
+  // The page opens at the top. Without a scene, the bar that names it would come late and move the script down.
+  const [activeSceneId, setActiveSceneId] = useState(sceneOrder[0]);
   const sceneOfUnit = useMemo(
     () => new Map([...views].flatMap(([sceneId, items]) => items.map((item) => [item.id, sceneId] as const))),
     [views]
@@ -155,15 +142,13 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   }, [play, focusedSceneId, activeCut, assignments, actors, settings]);
   const onStageByScene = useMemo(() => computeOnStageByScene(play, activeCut), [play, activeCut]);
 
-  // Keep MetricContext WPM in sync with project settings
-  useEffect(() => {
-    setWpm(settings?.wordsPerMinute ?? DEFAULT_WPM);
-  }, [settings?.wordsPerMinute, setWpm]);
-
   // The other views are for reading: Clean hides what is cut, and Side by side can show any two drafts
   useEffect(() => {
     if (viewMode !== "standard") setActiveTool("none");
   }, [viewMode, setActiveTool]);
+
+  // The tool ends with this page. Its bar would cover the bar of the next one, and undo edits nobody sees there.
+  useEffect(() => () => setActiveTool("none"), [setActiveTool]);
 
   // Esc leaves edit mode; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. While the user
   // is typing in a field these keys belong to the field.
@@ -191,15 +176,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     return () => el?.removeAttribute("data-search-current");
   }, [searchHighlight, collapsedActs, collapsedScenes]);
 
-  // Close scene picker on outside click
-  useEffect(() => {
-    if (!scenePickerOpen) return;
-    function handle(e: MouseEvent) {
-      if (!(e.target as Element).closest("[data-scene-picker]")) setScenePickerOpen(false);
-    }
-    document.addEventListener("mousedown", handle);
-    return () => document.removeEventListener("mousedown", handle);
-  }, [scenePickerOpen]);
+  useClickOutside(scenePickerRef, scenePickerOpen, () => setScenePickerOpen(false));
 
   // Once the act or scene is open, or the scene in focus, scroll to what was looked for in it
   useEffect(() => {
@@ -249,11 +226,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moves]);
 
-  // Scenes where the filtered characters say nothing cannot be jumped to
-  useEffect(() => {
-    const isSilent = (items: ScriptItem[]) => !items.some((item) => item.type === "speech" && involves(item, filteredCharacterIds));
-    setHiddenSceneIds(new Set(filteredCharacterIds.size === 0 ? [] : [...views].filter(([, items]) => isSilent(items)).map(([id]) => id)));
-  }, [filteredCharacterIds, views, setHiddenSceneIds]);
+  /** Scenes where the filtered characters say nothing cannot be jumped to. */
+  const isSilent = (sceneId: string) =>
+    filteredCharacterIds.size > 0 && !views.get(sceneId)?.some((item) => item.type === "speech" && involves(item, filteredCharacterIds));
 
   /** The scene name and the On Stage panel go with the scene at the top of the screen. */
   const followScript = useCallback(() => {
@@ -262,7 +237,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     const top = topOfScript() + 80;
     const scene = scenesOnPage().find((element) => element.getBoundingClientRect().bottom > top);
     if (scene) setActiveSceneId(scene.id.replace(/^scene-/, ""));
-  }, [setActiveSceneId, jumpingRef]);
+  }, []);
 
   useEffect(() => {
     function handleScroll() {
@@ -271,10 +246,16 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     }
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [followScript, jumpingRef]);
+  }, [followScript]);
 
   // Scenes can come and go without any scrolling
   useEffect(followScript, [followScript, shownCut.id, viewMode, focusedSceneId, filteredCharacterIds, collapsedActs]);
+
+  function jumpToScene(sceneId: string) {
+    const from = window.scrollY;
+    document.getElementById(`scene-${sceneId}`)?.scrollIntoView({ block: "start" });
+    jumpingRef.current = window.scrollY !== from;
+  }
 
   function focusScene(sceneId: string) {
     flushSync(() => setFocusedSceneId(sceneId));
@@ -338,39 +319,6 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     );
   }
 
-  /** The speech as the play has it, for any part of it on screen */
-  function wholeSpeech(unitId: string): Speech | undefined {
-    const baseId = wholeSpeechId(unitId);
-    return play.acts.flatMap((a) => a.scenes.flatMap((sc) => sc.units))
-      .find((u): u is Speech => u.type === "speech" && u.id === baseId);
-  }
-
-  function handleCutUnit(unitId: string) {
-    dispatch({ type: "APPLY_CUTS", sceneUnits: sceneUnitsAround([unitId]), unitIds: [unitId], ops: [] });
-  }
-
-  function handleRestoreUnits(unitIds: string[]) {
-    dispatch({ type: "RESTORE_UNITS", sceneUnits: sceneUnitsAround(unitIds), unitIds });
-  }
-
-  function handleRestoreSpeech(unitId: string) {
-    dispatch({ type: "RESTORE_SPEECH", sceneUnits: sceneUnitsAround([unitId]), unitId });
-  }
-
-  function handleReassign(unitId: string, characterIds: string[] | null) {
-    dispatch({ type: "REASSIGN_SPEECH", sceneUnits: sceneUnitsAround([unitId]), unitId, characterIds });
-  }
-
-  function handleSplit(unitId: string, atLineIndex: number, shownAt?: number) {
-    const speech = wholeSpeech(unitId);
-    if (speech) dispatch({ type: "SPLIT_SPEECH", speech, unitId, lineIndex: atLineIndex, wordOffset: shownAt });
-  }
-
-  function handleMerge(unitId: string) {
-    const speech = wholeSpeech(unitId);
-    if (speech) dispatch({ type: "MERGE_SPEECH", speech, unitId });
-  }
-
   function handleCutSelection(targets: LineEditTarget[]) {
     const unitIds = [...new Set(targets.map((t) => t.unitId))];
     const sceneUnits = sceneUnitsAround(unitIds);
@@ -422,13 +370,13 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     jumpToScene(sceneId);
   }
 
-  function toggleScene(sceneId: string) {
+  const toggleScene = useCallback((sceneId: string) => {
     setCollapsedScenes((prev) => {
       const next = new Set(prev);
       next.has(sceneId) ? next.delete(sceneId) : next.add(sceneId);
       return next;
     });
-  }
+  }, []);
 
   function handleFilterCharacter(characterId: string | null) {
     keepPlace(() => setFilter(characterId ? { type: "character", id: characterId } : null));
@@ -443,22 +391,26 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     : actors.find((a) => a.id === filter.id)?.name) || filter?.id;
 
   // Neighbouring scenes of one act share a heading. A moved scene can give an act two headings.
-  const orderedGroups: Array<{ act: Act; scenes: Scene[] }> = [];
-  for (const sceneId of sceneOrder) {
-    const scene = sceneById.get(sceneId);
-    const act = actOfScene.get(sceneId);
-    if (!scene || !act) continue;
-    const last = orderedGroups.at(-1);
-    if (last?.act === act) last.scenes.push(scene);
-    else orderedGroups.push({ act, scenes: [scene] });
-  }
+  const orderedGroups = useMemo(() => {
+    const groups: Array<{ act: Act; scenes: Scene[] }> = [];
+    for (const sceneId of sceneOrder) {
+      const scene = sceneById.get(sceneId);
+      const act = actOfScene.get(sceneId);
+      if (!scene || !act) continue;
+      const last = groups.at(-1);
+      if (last?.act === act) last.scenes.push(scene);
+      else groups.push({ act, scenes: [scene] });
+    }
+    return groups;
+  }, [sceneOrder, sceneById, actOfScene]);
 
   const names = useMemo(() => characterNames(play, activeCut.characterAliases), [play, activeCut.characterAliases]);
 
   // Characters with an entrance somewhere in this cut (the reassign menu warns about the others)
-  const charsWithEntrance = new Set([...views.values()].flat().flatMap((item) =>
+  const charsWithEntrance = useMemo(() => new Set([...views.values()].flat().flatMap((item) =>
     item.type === "stage" && item.resolved.status === "kept" && item.resolved.unit.stageType === "entrance" ? item.resolved.characters : []
-  ));
+  )), [views]);
+  const onRestoreScene = useCallback(() => setEasterEggVisible(true), []);
 
   const sharedActBlockProps = {
     views,
@@ -468,14 +420,8 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     characterNames: names,
     filteredCharacterIds,
     focusedSceneId,
-    onCutUnit: handleCutUnit,
-    onRestoreUnits: handleRestoreUnits,
-    onRestoreSpeech: handleRestoreSpeech,
     charsWithEntrance,
-    onReassign: handleReassign,
-    onSplit: handleSplit,
-    onMerge: handleMerge,
-    onRestoreScene: () => setEasterEggVisible(true),
+    onRestoreScene,
     activeCut,
   };
 
@@ -492,7 +438,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         {([["info", "Info"], ["onstage", "On Stage"]] as const).map(([mode, label]) => (
           <button
             key={mode}
-            className={`flex-1 py-1.5 font-medium transition-colors ${sidebarMode === mode ? "bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300" : "text-stone-500 hover:text-stone-700 dark:hover:text-stone-300"}`}
+            className={`flex-1 py-1.5 font-medium transition-colors ${sidebarMode === mode ? "bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300" : "text-muted hover:text-stone-800 dark:hover:text-stone-200"}`}
             onClick={() => setSidebarMode(mode)}
           >{label}</button>
         ))}
@@ -534,7 +480,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           <button
             onClick={() => keepPlace(() => setFocusedSceneId(null))}
             title="Exit focus"
-            className="shrink-0 px-3 py-1 text-amber-500 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-100/95 dark:hover:bg-amber-900/95 transition-colors border-r border-amber-200 dark:border-amber-900 text-sm"
+            className="shrink-0 px-3 py-1 text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-300 hover:bg-amber-100/95 dark:hover:bg-amber-900/95 transition-colors border-r border-amber-200 dark:border-amber-900 text-sm"
           >
             ◉
           </button>
@@ -547,13 +493,13 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
 
     {/* Context strip — fixed below navbar, doubles as scene jumper + focus toggle */}
     {contextLabel && !focusedSceneId && !searchOpen && (
-      <div data-scene-picker className="no-print fixed top-14 left-0 right-0 z-30">
+      <div ref={scenePickerRef} className="no-print fixed top-14 left-0 right-0 z-30">
         <div className="flex items-center bg-white/95 dark:bg-stone-950/95 backdrop-blur-sm border-b border-stone-100 dark:border-stone-800">
           {/* Focus toggle */}
           <button
             onClick={() => activeSceneId && focusScene(activeSceneId)}
             title="Focus on current scene"
-            className="shrink-0 px-3 py-1 text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 hover:bg-stone-50/95 dark:hover:bg-stone-900/95 transition-colors border-r border-stone-100 dark:border-stone-800 text-sm"
+            className="shrink-0 px-3 py-1 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-50/95 dark:hover:bg-stone-900/95 transition-colors border-r border-stone-100 dark:border-stone-800 text-sm"
           >
             ○
           </button>
@@ -562,11 +508,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             onClick={() => setScenePickerOpen((o) => !o)}
             className="flex-1 flex items-center gap-1.5 px-3 py-1 hover:bg-stone-50/95 dark:hover:bg-stone-900/95 transition-colors text-left"
           >
-            <span className="text-xs text-stone-400 dark:text-stone-500 font-medium tracking-wide flex-1">
+            <span className="text-xs text-muted font-medium tracking-wide flex-1">
               {contextLabel}
             </span>
             <svg
-              className={`w-3 h-3 text-stone-400 dark:text-stone-500 shrink-0 transition-transform ${scenePickerOpen ? "rotate-180" : ""}`}
+              className={`w-3 h-3 text-muted shrink-0 transition-transform ${scenePickerOpen ? "rotate-180" : ""}`}
               viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="1.5"
             >
               <path d="M1 1l4 4 4-4"/>
@@ -575,22 +521,23 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         </div>
         {scenePickerOpen && (
           <div className="absolute top-full left-0 right-0 max-h-64 overflow-y-auto bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-700 shadow-md">
-            {scenes.map((scene) => {
-              const isActive = scene.id === activeSceneId;
-              const isHidden = hiddenSceneIds.has(scene.id);
+            {orderedGroups.flatMap(({ act, scenes }) => scenes.map((scene) => ({ act, scene }))).map(({ act, scene }) => {
+              const sceneId = scene.id;
+              const isActive = sceneId === activeSceneId;
+              const isHidden = isSilent(sceneId);
               return (
                 <button
-                  key={scene.id}
+                  key={sceneId}
                   disabled={isHidden}
-                  onClick={() => { goToScene(scene.id); setScenePickerOpen(false); }}
+                  onClick={() => { goToScene(sceneId); setScenePickerOpen(false); }}
                   className={`w-full flex items-center gap-3 px-4 py-1.5 text-left text-xs transition-colors ${
-                    isHidden ? "text-stone-300 dark:text-stone-600 cursor-default"
+                    isHidden ? "text-muted opacity-50 cursor-default"
                     : isActive ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400"
                     : "text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800"
                   }`}
                 >
-                  <span className="tabular-nums font-mono text-stone-400 dark:text-stone-500 shrink-0 w-8">{scene.label}</span>
-                  <span>{sceneTitle(scene.id)}</span>
+                  <span className="tabular-nums font-mono text-muted shrink-0 w-8">{shortLabel(act, scene)}</span>
+                  <span>{sceneTitle(sceneId)}</span>
                 </button>
               );
             })}
@@ -612,7 +559,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             <div className="no-print h-[2.7rem] px-4 border-b border-stone-100 dark:border-stone-800 flex items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 px-2 py-1 rounded">
                 <span>Showing: <strong>{filterLabel}</strong></span>
-                <button onClick={() => keepPlace(() => setFilter(null))} className="text-amber-500 hover:text-amber-700 font-medium ml-1">✕</button>
+                <button onClick={() => keepPlace(() => setFilter(null))} className="text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 font-medium ml-1">✕</button>
               </div>
             </div>
           )}
@@ -710,6 +657,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         <button
           className={`no-print lg:hidden fixed ${panelOpen ? "bottom-68" : "bottom-16"} left-4 z-50 px-3 py-2 text-sm font-medium rounded-full shadow-md bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors`}
           onClick={() => setPanelOpen((o) => !o)}
+          data-below-messages={panelOpen ? undefined : ""}
           aria-label={panelOpen ? "Close line counts" : "Show line counts"}
         >
           {panelOpen ? "✕ Close" : sidebarMode === "onstage" ? "≡ On Stage" : "≡ Info"}

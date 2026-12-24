@@ -71,6 +71,14 @@ export interface RehearsalBlock {
   totalMinutes: number;
 }
 
+/**
+ * The people a set of characters needs: their actors, and one more for each part that still has to be cast.
+ * Groups that never speak, such as Attendants, have no card on the Casting page and count for nobody.
+ */
+export function peopleNeeded(charSet: Set<string>, actorOf: Map<string, string>, toCast: Set<string>): Set<string> {
+  return new Set([...charSet].flatMap((charId) => actorOf.get(charId) ?? (toCast.has(charId) ? charId : [])));
+}
+
 function jaccard(a: Set<string>, b: Set<string>): number {
   const shared = [...a].filter((id) => b.has(id)).length;
   const union = a.size + b.size - shared;

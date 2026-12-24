@@ -30,7 +30,7 @@ export default function CharacterRow({ character, counts, isFiltered, onClick, d
         <span className={`text-xs leading-snug flex-1 min-w-0 ${isFiltered ? "text-amber-800 dark:text-amber-200 font-medium" : "text-stone-700 dark:text-stone-200"}`}>
           {displayName ?? character.name}
         </span>
-        <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums text-right shrink-0">
+        <span className="text-xs text-muted tabular-nums text-right shrink-0">
           <CountChange {...counts} />
         </span>
       </div>

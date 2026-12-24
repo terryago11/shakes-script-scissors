@@ -28,17 +28,18 @@ export function saveFile(blob: Blob, fileName: string): void {
 }
 
 /**
- * Ask an /api/export route for a file and save it. Returns a warning for the user when the file
- * lacks some letters, or null. Throws like `fetchOrExplain` when there is no file.
+ * Ask an /api/export route for a file and save it. `warning` is for the user, when the file lacks
+ * some letters. Throws like `fetchOrExplain` when there is no file.
  */
-export async function downloadExport(route: string, body: object): Promise<string | null> {
+export async function downloadExport(route: string, body: object): Promise<{ fileName: string; warning: string | null }> {
   const res = await fetchOrExplain(`/api/export/${route}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   const encodedName = res.headers.get("Content-Disposition")?.split("UTF-8''")[1];
-  saveFile(await res.blob(), encodedName ? decodeURIComponent(encodedName) : "export");
+  const fileName = encodedName ? decodeURIComponent(encodedName) : "export";
+  saveFile(await res.blob(), fileName);
   const missing = res.headers.get("X-Missing-Letters");
-  return missing && `Some letters cannot be printed and appear as □ in the PDF: ${decodeURIComponent(missing)}`;
+  return { fileName, warning: missing && `Some letters cannot be printed and appear as □ in the PDF: ${decodeURIComponent(missing)}` };
 }

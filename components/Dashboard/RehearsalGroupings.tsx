@@ -8,7 +8,9 @@ import type { LineCounts } from "@/types/cut";
 import type { ActorSceneTotals } from "./SceneDashboard";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { PART_LABELS } from "@/lib/cuts/SceneSubdivisionUtils";
-import { buildRehearsalBlocks, buildSubScenes, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
+import { charactersToCast } from "@/lib/cuts/CastingUtils";
+import { buildRehearsalBlocks, buildSubScenes, peopleNeeded, type RehearsalBlock, type SubScene } from "@/lib/cuts/rehearsalBlocks";
+import { actorText } from "@/lib/ui/actorText";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
@@ -80,15 +82,7 @@ export default function RehearsalGroupings({
     actorToChars.get(a.actorId)!.push(a.characterId);
   }
 
-  // Convert a character set to an actor set (unmapped chars are dropped)
-  function charSetToActorSet(charSet: Set<string>): Set<string> {
-    const actorSet = new Set<string>();
-    for (const cid of charSet) {
-      const aid = charToActor.get(cid);
-      if (aid) actorSet.add(aid);
-    }
-    return actorSet;
-  }
+  const toCast = charactersToCast(play, activeCut, lineCounts.byCharacter);
 
   // ── By Actor section ─────────────────────────────────────────────────────────
   interface ActorSceneEntry { sceneId: string; value: number; ifNone: string; isUncertain: boolean }
@@ -133,7 +127,7 @@ export default function RehearsalGroupings({
       minMinutes: minBlockMinutes,
       maxMinutes: maxBlockMinutes,
       // In actor mode, doubling counts as one presence
-      castOf: clusterMode === "actor" ? (ss) => charSetToActorSet(ss.charSet) : undefined,
+      castOf: clusterMode === "actor" ? (ss) => peopleNeeded(ss.charSet, charToActor, toCast) : undefined,
     }),
     // Each big scene is a block of its own, in script order
     ...bigScenes.map((ss) => ({ subScenes: [ss], totalMinutes: ss.minutes })),
@@ -157,7 +151,7 @@ export default function RehearsalGroupings({
       {/* By Actor */}
       <section className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-3">
-          <h2 className="text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider">
+          <h2 className="text-xs font-semibold text-muted uppercase tracking-wider">
             By Actor
           </h2>
           {actors.length > 0 && (
@@ -166,14 +160,14 @@ export default function RehearsalGroupings({
               placeholder="Filter actors/characters…"
               value={actorSearch}
               onChange={(e) => setActorSearch(e.target.value)}
-              className="ml-auto text-xs px-2 py-1 border border-stone-200 dark:border-stone-700 rounded bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 placeholder-stone-300 dark:placeholder-stone-600 focus:outline-none focus:ring-1 focus:ring-amber-400 w-32"
+              className="ml-auto text-xs px-2 py-1 border border-stone-200 dark:border-stone-700 rounded bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 focus:outline-none focus:ring-1 focus:ring-amber-400 w-32"
             />
           )}
         </div>
         {actors.length === 0 ? (
-          <p className="text-sm text-stone-400 dark:text-stone-400">No actors assigned yet.</p>
+          <p className="text-sm text-muted">No actors assigned yet.</p>
         ) : filteredActors.length === 0 ? (
-          <p className="text-sm text-stone-400 dark:text-stone-400">No actors match &ldquo;{actorSearch}&rdquo;.</p>
+          <p className="text-sm text-muted">No actors match &ldquo;{actorSearch}&rdquo;.</p>
         ) : (
           <div className="space-y-4">
             {filteredActors.map((actor) => {
@@ -189,14 +183,14 @@ export default function RehearsalGroupings({
                     className="flex items-center gap-2 mb-1 w-full text-left group"
                     aria-expanded={!isCollapsed}
                   >
-                    <span className="text-stone-400 dark:text-stone-500 text-xs w-3 shrink-0 select-none">
+                    <span className="text-muted text-xs w-3 shrink-0 select-none">
                       {isCollapsed ? "▸" : "▾"}
                     </span>
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: actor.color }} />
                     <span className="font-semibold text-stone-700 dark:text-stone-200 text-sm group-hover:text-stone-900 dark:group-hover:text-stone-100">
                       {actor.name}
                     </span>
-                    <span className="text-xs text-stone-400 dark:text-stone-400 ml-auto tabular-nums">
+                    <span className="text-xs text-muted ml-auto tabular-nums">
                       {countOf(entries.length, "scene")} ·{" "}
                       {metric === "time"
                         ? formatMinutes(total)
@@ -205,7 +199,7 @@ export default function RehearsalGroupings({
                   </button>
                   {!isCollapsed && (
                     <>
-                      <div className="text-xs text-stone-400 dark:text-stone-400 mb-2 pl-5">
+                      <div className="text-xs text-muted mb-2 pl-5">
                         {charIds.map((cid) => resolveCharacterName(cid, characterAliases, play.castList)).join(" / ")}
                       </div>
                       <div className="pl-5 space-y-1">
@@ -216,11 +210,11 @@ export default function RehearsalGroupings({
                           return (
                             <div key={sceneId} className="text-xs text-stone-600 dark:text-stone-300">
                               <div className="flex items-center gap-2">
-                                <span className="text-stone-400 dark:text-stone-400 shrink-0 w-16 truncate">{act.title}</span>
+                                <span className="text-muted shrink-0 w-16 truncate">{act.title}</span>
                                 <span className="flex-1 truncate">{scene.title}</span>
                                 <span
-                                  className="tabular-nums font-medium px-1.5 py-0.5 rounded text-xs shrink-0"
-                                  style={{ backgroundColor: actor.color + "20", color: actor.color }}
+                                  className="text-actor tabular-nums font-medium px-1.5 py-0.5 rounded text-xs shrink-0"
+                                  style={{ backgroundColor: actor.color + "20", ...actorText(actor.color) }}
                                   title={isUncertain ? `${actor.name}: ${UNCERTAIN_TIME}` : undefined}
                                 >
                                   {value === 0 ? ifNone : metric === "time" ? formatMinutes(value) : value.toLocaleString()}
@@ -230,7 +224,7 @@ export default function RehearsalGroupings({
                               {(() => {
                                 const note = sceneDescriptions?.[sceneId] || actDescriptions?.[act.id];
                                 return note ? (
-                                  <div className="text-[10px] text-stone-400 dark:text-stone-500 italic ml-[72px] truncate">{note}</div>
+                                  <div className="text-[10px] text-muted italic ml-[72px] truncate">{note}</div>
                                 ) : null;
                               })()}
                             </div>
@@ -249,7 +243,7 @@ export default function RehearsalGroupings({
       {/* Suggested Rehearsal Blocks */}
       <section className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-1">
-          <h2 className="text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider">
+          <h2 className="text-xs font-semibold text-muted uppercase tracking-wider">
             Suggested Rehearsal Blocks
           </h2>
           <button
@@ -258,7 +252,7 @@ export default function RehearsalGroupings({
             className={`w-4 h-4 rounded-full border text-[10px] font-bold leading-none flex items-center justify-center transition-colors shrink-0 ${
               showHelp
                 ? "bg-stone-600 dark:bg-stone-400 border-stone-600 dark:border-stone-400 text-white dark:text-stone-900"
-                : "border-stone-300 dark:border-stone-600 text-stone-400 dark:text-stone-500 hover:border-stone-500 dark:hover:border-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+                : "border-stone-300 dark:border-stone-600 text-muted hover:border-stone-500 dark:hover:border-stone-400 hover:text-stone-800 dark:hover:text-stone-200"
             }`}
           >
             ?
@@ -271,7 +265,7 @@ export default function RehearsalGroupings({
                 className={`px-2 py-0.5 rounded transition-colors ${
                   rehearsalSubMode === "scenes"
                     ? "bg-white dark:bg-stone-600 text-stone-700 dark:text-stone-200 shadow-sm font-medium"
-                    : "text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300"
+                    : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
                 }`}
               >
                 Scenes
@@ -281,7 +275,7 @@ export default function RehearsalGroupings({
                 className={`px-2 py-0.5 rounded transition-colors ${
                   rehearsalSubMode === "subscenes"
                     ? "bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 shadow-sm font-medium"
-                    : "text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300"
+                    : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
                 }`}
               >
                 Sub-scenes
@@ -295,7 +289,7 @@ export default function RehearsalGroupings({
               className={`px-2 py-0.5 rounded transition-colors ${
                 clusterMode === "character"
                   ? "bg-white dark:bg-stone-600 text-stone-700 dark:text-stone-200 shadow-sm font-medium"
-                  : "text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300"
+                  : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
               }`}
             >
               By character
@@ -307,14 +301,14 @@ export default function RehearsalGroupings({
               className={`px-2 py-0.5 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 clusterMode === "actor"
                   ? "bg-white dark:bg-stone-600 text-stone-700 dark:text-stone-200 shadow-sm font-medium"
-                  : "text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300"
+                  : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
               }`}
             >
               By actor
             </button>
           </div>
         </div>
-        <p className="text-xs text-stone-400 dark:text-stone-400 mb-1">
+        <p className="text-xs text-muted mb-1">
           {clusterMode === "actor"
             ? "Scenes grouped by shared actors — reflects doubling."
             : "Scenes grouped by shared characters (including onstage non-speakers)."}{" "}
@@ -322,7 +316,7 @@ export default function RehearsalGroupings({
         </p>
 
         {showHelp && (
-          <div className="mb-4 p-3 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700 text-xs text-stone-500 dark:text-stone-400 space-y-2">
+          <div className="mb-4 p-3 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200 dark:border-stone-700 text-xs text-muted space-y-2">
             <p className="font-semibold text-stone-600 dark:text-stone-300">How rehearsal blocks are suggested</p>
             <p>
               Each scene is first split into <strong className="text-stone-600 dark:text-stone-300">sub-scenes</strong> at major
@@ -341,14 +335,16 @@ export default function RehearsalGroupings({
               In <strong className="text-stone-600 dark:text-stone-300">By character</strong> mode, similarity is computed on
               character IDs directly (including characters onstage but not speaking). In{" "}
               <strong className="text-stone-600 dark:text-stone-300">By actor</strong> mode, character IDs are first mapped
-              to actors, so doubling collapses into a single presence — useful once casting is set.
+              to actors, so doubling collapses into a single presence — useful once casting is set. A character
+              nobody plays yet counts as one more person.
             </p>
             <p>
               Blocks must contain at least two distinct scenes and fall within the min/max duration
               you set in <strong className="text-stone-600 dark:text-stone-300">Settings</strong> (default 5–60 min).
               Scenes whose cast is within 80% of the largest speaking-cast count <em>and</em> run
-              over 10 minutes are isolated as their own block; when every assigned actor appears in
-              a block it is labelled <strong className="text-stone-600 dark:text-stone-300">★ Full company</strong>.
+              over 10 minutes are isolated as their own block. A block that needs all your actors, and
+              has no part that is not cast, is labelled{" "}
+              <strong className="text-stone-600 dark:text-stone-300">★ Full company</strong>.
             </p>
           </div>
         )}
@@ -356,7 +352,7 @@ export default function RehearsalGroupings({
         {!showHelp && <div className="mb-4" />}
 
         {blocks.length === 0 ? (
-          <p className="text-sm text-stone-400 dark:text-stone-400">
+          <p className="text-sm text-muted">
             No blocks found. Try adjusting the min/max duration in Settings.
           </p>
         ) : (
@@ -370,8 +366,10 @@ export default function RehearsalGroupings({
                 (actorToChars.get(a.id) ?? []).some((cid) => blockCharIds.has(cid))
               );
               const distinctScenes = new Set(block.subScenes.map((ss) => ss.sceneId));
-              // "Full company" only when every assigned actor is called for this block
-              const isFullCompany = actors.length > 0 && blockActors.length === actors.length;
+              const uncast = [...blockCharIds].filter((charId) => toCast.has(charId) && !charToActor.has(charId))
+                .map((charId) => resolveCharacterName(charId, characterAliases, play.castList));
+              // Everybody has to come, and nobody is missing yet
+              const isFullCompany = actors.length > 0 && blockActors.length === actors.length && uncast.length === 0;
               if (!isFullCompany) blockNum++;
               const displayNum = blockNum;
 
@@ -388,7 +386,7 @@ export default function RehearsalGroupings({
                     <div className="min-w-0 mr-3">
                       <div className="text-sm font-medium text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
                         {isFullCompany ? (
-                          <><span className="text-amber-600 dark:text-amber-400">★</span> Full company</>
+                          <><span className="text-amber-700 dark:text-amber-400">★</span> Full company</>
                         ) : (
                           `Block ${displayNum}`
                         )}
@@ -398,7 +396,7 @@ export default function RehearsalGroupings({
                       <div className="text-sm font-semibold text-stone-700 dark:text-stone-200 tabular-nums">
                         {formatMinutes(block.totalMinutes)}
                       </div>
-                      <div className="text-xs text-stone-400 dark:text-stone-400">
+                      <div className="text-xs text-muted">
                         {distinctScenes.size} scene{distinctScenes.size !== 1 ? "s" : ""}
                         {block.subScenes.length > distinctScenes.size &&
                           ` · ${block.subScenes.length} parts`}
@@ -407,7 +405,7 @@ export default function RehearsalGroupings({
                   </div>
 
                   {/* Actor chips with characters */}
-                  {blockActors.length > 0 && (
+                  {(blockActors.length > 0 || uncast.length > 0) && (
                     <div className="flex flex-wrap gap-1.5 mb-3">
                       {blockActors.map((actor) => {
                         const blockCharNames = (actorToChars.get(actor.id) ?? [])
@@ -416,22 +414,28 @@ export default function RehearsalGroupings({
                         return (
                           <span
                             key={actor.id}
-                            className="text-xs px-2 py-1 rounded-lg border font-medium flex flex-col items-center leading-tight"
+                            className="text-actor text-xs px-2 py-1 rounded-lg border font-medium flex flex-col items-center leading-tight"
                             style={{
                               borderColor: actor.color + "60",
                               backgroundColor: actor.color + "18",
-                              color: actor.color,
+                              ...actorText(actor.color),
                             }}
                           >
                             <span>{actor.name}</span>
                             {blockCharNames.length > 0 && (
-                              <span className="font-normal text-[10px] opacity-70">
+                              <span className="font-normal text-[10px]">
                                 {blockCharNames.join(" / ")}
                               </span>
                             )}
                           </span>
                         );
                       })}
+                      {uncast.length > 0 && (
+                        <span className="text-xs px-2 py-1 rounded-lg border border-dashed border-stone-300 dark:border-stone-600 text-muted font-medium flex flex-col items-center text-center leading-tight">
+                          <span>Not cast</span>
+                          <span className="font-normal text-[10px]">{uncast.join(" / ")}</span>
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -453,19 +457,19 @@ export default function RehearsalGroupings({
                           {hasGap && (
                             <div className="text-stone-300 dark:text-stone-600 text-xs text-center py-0.5">···</div>
                           )}
-                          <div className="text-xs text-stone-500 dark:text-stone-400">
+                          <div className="text-xs text-muted">
                             <div className="flex items-center gap-2">
                               <span className="w-1.5 h-1.5 rounded-full bg-stone-200 dark:bg-stone-700 shrink-0" />
-                              <span className="text-stone-400 dark:text-stone-400 shrink-0">{act.title}</span>
+                              <span className="text-muted shrink-0">{act.title}</span>
                               <span className="flex-1 truncate">{label}</span>
-                              <span className="tabular-nums text-stone-400 dark:text-stone-400 shrink-0">
+                              <span className="tabular-nums text-muted shrink-0">
                                 {formatMinutes(ss.minutes)}
                               </span>
                             </div>
                             {(() => {
                               const note = sceneDescriptions?.[ss.sceneId] || actDescriptions?.[act.id];
                               return note ? (
-                                <div className="text-[10px] text-stone-400 dark:text-stone-500 italic ml-4 truncate">{note}</div>
+                                <div className="text-[10px] text-muted italic ml-4 truncate">{note}</div>
                               ) : null;
                             })()}
                           </div>

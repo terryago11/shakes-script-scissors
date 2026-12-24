@@ -8,7 +8,7 @@ Deep-dive notes on internals. See [CLAUDE.md](../CLAUDE.md) for dev commands, ke
 app/
   page.tsx                ← home page; "Open Project" file import (asks before replacing a stored project) + stored-project list
   projects/[projectId]/
-    layout.tsx            ← loads the project; nav bar (Settings, view-mode dropdown, edit tools)
+    layout.tsx            ← loads the project, says so when it is missing or damaged, and holds the providers of its pages
     page.tsx              ← ScriptEditor (main cutting view)
     casting/              ← CastingManager (actor-character assignments + conflict detection)
     dashboard/            ← SceneDashboard (tabs below)
@@ -18,6 +18,12 @@ components/
   Dialog.tsx                ← base for modal dialogs (native <dialog>: Escape, focus containment, focus return)
   MissingDirections.tsx     ← warning on the Dashboard and Casting: who has no written entrance or exit in which scene
   UnsavedNotice.tsx         ← shown on every page while the last edits could not be saved
+  ProjectNav/
+    ProjectNav.tsx          ← the bar of a project: links to its pages, Edit, Find, Print and Auditions, Settings, and the messages
+    ScriptMenu.tsx          ← Script link with the list of views and the line-number switch
+    EditToolbar.tsx         ← the tools of edit mode (`TOOLS`: icon, name, help), moving between edits, Undo and Redo
+    AuditionsHeader.tsx     ← covers the bar during Auditions; asks before unsaved changes are left
+    useScriptExports.ts     ← saves the project, HTML and Word as files, and what the bar says about it
   ScriptEditor/
     ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; strip with the scene list and focus mode; [Info]/[On Stage] sidebar tabs
     useCutSelection.ts      ← turns a mouse or touch selection into cuts
@@ -25,7 +31,11 @@ components/
     LineNumber.tsx          ← the number beside every fifth line, for printed and added speeches
     ActBlock.tsx            ← collapsible act; filters by character/focus
     SceneBlock.tsx          ← collapsible scene, insert zones, restore-all button
-    SpeechBlock.tsx         ← speech unit, line-level cuts, word-level edits, speech reassignment, running line counter
+    SpeechBlock.tsx         ← a speech: its heading with the buttons of the active tool, and its lines. Without `editing` it only shows the speech
+    SpeechLine.tsx          ← one line: kept, cut and added words, song and indent, and what a click does with the active tool
+    SpeakerLabel.tsx        ← who speaks; the old names struck when the speech was given to others
+    SpeakerChipEditor.tsx   ← Reassign: the box where speakers are chosen
+    DeliveryNote.tsx, WordBox.tsx ← the note beside a name; the box to type added words in
     StageDirectionBlock.tsx ← SD display; entrance/exit show character chips (add/remove)
     DiffView.tsx            ← side-by-side diff: modified (left) vs original (right)
     OnStageSidebar.tsx      ← "On Stage" sidebar panel: characters on stage for the visible scene, actor dots
@@ -41,10 +51,15 @@ components/
   Dashboard/
     SceneDashboard.tsx      ← orchestrator; builds charSceneMatrix + stageTime; metric/tab state
     SceneList.tsx           ← drag-reorder scene list; pause insertion between scenes
+    SplitDialog.tsx         ← asks after which line to divide a scene, and shows where the next part would begin
+    NoteEditor.tsx          ← the note of an act or a scene, changed in place
     DashboardMatrix.tsx     ← character × scene matrix; actor-grouped headers; totals
     PresenceChart.tsx       ← Tableau-style presence chart; a row for each character along the whole play, in playing order (`lib/cuts/presence.ts`) + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
-    IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters; Removed/Flagged Characters section; Name Diagnostics table
+    IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters, and the next two
+    RemovedCharacters.tsx   ← Removed / Flagged Characters: a card for each, with what is left of the part
+    NameDiagnostics.tsx     ← the table of names: how each is written in the play and what the app made of it
+    PropsTab.tsx            ← prop words from A to Z, each with the places where it stands
 ```
 
 ## Saving (`lib/project/projectStorage.ts`)
@@ -194,7 +209,7 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 **Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours; a long scene with most of the cast is a block of its own).
 
-**Tab 5 — Props**: prop words found by `scanProps`.
+**Tab 5 — Props** (`PropsTab.tsx`): prop words found by `scanProps`.
 
 **Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only and nearly cut characters. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
 
@@ -206,9 +221,20 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean and Side by side: the lines left, added lines included. `LineNumber.tsx` shows it for printed and added speeches. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
 
+## Contexts of a Project's Pages
+
+`app/projects/[projectId]/layout.tsx` holds them, so what they keep stays while people go from page to page: `ViewModeContext` (view, line numbers, the scene in focus), `MetricContext`, `EditModeContext` (the active tool; the Script page puts it down when it is left), `EditNavContext`, `SearchContext`, `AuditionModeContext`.
+
 ## MetricContext (`lib/ui/MetricContext.tsx`)
 
-`metric: "lines"|"words"|"time"` + `wpm: number`. Act/scene headers read metric. Switching to Time tab in `LineCountPanel` sets `metric = "time"` → all headers show minutes.
+`metric: "lines"|"words"|"time"`. Act/scene headers read metric. Switching to Time tab in `LineCountPanel` sets `metric = "time"` → all headers show minutes. The reading speed is no part of it: read `project.settings?.wordsPerMinute ?? DEFAULT_WPM` (`lib/cuts/onStage.ts`).
+
+## Speed of the Script Page
+
+A long play has thousands of lines on this page, so it avoids doing the same work twice:
+
+- `resolveScene` remembers the scenes of the last cut it was asked for, by the cut and cast list objects themselves. It also makes the Casting page answer faster while an actor's name is typed. This is safe only while nobody changes a cut, or what `resolveScene` gives, in place.
+- `SceneBlock` and `DiffView` are wrapped in `memo`: typing in Find does not draw the script again. A function or object made anew on each render and passed to them undoes this, so `ScriptEditor` keeps its own with `useCallback` and `useMemo`.
 
 ## Character ID Normalization
 

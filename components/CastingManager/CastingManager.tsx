@@ -9,9 +9,9 @@ import { usePlay } from "@/lib/ui/usePlay";
 import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
-import { computeDoublingLimits, fullyCutCharacters, type DoublingLimit } from "@/lib/cuts/CastingUtils";
+import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, type DoublingLimit } from "@/lib/cuts/CastingUtils";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
-import { chosenOption, sameAssignments, toggleLink } from "@/lib/project/castOptions";
+import { chosenOption, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
@@ -61,11 +61,11 @@ export default function CastingManager({ playId }: Props) {
   );
 
   if (playLoadError) {
-    return <div className="text-red-500 dark:text-red-400 text-sm p-6">{playLoadError}</div>;
+    return <div className="text-red-600 dark:text-red-400 text-sm p-6">{playLoadError}</div>;
   }
 
   if (!project || !play || !activeCut || !limits) {
-    return <div className="text-stone-400 dark:text-stone-400 text-sm p-6">Loading…</div>;
+    return <div className="text-muted text-sm p-6">Loading…</div>;
   }
 
   // In Auditions everything below shows and changes the draft; otherwise the cast
@@ -126,16 +126,13 @@ export default function CastingManager({ playId }: Props) {
   const { lineCounts } = computeCuts(play, activeCut, assignments, actors);
   const stageTime = computeStageTime(play, activeCut, settings);
 
-  // Everyone with something to say, in the text or in this cut
-  const speakingChars = play.castList.filter((c) => {
-    const lines = lineCounts.byCharacter[c.id];
-    return lines.original > 0 || lines.afterCut > 0;
-  });
+  const speakingChars = play.castList.filter((c) => hasLines(lineCounts.byCharacter[c.id]));
   const fullyCutCharIds = fullyCutCharacters(play, activeCut, lineCounts.byCharacter);
   const markedSet = new Set(activeCut.markedForRemoval ?? []);
   const effectivelyExcludedIds = new Set([...fullyCutCharIds, ...markedSet]);
+  const toCast = charactersToCast(play, activeCut, lineCounts.byCharacter);
   const activeChars = speakingChars
-    .filter((c) => !effectivelyExcludedIds.has(c.id))
+    .filter((c) => toCast.has(c.id))
     .map((c) => ({ id: c.id, name: nameOf(c.id) }));
 
   // A removed character needs no actor, so whoever is down for the part has no clash with it
@@ -267,7 +264,7 @@ export default function CastingManager({ playId }: Props) {
       {/* Casting header */}
       <div className="flex items-center gap-3 mb-2">
         <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100">Casting</h1>
-        <span className="text-xs text-stone-400 dark:text-stone-500 mt-1">
+        <span className="text-xs text-muted mt-1">
           {chosen
             ? chosen.aheadOfCast
               ? `${chosen.order} · ${chosen.name} was changed in Auditions. Choose it there to use the changes.`
@@ -278,7 +275,7 @@ export default function CastingManager({ playId }: Props) {
           }
         </span>
       </div>
-      <p className="text-stone-500 dark:text-stone-400 text-sm mb-6">
+      <p className="text-muted text-sm mb-6">
         Assign actors to characters. One actor can play multiple characters (double-casting).
       </p>
 
@@ -290,7 +287,6 @@ export default function CastingManager({ playId }: Props) {
           activeCut={activeCut}
           draft={draft}
           characterLinks={characterLinks}
-          lineCounts={lineCounts}
           stageTime={stageTime}
         />
       )}
@@ -299,11 +295,11 @@ export default function CastingManager({ playId }: Props) {
       <div className="mb-8">
         {/* Section header with sort */}
         <div className="flex items-center gap-3 mb-3">
-          <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
+          <h2 className="text-sm font-semibold text-muted uppercase tracking-wider">
             Actors
           </h2>
           {actors.length > 1 && (
-            <div className="ml-auto flex items-center gap-1.5 text-xs text-stone-400 dark:text-stone-500">
+            <div className="ml-auto flex items-center gap-1.5 text-xs text-muted">
               <label htmlFor="actor-sort">Sort:</label>
               <select
                 id="actor-sort"
@@ -335,7 +331,7 @@ export default function CastingManager({ playId }: Props) {
             onClick={handleAddActor}
             disabled={!newActorName.trim()}
             title={!newActorName.trim() ? "Enter an actor name to add" : undefined}
-            className="px-4 py-2 text-sm bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-50"
+            className="px-4 py-2 text-sm bg-amber-500 text-stone-950 rounded-lg hover:bg-amber-400 disabled:opacity-50"
           >
             Add Actor
           </button>
@@ -349,7 +345,7 @@ export default function CastingManager({ playId }: Props) {
           <button
             onClick={() => setShowUnassignConfirm(true)}
             disabled={assignments.length === 0}
-            className="px-4 py-2 text-sm border border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 hover:border-red-300 dark:hover:border-red-800 hover:text-red-600 dark:hover:text-red-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-stone-300 disabled:hover:text-stone-500"
+            className="px-4 py-2 text-sm border border-stone-300 dark:border-stone-600 text-muted rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 hover:border-red-300 dark:hover:border-red-800 hover:text-red-700 dark:hover:text-red-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-stone-300 disabled:hover:text-stone-500"
             title="Remove all character-to-actor assignments"
           >
             Unassign all
@@ -359,7 +355,7 @@ export default function CastingManager({ playId }: Props) {
             className={`px-2 py-2 text-sm rounded-lg border transition-colors ${
               showHelp
                 ? "border-stone-400 dark:border-stone-500 bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200"
-                : "border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 hover:border-stone-300 dark:hover:border-stone-600"
+                : "border-stone-200 dark:border-stone-700 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:border-stone-300 dark:hover:border-stone-600"
             }`}
             title="How does Suggest work?"
             aria-pressed={showHelp}
@@ -382,7 +378,7 @@ export default function CastingManager({ playId }: Props) {
                 else dispatch({ type: "BULK_SET_CAST", actors, assignments: [] });
                 setShowUnassignConfirm(false);
               }}
-              className="px-3 py-1 rounded border border-red-400 bg-red-500 text-white text-xs hover:bg-red-600 shrink-0"
+              className="px-3 py-1 rounded border border-red-400 bg-red-600 text-white text-xs hover:bg-red-700 shrink-0"
             >
               Unassign all
             </button>
@@ -397,7 +393,7 @@ export default function CastingManager({ playId }: Props) {
 
         {/* Algorithm help text */}
         {showHelp && (
-          <div className="mb-4 rounded-lg border border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 px-4 py-3 text-xs text-stone-500 dark:text-stone-400 space-y-2 leading-relaxed">
+          <div className="mb-4 rounded-lg border border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 px-4 py-3 text-xs text-muted space-y-2 leading-relaxed">
             <p>
               <strong className="text-stone-600 dark:text-stone-300">How the suggestion works:</strong>{" "}
               Characters are treated as nodes in a graph. Two characters share an edge — and
@@ -445,7 +441,7 @@ export default function CastingManager({ playId }: Props) {
                 Shakespeare designed his plays for 9–12 actors; doubling was built into the
                 dramaturgy, not bolted on after the fact.
               </p>
-              <p className="text-stone-400 dark:text-stone-500 italic">
+              <p className="text-muted italic">
                 — adapted from Brett Gamboa, <em>Shakespeare&apos;s Double Plays</em> (Cambridge UP, 2018)
               </p>
             </div>
@@ -513,7 +509,7 @@ export default function CastingManager({ playId }: Props) {
                     </button>
                     <button
                       onClick={() => setConfirmDeleteActorId(null)}
-                      className="text-xs text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-400"
+                      className="text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200"
                     >
                       Cancel
                     </button>
@@ -578,17 +574,17 @@ export default function CastingManager({ playId }: Props) {
                           }}
                         >
                           <span className="text-stone-700 dark:text-stone-200 hover:text-stone-900 dark:hover:text-stone-100">{actor.name}</span>
-                          <span className="text-stone-300 dark:text-stone-600 opacity-0 group-hover/name:opacity-100 transition-opacity text-xs select-none" aria-hidden>✎</span>
+                          <span className="text-muted opacity-0 group-hover/name:opacity-100 transition-opacity text-xs select-none" aria-hidden>✎</span>
                         </span>
                       )}
                       {isLowTime && (
-                        <span className="text-amber-500 text-xs ml-0.5" title={`Stage time below ${minActorStageTime} min threshold`}>⚠</span>
+                        <span className="text-amber-700 dark:text-amber-400 text-xs ml-0.5" title={`Stage time below ${minActorStageTime} min threshold`}>⚠</span>
                       )}
                       {actorConflictCount > 0 && (
-                        <span className="text-red-500 text-xs ml-0.5" title={`${actorConflictCount} doubling conflict${actorConflictCount > 1 ? "s" : ""}`}>🚫 {actorConflictCount}</span>
+                        <span className="text-red-600 dark:text-red-400 text-xs ml-0.5" title={`${actorConflictCount} doubling conflict${actorConflictCount > 1 ? "s" : ""}`}>🚫 {actorConflictCount}</span>
                       )}
                       {actorQuickChangeCount > 0 && (
-                        <span className="text-amber-500 text-xs ml-0.5" title={`${actorQuickChangeCount} quick change${actorQuickChangeCount > 1 ? "s" : ""}`}>⚡ {actorQuickChangeCount}</span>
+                        <span className="text-amber-700 dark:text-amber-400 text-xs ml-0.5" title={`${actorQuickChangeCount} quick change${actorQuickChangeCount > 1 ? "s" : ""}`}>⚡ {actorQuickChangeCount}</span>
                       )}
                       <button
                         onClick={() => {
@@ -598,7 +594,7 @@ export default function CastingManager({ playId }: Props) {
                             dispatch({ type: "DELETE_ACTOR", actorId: actor.id });
                           }
                         }}
-                        className="ml-1 text-xs text-stone-300 dark:text-stone-600 hover:text-red-400 dark:hover:text-red-500"
+                        className="ml-1 text-xs text-muted hover:text-red-600 dark:hover:text-red-400"
                         title="Remove actor"
                         aria-label={`Remove ${actor.name}`}
                       >
@@ -606,13 +602,13 @@ export default function CastingManager({ playId }: Props) {
                       </button>
                     </div>
                     {assignedCharNames.length > 0 && (
-                      <div className="text-xs text-stone-400 dark:text-stone-400 mt-0.5 leading-snug">
+                      <div className="text-xs text-muted mt-0.5 leading-snug">
                         {assignedCharNames.join(", ")}
                       </div>
                     )}
                     {/* #17 Actor stats */}
                     {assignedCount > 0 && (stats.lines > 0 || stats.words > 0 || stats.time > 0) && (
-                      <div className={`text-xs mt-0.5 tabular-nums ${isLowTime ? "text-amber-600 dark:text-amber-400" : "text-stone-400 dark:text-stone-500"}`}>
+                      <div className={`text-xs mt-0.5 tabular-nums ${isLowTime ? "text-amber-700 dark:text-amber-400" : "text-muted"}`}>
                         {stats.lines > 0 && countOf(stats.lines, "line")}
                         {stats.lines > 0 && stats.words > 0 && " · "}
                         {stats.words > 0 && countOf(stats.words, "word")}
@@ -631,12 +627,12 @@ export default function CastingManager({ playId }: Props) {
       {/* Doubling Conflicts */}
       <div className="mb-8">
         <div className="flex items-center gap-4 mb-3">
-          <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
+          <h2 className="text-sm font-semibold text-muted uppercase tracking-wider">
             Doubling Conflicts
           </h2>
         </div>
         {conflictsList.length === 0 ? (
-          <p className="text-sm text-stone-400 dark:text-stone-400">
+          <p className="text-sm text-muted">
             {missingDirections.size === 0
               ? "No doubling conflicts detected."
               : "No doubling conflicts found. Some entrances or exits are missing in the script, see below."}
@@ -651,7 +647,7 @@ export default function CastingManager({ playId }: Props) {
                   className="px-4 py-3 rounded border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-sm"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="text-red-500 shrink-0">🚫</span>
+                    <span className="text-red-600 dark:text-red-400 shrink-0">🚫</span>
                     <div className="flex items-center gap-1.5 min-w-0">
                       {actor && (
                         <span
@@ -663,7 +659,7 @@ export default function CastingManager({ playId }: Props) {
                         {actor?.name ?? c.actorId}
                       </span>
                     </div>
-                    <span className="text-stone-500 dark:text-stone-400 min-w-0">
+                    <span className="text-muted min-w-0">
                       {nameOf(c.charA)} + {nameOf(c.charB)} —{" "}
                       {c.limit.reason === "together"
                         ? "simultaneously on stage"
@@ -688,16 +684,16 @@ export default function CastingManager({ playId }: Props) {
       {/* Quick-change warnings */}
       <div className="mb-8">
         <div className="flex items-center gap-4 mb-3">
-          <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider">
+          <h2 className="text-sm font-semibold text-muted uppercase tracking-wider">
             Quick-change Warnings
           </h2>
-          <div className="text-xs text-stone-400 dark:text-stone-500 ml-auto">
-            Threshold: {threshold} min <span className="text-stone-300 dark:text-stone-600">(change in Settings ⚙)</span>
+          <div className="text-xs text-muted ml-auto">
+            Threshold: {threshold} min <span className="text-muted">(change in Settings ⚙)</span>
           </div>
         </div>
 
         {quickChanges.length === 0 ? (
-          <p className="text-sm text-stone-400 dark:text-stone-400">
+          <p className="text-sm text-muted">
             No quick changes detected below {threshold} min.
           </p>
         ) : (
@@ -711,7 +707,7 @@ export default function CastingManager({ playId }: Props) {
                 >
                   {/* Row 1: actor · characters · gap */}
                   <div className="flex items-center gap-3">
-                    <span className="text-amber-500 shrink-0">⚡</span>
+                    <span className="text-amber-700 dark:text-amber-400 shrink-0">⚡</span>
                     <div className="flex items-center gap-1.5 min-w-0">
                       {actor && (
                         <span
@@ -723,7 +719,7 @@ export default function CastingManager({ playId }: Props) {
                         {actor?.name ?? w.actorId}
                       </span>
                     </div>
-                    <span className="text-stone-500 dark:text-stone-400 truncate min-w-0">
+                    <span className="text-muted truncate min-w-0">
                       {nameOf(w.exitCharacterId)} → {nameOf(w.enterCharacterId)}
                     </span>
                     <span className="ml-auto shrink-0 font-medium text-amber-700 dark:text-amber-300 tabular-nums">
@@ -731,9 +727,9 @@ export default function CastingManager({ playId }: Props) {
                     </span>
                   </div>
                   {/* Row 2: act / scene / original line location */}
-                  <div className="mt-1 ml-6 text-xs text-stone-400 dark:text-stone-400 tabular-nums">
+                  <div className="mt-1 ml-6 text-xs text-muted tabular-nums">
                     {w.exitLocation} → {w.enterLocation}
-                    <span className="ml-1.5 text-stone-300 dark:text-stone-600">(original lines)</span>
+                    <span className="ml-1.5 text-muted">(original lines)</span>
                   </div>
                 </div>
               );
@@ -745,7 +741,7 @@ export default function CastingManager({ playId }: Props) {
       {/* #21 Full cast banner */}
       {isFullyCast && !draft && !fullCastBannerDismissed && (
         <div className="mb-4 flex items-center gap-3 px-4 py-3 rounded-lg border border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40 text-sm">
-          <span className="text-green-600 dark:text-green-400 shrink-0">✓</span>
+          <span className="text-green-700 dark:text-green-400 shrink-0">✓</span>
           <span className="text-green-800 dark:text-green-300 flex-1">
             All characters cast.{" "}
             <Link
@@ -758,7 +754,7 @@ export default function CastingManager({ playId }: Props) {
           </span>
           <button
             onClick={() => setFullCastBannerDismissed(true)}
-            className="text-green-500 dark:text-green-500 hover:text-green-700 dark:hover:text-green-300 text-lg leading-none shrink-0"
+            className="text-green-700 dark:text-green-400 hover:text-green-900 dark:hover:text-green-300 text-lg leading-none shrink-0"
             aria-label="Dismiss"
           >
             ×
@@ -767,7 +763,7 @@ export default function CastingManager({ playId }: Props) {
       )}
 
       {/* Character assignments */}
-      <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-3">
+      <h2 className="text-sm font-semibold text-muted uppercase tracking-wider mb-3">
         Characters
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">

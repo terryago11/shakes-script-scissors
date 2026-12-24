@@ -13,6 +13,45 @@
   --font-serif: Georgia, Cambria, "Times New Roman", Times, serif;
 }
 
+/* text-muted: counts, hints and labels. At least 4.5:1 against every background they stand on (WCAG 2.1, 1.4.3). */
+@theme inline {
+  --color-muted: var(--muted);
+}
+
+:root {
+  --muted: #6b6560;
+  --actor-lightness: 0.5;
+}
+
+@media screen {
+  .dark {
+    --muted: var(--color-stone-400);
+  }
+}
+
+/* Text in an actor's colour, set with actorText(): the same hue, as dark or as light as it must be to be read */
+.text-actor {
+  color: oklch(from var(--actor, var(--muted)) min(l, var(--actor-lightness)) c h);
+}
+
+@media screen {
+  .dark .text-actor {
+    color: oklch(from var(--actor, var(--muted)) max(l, 0.74) c h);
+  }
+}
+
+/* A replaced word and the new one stand apart, though there is no space between them */
+del + [data-inserted],
+[data-inserted] + del {
+  margin-left: 0.2em;
+}
+
+@layer base {
+  ::placeholder {
+    color: var(--muted);
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -23,6 +62,8 @@
 @custom-variant renaissance (&:where(.renaissance, .renaissance *));
 
 html.renaissance {
+  --muted: oklch(0.4 0.055 52);
+  --actor-lightness: 0.43;
   /* Parchment-ify the stone color scale */
   --color-white: oklch(0.94 0.03 85);
   --color-stone-50:  oklch(0.91 0.035 82);
@@ -42,6 +83,16 @@ html.renaissance {
   --color-amber-400: oklch(0.55 0.14  28);
   --color-amber-700: oklch(0.35 0.12  25);
   --color-amber-900: oklch(0.22 0.09  22);
+  /* Dark enough for text on parchment */
+  --color-red-600:   oklch(0.47 0.18  27);
+  --color-green-700: oklch(0.42 0.11 150);
+  --color-blue-600:  oklch(0.48 0.2  263);
+  --color-cyan-700:  oklch(0.42 0.08 223);
+}
+
+/* Amber 400 is dark red here, too dark behind the text of the amber buttons */
+html.renaissance .hover\:bg-amber-400:hover:not(:disabled) {
+  background-color: oklch(0.83 0.15 80);
 }
 
 html.renaissance body {
@@ -103,8 +154,7 @@ html.renaissance .divide-y > * + * {
 }
 
 /* Modals: manuscript page feel */
-html.renaissance [role="dialog"],
-html.renaissance .fixed.inset-0 > div {
+html.renaissance dialog {
   border: 3px double #6b3f1e;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Play, Act, Scene } from "@/types/play";
 import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
@@ -22,7 +22,8 @@ import type { CharSceneData } from "./DashboardMatrix";
 import PresenceChart from "./PresenceChart";
 import SceneList from "./SceneList";
 import RehearsalGroupings from "./RehearsalGroupings";
-import IntegrityChecks, { PropsTab } from "./IntegrityChecks";
+import IntegrityChecks from "./IntegrityChecks";
+import PropsTab from "./PropsTab";
 import { countMissing, MissingDirectionsNotice } from "@/components/MissingDirections";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
@@ -172,15 +173,14 @@ export function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanc
 
 export default function SceneDashboard({ play, project, activeCut }: Props) {
   const { dispatch } = useProject();
-  const { metric, setMetric, wpm, setWpm } = useMetric();
+  const { metric, setMetric } = useMetric();
+  const wpm = project.settings?.wordsPerMinute ?? DEFAULT_WPM;
   const searchParams = useSearchParams();
   const initialTab = (searchParams.get("tab") as Tab | null) ?? "scenes";
   const [tab, setTab] = useState<Tab>(initialTab);
+  // The character whose card on the Casting page brought people here, until they look at another tab
+  const [openCharacter, setOpenCharacter] = useState(searchParams.get("character") ?? undefined);
   const [chartMode, setChartMode] = useState<"bar" | "presence">("bar");
-
-  useEffect(() => {
-    setWpm(project.settings?.wordsPerMinute ?? DEFAULT_WPM);
-  }, [project.settings?.wordsPerMinute, setWpm]);
 
   const effectiveSceneOrder = getEffectiveSceneOrder(play, activeCut);
 
@@ -220,7 +220,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
   const missingDirections = findMissingDirections(play, activeCut);
   const needed = new Map([...sceneById].map(([sceneId, scene]) => (
-    [sceneId, buildSubScenes(scene, activeCut, project.settings?.wordsPerMinute ?? DEFAULT_WPM, play.castList, "none")[0]?.charSet ?? new Set<string>()]
+    [sceneId, buildSubScenes(scene, activeCut, wpm, play.castList, "none")[0]?.charSet ?? new Set<string>()]
   )));
   const actorSceneMatrix = buildActorSceneMatrix(
     lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments, needed
@@ -311,7 +311,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
       <div className="flex flex-wrap items-center justify-between mb-4 gap-3 md:gap-6">
         <div className="shrink-0">
           <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100 mb-1">Production Dashboard</h1>
-          <p className="text-stone-500 dark:text-stone-400 text-sm">
+          <p className="text-muted text-sm">
             {play.acts.filter((act) => !act.divType).length} acts · {effectiveSceneOrder.length} scenes · {play.castList.length} characters · {countOf(project.actors.length, "actor")}
           </p>
         </div>
@@ -325,14 +325,14 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
               className={`text-xs py-1 px-3 rounded transition-colors font-medium capitalize ${
                 metric === m
                   ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm"
-                  : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+                  : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
               }`}
             >
               {m === "time" ? "Time" : m === "words" ? "Words" : (
                 <span className="flex items-center gap-0.5">
                   Lines
                   <span className="relative group/linetip" onClick={(e) => e.stopPropagation()}>
-                    <span className="text-[9px] opacity-40 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
+                    <span className="text-[9px] cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
                     <span className="absolute bottom-full right-0 mb-1 hidden group-hover/linetip:block w-52 max-w-[min(13rem,calc(100vw-1rem))] bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none text-left font-normal normal-case tracking-normal">
                       Each kept line counts as 1. When two characters share a line, it counts once for each. A line that a stage direction interrupts, or that you split, still counts as 1.
                     </span>
@@ -349,17 +349,17 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
             {formatMinutes(stageTime.totalMinutes)}
           </div>
           {hasCuts && (
-            <div className="text-sm text-stone-400 dark:text-stone-400">
+            <div className="text-sm text-muted">
               / {formatMinutes(stageTime.originalTotalMinutes)} original
             </div>
           )}
           {pauseTotal > 0 && (
-            <div className="text-xs text-amber-600 mt-0.5">
+            <div className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
               incl. {formatMinutes(pauseTotal)} pauses
             </div>
           )}
-          <div className="text-xs text-stone-400 dark:text-stone-500 mt-0.5">
-            @ {project.settings?.wordsPerMinute ?? DEFAULT_WPM} wpm
+          <div className="text-xs text-muted mt-0.5">
+            @ {wpm} wpm
           </div>
         </div>
       </div>
@@ -370,11 +370,11 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           {tabs.map(({ key, label }) => (
             <button
               key={key}
-              onClick={() => setTab(key)}
+              onClick={() => { setTab(key); setOpenCharacter(undefined); }}
               className={`text-xs py-1.5 px-4 transition-colors font-medium border-r border-stone-200 dark:border-stone-700 last:border-r-0 ${
                 tab === key
                   ? "bg-stone-700 dark:bg-stone-600 text-white"
-                  : "bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
+                  : "bg-white dark:bg-stone-900 text-muted hover:bg-stone-50 dark:hover:bg-stone-800 hover:text-stone-800 dark:hover:text-stone-200"
               }`}
             >
               {label}
@@ -396,7 +396,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
 
       {/* Tab: Scenes & Pauses */}
       {tab === "scenes" && (
-        <div className="max-w-xl">
+        <div className="max-w-3xl">
           <SceneList
             effectiveSceneOrder={effectiveSceneOrder}
             sceneById={sceneById}
@@ -466,7 +466,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
                 className={`text-xs py-1 px-3 rounded transition-colors font-medium ${
                   chartMode === mode
                     ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm"
-                    : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+                    : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
                 }`}
               >
                 {mode === "bar" ? "Bar" : "Presence"}
@@ -550,6 +550,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           missingDirections={missingDirections}
           fullyCut={fullyCutCharacters(play, activeCut, lineCounts.byCharacter)}
           characterAliases={activeCut.characterAliases}
+          openCharacter={openCharacter}
           onToggleMarkedForRemoval={(characterId) =>
             dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId })
           }

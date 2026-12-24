@@ -102,10 +102,9 @@ export function effectiveSpeakers(cut: Cut, speech: Speech): string[] {
   return override;
 }
 
-/** Whether the group name in the text ("ALL", "BOTH LORDS") still describes the speakers. */
+/** Whether others speak it than in the play. Old projects can hold an override with the speakers of the play. */
 export function isReassigned(cut: Cut, speech: Speech): boolean {
-  const override = cut.speechReassignments?.[speech.id];
-  return Boolean(override?.length && override[0] !== "__ALL__");
+  return effectiveSpeakers(cut, speech).join() !== originalSpeakers(speech).join();
 }
 
 /** What the units of a scene have so far, as each printed line counts once */
@@ -196,6 +195,15 @@ function baseSpeechId(unitId: string): string {
   return id;
 }
 
-export function resolveScene(scene: Scene, cut: Cut, castList: Character[]): ResolvedUnit[] {
-  return resolveUnits(expandScene(scene.units, cut, castList), cut);
+let latest: { cut: Cut; castList: Character[]; scenes: Map<Scene, readonly ResolvedUnit[]> } | null = null;
+
+/**
+ * The scene as the cut leaves it. It remembers the scenes of the last cut, because one page asks for each
+ * of them several times. So never change a cut in place, nor what this gives: every edit makes a new cut.
+ */
+export function resolveScene(scene: Scene, cut: Cut, castList: Character[]): readonly ResolvedUnit[] {
+  if (latest?.cut !== cut || latest.castList !== castList) latest = { cut, castList, scenes: new Map() };
+  const units = latest.scenes.get(scene) ?? resolveUnits(expandScene(scene.units, cut, castList), cut);
+  latest.scenes.set(scene, units);
+  return units;
 }

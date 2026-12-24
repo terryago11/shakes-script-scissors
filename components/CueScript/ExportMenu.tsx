@@ -14,6 +14,12 @@ import { downloadExport, saveFile } from "@/lib/ui/download";
 import FindBar, { useFindKeys } from "@/components/FindBar";
 import CueScriptDocument from "./CueScriptDocument";
 
+const ZIP_DOWNLOADS = [
+  { route: "cue-scripts-zip", label: "Download All as ZIP" },
+  { route: "line-buddy-zip", label: "All Line Buddies (ZIP)" },
+] as const;
+type ZipRoute = (typeof ZIP_DOWNLOADS)[number]["route"];
+
 interface Props {
   projectId: string;
   play: Play;
@@ -24,7 +30,7 @@ interface Props {
 
 export default function ExportMenu({ projectId, play, cut, actors, assignments }: Props) {
   const [selectedActorId, setSelectedActorId] = useState<string>(actors[0]?.id || "");
-  const [downloading, setDownloading] = useState<"cue-scripts-zip" | "line-buddy-zip" | null>(null);
+  const [downloading, setDownloading] = useState<ZipRoute | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,11 +73,11 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
     saveFile(blob, sanitizeName(selectedActor.name) + LINE_BUDDY_SUFFIX);
   }
 
-  async function handleDownloadAll(route: "cue-scripts-zip" | "line-buddy-zip") {
+  async function handleDownloadAll(route: ZipRoute) {
     setExportMessage(null);
     setDownloading(route);
     try {
-      setExportMessage(await downloadExport(route, { playId: play.id, cut, actors, assignments }));
+      setExportMessage((await downloadExport(route, { playId: play.id, cut, actors, assignments })).warning);
     } catch (e) {
       setExportMessage(`Nothing was downloaded. ${(e as Error).message}`);
     } finally {
@@ -81,9 +87,9 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
 
   if (actors.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto px-6 py-12 text-stone-400 text-sm">
+      <div className="max-w-4xl mx-auto px-6 py-12 text-muted text-sm">
         No actors assigned yet.{" "}
-        <Link href={`/projects/${projectId}/casting`} className="text-amber-600 underline">
+        <Link href={`/projects/${projectId}/casting`} className="text-amber-700 dark:text-amber-400 underline">
           Go to Casting to add actors.
         </Link>
       </div>
@@ -134,7 +140,7 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
             className={`p-1.5 rounded border transition-colors ${
               searchOpen
                 ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-900/40 dark:border-amber-800 dark:text-amber-400"
-                : "border-stone-200 dark:border-stone-700 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-stone-300 dark:hover:border-stone-600"
+                : "border-stone-200 dark:border-stone-700 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-stone-300 dark:hover:border-stone-600"
             }`}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -145,20 +151,18 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
 
           {/* Batch downloads — separated visually */}
           <div className="flex items-center gap-2 ml-auto border-l border-stone-200 dark:border-stone-700 pl-3">
-            <button
-              onClick={() => handleDownloadAll("cue-scripts-zip")}
-              disabled={downloading !== null}
-              className="px-3 py-1.5 text-xs rounded border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-            >
-              {downloading === "cue-scripts-zip" ? "Generating…" : "Download All as ZIP"}
-            </button>
-            <button
-              onClick={() => handleDownloadAll("line-buddy-zip")}
-              disabled={downloading !== null}
-              className="px-3 py-1.5 text-xs rounded border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-            >
-              {downloading === "line-buddy-zip" ? "Generating…" : "All Line Buddies (ZIP)"}
-            </button>
+            {ZIP_DOWNLOADS.map(({ route, label }) => (
+              <button
+                key={route}
+                onClick={() => handleDownloadAll(route)}
+                disabled={downloading !== null}
+                className="grid px-3 py-1.5 text-xs rounded border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-700 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              >
+                {/* Hidden, the label still keeps the button as wide as it was, so that nothing moves */}
+                <span className={`[grid-area:1/1] ${downloading === route ? "invisible" : ""}`}>{label}</span>
+                {downloading === route && <span className="[grid-area:1/1]">Generating…</span>}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -184,7 +188,7 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
       {cueScript ? (
         <CueScriptDocument cueScript={cueScript} characterNames={actorCharacterNames} find={{ query: searchQuery, currentId: matches[current]?.id }} />
       ) : (
-        <div className="text-stone-400 dark:text-stone-400 text-sm p-6">Select an actor above.</div>
+        <div className="text-muted text-sm p-6">Select an actor above.</div>
       )}
     </div>
   );

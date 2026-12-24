@@ -9,9 +9,38 @@ Completed feature groups for shakes-script-scissors.
   - **Line Buddy**: Space, the arrow keys, [ and ] work right after a scene is chosen in the list. Before, they did nothing until a click on the page. Files that actors already have do not change: export them again.
   - **Esc** closes Find first and leaves edit mode only when it is pressed again.
   - **Settings** does not accept a shortest rehearsal block that is longer than the longest, and shows the field to change.
+  - **+ Insert** can add words before a full stop, a comma or a closing quote, after an opening quote, and beside a dash: "nine." becomes "nine sharp." Before, they could only go after the full stop.
+  - **Exported HTML**: a click on a character's name goes to the beginning of that part. Showing everyone again, or another view, keeps what you are reading where it is, and "Jump to scene" is there at once. Files exported before do not change: export them again.
+  - The Dashboard counts the places where a scene can be divided, not the parts that would come out: "7 places to divide this scene" where it said "8 natural subdivisions detected".
+  - The two ZIP buttons on the Cue Scripts page no longer move while a file is being made.
   - "1 line" instead of "1 lines", wherever something is counted.
   - The hint on the Dashboard says where a pause can stand: after a scene or a part.
+  - **Easier to read**: the pale grey hints, labels and counts stand out more in all three themes and in the exported files, and so do names in an actor's colour. The app's text now has the contrast that WCAG 2.1 asks for (4.5 to 1). Fainter on purpose are only what you cannot choose at the moment, the dots and dashes between things, and on the right of Side by side the speeches that did not change.
+  - **Rehearsal blocks** list the characters who still need an actor under "Not cast". A block with such a character is no longer called "Full company".
+  - **Marked characters (⚑)**: the link on the card opens the Integrity tab at that character, and both give the same number of stage directions.
+  - The app says when an HTML, Word or project file is ready, and what it is called. Messages no longer cover each other. The Word file is named after your production, as the HTML file is.
+  - Pointing at a gap with **+ Insert** or **+ Insert SD** no longer moves the text.
+  - A struck word and the word that replaces it no longer touch, on screen and in the exported HTML.
+  - "<1 min" for something short, where it said "0 min".
+  - "Draft" in the app where it said "cut" for a version of the script. What you print or hand out still says "Cut:" before the draft's name. The Scenes tab uses more of a wide window, the numbers in the Matrix stay on one line, and Find and Print in the ☰ menu have their names beside them.
+  - Name Diagnostics counts "he" or "she" in a stage direction for a character only if the direction is about nobody else.
+  - "Helenas" in a direction of *Troilus and Cressida* 2.2 is "Helenus".
+  - A speech that an older version saved as given to its own speaker no longer shows the name crossed out and added again in the exported HTML and Word files, and is not counted as an edit.
+  - **Faster** on a long play with many cuts: cuts, Undo, and typing in Find or in an actor's name.
+  - The list of scenes on the Script page follows the order you gave them.
+  - Leaving the Script page with the browser's Back button puts the tool down. Before, the red bar stayed over the next page, and Undo there took back edits nobody could see.
+  - **Time** on the Script page: a pause no longer hides how much was cut. The panel compares without pauses, says how long they are, and always names the reading speed.
+  - **Dividing a scene** always goes by the line number in the field. Clicking "Split here" right after typing could use the number before.
+  - **Notes** on the Dashboard: "+ add note" shows on phones and tablets, on the way with Tab, and when you point anywhere at the scene. A click on the next one is no longer lost while you write. You can write a note for an act that has two headings because a scene was moved; before, the field closed as soon as it opened.
+  - **Dialogs** stay open when you press their scroll bar. Before, what you had typed was lost. In a low window, Settings scrolls to its end, and in the 1602 theme all dialogs have a double frame.
+  - A ninth actor added by hand gets the next colour. Before, every one after the eighth was blue.
+  - Saving a pause without a change no longer throws away what Redo would bring back.
+  - In a browser, the page no longer flashes white when it opens in the dark or the 1602 theme.
+  - In the Word file, a character whose lines are cut but who still comes on is no longer struck from the list of characters.
   - The user guide was compared with the app, statement by statement.
+  - **Simpler code**: three large components (the project bar, the display of a speech and the Integrity tab) are divided into files of one job each. Nothing in the app looks or works differently.
+  - **Web hosts**: `app.js` always serves the build, so run `npm run build` on the host before you restart it, and after every update. Without a build it does not start. With a `.env` made from the old template it started the development server, which is slower and needs no build. The type definitions the build needs are now installed by `npm ci --omit=dev` too.
+  - Unused files, packages and code are gone, and the type check now reports unused names.
 - ***The Two Noble Kinsmen* is complete**: the play was converted again from the Folger's original file. Back in the text are the Epilogue, the first eight lines of the Daughter's song and the Schoolmaster's blessing in 3.5, a line of her song in 4.1, 71 stage directions inside speeches and 65 notes such as "[aside]". The songs are in verse again, without page headings in them, and long verse lines count as one line. Because the entrances and exits are there now, the play has 2 missing entrances and 2 missing exits instead of 17 and 16, and the smallest cast is 14 instead of 15. Projects from released versions are converted when you open them, and cuts stay on the same words.
 - **All 38 plays compared word by word with the Folger's original files**: no spoken word and no stage direction is missing. Three errors are corrected: "vvz" and "av" in *Romeo and Juliet* 3.3 are "is" and "hence" again, and a doubled "’s" in *King John* 3.1 is gone. "And thou shall live" in *Hamlet* 3.2 is "shalt" now, as the Folger prints it today. The headings above songs ("Song.") are shown as directions now and go with the song when you cut it. The printed preface of *Troilus and Cressida* can be read above Act 1; it was never spoken, so it is not counted or exported.
 - **Every speech has a speaker**: the Folger names nobody for the refrain in *As You Like It* 4.2, the wedding song in 5.4, a call from within in *Hamlet* 4.5 and the cries in *The Tempest* 1.1. They now belong to Jaques and the Lords, Hymen, Laertes' Followers and the Mariners, and stand in their cue scripts. The reasons are in [code-review-2026-12.md](./code-review-2026-12.md); change it with the Speaker tool if you stage it differently.

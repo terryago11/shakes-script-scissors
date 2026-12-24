@@ -4,7 +4,6 @@ import { useProject } from "@/lib/project/ProjectStore";
 import { generateId } from "@/lib/project/projectUtils";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { downloadExport } from "@/lib/ui/download";
-import type { LineCounts } from "@/types/cut";
 import type { Play } from "@/types/play";
 import type { CastOption, Cut, Project } from "@/types/project";
 import CompareCastOptions from "./CompareCastOptions";
@@ -15,14 +14,13 @@ interface Props {
   activeCut: Cut;
   draft: CastOption;
   characterLinks: Array<[string, string]>;
-  lineCounts: LineCounts;
   stageTime: StageTimeResult;
 }
 
 const BUTTON = "text-xs px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
 /** The saved cast options, and what to do with the draft. Shown while Auditions are on. */
-export default function AuditionBar({ project, play, activeCut, draft, characterLinks, lineCounts, stageTime }: Props) {
+export default function AuditionBar({ project, play, activeCut, draft, characterLinks, stageTime }: Props) {
   const { dispatch } = useProject();
   const audition = useAuditionMode();
   const [renamingOptionId, setRenamingOptionId] = useState<string | null>(null);
@@ -89,7 +87,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
     setCastingSheetDownloading(true);
     setCastingSheetMessage(null);
     try {
-      setCastingSheetMessage(await downloadExport("casting-grid-pdf", {
+      setCastingSheetMessage((await downloadExport("casting-grid-pdf", {
         playId: play.id,
         cut: activeCut,
         actors: project.actors,
@@ -97,7 +95,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
         wordsPerMinute: project.settings?.wordsPerMinute,
         projectName: project.name,
         optionName: draft.name,
-      }));
+      })).warning);
     } catch (e) {
       setCastingSheetMessage(`The casting sheet was not downloaded. ${(e as Error).message}`);
     } finally {
@@ -134,7 +132,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
                 onClick={() => selectOption(opt)}
                 className={`text-sm px-3 py-1 rounded-lg border transition-colors ${
                   opt.id === draft.id
-                    ? "border-blue-500 bg-blue-500 text-white"
+                    ? "border-blue-500 bg-blue-600 text-white"
                     : "border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900"
                 } ${isCast ? "font-semibold" : ""}`}
                 title={isCast ? "Currently chosen for the project" : undefined}
@@ -144,13 +142,13 @@ export default function AuditionBar({ project, play, activeCut, draft, character
               </button>
               <button
                 onClick={() => { setRenamingOptionId(opt.id); setRenamingOptionValue(opt.name); }}
-                className="text-blue-300 dark:text-blue-600 hover:text-blue-600 dark:hover:text-blue-300 text-xs"
+                className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs"
                 title="Rename"
               >✎</button>
               {castOptions.length > 1 && (
                 <button
                   onClick={() => setAsking({ to: "delete", optionId: opt.id })}
-                  className="text-blue-300 dark:text-blue-600 hover:text-red-500 dark:hover:text-red-400 text-xs"
+                  className="text-blue-600 dark:text-blue-400 hover:text-red-600 dark:hover:text-red-400 text-xs"
                   title="Delete"
                 >✕</button>
               )}
@@ -165,7 +163,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
           <span className="flex-1">{question}</span>
           <button
             onClick={answerYes}
-            className="px-2 py-0.5 rounded border border-red-400 bg-red-500 text-white text-xs hover:bg-red-600"
+            className="px-2 py-0.5 rounded border border-red-400 bg-red-600 text-white text-xs hover:bg-red-700"
           >Yes</button>
           <button
             onClick={() => setAsking(null)}
@@ -203,7 +201,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
             <button
               type="submit"
               disabled={!newOptionName.trim()}
-              className="text-xs px-2 py-1 rounded-lg border border-blue-400 bg-blue-500 text-white hover:bg-blue-400 disabled:opacity-50"
+              className="text-xs px-2 py-1 rounded-lg border border-blue-400 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
             >
               Save
             </button>
@@ -211,7 +209,7 @@ export default function AuditionBar({ project, play, activeCut, draft, character
               type="button"
               onClick={closeNewOptionInput}
               aria-label="Cancel"
-              className="text-xs px-2 py-1 rounded-lg border border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
+              className="text-xs px-2 py-1 rounded-lg border border-stone-300 dark:border-stone-600 text-muted hover:bg-stone-100 dark:hover:bg-stone-800"
             >
               ✕
             </button>
@@ -246,12 +244,12 @@ export default function AuditionBar({ project, play, activeCut, draft, character
         >
           Choose casting option: {draft.order} · {draft.name}
         </button>
-        <span className="ml-2 text-xs text-blue-400 dark:text-blue-500">
+        <span className="ml-2 text-xs text-blue-600 dark:text-blue-400">
           Saves this option and makes it the project&apos;s cast.
         </span>
       </div>
 
-      <p className="text-xs text-blue-500 dark:text-blue-400 mt-2 italic">
+      <p className="text-xs text-blue-600 dark:text-blue-400 mt-2 italic">
         A cast option captures assignments and must-double links. Actors are shared across all options — try different configurations without losing your work.
       </p>
 

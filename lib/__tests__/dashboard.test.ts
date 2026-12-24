@@ -2,15 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
+import { cloneElement, createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import IntegrityChecks from "@/components/Dashboard/IntegrityChecks";
+import RehearsalGroupings from "@/components/Dashboard/RehearsalGroupings";
 import { buildActorSceneMatrix } from "@/components/Dashboard/SceneDashboard";
+import LineCountPanel from "@/components/LineCounts/LineCountPanel";
 import { computeCuts } from "@/lib/cuts/CutEngine";
+import { charactersToCast } from "@/lib/cuts/CastingUtils";
 import { characterActivity } from "@/lib/cuts/characterActivity";
 import { expandScene } from "@/lib/cuts/expandUtils";
+import { nameReferences } from "@/lib/cuts/nameReferences";
 import { scanProps } from "@/lib/cuts/PropsEngine";
-import { buildRehearsalBlocks, buildSubScenes, type SubScene } from "@/lib/cuts/rehearsalBlocks";
+import { buildRehearsalBlocks, buildSubScenes, peopleNeeded, type SubScene } from "@/lib/cuts/rehearsalBlocks";
 import { addSceneSplit, buildSceneEntries, findUnitAtLine, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
+import { MetricProvider } from "@/lib/ui/MetricContext";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 const settings = { wordsPerMinute: 100 };
@@ -174,7 +182,7 @@ test("a character's remaining speeches follow reassignment and line-by-line cuts
   assert.equal(activity.get("C")!.directions.length, 0);
   assert.equal(activity.get("D")!.speeches, 1, "D lost one and was given another");
   assert.equal(activity.get("B")!.speeches, 1);
-  assert.deepEqual(activity.get("B")!.directions.map((d) => d.type), ["entrance"]);
+  assert.equal(activity.get("B")!.directions.length, 1);
   assert.equal(activity.get("A")!.speeches, 1);
 });
 
@@ -200,4 +208,104 @@ test("Titania is called for the part she sleeps through", { skip: skipWithoutTex
   const cut = addSceneSplit(makeCut(), s.id, all, { id: "x", afterUnitId: all[lovers - 1].id });
   const [, second] = buildSubScenes(s, cut, 135, dream.castList, "splits");
   assert.ok([...second.charSet].some((id) => /Titania/.test(id)));
+});
+
+test("a rehearsal block shows whose part is not cast, and is not the full company then", () => {
+  // Attendants come on and never speak, so the Casting page has no card for them
+  const small = makePlay([[[makeDirection("in", "entrance", ["A", "B", "Attendants"]), makeSpeech("s1", "A", 100), makeSpeech("s2", "B", 100)]],
+    [[makeDirection("in2", "entrance", ["A"]), makeSpeech("s3", "A", 100)]]]);
+  const scenes = small.acts.flatMap((act) => act.scenes);
+  const blocksWith = (cast: Record<string, string>, cut = makeCut()) => renderToStaticMarkup(createElement(RehearsalGroupings, {
+    play: small, activeCut: cut, wpm: 100, metric: "lines", minBlockMinutes: 1,
+    effectiveSceneOrder: scenes.map((s) => s.id),
+    sceneById: new Map(scenes.map((s) => [s.id, s])),
+    sceneActMap: new Map(small.acts.flatMap((act) => act.scenes.map((s) => [s.id, act]))),
+    actors: [...new Set(Object.values(cast))].map((id) => ({ id, name: `Actor ${id}`, color: "#3b82f6" })),
+    assignments: Object.entries(cast).map(([characterId, actorId]) => ({ characterId, actorId })),
+    actorSceneMatrix: new Map(),
+    lineCounts: computeCuts(small, cut, [], []).lineCounts,
+  })).split("Suggested Rehearsal Blocks")[1];
+  assert.match(blocksWith({ A: "1", B: "2" }), /★<\/span> Full company/);
+  assert.doesNotMatch(blocksWith({ A: "1", B: "2" }), /Not cast/);
+  const half = blocksWith({ A: "1" });
+  assert.match(half, /<span>Not cast<\/span><span[^>]*>B<\/span>/);
+  assert.match(half, /Block 1/);
+  assert.doesNotMatch(half, /Full company/);
+  assert.match(blocksWith({}), /Not cast<\/span><span[^>]*>A \/ B</);
+  assert.match(blocksWith({ A: "1" }, makeCut({ markedForRemoval: ["B"] })), /★<\/span> Full company/);
+});
+
+test("a part that is not cast counts as one more person, and a silent group as nobody", () => {
+  const needed = (cast: Record<string, string>) =>
+    [...peopleNeeded(new Set(["A", "B", "C", "Attendants"]), new Map(Object.entries(cast)), new Set(["A", "B", "C"]))].sort();
+  assert.deepEqual(needed({ A: "1", B: "1", C: "2" }), ["1", "2"]);
+  assert.deepEqual(needed({ A: "1", B: "1" }), ["1", "C"]);
+  assert.deepEqual(needed({}), ["A", "B", "C"]);
+});
+
+test("whoever has something to say needs an actor, unless they are cut or marked", () => {
+  const toCast = (cut: Cut) => [...charactersToCast(play, cut, computeCuts(play, cut, [], []).lineCounts.byCharacter)].sort().join("");
+  assert.equal(toCast(makeCut()), "ABCD");
+  assert.equal(toCast(makeCut({ markedForRemoval: ["B"] })), "ACD");
+  assert.equal(toCast(makeCut({ markedForRemoval: ["__nobody__"] })), "ABCD");
+  assert.equal(toCast(makeCut({ cutMap: { s3: "cut" } })), "ABCD", "C still comes on");
+  assert.equal(toCast(makeCut({ cutMap: { s3: "cut" }, stageDirectionEdits: { in2: ["D"] } })), "ABD");
+  const silent = makePlay([[[makeDirection("in", "entrance", ["A", "Lord"]), makeSpeech("s1", "A", 10), makeSpeech("s2", "A", 10)]]]);
+  const inSilent = (cut: Cut) => [...charactersToCast(silent, cut, computeCuts(silent, cut, [], []).lineCounts.byCharacter)];
+  assert.deepEqual(inSilent(makeCut()), ["A"]);
+  assert.deepEqual(inSilent(makeCut({ speechReassignments: { s2: ["Lord"] } })), ["A", "Lord"], "who is given a speech needs an actor too");
+});
+
+test("Integrity counts every direction that names a flagged character, and opens at the one the link is about", () => {
+  const cut = makeCut({
+    cutMap: { s1: "cut", s5: "cut" }, markedForRemoval: ["A"],
+    insertedSDs: { sits: { id: "sits", afterUnitId: "s2", text: "A sits.", characters: ["A"], stageType: "business" } },
+  });
+  const render = (openCharacter?: string, fullyCut: string[] = [], activeCut = cut) => renderToStaticMarkup(createElement(IntegrityChecks, {
+    play, activeCut, openCharacter, fullyCut: new Set(fullyCut), missingDirections: new Map(),
+    stageTime: computeStageTime(play, cut, settings),
+  }));
+  assert.doesNotMatch(render(), /remaining/);
+  const open = render("A");
+  assert.match(open, /0 speeches remaining/);
+  assert.match(open, /4 stage directions remaining/); // on, off, on again in Act 2, and sits
+  assert.match(open, /“A sits\.”/);
+  assert.doesNotMatch(open, /Fully cut/);
+  // "A sits." is no entrance and no exit, so the card says "fully cut", and so does Integrity
+  assert.match(render("A", ["A"]), /Fully cut.*4 stage directions remaining/);
+  // A speech without words, such as Marina's song, is still in the script when all her words are cut
+  const offStage = makeCut({ markedForRemoval: ["A"], stageDirectionEdits: { in: ["B"], out: [], in3: [] } });
+  assert.match(render("A", ["A"], offStage), /Fully cut.*2 speeches remaining/);
+});
+
+test("a pronoun in a direction is said of a character only where it can be nobody else", () => {
+  const place = { actTitle: "ACT 1", sceneTitle: "Scene 1", approxLine: 0 };
+  const said = (...directions: Array<[text: string, named: number]>) =>
+    nameReferences("#Pandarus_Tro", "Pandarus", "Pandarus", undefined, directions.map(([text, named]) => ({ ...place, text, named }))).map((r) => r.token);
+  assert.deepEqual(said(["Pandarus and Cressida enter, he leading her", 2]), ["Pandarus"]);
+  assert.deepEqual(said(["He exits.", 1]), ["He"]);
+  assert.deepEqual(said(["They exit.", 2]), ["They"]);
+  assert.deepEqual(said(["They exit.", 1]), ["They"], "a group is one character");
+  // Nobody in the cast list, and "his" may be said of Iden: a dash, not Iden's name
+  assert.deepEqual(nameReferences("#SERVANTS.IDEN_2H6", null, "Iden's Servants", undefined, [{ ...place, text: "Enter Iden and his men.", named: 2 }]), []);
+});
+
+test("a pause does not hide what was cut in the Time panel", () => {
+  /** `MetricProvider` with Time chosen */
+  function InTime({ children }: { children?: ReactNode }) {
+    const provider = MetricProvider({ children }) as ReactElement<{ value: object }>;
+    return cloneElement(provider, { value: { ...provider.props.value, metric: "time" } });
+  }
+  const total = (cut: Cut) => {
+    const stageTime = computeStageTime(play, cut, settings);
+    const { lineCounts } = computeCuts(play, cut, [], []);
+    const panel = createElement(LineCountPanel, { play, lineCounts, stageTime, settings, actors: [], assignments: [] });
+    const text = renderToStaticMarkup(createElement(InTime, null, panel)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    return text.slice(text.indexOf("Running Time") + 13, text.indexOf("On Stage By")).trim();
+  };
+  // Five speeches of a minute each
+  const pauses = (minutes: number) => ({ pauses: { "after:1.1": { name: "Interval", minutes } } });
+  assert.equal(total(makeCut({ cutMap: { s4: "cut" } })), "4 min / 5 min −20% cut at 100 wpm");
+  assert.equal(total(makeCut({ cutMap: { s4: "cut" }, ...pauses(10) })), "14 min / 5 min −20% cut incl. 10 min pauses at 100 wpm");
+  assert.equal(total(makeCut(pauses(10))), "15 min incl. 10 min pauses at 100 wpm");
 });

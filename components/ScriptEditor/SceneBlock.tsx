@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import type { Character, Scene } from "@/types/play";
+import { Fragment, memo, useState } from "react";
+import type { Character, Scene, Speech } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { SceneCounts } from "@/types/cut";
 import type { Insertion } from "@/types/insertion";
@@ -12,7 +12,7 @@ import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useProject } from "@/lib/project/ProjectStore";
 import type { RunningTime } from "@/lib/cuts/StageTimeEngine";
 import { StageTracker } from "@/lib/cuts/onStage";
-import { sceneTop } from "@/lib/cuts/expandUtils";
+import { sceneTop, wholeSpeechId } from "@/lib/cuts/expandUtils";
 import type { CharacterNames } from "@/lib/cuts/directionText";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { involves, type ScriptDirection, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
@@ -41,26 +41,23 @@ interface Props {
   /** Characters with a kept entrance somewhere in the play */
   charsWithEntrance: Set<string>;
   collapsed: boolean;
-  onToggleCollapsed: () => void;
-  onCutUnit: (unitId: string) => void;
-  onRestoreUnits: (unitIds: string[]) => void;
-  onRestoreSpeech: (unitId: string) => void;
-  onReassign: (unitId: string, characterIds: string[] | null) => void;
-  onSplit: (unitId: string, atLineIndex: number, shownAt?: number) => void;
-  onMerge: (unitId: string) => void;
+  onToggle: (sceneId: string) => void;
   /** Called when "restore all" is used */
   onRestoreScene: () => void;
 }
 
-/** A thin gap between units that opens into a button when pointed at or reached with the keyboard. */
+/**
+ * The gap between units. Its button lies over the gap when it is pointed at or reached with the keyboard, so the
+ * text does not move. On a touch screen every gap is as high as its button.
+ */
 function InsertZone({ label, tone, onClick }: { label: string; tone: "green" | "sky"; onClick: () => void }) {
   const color = tone === "green"
-    ? "border-green-300 bg-green-50 text-green-700 hover:bg-green-100 dark:border-green-700 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50"
-    : "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-950/50 dark:text-sky-400 dark:hover:bg-sky-900/50";
+    ? "border-green-300 bg-green-50 text-green-700 hover:bg-green-100 dark:border-green-700 dark:bg-green-950 dark:text-green-400 dark:hover:bg-green-900"
+    : "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-400 dark:hover:bg-sky-900";
   return (
-    <div className="insert-zone group/insert h-2 hover:h-7 focus-within:h-7 pointer-coarse:h-7 transition-[height] flex items-center overflow-hidden">
+    <div className="group/insert relative h-2 pointer-coarse:h-7">
       <button
-        className={`opacity-0 group-hover/insert:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 transition-opacity text-xs px-2 py-0.5 rounded border w-full text-left ${color}`}
+        className={`absolute inset-x-0 top-1/2 -translate-y-1/2 z-10 opacity-0 pointer-events-none group-hover/insert:opacity-100 group-hover/insert:pointer-events-auto focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto transition-opacity text-xs px-2 py-0.5 rounded border text-left ${color}`}
         onClick={(e) => { e.stopPropagation(); onClick(); }}
       >
         {label}
@@ -69,10 +66,10 @@ function InsertZone({ label, tone, onClick }: { label: string; tone: "green" | "
   );
 }
 
-export default function SceneBlock({
+/** `memo` helps only while every prop stays the same object: pass no function made in place. */
+export default memo(function SceneBlock({
   scene, view, assignments, actors, castList, characterNames, activeCut, sceneCounts, sceneTime, filteredCharacterIds, charsWithEntrance,
-  collapsed, onToggleCollapsed,
-  onCutUnit, onRestoreUnits, onRestoreSpeech, onReassign, onSplit, onMerge, onRestoreScene,
+  collapsed, onToggle, onRestoreScene,
 }: Props) {
   const { characterAliases } = activeCut;
   // Unified insertion modal state: null = closed, create = new insertion, edit = editing existing
@@ -108,9 +105,14 @@ export default function SceneBlock({
   const cutUnitIds = buildEditIndex(view, activeCut, "cut");
   const sceneUnits = view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit]));
 
+  /** The speech as the play has it, for any part of it on screen */
+  const wholeSpeech = (unitId: string) => scene.units.find((u): u is Speech => u.type === "speech" && u.id === wholeSpeechId(unitId))!;
+  const cutUnit = (unitId: string) => projectDispatch({ type: "APPLY_CUTS", sceneUnits, unitIds: [unitId], ops: [] });
+  const restoreUnits = (unitIds: string[]) => projectDispatch({ type: "RESTORE_UNITS", sceneUnits, unitIds });
+
   function handleRestoreAll(e: React.MouseEvent) {
     e.stopPropagation();
-    onRestoreUnits(cutUnitIds);
+    restoreUnits(cutUnitIds);
     onRestoreScene();
   }
 
@@ -160,19 +162,18 @@ export default function SceneBlock({
         <SpeechBlock
           item={item}
           cut={activeCut}
-          actorColor={charColor[item.resolved.speakers[0]]}
-          onCut={() => onCutUnit(id)}
-          onRestore={() => onRestoreSpeech(id)}
-          sceneUnits={sceneUnits}
           castList={castList}
-          speechReassignedTo={activeCut.speechReassignments?.[id] ?? null}
-          charsWithEntrance={charsWithEntrance}
-          onStageAtSpeech={onStageAtUnit.get(id)}
-          onReassign={onReassign}
-          characterAliases={characterAliases}
-          isSplit={activeCut.speechSplits?.[id] !== undefined}
-          onSplit={onSplit}
-          onMerge={id.endsWith(":s2") ? onMerge : undefined}
+          actorColor={charColor[item.resolved.speakers[0]]}
+          editing={{
+            sceneUnits,
+            charsWithEntrance,
+            onStage: onStageAtUnit.get(id)!,
+            onCut: () => cutUnit(id),
+            onRestore: () => projectDispatch({ type: "RESTORE_SPEECH", sceneUnits, unitId: id }),
+            onReassign: (characterIds) => projectDispatch({ type: "REASSIGN_SPEECH", sceneUnits, unitId: id, characterIds }),
+            onSplit: (lineIndex, wordOffset) => projectDispatch({ type: "SPLIT_SPEECH", speech: wholeSpeech(id), unitId: id, lineIndex, wordOffset }),
+            onMerge: id.endsWith(":s2") ? () => projectDispatch({ type: "MERGE_SPEECH", speech: wholeSpeech(id), unitId: id }) : undefined,
+          }}
         />
       );
     }
@@ -186,7 +187,7 @@ export default function SceneBlock({
           status={status}
           castList={castList}
           characterAliases={characterAliases}
-          onRestore={() => onRestoreUnits([id])}
+          onRestore={() => restoreUnits([id])}
           onRemove={removeInserted}
           onEdit={(sd) => setInsertSDModalState({ mode: "edit", sd })}
         />
@@ -197,9 +198,9 @@ export default function SceneBlock({
         stage={unit}
         status={status}
         cut={activeCut}
-        onCut={() => onCutUnit(id)}
+        onCut={() => cutUnit(id)}
         // A direction inside a cut speech comes back with the speech
-        onRestore={activeCut.cutMap[id] === "cut" ? () => onRestoreUnits([id]) : undefined}
+        onRestore={activeCut.cutMap[id] === "cut" ? () => restoreUnits([id]) : undefined}
         castList={castList}
         onStageAtSd={unit.stageType === "exit" ? onStageAtUnit.get(id) : undefined}
         couldEnter={couldEnterAt.get(id)}
@@ -222,23 +223,23 @@ export default function SceneBlock({
       }`}
     >
       {/* Header row: collapse button + restore-all + focus */}
-      <div className={`group flex items-center rounded-lg ${isFullyCut ? "opacity-50" : ""}`}>
+      <div className="group flex items-center rounded-lg">
         <button
-          onClick={() => onToggleCollapsed()}
+          onClick={() => onToggle(scene.id)}
           className="flex items-center gap-3 flex-1 text-left px-4 py-3 hover:bg-stone-50 dark:hover:bg-stone-800 rounded-lg"
         >
-          <span className="text-xs text-stone-400 dark:text-stone-400">{collapsed ? "▶" : "▼"}</span>
-          <span className={`font-semibold text-sm ${isFullyCut ? "text-stone-400 dark:text-stone-400 line-through" : "text-stone-600 dark:text-stone-300"}`}>
+          <span className="text-xs text-muted">{collapsed ? "▶" : "▼"}</span>
+          <span className={`font-semibold text-sm ${isFullyCut ? "text-muted line-through" : "text-stone-600 dark:text-stone-300"}`}>
             {scene.sceneType === "chorus" ? "CHORUS"
               : scene.sceneType === "epilogue" ? "EPILOGUE"
               : scene.sceneType === "prologue" ? "PROLOGUE"
               : scene.title}
           </span>
           {(scene.sceneType === "chorus" || scene.sceneType === "epilogue" || scene.sceneType === "prologue") && (
-            <span className="text-xs text-stone-400 dark:text-stone-500 font-normal italic">{scene.sceneType}</span>
+            <span className="text-xs text-muted font-normal italic">{scene.sceneType}</span>
           )}
           {isFullyCut && (
-            <span className="text-xs text-stone-400 bg-stone-200 dark:text-stone-400 dark:bg-stone-700 px-1.5 py-0.5 rounded font-normal">
+            <span className="text-xs text-stone-600 bg-stone-200 dark:text-stone-300 dark:bg-stone-700 px-1.5 py-0.5 rounded font-normal">
               fully cut
             </span>
           )}
@@ -269,7 +270,7 @@ export default function SceneBlock({
                   {(viewMode !== "clean" || item.followsKept) && (
                     <div className="flex items-center gap-2 my-3 px-2 select-none pointer-events-none">
                       <div className="flex-1 h-px bg-amber-300 dark:bg-amber-700" />
-                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400 px-1">Part {item.label}</span>
+                      <span className="text-xs font-bold text-amber-700 dark:text-amber-400 px-1">Part {item.label}</span>
                       <div className="flex-1 h-px bg-amber-300 dark:bg-amber-700" />
                     </div>
                   )}
@@ -333,4 +334,4 @@ export default function SceneBlock({
       )}
     </div>
   );
-}
+});

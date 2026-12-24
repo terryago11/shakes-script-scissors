@@ -9,6 +9,7 @@
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
+    "noUnusedLocals": true,
     "noEmit": true,
     "esModuleInterop": true,
     "module": "esnext",
@@ -37,7 +38,6 @@
   ],
   "exclude": [
     "node_modules",
-    "drizzle.config.ts",
     "scripts",
     "electron"
   ]

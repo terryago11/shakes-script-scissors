@@ -46,11 +46,11 @@ function QuillIcon() {
   );
 }
 
-const options = [
-  { value: "light" as const, Icon: SunIcon, title: "Light mode" },
-  { value: "dark" as const, Icon: MoonIcon, title: "Dark mode" },
-  { value: "auto" as const, Icon: MonitorIcon, title: "Auto (system)" },
-  { value: "1602" as const, Icon: QuillIcon, title: "1602 (Renaissance)" },
+export const THEMES = [
+  { value: "light", Icon: SunIcon, name: "Light", title: "Light mode" },
+  { value: "dark", Icon: MoonIcon, name: "Dark", title: "Dark mode" },
+  { value: "auto", Icon: MonitorIcon, name: "Auto", title: "Auto (system)" },
+  { value: "1602", Icon: QuillIcon, name: "1602", title: "1602 (Renaissance)" },
 ] as const;
 
 export default function ThemeToggle() {
@@ -58,7 +58,7 @@ export default function ThemeToggle() {
 
   return (
     <div className="flex items-center rounded border border-stone-200 dark:border-stone-700 overflow-hidden shrink-0">
-      {options.map(({ value, Icon, title }) => (
+      {THEMES.map(({ value, Icon, title }) => (
         <button
           key={value}
           onClick={() => setTheme(value)}
@@ -66,7 +66,7 @@ export default function ThemeToggle() {
           className={`px-1.5 py-1.5 transition-colors flex items-center justify-center ${
             theme === value
               ? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"
-              : "text-stone-400 hover:text-stone-600 hover:bg-stone-50 dark:text-stone-400 dark:hover:text-stone-200 dark:hover:bg-stone-800"
+              : "text-muted hover:text-stone-800 hover:bg-stone-50 dark:hover:text-stone-200 dark:hover:bg-stone-800"
           }`}
         >
           <Icon />

@@ -57,7 +57,7 @@ interface Props {
 }
 
 /** The buttons for the name: out of sight until the mouse or the keyboard gets to the card */
-const NAME_BUTTON = "opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-200";
+const NAME_BUTTON = "opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity text-muted hover:text-stone-800 dark:hover:text-stone-200";
 
 export default function CharacterCard({
   character,
@@ -116,12 +116,12 @@ export default function CharacterCard({
   const isExcluded = isFullyCut || !!isMarkedForRemoval;
 
   return (
-    <div className={`group/card border rounded-lg bg-white dark:bg-stone-900 px-4 py-3 flex items-start gap-3 ${
-      isExcluded ? "border-stone-100 dark:border-stone-800 opacity-50" : "border-stone-200 dark:border-stone-700"
+    <div className={`group/card border rounded-lg px-4 py-3 flex items-start gap-3 ${
+      isExcluded ? "border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950" : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
     }`}>
       {/* Actor color swatch */}
       <div
-        className="w-3 h-3 rounded-full shrink-0 border border-stone-200 dark:border-stone-700 mt-0.5"
+        className={`w-3 h-3 rounded-full shrink-0 border border-stone-200 dark:border-stone-700 mt-0.5 ${isExcluded ? "opacity-40" : ""}`}
         style={{ backgroundColor: assignedActor?.color || "#e5e7eb" }}
       />
 
@@ -146,7 +146,7 @@ export default function CharacterCard({
               <span
                 className={`min-w-0 break-words text-sm font-semibold ${
                   isExcluded
-                    ? "text-stone-400 dark:text-stone-400 italic"
+                    ? "text-muted italic"
                     : "text-stone-700 dark:text-stone-200 cursor-text hover:text-stone-900 dark:hover:text-stone-100"
                 }`}
                 title={isExcluded ? undefined : "Click to rename"}
@@ -156,23 +156,23 @@ export default function CharacterCard({
               </span>
             )}
             {alias && !editingAlias && (
-              <span className="min-w-0 break-words text-xs text-stone-400 dark:text-stone-400 italic" title={`TEI: ${character.name}`}>
+              <span className="min-w-0 break-words text-xs text-muted italic" title={`TEI: ${character.name}`}>
                 ({character.name})
               </span>
             )}
             {isMarkedForRemoval && !isFullyCut && (
-              <span className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded font-normal shrink-0">
+              <span className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded font-normal shrink-0">
                 ⚑ marked
               </span>
             )}
             {isFullyCut && (
-              <span className="text-xs text-stone-400 dark:text-stone-400 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded font-normal shrink-0">
+              <span className="text-xs text-muted bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded font-normal shrink-0">
                 {isMarkedForRemoval ? "⚑ marked · fully cut" : "fully cut"}
               </span>
             )}
             {!isExcluded && (conflictCount ?? 0) > 0 && (
               <span
-                className="text-xs text-amber-600 font-medium shrink-0"
+                className="text-xs text-amber-700 dark:text-amber-400 font-medium shrink-0"
                 title={`${conflictCount} doubling conflict${conflictCount! > 1 ? "s" : ""} — this actor also plays someone who is, or may be, on stage at the same time`}
               >
                 ⚠ {conflictCount}
@@ -180,14 +180,14 @@ export default function CharacterCard({
             )}
             {!isExcluded && hasLinkViolation && (
               <span
-                className="text-xs text-amber-600 font-medium shrink-0"
+                className="text-xs text-amber-700 dark:text-amber-400 font-medium shrink-0"
                 title="Must-double conflict — linked characters are assigned to different actors"
               >
                 ⚠ must-double conflict
               </span>
             )}
             {!isExcluded && hasQuickChange && (
-              <span className="text-xs text-amber-600 font-medium shrink-0" title="Quick-change warning for this character">
+              <span className="text-xs text-amber-700 dark:text-amber-400 font-medium shrink-0" title="Quick-change warning for this character">
                 ⚡
               </span>
             )}
@@ -203,7 +203,7 @@ export default function CharacterCard({
                 onClick={onToggleMarkedForRemoval}
                 title={isMarkedForRemoval ? "Unmark for removal" : "Mark for removal"}
                 aria-label={`${isMarkedForRemoval ? "Unmark" : "Mark"} ${displayName} for removal`}
-                className={isMarkedForRemoval ? "text-amber-500 dark:text-amber-400" : NAME_BUTTON}
+                className={isMarkedForRemoval ? "text-amber-700 dark:text-amber-400" : NAME_BUTTON}
               >
                 ⚑
               </button>
@@ -213,15 +213,15 @@ export default function CharacterCard({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 break-words">
             {assignedActor && (
-              <div className="text-xs text-stone-400 dark:text-stone-400">{assignedActor.name}</div>
+              <div className="text-xs text-muted">{assignedActor.name}</div>
             )}
             {(lineCounts || wordCounts || stageMinutes != null) && !isExcluded && (
-              <div className="text-xs text-stone-400 dark:text-stone-400 tabular-nums mt-0.5 flex flex-wrap gap-x-2 items-center">
+              <div className="text-xs text-muted tabular-nums mt-0.5 flex flex-wrap gap-x-2 items-center">
                 {lineCounts && lineCounts.afterCut > 0 && (
                   <span className="flex items-center gap-0.5">
                     {countOf(lineCounts.afterCut, "line")}
                     <span className="relative group/linetip">
-                      <span className="text-[9px] opacity-40 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none ml-0.5">?</span>
+                      <span className="text-[9px] cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none ml-0.5">?</span>
                       <span className="absolute bottom-full left-0 mb-1 hidden group-hover/linetip:block w-48 max-w-[min(12rem,calc(100vw-1rem))] bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none text-left font-normal normal-case tracking-normal">
                         Each kept line counts as 1. When two characters share a line, it counts once for each. A line that a stage direction interrupts, or that you split, still counts as 1.
                       </span>
@@ -242,7 +242,7 @@ export default function CharacterCard({
             value={assignedActorId || ""}
             onChange={(e) => onAssign(e.target.value || null)}
             disabled={isExcluded}
-            className={`shrink-0 mt-0.5 max-w-32 text-xs border rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:cursor-not-allowed ${
+            className={`shrink-0 mt-0.5 max-w-32 text-xs border rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-50 ${
               assignmentConflicts
                 ? "border-amber-400 text-amber-700 dark:text-amber-400"
                 : "border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300"
@@ -266,12 +266,12 @@ export default function CharacterCard({
             {linkedChars.map(({ id, name }) => (
               <span
                 key={id}
-                className="inline-flex items-center gap-0.5 text-xs bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-800 rounded-full px-2 py-0.5"
+                className="inline-flex items-center gap-0.5 text-xs bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-400 border border-sky-200 dark:border-sky-800 rounded-full px-2 py-0.5"
               >
                 = {name}
                 <button
                   onClick={() => onToggleLink(id)}
-                  className="text-sky-400 dark:text-sky-500 hover:text-sky-700 dark:hover:text-sky-300 leading-none ml-0.5"
+                  className="text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 leading-none ml-0.5"
                   title={`Remove "must double" with ${name}`}
                   aria-label={`Remove "must double" with ${name}`}
                 >
@@ -301,7 +301,7 @@ export default function CharacterCard({
             ) : (
               <button
                 onClick={() => setShowLinkSelect(true)}
-                className="text-left text-xs text-stone-300 dark:text-stone-600 hover:text-stone-500 dark:hover:text-stone-400 transition-colors"
+                className="text-left text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
                 title="Pin this character to always share an actor with another (used by Suggest)"
               >
                 + must double
@@ -315,7 +315,7 @@ export default function CharacterCard({
           <div className="mt-1.5">
             <button
               onClick={() => setShowCompat((v) => !v)}
-              className="text-xs text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 transition-colors flex items-center gap-0.5 text-left"
+              className="text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors flex items-center gap-0.5 text-left"
             >
               <span>{showCompat ? "▾" : "▸"}</span>
               <span>
@@ -327,12 +327,12 @@ export default function CharacterCard({
               <div className="mt-1 space-y-0.5 max-h-40 overflow-y-auto pr-1">
                 {compatSiblings.length > 0 && (
                   <>
-                    <div className="text-[10px] text-stone-400 dark:text-stone-500 font-medium uppercase tracking-wider mt-1 mb-0.5">
+                    <div className="text-[10px] text-muted font-medium uppercase tracking-wider mt-1 mb-0.5">
                       Also plays
                     </div>
                     {compatSiblings.map((e) => (
-                      <div key={e.charId} className="text-xs text-stone-500 dark:text-stone-400 flex gap-1 items-start">
-                        <span className="text-stone-400 dark:text-stone-500 shrink-0">↔</span>
+                      <div key={e.charId} className="text-xs text-muted flex gap-1 items-start">
+                        <span className="text-muted shrink-0">↔</span>
                         <span>{e.charName}</span>
                       </div>
                     ))}
@@ -340,7 +340,7 @@ export default function CharacterCard({
                 )}
                 {compatOk.length > 0 && (
                   <>
-                    <div className="text-[10px] text-stone-400 dark:text-stone-500 font-medium uppercase tracking-wider mt-1.5 mb-0.5">
+                    <div className="text-[10px] text-muted font-medium uppercase tracking-wider mt-1.5 mb-0.5">
                       Compatible
                     </div>
                     {compatOk.map((e) => (
@@ -353,7 +353,7 @@ export default function CharacterCard({
                 )}
                 {compatConflict.length > 0 && (
                   <>
-                    <div className="text-[10px] text-stone-400 dark:text-stone-500 font-medium uppercase tracking-wider mt-1.5 mb-0.5">
+                    <div className="text-[10px] text-muted font-medium uppercase tracking-wider mt-1.5 mb-0.5">
                       Conflicts
                     </div>
                     {compatConflict.map((e) => (
@@ -361,14 +361,14 @@ export default function CharacterCard({
                         <span className="shrink-0">⚠</span>
                         <span>
                           {e.charName}
-                          {e.reason && <span className="text-stone-400 dark:text-stone-500 ml-1">— {e.reason}</span>}
+                          {e.reason && <span className="text-muted ml-1">— {e.reason}</span>}
                         </span>
                       </div>
                     ))}
                   </>
                 )}
                 {compatibilityList.length === 0 && (
-                  <div className="text-xs text-stone-400 dark:text-stone-500 italic">
+                  <div className="text-xs text-muted italic">
                     No other characters to compare.
                   </div>
                 )}
@@ -380,8 +380,8 @@ export default function CharacterCard({
         {/* Integrity link for excluded characters that still appear in stage directions */}
         {isExcluded && sdRemnantCount && sdRemnantCount > 0 && projectId && (
           <Link
-            href={`/projects/${projectId}/dashboard?tab=integrity`}
-            className="mt-1.5 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-200 flex items-center gap-0.5"
+            href={`/projects/${projectId}/dashboard?tab=integrity&character=${encodeURIComponent(character.id)}`}
+            className="mt-1.5 text-xs text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 flex items-start gap-0.5"
           >
             <span>⚠</span>
             <span className="underline decoration-dotted">

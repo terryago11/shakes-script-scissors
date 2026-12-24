@@ -75,7 +75,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
     router.push(`/projects/${project?.id}`);
   }
 
-  const sL = "block text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider mb-2";
+  const sL = "block text-xs font-semibold text-muted uppercase tracking-wider mb-2";
 
   return (
     <div className="space-y-3">
@@ -94,15 +94,15 @@ export default function WordImportPanel({ onCloseModal }: Props) {
             </p>
 
             <div>
-              <p className="text-stone-500 dark:text-stone-400 font-medium mb-1">What is read:</p>
-              <ul className="list-disc list-inside text-stone-500 dark:text-stone-400 space-y-0.5 ml-1">
+              <p className="text-muted font-medium mb-1">What is read:</p>
+              <ul className="list-disc list-inside text-muted space-y-0.5 ml-1">
                 <li>Highlighted text → converted to cuts</li>
               </ul>
             </div>
 
             <div>
-              <p className="text-stone-500 dark:text-stone-400 font-medium mb-1">What is ignored:</p>
-              <ul className="list-disc list-inside text-stone-500 dark:text-stone-400 space-y-0.5 ml-1">
+              <p className="text-muted font-medium mb-1">What is ignored:</p>
+              <ul className="list-disc list-inside text-muted space-y-0.5 ml-1">
                 <li>Stage directions (even if highlighted)</li>
                 <li>Speaker names and headings</li>
                 <li>Word&apos;s tracked changes (strikethrough, balloons)</li>
@@ -110,7 +110,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
               </ul>
             </div>
 
-            <p className="text-amber-600 dark:text-amber-400 font-medium">
+            <p className="text-amber-700 dark:text-amber-400 font-medium">
               ⚠ Risk: Text from non-Folger editions may not match. Highlighted
               text that is not found in the play is listed before you create the
               draft.
@@ -155,13 +155,13 @@ export default function WordImportPanel({ onCloseModal }: Props) {
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="w-full text-xs px-3 py-3 rounded border-2 border-dashed border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
+            className="w-full text-xs px-3 py-3 rounded border-2 border-dashed border-stone-300 dark:border-stone-600 text-muted hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
           >
             ↑ Choose .docx file
           </button>
           <button
             onClick={() => setPanelState({ phase: "consent" })}
-            className="text-xs text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 transition-colors"
+            className="text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
           >
             ← Back
           </button>
@@ -170,7 +170,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
 
       {/* Parsing spinner */}
       {panelState.phase === "parsing" && (
-        <p className="text-xs text-stone-400 dark:text-stone-500 py-3 text-center animate-pulse">
+        <p className="text-xs text-muted py-3 text-center animate-pulse">
           Analysing document…
         </p>
       )}
@@ -190,7 +190,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
           </div>
           <button
             onClick={() => setPanelState({ phase: "upload" })}
-            className="text-xs text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 transition-colors"
+            className="text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
           >
             ← Try another file
           </button>
@@ -214,7 +214,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
         <div className="text-xs space-y-2">
           <div className="p-3 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg">
             <p className="text-green-700 dark:text-green-400 font-medium">
-              ✓ Cut created
+              ✓ Draft created
             </p>
           </div>
           <button
@@ -265,7 +265,7 @@ function PreviewPanel({
       </span>
 
       {isAmber && (
-        <p className="text-amber-600 dark:text-amber-400">
+        <p className="text-amber-700 dark:text-amber-400">
           Some of the text may come from another edition. Check the new draft
           carefully.
         </p>
@@ -281,7 +281,7 @@ function PreviewPanel({
         {linesCut > 0 && <p>• {lines(linesCut)} cut in other speeches</p>}
         {linesPartlyCut > 0 && <p>• {lines(linesPartlyCut)} cut in part</p>}
         {speechesCut + linesCut + linesPartlyCut === 0 && (
-          <p className="text-stone-400 dark:text-stone-500">
+          <p className="text-muted">
             {unplaced.length > 0
               ? "Nothing was cut."
               : "No highlighted speech found in this document."}
@@ -291,7 +291,7 @@ function PreviewPanel({
 
       {unplaced.length > 0 && (
         <div className="space-y-1">
-          <p className="text-amber-600 dark:text-amber-400">
+          <p className="text-amber-700 dark:text-amber-400">
             {unplaced.length === 1
               ? "1 highlighted passage was not found in the play, so nothing was cut for it. Check it against the script:"
               : `${unplaced.length} highlighted passages were not found in the play, so nothing was cut for them. Check them against the script:`}
@@ -300,7 +300,7 @@ function PreviewPanel({
             {unplaced.map((text, i) => (
               <p
                 key={i}
-                className="text-stone-500 dark:text-stone-400 bg-stone-50 dark:bg-stone-800 px-2 py-1 rounded text-[10px] font-mono leading-relaxed"
+                className="text-muted bg-stone-50 dark:bg-stone-800 px-2 py-1 rounded text-[10px] font-mono leading-relaxed"
               >
                 {text}
               </p>
@@ -309,7 +309,7 @@ function PreviewPanel({
         </div>
       )}
 
-      {/* Cut name */}
+      {/* Draft name */}
       <input
         type="text"
         value={cutName}
@@ -321,13 +321,13 @@ function PreviewPanel({
       <div className="flex gap-2">
         <button
           onClick={onCreate}
-          className="flex-1 text-xs px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-medium transition-colors"
+          className="flex-1 text-xs px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 font-medium transition-colors"
         >
-          Create cut
+          Create draft
         </button>
         <button
           onClick={onBack}
-          className="text-xs px-3 py-1.5 rounded border border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
+          className="text-xs px-3 py-1.5 rounded border border-stone-300 dark:border-stone-600 text-muted hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors"
         >
           ← Back
         </button>

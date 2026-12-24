@@ -11,10 +11,10 @@ import {
   setDirectionFlags, setLineSong, setOverride, setWords, splitSpeech, updateInsertedSD, updateInsertion,
 } from "@/lib/cuts/editCut";
 import { addSceneSplit, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
-import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
+import { addCastAsOption, addCastOption, checkAhead, chosenOption, dropPartsOfGone, isLinked, markChosen, newActors, replaceCast, sameLinks, setCast, toggleLink, updateCastOption } from "./castOptions";
 import { exportProject } from "./projectIO";
 import { StoredCopy, deleteStoredProject } from "./projectStorage";
-import { generateId, defaultColors, withSettings } from "./projectUtils";
+import { generateId, withSettings } from "./projectUtils";
 import { PROJECT_VERSION } from "./upgradeProject";
 
 const MAX_HISTORY = 20;
@@ -67,7 +67,7 @@ type ProjectAction =
   | { type: "SET_PAUSE"; afterSceneId: string; name: string; minutes: number }
   | { type: "REMOVE_PAUSE"; afterSceneId: string }
   | { type: "UPDATE_SETTINGS"; name: string; settings: ProjectSettings }
-  | { type: "REASSIGN_SPEECH"; sceneUnits: ScriptUnit[]; unitId: string; characterIds: string[] | null }
+  | { type: "REASSIGN_SPEECH"; sceneUnits: ScriptUnit[]; unitId: string; characterIds: string[] }
   | { type: "SET_CHARACTER_ALIAS"; characterId: string; alias: string | null }
   | { type: "TOGGLE_CHARACTER_LINK"; charIdA: string; charIdB: string }
   | { type: "TOGGLE_MARK_FOR_REMOVAL"; characterId: string }
@@ -274,18 +274,12 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
 
     case "ADD_ACTOR": {
       const p = state.project!;
-      const usedColors = new Set(p.actors.map((a) => a.color));
-      const color = defaultColors.find((c) => !usedColors.has(c)) || defaultColors[0];
-      const newActor: Actor = {
-        id: generateId(),
-        name: action.name,
-        color,
-      };
+      const [actor] = newActors(1, p.actors);
       return {
         ...state,
         project: {
           ...p,
-          actors: [...p.actors, newActor],
+          actors: [...p.actors, { ...actor, name: action.name }],
           updatedAt: now(),
         },
       };
@@ -326,13 +320,12 @@ export function reducer(state: ProjectState, action: ProjectAction): ProjectStat
     }
 
     case "SET_PAUSE":
-      return withUndo(state, (c) => ({
-        ...c,
-        pauses: {
-          ...(c.pauses ?? {}),
-          [`after:${action.afterSceneId}`]: { name: action.name, minutes: action.minutes },
-        },
-      }));
+      return withUndo(state, (c) => {
+        const key = `after:${action.afterSceneId}`;
+        const before = c.pauses?.[key];
+        if (before?.name === action.name && before.minutes === action.minutes) return c;
+        return { ...c, pauses: { ...c.pauses, [key]: { name: action.name, minutes: action.minutes } } };
+      });
 
     case "REMOVE_PAUSE": {
       const pauseKey = `after:${action.afterSceneId}`;

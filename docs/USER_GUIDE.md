@@ -9,7 +9,7 @@ A walk through the whole app for directors and dramaturgs.
 Two words to know:
 
 - A **project** is your production: the play, your actors, who plays whom, and one or more drafts.
-- A **draft** is one version of the script. In a few places the app calls a draft a "cut", for example in the **New Cut** box.
+- A **draft** is one version of the script. What you print or hand out calls it a "cut": "Cut: Rehearsal draft" under the title is the name of the draft.
 
 **I want to…**
 
@@ -201,7 +201,7 @@ To say how long a song or a dance lasts, see [Running time](#running-time).
 ## 3. Word-Level Editing
 
 - **Cut a word**: choose **✂ Cut** and drag across it.
-- **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. The app adds the spaces around them. Added words are green and underlined.
+- **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. The app adds the spaces around them. To add words at the end of a sentence, click the last letters of its last word: "nine." becomes "nine sharp." Click after the full stop, and they come behind it. Added words are green and underlined.
 - **Change words you added**: with **+ Insert** chosen, click them.
 - **Remove words you added**: with **+ Insert** chosen, point at them and click the small **×**.
 - **Replace words**: cut them, choose **+ Insert**, and click on what you cut. What you type goes in its place. This also works on a whole line or a whole speech that is cut: then only the words you type are spoken.
@@ -342,7 +342,7 @@ To call a character something else in your production, click the name on the car
 
 ### Marking a character for removal
 
-On the character's card, point at the name and click **⚑** beside it. The character turns grey, Suggest leaves them out, and they cause no conflicts or quick-change warnings. If they had an actor, it stays noted for when you click the flag again. Nothing is cut by this. Dashboard → **Integrity**, under **Removed / Flagged Characters**, says how many speeches they still have. Click **▼** there to see the stage directions that still name them.
+On the character's card, point at the name and click **⚑** beside it. The character turns grey, Suggest leaves them out, and they cause no conflicts or quick-change warnings. If they had an actor, it stays noted for when you click the flag again. Nothing is cut by this. Dashboard → **Integrity**, under **Removed / Flagged Characters**, says how many speeches and stage directions they still have. Click **▼** there to see the directions. While they are still in some, the card has a link that opens this list at the character.
 
 ### Character links
 
@@ -428,7 +428,7 @@ All scenes in playing order, with their length and the actors who are in them. P
 2. Type the number of the last line of the first part, as the Standard view shows it. The part ends with the speech that has this line. The box shows where Part B would begin.
 3. Click **Split here**. A scene can have up to three parts: A, B and C.
 
-Where several people come on together, the app suggests a place to divide: "2 natural subdivisions detected". Click it to see each place, with the number of characters and the minutes of the part before it. Then click **Apply split here**. The other suggestions for the scene go away; for a third part, use the icon.
+Where several people come on together, the app suggests where to divide: "2 places to divide this scene". Click it to see each place, with the number of characters and the minutes of the part before it. Then click **Apply split here**. The other suggestions for the scene go away; for a third part, use the icon.
 
 Point at Part B or C and click **×** to join it to the part above. A pause between the two is removed as well. In the script, a line marked "Part B" shows where the part begins.
 
@@ -456,7 +456,7 @@ A dot means that the character has no lines, words or time there. Choose **Time*
 ### Tab 4 — Rehearsal
 
 - **By Actor** — each actor's scenes after your cuts, for planning calls. Scenes where they are on stage without speaking are listed too, with "no lines". Type in **Filter actors/characters…** to find one.
-- **Suggested Rehearsal Blocks** — scenes that need mostly the same people, grouped so that you call as few people as possible. Each block shows its length, the actors to call and the scenes. Characters without an actor are not listed, so cast the play first. **★ Full company** is a block that needs everyone. Some scenes are in no block, because they share too few people with the others or would make too short a block. The page does not list them, so check which are missing and plan those yourself.
+- **Suggested Rehearsal Blocks** — scenes that need mostly the same people, grouped so that you call as few people as possible. Each block shows its length, the actors to call and the scenes. Characters without an actor are listed under **Not cast**, and each of them counts as one person. Groups that never speak, such as Attendants, have no card on the Casting page and are not listed. **★ Full company** is a block that needs everyone; a block with somebody who is not cast is never called that. Some scenes are in no block, because they share too few people with the others or would make too short a block. The page does not list them, so check which are missing and plan those yourself.
   - **By character** or **By actor**: choose **By actor** once the play is cast, so that doubling is taken into account.
   - **Scenes** or **Sub-scenes** appears once you have divided a scene. **Sub-scenes** plans with your parts. Otherwise the app itself divides a scene wherever several people come on together, so "Part B" in a block need not be your Part B.
   - Set the shortest and longest block in ⚙ Settings, under **Rehearsal block duration (minutes)**.
@@ -490,6 +490,8 @@ Open **⚙** Settings and, under **Export**, click **HTML**. You get one file th
 - click a character on the right to see only that part (not on a phone). This list also shows who plays whom
 - jump to a scene, and print
 
+The app says when the file is ready, and what it is called. It goes to your downloads, or your browser asks where to save it.
+
 They cannot change the text, and the file cannot be opened in the app again. To pass on a project to work on, send the [project file](#11-saving-and-opening-projects).
 
 ### Printing the script
@@ -518,11 +520,11 @@ Changes that you make in Word do not come back into the app. The one exception i
 
 If you marked your cuts in a Word document by highlighting them, the app can read them into a new draft.
 
-1. Open **⚙** Settings and click **Import cut from pre-existing Word doc (experimental)**.
+1. Open **⚙** Settings and click **Import cuts from a Word document (experimental)**.
 2. Read the explanation, tick **I understand — only highlighted text will be imported as cuts**, and click **Continue →**.
 3. Click **↑ Choose .docx file** and pick your document.
 4. Read the summary. It tells you how much of the document matches the play and what will be cut, and it lists any highlighted text that was not found in the play. Nothing is cut for that text, so check it by hand.
-5. Give the draft a name, and click **Create cut**.
+5. Give the draft a name, and click **Create draft**.
 6. Click **View in script →**. You are now in the new draft. To go back to another one, pick it under **Draft** in Settings.
 
 The new draft starts from the full play, with only the highlighted text cut. The cuts, added words, pauses and order of scenes in your other drafts are not in it, even if the document came from this app. Your other drafts are not changed.
@@ -577,7 +579,7 @@ Click **⚙** at the right of the bar. If the red bar or the blue Auditions bar 
 | **Theme** | **Light**, **Dark**, **Auto** (as your computer is set) or **1602**, which looks like an old printed book. You can also change it on the home page |
 | **Save Project (.sss.json)** | Saves your project as a file on your computer. This is your backup |
 | **HTML**, **Word** | Export the script. See [Exporting and Importing](#9-exporting-and-importing) |
-| **Import cut from pre-existing Word doc** | Makes a new draft from the highlighting in a Word document |
+| **Import cuts from a Word document** | Makes a new draft from the highlighting in a Word document |
 | **Words per minute** | How fast your company speaks. All times depend on it. It starts at 135 |
 | **Quick-change threshold (minutes)** | Changes shorter than this are listed in Casting. It starts at 2 |
 | **Rehearsal block duration (minutes)** | The shortest and longest block that the Rehearsal tab suggests. They start at 5 and 60 |

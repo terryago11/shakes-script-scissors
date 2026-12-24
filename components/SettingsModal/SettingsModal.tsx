@@ -4,81 +4,27 @@ import { useEffect, useState, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { Project } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
-import { exportProject } from "@/lib/project/projectIO";
 import { withSettings } from "@/lib/project/projectUtils";
 import { useTheme } from "@/lib/ui/ThemeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import Dialog from "@/components/Dialog";
+import { THEMES } from "@/components/ThemeToggle";
+import { DEFAULT_WPM } from "@/lib/cuts/onStage";
+import type { ScriptExports } from "@/components/ProjectNav/useScriptExports";
 import NewCutDialog from "@/components/CutSelector/NewCutDialog";
 import WordImportPanel from "@/components/WordImportPanel/WordImportPanel";
-
-function SunIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="4"/>
-      <line x1="12" y1="2" x2="12" y2="5"/>
-      <line x1="12" y1="19" x2="12" y2="22"/>
-      <line x1="4.22" y1="4.22" x2="6.34" y2="6.34"/>
-      <line x1="17.66" y1="17.66" x2="19.78" y2="19.78"/>
-      <line x1="2" y1="12" x2="5" y2="12"/>
-      <line x1="19" y1="12" x2="22" y2="12"/>
-      <line x1="4.22" y1="19.78" x2="6.34" y2="17.66"/>
-      <line x1="17.66" y1="6.34" x2="19.78" y2="4.22"/>
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-    </svg>
-  );
-}
-
-function MonitorIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="3" width="20" height="14" rx="2"/>
-      <line x1="8" y1="21" x2="16" y2="21"/>
-      <line x1="12" y1="17" x2="12" y2="21"/>
-    </svg>
-  );
-}
-
-function QuillIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <path d="M12 2 C 10 2, 4 6, 2 12 L 4 10 C 5 7, 8 5, 12 2Z" fill="currentColor" opacity="0.8"/>
-      <path d="M2 12 L5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-      <line x1="6" y1="10" x2="3" y2="13" stroke="currentColor" strokeWidth="1"/>
-    </svg>
-  );
-}
-
-const themeOptions = [
-  { value: "light" as const, Icon: SunIcon, title: "Light" },
-  { value: "dark" as const, Icon: MoonIcon, title: "Dark" },
-  { value: "auto" as const, Icon: MonitorIcon, title: "Auto" },
-  { value: "1602" as const, Icon: QuillIcon, title: "1602" },
-] as const;
 
 interface Props {
   project: Project;
   onClose: () => void;
-  onExportHtml: (project: Project) => void;
-  exportingHtml: boolean;
-  onExportDocx: (project: Project, viewMode: "clean" | "standard") => void;
-  exportingDocx: boolean;
+  /** Saves the project or the script as a file */
+  exports: ScriptExports;
 }
 
 export default function SettingsModal({
   project,
   onClose,
-  onExportHtml,
-  exportingHtml,
-  onExportDocx,
-  exportingDocx,
+  exports,
 }: Props) {
   const { activeCutId, activeCut, dispatch } = useProject();
   const { theme, setTheme } = useTheme();
@@ -91,7 +37,7 @@ export default function SettingsModal({
   const [docxViewMode, setDocxViewMode] = useState<"clean" | "standard">("clean");
 
   const [name, setName] = useState(project.name ?? "");
-  const [wpm, setWpm] = useState(String(project.settings?.wordsPerMinute ?? 135));
+  const [wpm, setWpm] = useState(String(project.settings?.wordsPerMinute ?? DEFAULT_WPM));
   const [threshold, setThreshold] = useState(
     String(project.settings?.quickChangeThresholdMinutes ?? 2.0)
   );
@@ -159,17 +105,17 @@ export default function SettingsModal({
     draftSelect.current!.focus();
   }
 
-  const sectionLabel = "block text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider mb-2";
-  const smallButton = "shrink-0 text-xs px-2.5 py-1.5 rounded border border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors disabled:opacity-40";
+  const sectionLabel = "block text-xs font-semibold text-muted uppercase tracking-wider mb-2";
+  const smallButton = "shrink-0 text-xs px-2.5 py-1.5 rounded border border-stone-300 dark:border-stone-600 text-muted hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors disabled:opacity-40";
 
   return (
-    <Dialog label="Settings" onClose={onClose} className="max-w-sm overflow-hidden">
+    <Dialog label="Settings" onClose={onClose} className="max-w-sm overflow-hidden open:flex open:flex-col">
       {/* Header */}
       <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-stone-100 dark:border-stone-800">
         <h2 className="text-stone-800 dark:text-stone-100 font-semibold text-base">Settings</h2>
         <button
           onClick={onClose}
-          className="text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-lg leading-none"
+          className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-lg leading-none"
           aria-label="Close settings"
         >
           ×
@@ -190,7 +136,7 @@ export default function SettingsModal({
             placeholder={project.playTitle}
             className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-lg text-sm bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
           />
-          <p className="mt-1 text-xs text-stone-400">Play: {project.playTitle}</p>
+          <p className="mt-1 text-xs text-muted">Play: {project.playTitle}</p>
         </div>
 
         {/* Draft */}
@@ -259,19 +205,18 @@ export default function SettingsModal({
         <div>
           <label className={sectionLabel}>Theme</label>
           <div className="flex items-center gap-1">
-            {themeOptions.map(({ value, Icon, title }) => (
+            {THEMES.map(({ value, Icon, name }) => (
               <button
                 key={value}
                 onClick={() => setTheme(value)}
-                title={title}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded border text-sm transition-colors ${
                   theme === value
                     ? "bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700"
-                    : "text-stone-500 border-stone-200 hover:bg-stone-50 dark:text-stone-400 dark:border-stone-700 dark:hover:bg-stone-800"
+                    : "text-muted border-stone-200 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800"
                 }`}
               >
                 <Icon />
-                <span>{title}</span>
+                <span>{name}</span>
               </button>
             ))}
           </div>
@@ -286,7 +231,7 @@ export default function SettingsModal({
 
           {/* Save — primary action, full-width prominent button */}
           <button
-            onClick={() => saveAndClose(exportProject)}
+            onClick={() => saveAndClose(exports.saveProject)}
             className="w-full text-sm px-4 py-2.5 rounded-lg border-2 border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors flex items-center gap-2 font-medium mb-3"
           >
             <span>↓</span>
@@ -294,23 +239,23 @@ export default function SettingsModal({
           </button>
 
           {/* Export — secondary actions */}
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500 mb-1.5 block">Export</label>
+          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5 block">Export</label>
           <div className="flex gap-2">
             <button
-              onClick={() => saveAndClose(onExportHtml)}
-              disabled={!activeCutId || exportingHtml}
+              onClick={() => saveAndClose(exports.exportHtml)}
+              disabled={!activeCutId || exports.exporting.HTML}
               className="flex-1 text-sm px-3 py-2 rounded border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-left flex items-center gap-2 disabled:opacity-40"
             >
-              <span className="text-stone-400">⊞</span>
-              {exportingHtml ? "Exporting…" : "HTML"}
+              <span className="text-muted">⊞</span>
+              {exports.exporting.HTML ? "Exporting…" : "HTML"}
             </button>
             <button
               onClick={() => setDocxPanelOpen((v) => !v)}
-              disabled={!activeCutId || exportingDocx}
+              disabled={!activeCutId || exports.exporting.Word}
               className="flex-1 text-sm px-3 py-2 rounded border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-left flex items-center gap-2 disabled:opacity-40"
             >
-              <span className="text-stone-400">⊟</span>
-              {exportingDocx ? "Exporting…" : "Word"}
+              <span className="text-muted">⊟</span>
+              {exports.exporting.Word ? "Exporting…" : "Word"}
             </button>
           </div>
 
@@ -322,7 +267,7 @@ export default function SettingsModal({
                 Changes you make in this .docx do not come back into the app. Only text you highlight in it can be imported, as cuts in a new draft. Formatting may differ from the script view.
               </p>
               <div className="flex items-center gap-3">
-                <span className="text-stone-500 dark:text-stone-400 font-medium">View mode:</span>
+                <span className="text-muted font-medium">View mode:</span>
                 <label className="flex items-center gap-1 cursor-pointer text-stone-600 dark:text-stone-300">
                   <input
                     type="radio"
@@ -354,14 +299,14 @@ export default function SettingsModal({
                     onChange={(e) => setShowLineNumbers(e.target.checked)}
                     className="accent-amber-500"
                   />
-                  <span className="text-stone-500 dark:text-stone-400 font-medium">Line numbers</span>
+                  <span className="text-muted font-medium">Line numbers</span>
                 </label>
               </div>
               <div className="flex gap-2 pt-1">
                 <button
-                  onClick={() => saveAndClose((updated) => onExportDocx(updated, docxViewMode))}
-                  disabled={exportingDocx}
-                  className="flex-1 text-xs px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-medium transition-colors disabled:opacity-50"
+                  onClick={() => saveAndClose((updated) => exports.exportWord(updated, docxViewMode))}
+                  disabled={exports.exporting.Word}
+                  className="flex-1 text-xs px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-stone-950 font-medium transition-colors disabled:opacity-50"
                 >
                   Download Anyway
                 </button>
@@ -384,7 +329,7 @@ export default function SettingsModal({
               onClick={() => setWordImportOpen(true)}
               className="w-full text-xs px-3 py-2 rounded border border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-left"
             >
-              Import cut from pre-existing Word doc <span className="text-stone-400">(experimental)</span>
+              Import cuts from a Word document <span className="text-muted">(experimental)</span>
             </button>
           ) : (
             <WordImportPanel onCloseModal={onClose} />
@@ -405,7 +350,7 @@ export default function SettingsModal({
               min={80}
               max={220}
               step={5}
-              value={Number(wpm) || 135}
+              value={Number(wpm) || DEFAULT_WPM}
               onChange={(e) => setWpm(e.target.value)}
               className="w-full accent-amber-500 mb-2"
             />
@@ -424,14 +369,14 @@ export default function SettingsModal({
                   className={`text-xs px-2 py-1 rounded border transition-colors ${
                     Number(wpm) === v
                       ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-900/50 dark:border-amber-700 dark:text-amber-300"
-                      : "border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800"
+                      : "border-stone-200 dark:border-stone-700 text-muted hover:bg-stone-50 dark:hover:bg-stone-800"
                   }`}
                 >
-                  {label} <span className="opacity-60">{v}</span>
+                  {label} <span className="tabular-nums">{v}</span>
                 </button>
               ))}
             </div>
-            {wpmError && <p className="mt-1 text-xs text-red-500">{wpmError}</p>}
+            {wpmError && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{wpmError}</p>}
           </div>
 
           <div>
@@ -446,9 +391,9 @@ export default function SettingsModal({
               className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-lg text-sm bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
             {thresholdError ? (
-              <p className="mt-1 text-xs text-red-500">{thresholdError}</p>
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{thresholdError}</p>
             ) : (
-              <p className="mt-1 text-xs text-stone-400">Changes shorter than this are flagged in Casting.</p>
+              <p className="mt-1 text-xs text-muted">Changes shorter than this are flagged in Casting.</p>
             )}
           </div>
 
@@ -456,7 +401,7 @@ export default function SettingsModal({
             <label className={sectionLabel}>Rehearsal block duration (minutes)</label>
             <div className="flex items-center gap-2">
               <div className="flex-1">
-                <label className="text-xs text-stone-400 mb-1 block">Min</label>
+                <label className="text-xs text-muted mb-1 block">Min</label>
                 <input
                   ref={minBlockInput}
                   type="number"
@@ -469,7 +414,7 @@ export default function SettingsModal({
                 />
               </div>
               <div className="flex-1">
-                <label className="text-xs text-stone-400 mb-1 block">Max</label>
+                <label className="text-xs text-muted mb-1 block">Max</label>
                 <input
                   type="number"
                   value={maxBlock}
@@ -481,7 +426,7 @@ export default function SettingsModal({
                 />
               </div>
             </div>
-            <p className="mt-1 text-xs text-stone-400">Filters suggested rehearsal blocks in the Dashboard.</p>
+            <p className="mt-1 text-xs text-muted">Filters suggested rehearsal blocks in the Dashboard.</p>
           </div>
 
           <div>
@@ -495,20 +440,20 @@ export default function SettingsModal({
               step={1}
               className="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-lg text-sm bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
-            <p className="mt-1 text-xs text-stone-400">Actors with less stage time than this are flagged in Casting.</p>
+            <p className="mt-1 text-xs text-muted">Actors with less stage time than this are flagged in Casting.</p>
           </div>
 
           <div className="flex gap-2 justify-end pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors"
+              className="px-4 py-2 text-sm text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium bg-amber-500 text-white hover:bg-amber-600 rounded-lg transition-colors"
+              className="px-4 py-2 text-sm font-medium bg-amber-500 text-stone-950 hover:bg-amber-400 rounded-lg transition-colors"
             >
               Save
             </button>
@@ -517,7 +462,7 @@ export default function SettingsModal({
 
         <div className="border-t border-stone-100 dark:border-stone-800 pt-4 mt-2">
           <label className={sectionLabel}>About & Copyright</label>
-          <div className="text-xs text-stone-400 dark:text-stone-500 space-y-1.5 leading-relaxed">
+          <div className="text-xs text-muted space-y-1.5 leading-relaxed">
             <p>
               Shakespeare Script Scissors is a script-cutting tool for directors and dramaturgs.
               Load any of 38 Shakespeare plays, mark word-level cuts, assign actors to roles with double-casting support,

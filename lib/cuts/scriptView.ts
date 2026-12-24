@@ -95,7 +95,7 @@ export function indentOf(line: Line, isIndented = line.partIndent): number {
 }
 
 /** "ALL" and other group names, as the text has them. */
-function groupName(speakerTag: string): string | null {
+export function groupName(speakerTag: string): string | null {
   return /\bALL\b/i.test(speakerTag) ? speakerTag.trim() : null;
 }
 

@@ -74,13 +74,13 @@ export default function InsertionBlock({
         <div className="flex items-center gap-1.5 mb-1 min-w-0">
           <span className="text-xs font-bold uppercase tracking-wider text-green-700 dark:text-green-400 shrink-0">
             {isContinuation
-              ? <span className="font-normal italic normal-case tracking-normal text-green-600 dark:text-green-500">{charName.toLowerCase()} cont.</span>
+              ? <span className="font-normal italic normal-case tracking-normal text-green-700 dark:text-green-400">{charName.toLowerCase()} cont.</span>
               : charName}
           </span>
-          <span className="text-[10px] text-green-600 dark:text-green-500 italic font-normal normal-case tracking-normal shrink-0 bg-green-100 dark:bg-green-900/50 px-1 rounded">
+          <span className="text-[10px] text-green-700 dark:text-green-400 italic font-normal normal-case tracking-normal shrink-0 bg-green-100 dark:bg-green-900/50 px-1 rounded">
             inserted
           </span>
-          <span className="text-xs text-green-600 dark:text-green-500 font-normal normal-case tracking-normal shrink-0">
+          <span className="text-xs text-green-700 dark:text-green-400 font-normal normal-case tracking-normal shrink-0">
             ({insertion.lines.length}L)
           </span>
           {onRemove && activeTool === "insert" && (
@@ -88,7 +88,7 @@ export default function InsertionBlock({
               {onEdit && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onEdit(insertion); }}
-                  className="text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900/50 dark:text-stone-400 dark:hover:bg-stone-800 transition-all"
+                  className="text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-muted hover:bg-stone-100 hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900/50 dark:hover:bg-stone-800 transition-all"
                   title="Edit this insertion"
                 >
                   ✎ edit
@@ -96,7 +96,7 @@ export default function InsertionBlock({
               )}
               <button
                 onClick={(e) => { e.stopPropagation(); onRemove(insertion.id); }}
-                className="text-xs px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:border-red-300 dark:border-red-800 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/50 transition-all"
+                className="text-xs px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:border-red-300 dark:border-red-800 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/50 transition-all"
                 title="Remove this insertion"
               >
                 ✕ remove

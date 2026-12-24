@@ -125,7 +125,7 @@ export default function SuggestPanel({
             }}
             className="w-20 border border-stone-300 dark:border-stone-600 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white dark:bg-stone-800 dark:text-stone-200"
           />
-          <span className="text-xs text-stone-400 dark:text-stone-500">
+          <span className="text-xs text-muted">
             fewest found: {fewest.replace}
             {busyIds.size > 0 && unassigned.length > 0 && ` with Replace, ${fewest.extend} with Extend`}
           </span>
@@ -150,7 +150,7 @@ export default function SuggestPanel({
                 className="flex-1 text-sm px-3 py-2 rounded-lg border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/60 transition-colors"
               >
                 <span className="font-medium">Replace</span>
-                <span className="block text-xs opacity-70 font-normal mt-0.5">{replaceHint}</span>
+                <span className="block text-xs font-normal mt-0.5">{replaceHint}</span>
               </button>
               <button
                 onClick={() => run("extend")}
@@ -159,13 +159,13 @@ export default function SuggestPanel({
                 className="flex-1 text-sm px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span className="font-medium">Extend</span>
-                <span className="block text-xs opacity-70 font-normal mt-0.5">Keep the cast. The parts nobody plays yet go to your actors where they fit, then to new ones.</span>
+                <span className="block text-xs font-normal mt-0.5">Keep the cast. The parts nobody plays yet go to your actors where they fit, then to new ones.</span>
               </button>
             </>
           )}
           <button
             onClick={onClose}
-            className="px-3 py-2 text-sm border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+            className="px-3 py-2 text-sm border border-stone-200 dark:border-stone-700 text-muted rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
           >
             Cancel
           </button>
@@ -202,7 +202,7 @@ export default function SuggestPanel({
         <div className="ml-auto flex gap-2">
           <button
             onClick={() => apply(preview)}
-            className="text-xs px-3 py-1.5 bg-amber-500 text-white rounded-lg hover:bg-amber-600"
+            className="text-xs px-3 py-1.5 bg-amber-500 text-stone-950 rounded-lg hover:bg-amber-400"
           >
             Apply
           </button>
@@ -226,7 +226,7 @@ export default function SuggestPanel({
         {rows.map(({ actor, verb, charIds }, i) => (
           <div key={i} className="flex items-start gap-2 text-xs">
             <span className="w-3 h-3 rounded-full mt-0.5 shrink-0" style={{ backgroundColor: actor.color }} />
-            <span className="text-stone-500 dark:text-stone-400 shrink-0">{actor.name}{verb}:</span>
+            <span className="text-muted shrink-0">{actor.name}{verb}:</span>
             <span className="text-stone-700 dark:text-stone-200">{[...new Set(charIds.map(nameOf))].join(", ")}</span>
           </div>
         ))}

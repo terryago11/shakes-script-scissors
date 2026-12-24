@@ -2,6 +2,7 @@ import type { Cut } from "@/types/project";
 import type { EditTool } from "@/lib/ui/EditModeContext";
 import { hasSameMembers } from "./editCut";
 import type { ScriptItem } from "./scriptView";
+import { isReassigned } from "./sceneUnits";
 
 /** Selector for a unit on screen, or for one of its lines. Parts of a speech can share a line id. */
 export function scriptSelector(unitId: string, lineId?: string): string {
@@ -82,7 +83,8 @@ export function buildEditIndex(items: ScriptItem[], cut: Cut, tool: EditTool): s
         return Boolean(cut.insertedSDs?.[id]) || [cut.sdTextEdits, cut.deliveryNoteEdits].some((edits) => edits?.[id] !== undefined) ||
           (item.type === "stage" && !hasSameMembers(item.resolved.characters, item.resolved.unit.characters));
       case "reassign":
-        return cut.speechReassignments?.[id] !== undefined;
+        // Old projects have "__ALL__" for a speech that is headed "ALL" and keeps its speakers
+        return item.type === "speech" && (cut.speechReassignments?.[id]?.[0] === "__ALL__" || isReassigned(cut, item.resolved.unit));
       case "split":
         // Indents, songs and dances are compared with the play: older projects can have saved what is the same
         return cut.speechSplits?.[id] !== undefined || lines.some(({ line }) => (

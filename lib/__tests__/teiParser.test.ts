@@ -239,6 +239,8 @@ test("wrong words of the source are corrected", opts, async () => {
   assert.equal(await lineOf("Jn", "ftln-0984"), "Let kings assemble, for my grief ’s so great"); // "’s ’s"
   assert.equal(await lineOf("Ham", "ftln-2098"), "And thou shalt live in this fair world behind,"); // "shall"
   assert.match(await lineOf("Ant", "ftln-1066"), / thou speak’st\.$/);
+  const directions = (await loadPlay("Tro")).acts.flatMap((a) => a.scenes).flatMap((s) => s.units).filter((u) => u.type !== "speech");
+  assert.ok(directions.some((d) => d.text === "Enter Priam, Hector, Troilus, Paris and Helenus.")); // "Helenas"
   // The corrections change nothing where the source is right
   const right = '<l xml:id="ftln-2007" n="3.3.175">How well my comfort is revived by this! </l>';
   assert.equal(correctSource(right, "Rom"), right);

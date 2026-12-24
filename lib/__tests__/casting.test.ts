@@ -7,6 +7,7 @@ import { computePairwiseSharedMinutes, getSharedMinutes } from "@/lib/cuts/Stage
 import { newActors, partsOf as partsOfThose } from "@/lib/project/castOptions";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { reducer } from "@/lib/project/ProjectStore";
+import { defaultColors } from "@/lib/project/projectUtils";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Actor, ActorAssignment, CastOption, Cut, Project } from "@/types/project";
 import type { Play } from "@/types/play";
@@ -227,6 +228,13 @@ test("new actors never get a name that is taken", () => {
   assert.deepEqual(newActors(2, pool).map((a) => a.name), ["Actor 05", "Actor 06"]);
 });
 
+test("actors added one by one go round the colours, as suggested ones do", () => {
+  const added = Array.from({ length: 17 }, (_, i): Action => ({ type: "ADD_ACTOR", name: `Actor ${i}` }));
+  const { actors } = run(makeProject({ actors: [] }), ...added);
+  assert.deepEqual(actors.map((a) => a.color), newActors(17, []).map((a) => a.color));
+  assert.deepEqual(new Set(actors.slice(8, 16).map((a) => a.color)), new Set(defaultColors));
+});
+
 // ─── Quick changes and cut characters ───────────────────────────────────────
 
 test("quick changes name the scene as the text does", { skip: skipWithoutTexts }, async () => {
@@ -443,6 +451,17 @@ test("Undo and Redo take back script edits and leave casting alone", () => {
   assert.deepEqual(after(...steps, { type: "UNDO" }, { type: "UNDO" }), { pause: undefined, ...casting, undo: 0, redo: 2 });
   assert.deepEqual(after(...steps, { type: "UNDO" }, link("E"), { type: "REDO" }),
     { pause: "two", links: "C,D", marked: undefined, undo: 2, redo: 0 });
+});
+
+test("a pause saved as it was adds no undo step and leaves Redo alone", () => {
+  const pause = (minutes: number): Action => ({ type: "SET_PAUSE", afterSceneId: "1.1", name: "Interval", minutes });
+  const start = reducer({ project: null, activeCutId: null, undoStack: [], redoStack: [] }, { type: "LOAD", project: makeProject() });
+  const steps = (...actions: Action[]) => {
+    const { undoStack, redoStack } = actions.reduce(reducer, start);
+    return [undoStack.length, redoStack.length];
+  };
+  assert.deepEqual(steps(pause(15), pause(20), { type: "UNDO" }, pause(15)), [1, 1]);
+  assert.deepEqual(steps(pause(15), pause(20), { type: "UNDO" }, pause(10)), [2, 0]);
 });
 
 test("a character renamed to the name they have adds no undo step", () => {

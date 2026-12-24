@@ -6,7 +6,7 @@ import "@fontsource/unifrakturmaguntia/400.css";
 import "./globals.css";
 import { ProjectProvider } from "@/lib/project/ProjectStore";
 import { ThemeProvider } from "@/lib/ui/ThemeContext";
-import UnsavedNotice from "@/components/UnsavedNotice";
+import { PageMessages } from "@/components/Messages";
 
 export const metadata: Metadata = {
   title: "ShakesScriptScissors",
@@ -16,6 +16,16 @@ export const metadata: Metadata = {
   },
 };
 
+/** Sets the saved theme before the first picture, or a dark page would start white. The same rule as in ThemeContext.tsx. */
+const SET_THEME = `(() => {
+  let theme = null;
+  try { theme = localStorage.getItem("sss_theme"); } catch {}
+  const isAuto = theme !== "light" && theme !== "dark" && theme !== "1602";
+  const { classList } = document.documentElement;
+  classList.toggle("dark", theme === "dark" || (isAuto && matchMedia("(prefers-color-scheme: dark)").matches));
+  classList.toggle("renaissance", theme === "1602");
+})()`;
+
 export default function RootLayout({
   children,
 }: {
@@ -23,11 +33,14 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SET_THEME }} />
+      </head>
       <body className="min-h-screen font-sans bg-white dark:bg-stone-950 dark:text-stone-100">
         <ThemeProvider>
           <ProjectProvider>
             {children}
-            <UnsavedNotice />
+            <PageMessages />
           </ProjectProvider>
         </ThemeProvider>
       </body>

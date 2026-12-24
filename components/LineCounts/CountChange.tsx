@@ -25,7 +25,7 @@ export default function CountChange({ original, afterCut, format = (value) => va
       <span className={`font-medium ${color}`}>{format(afterCut)}</span>
       {viewMode !== "clean" && (
         <>
-          <span className="text-stone-300 dark:text-stone-600"> / {format(original)}</span>
+          <span className="text-muted"> / {format(original)}</span>
           {percent > 0 && <span className={`font-medium ${color}`}> {isLess ? "−" : "+"}{percent}%</span>}
         </>
       )}

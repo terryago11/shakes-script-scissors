@@ -17,11 +17,11 @@ export default function ExportPage({
   if (!project || project.id !== projectId || !activeCut) return null;
 
   if (error) {
-    return <div className="text-red-500 dark:text-red-400 text-sm p-6">{error}</div>;
+    return <div className="text-red-600 dark:text-red-400 text-sm p-6">{error}</div>;
   }
 
   if (!play) {
-    return <div className="text-stone-400 text-sm p-6">Loading play…</div>;
+    return <div className="text-muted text-sm p-6">Loading play…</div>;
   }
 
   return (

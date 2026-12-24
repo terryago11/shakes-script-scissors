@@ -3,7 +3,7 @@ import test from "node:test";
 import type { AddedWords, EditOp } from "@/types/edit";
 import type { Line, Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
-import { applyEditsToLine, segmentsToText } from "@/lib/cuts/applyEdits";
+import { applyEditsToLine, nearestGap, segmentsToText } from "@/lib/cuts/applyEdits";
 import { applyCuts, mergeSpeech, removeWords, restoreUnits, setWords, splitSpeech } from "@/lib/cuts/editCut";
 import { expandScene } from "@/lib/cuts/expandUtils";
 import { isResolvedSpeech, resolveUnits } from "@/lib/cuts/sceneUnits";
@@ -57,6 +57,61 @@ test("words are typed where they are clicked", () => {
   assert.equal(read(line, { type: "now" }), "To be, or not to be now");
   assert.equal(read(line, { type: "and", at: "or" }, { type: "yes", at: "or" }), "To be, and yes or not to be");
   assert.equal(read(line, { type: "  ", at: "or" }), line);
+});
+
+test("words go before the punctuation behind a word, or after it, whichever is nearer to the click", () => {
+  /** Click in a line at "|" and type */
+  const click = (marked: string, words = "sharp") => {
+    const at = marked.indexOf("|");
+    const speech = makeSpeech("s", "A", marked.replace("|", ""));
+    const [line] = speech.lines;
+    return segmentsToText(segmentsOf(line, typeAt(makeCut(), line, nearestGap(line.text, at), words)));
+  };
+  for (const at of ["ni|ne.", "nin|e.", "nine|."]) assert.equal(click(`the hour of ${at}`), "the hour of nine sharp.");
+  assert.equal(click("the hour of nine.|"), "the hour of nine. sharp");
+  assert.equal(click("the hour of |nine."), "the hour of sharp nine.");
+  assert.equal(click("To be|, or not", "alive"), "To be alive, or not");
+  for (const at of ["To be,| or not", "To be, |or not"]) assert.equal(click(at, "alive"), "To be, alive or not");
+  assert.equal(click("the king|, and"), "the king sharp, and");
+  assert.equal(click("the king|, and", "’s"), "the king’s, and");
+  assert.equal(click("“Nine|,” he said"), "“Nine sharp,” he said");
+  assert.equal(click("“|Nine,” he said", "At"), "“At Nine,” he said");
+  assert.equal(click("|“Nine,” he said", "At"), "At “Nine,” he said");
+  assert.equal(click("the day|—we come", "now"), "the day now—we come");
+  assert.equal(click("the day—|we come", "now"), "the day—now we come");
+  // "’" can belong to the word
+  assert.equal(click("the lovers’| death"), "the lovers’ sharp death");
+  assert.equal(click("’|Tis now"), "sharp ’Tis now");
+});
+
+test("words before a full stop stay there when the word is cut, comes back or begins a new part", () => {
+  const line = "So foul. And fair";
+  const at = { type: "now", at: ". And" };
+  assert.equal(read(line, at), "So foul now. And fair");
+  assert.equal(read(line, at, { cut: "foul" }), "So now. And fair");
+  assert.equal(read(line, { cut: "foul" }, at), "So now. And fair");
+  assert.equal(read(line, at, { cut: "foul." }), "So now And fair");
+  assert.equal(read(line, at, { cut: "foul" }, { type: "bright", at: "foul" }), "So bright now. And fair");
+  assert.equal(read(line, at, { cut: "foul." }, "restore all"), "So foul now. And fair");
+  assert.equal(read(line, at, { change: "now", to: "," }), "So foul,. And fair");
+});
+
+test("words can still go before a mark that took the place of the printed one", () => {
+  const line = "So foul. And fair";
+  const now = { type: "now", at: ". And" };
+  /** Replace the full stop, then click behind "foul" */
+  const replaced = (mark: string, ...steps: Step[]) => {
+    const speech = makeSpeech("s", "A", line);
+    const cut = edit(speech, [{ cut: "." }, { type: mark, at: "." }]);
+    const typed = setWords(cut, "s", speech.lines[0], line.indexOf("."), "now");
+    return [cut, typed, ...(steps.length ? [restoreUnits(typed, [speech], ["s"])] : [])].map((c) => segmentsToText(segmentsOf(speech.lines[0], c)));
+  };
+  assert.deepEqual(replaced("!"), ["So foul! And fair", "So foul now! And fair"]);
+  assert.deepEqual(replaced("—"), ["So foul— And fair", "So foul now— And fair"]);
+  assert.deepEqual(replaced("!", "restore all").at(-1), "So foul now.! And fair");
+  assert.equal(read(line, { cut: "." }, { type: "—", at: "." }, "restore all"), "So foul.— And fair");
+  assert.equal(read("the wife’s day", { cut: "’s" }, { type: ",", at: "’s" }), "the wife, day");
+  assert.equal(read(line, now, { cut: "." }, { type: "!", at: "." }), "So foul now! And fair");
 });
 
 test("words in the place of cut words have the spaces of those", () => {
@@ -165,6 +220,10 @@ test("the second part of a speech begins with the word that was clicked", () => 
   assert.equal(split("the sergeant", "captain", { cut: "sergeant" }, { type: "captain", at: "sergeant" }), "the / captain");
   assert.equal(split("the king’s crown", "and", { cut: "’s" }, { type: "and", at: "’s" }), "the king / and crown");
   assert.equal(split("The day—we come", "and", { cut: "—" }, { type: "and", at: "—" }), "The / day and we come");
+  // Words before a full stop belong to the word that has it
+  const now = { type: "just now", at: ". And" };
+  for (const at of ["just", "now", "foul"]) assert.equal(split("So foul. And fair", at, now), "So / foul just now. And fair");
+  assert.equal(split("So foul. And fair", "And", now), "So foul just now. / And fair");
   // Words that were typed together
   const stars = { type: "bright shining star", at: "and" };
   assert.equal(split(line, "bright", stars), "So foul / bright shining star and fair");
@@ -176,9 +235,9 @@ test("the second part of a speech begins with the word that was clicked", () => 
 });
 
 test("a split between words that were typed inside a struck word leaves that word whole", () => {
-  const split = (text: string) => {
+  const split = (text: string, at = "nquo") => {
     const speech = makeSpeech("s", "A", text);
-    const cut = edit(speech, [{ cut: "Banquo" }, { type: "the King", at: "nquo" }]);
+    const cut = edit(speech, [{ cut: "Banquo" }, { type: "the King", at }]);
     const shown = segmentsOf(speech.lines[0], cut).map((segment) => segment.text).join("");
     const divided = splitSpeech(cut, speech, "s", 0, shown.indexOf("King"));
     const printed = expandScene([speech], divided, []).flatMap((unit) => (unit.type === "speech" ? unit.lines.map((l) => l.text) : []));
@@ -186,6 +245,7 @@ test("a split between words that were typed inside a struck word leaves that wor
   };
   assert.deepEqual(split("Is Banquo’s then"), ["Is the / King’s then", "Is / Banquo’s then"]);
   assert.deepEqual(split("Banquo has gone"), ["the / King has gone", "Banquo / has gone"]);
+  assert.deepEqual(split("Is Banquo. Go", ". Go"), ["Is the / King. Go", "Is / Banquo. Go"], "typed before the full stop");
 });
 
 test("a struck word goes to the part of the word that took its place", () => {
@@ -293,7 +353,7 @@ test("random lines can be split at any word, joined and restored, and all of it 
   const letters = (text: string) => text.replace(/\s+/g, "");
   // The space where the parts met comes back, also when it was cut together with a word
   const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/ (?=[,’])|(?<=[(“‘]) /g, "").trim();
-  let splits = 0;
+  let [splits, withWordAhead] = [0, 0];
   for (let seed = 1; seed <= 4000; seed++) {
     const random = randomFrom(seed);
     const from = await lines[seed % 2];
@@ -301,6 +361,7 @@ test("random lines can be split at any word, joined and restored, and all of it 
     const [line] = speech.lines;
     const wordStarts = [...line.text.matchAll(/\S+/g)].map((m) => m.index);
     let cut = makeCut();
+    let isInWord = false;
     for (let step = 0; step < 6; step++) {
       const at = wordStarts[random(wordStarts.length)];
       const words = [`typed${step}`, `typed${step}`, ",", "’s", "(", `dash${step}—`][random(6)];
@@ -309,7 +370,11 @@ test("random lines can be split at any word, joined and restored, and all of it 
         const end = line.text.indexOf(" ", at + random(12)) + random(2);
         cut = applyCuts(cut, [speech], [], [{ unitId: "s", op: { type: "cut", lineId: line.id, start: Math.max(at - random(2), 0), end: end > at ? end : line.text.length } }]);
       } else if (random(4) === 0 && added.length > 0) cut = setWords(cut, "s", line, added[random(added.length)], words);
-      else cut = typeAt(cut, line, random(8) ? at : line.text.length, words);
+      else {
+        const place = random(2) ? at : nearestGap(line.text, at + /^\S*/.exec(line.text.slice(at))![0].length - 1);
+        isInWord ||= /\S\S/.test(line.text.slice(Math.max(place - 1, 0), place + 1));
+        cut = typeAt(cut, line, place, words);
+      }
     }
 
     const segments = segmentsOf(line, cut);
@@ -330,7 +395,12 @@ test("random lines can be split at any word, joined and restored, and all of it 
     if (clicked.type !== "cut" && !/\s/.test(shown[shownAt])) {
       const at = segmentsToText(before).length + shownAt - (shown.length - clicked.text.length);
       const word = /\S*$/.exec(reading.slice(0, at))![0] + /^\S*/.exec(reading.slice(at))![0];
-      assert.ok(parts[1].trimStart().startsWith(word), `${message}: ${parts[1]} begins with ${word}`);
+      const begins = parts[1].trimStart().startsWith(word);
+      // Words typed before a comma or behind a quote belong to the printed word that has it, and that one stays whole
+      const [ahead] = parts[1].split(word);
+      const printedAhead = ahead.replace(/(?:typed|dash)\d|’s(?!\p{L})/gu, " ").match(/[\p{L}\p{N}’'-]+/gu) ?? [];
+      assert.ok(begins || (isInWord && ahead !== parts[1] && printedAhead.length <= 1), `${message}: ${parts[1]} begins with ${word}`);
+      if (!begins) withWordAhead++;
     }
 
     const joined = mergeSpeech(divided, speech, "s:s2");
@@ -339,6 +409,7 @@ test("random lines can be split at any word, joined and restored, and all of it 
     assert.equal(restored(joined), restored(cut), message);
   }
   assert.ok(splits > 2000, `${splits} splits`);
+  assert.ok(withWordAhead > 20, `${withWordAhead} with words typed inside a printed word`);
 });
 
 test("edits of older versions read as they did, but for words that a cut had joined", { skip: skipWithoutTexts }, async () => {

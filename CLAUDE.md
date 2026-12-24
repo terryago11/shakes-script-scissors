@@ -76,21 +76,22 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/folger/TeiParser.ts` | Parses TEI XML into `Play` domain objects. `CORRECTED_WHO` lists the few speeches and directions whose names are wrong in the source, `CORRECTED_WORDS` the few wrong words, and `UNNAMED_SPEAKERS` who says the four speeches that have no speaker there |
 | `lib/folger/prefaces.ts` | What was printed in front of a play without being part of it (*Troilus and Cressida*). `PrefaceBlock` on the script page shows it, and nothing else uses it |
 | `lib/folger/PlayCache.ts` | `loadPlay(playId)` — fetches, parses and caches a play (server-side LRU) |
-| `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself. A line left with only punctuation counts as cut. `LineCounter` numbers the lines of a scene; use it wherever a line number is shown |
+| `lib/cuts/sceneUnits.ts` | `resolveScene(scene, cut, castList)` — **the only place that decides what is cut, what words are left and who speaks**. It remembers the last cut, so never change a cut or its result in place. Engines read this; never read `cutMap`, `lineCutMap`, `speechEdits` or `speechReassignments` yourself. A line left with only punctuation counts as cut. `LineCounter` numbers the lines of a scene; use it wherever a line number is shown |
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names ("ALL" when a speech was given to everyone on stage), "cont.", line numbers, songs, dividers; `marked` has the names where changes are shown (old one struck, new one added). Used by the editor and every script export. `pairViews` lines up two cuts for side by side |
-| `lib/cuts/applyEdits.ts` | `applyEditsToLine` — what the word edits of a line leave of it. **The only place that works out the spaces around added words**: they are saved trimmed, and words saved with a space at either end come from older versions. It also gives their order. Change them only with `setWords` and `removeWords` in `editCut.ts`, which identify them by the saved object itself |
+| `lib/cuts/applyEdits.ts` | `applyEditsToLine` — what the word edits of a line leave of it. **The only place that works out the spaces around added words**: they are saved trimmed, and words saved with a space at either end come from older versions. It also gives their order, and `nearestGap` the place where a click adds words. Change them only with `setWords` and `removeWords` in `editCut.ts`, which identify them by the saved object itself |
 | `lib/cuts/presence.ts` | `buildPresence` — where each speech, act line and act heading of the Presence chart stands, in the order the cut plays the scenes. `Line.ftln` is no use for places: the numbers in the source are not in order everywhere |
 | `components/LineCounts/CountChange.tsx` | Every before/after count on the script page ("11 / 13 −15%"): red for less, green for more |
 | `lib/cuts/editCut.ts` | Every edit to a cut as a pure `(cut, …) => cut` function. Returns the same object when nothing changes, so the store adds no undo step. An override that equals the play is deleted, not stored. `insertItem` and `removeInserted` take the scene's expanded units, because each inserted item is saved as following the one right before it on screen, or `sceneTop()` |
 | `lib/cuts/scriptIndex.ts` | `buildSearchIndex` and `findInScript` (Find), `splitAtMatches` (the words to mark), and `buildEditIndex` (edit navigation; what equals the play is not an edit), built from the scene view |
 | `lib/cuts/onStage.ts` | `StageTracker` and `stageMovements` — who is on stage: entrances and exits decide; no entrance in a scene means on from its start, no exit means on until its end (rules in `docs/architecture.md`, "Stage Time Engine"). `speakersOffStage` lists people who speak from off stage |
-| `lib/cuts/CutEngine.ts` | Pure fn: `(Play, Cut, assignments, actors)` → `LineCounts` + filtered units |
+| `lib/cuts/CutEngine.ts` | Pure fn: `(Play, Cut, assignments, actors)` → `LineCounts` |
 | `lib/cuts/StageTimeEngine.ts` | `computeStageTime` — on-stage time for each character, running time for each scene and part (`byScene`), warnings. Also `computeActorTime` (on-stage time for each actor, each moment once), `findMissingDirections` (who has no written entrance or exit in a scene; always warn about these), `computePairwiseSharedMinutes` (shared time, for doubling), `computeOnStageByScene` (On Stage sidebar) |
 | `lib/cuts/CueScriptBuilder.ts` | Builds per-actor cue scripts from cut play |
-| `lib/cuts/CastingUtils.ts` | `computeDoublingLimits` — why two characters should not share an actor; `suggestMinimumCast` → `SuggestResult` (graph colouring that keeps `alreadyCast` in place, then merging, and moving single parts to where they cost least, or splitting to reach `desiredActorCount`, which counts all actors; characters of one name share an actor where that breaks no limit and costs no extra actor); `fullyCutCharacters` |
+| `lib/cuts/CastingUtils.ts` | `computeDoublingLimits` — why two characters should not share an actor; `suggestMinimumCast` → `SuggestResult` (graph colouring that keeps `alreadyCast` in place, then merging, and moving single parts to where they cost least, or splitting to reach `desiredActorCount`, which counts all actors; characters of one name share an actor where that breaks no limit and costs no extra actor); `fullyCutCharacters`; `charactersToCast` (who needs an actor: ask it wherever "not cast" is shown, because silent groups have no card on the Casting page) |
 | `lib/cuts/SceneSubdivisionUtils.ts` | Scenes divided into parts: `buildSceneEntries` (each part has the `pause` after it, and `pauseAfter`, the key that pause is saved under), `addSceneSplit`, `removeSceneSplit`, `moveSceneSplits`, `findUnitAtLine`, `PART_LABELS` |
 | `lib/cuts/rehearsalBlocks.ts` | `buildSubScenes` (natural divisions of a scene at major entrances) and `buildRehearsalBlocks` |
 | `lib/cuts/characterActivity.ts` | What each character still says and which directions name them; used by the Integrity tab |
+| `lib/cuts/nameReferences.ts` | `nameReferences` — which words of the directions are about a character; for Name Diagnostics on the Integrity tab |
 | `components/ScriptEditor/OnStageSidebar.tsx` | Right-sidebar panel showing characters currently on stage for the visible scene; colored actor dots; memoized map lookups; driven by `computeOnStageByScene` |
 | `lib/export/castingGridPdf.ts` | `exportCastingGridPdf` — blank casting worksheet as PDF (character cards + actor cards). It never shows assignments; it works out counts and stage time itself |
 | `lib/export/pdfText.ts` | All text in PDFs goes through `PdfText`: wrapping, a wider font for letters the built-in fonts lack, right-to-left order |
@@ -98,9 +99,10 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/export/fileNames.ts` | `sanitizeName`, and `actorFileNames` (one file name per actor, also when names are the same) |
 | `lib/cuts/cueLines.ts` | Which lines of a cue-script entry are sung, the ♪ / ⊛ marks, and `cueTexts` (what Find looks through on the Cue Scripts page) |
 | `components/FindBar.tsx` | The Find bar of the Script and Cue Scripts pages, and `useFindKeys` (Cmd/Ctrl+F, Esc) |
-| `lib/ui/download.ts` | `downloadExport`, `fetchOrExplain`, `saveFile` — fetch with messages people can read |
+| `lib/ui/download.ts` | `downloadExport` (gives the file's name and a warning, if any), `fetchOrExplain`, `saveFile` — fetch with messages people can read |
 | `lib/ui/usePlay.ts` | `usePlay`, `fetchPlay`, `fetchJson` — the one way for pages to call the app's API; an expired login goes to `/login` |
 | `components/Dialog.tsx` | Base for every modal dialog (Escape, Tab, focus). Mark the first field with `data-autofocus`; React's `autoFocus` does nothing in it |
+| `components/Messages.tsx` | `Message` — a short message at the foot of the window. `MessageArea` puts them one above the other, with `UnsavedNotice` below them; it is in the bar of a project, and `PageMessages` has one for the other pages. Do not place a message yourself: they would cover each other |
 | `components/UnsavedNotice.tsx` | Shown on every page while the last edits could not be saved |
 | `components/MissingDirections.tsx` | The warning about missing entrances and exits, scene by scene |
 | `lib/import/DocxHighlightExtractor.ts` | Reads the text and highlighting of a `.docx` |
@@ -115,19 +117,25 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/project/upgradeProject.ts` | Converts projects saved by an older version (`PROJECT_VERSION`), with two tables: `CHANGED_SPEECHES` (`changedSpeeches.ts`), every speech that version 1 read differently, its lines then and now, and where its words went; and `SPEECHES_WITH_DIRECTIONS` (`speechesWithDirections.ts`), every other speech with a stage direction inside, because its parts have ids of their own. `CHANGED_SINCE_2` is the first table for projects of version 2, and `joinNotesOfKing` converts one direction for those of version 3. Neither was released |
 | `lib/project/castOptions.ts` | The rules for the cast and its saved options, as pure functions |
 | `lib/project/projectUtils.ts` | `generateId()`, `defaultColors`, `resolveCharacterName()`, `getEffectiveSceneOrder()`, `exportDateSuffix()` |
-| `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProject`) |
+| `lib/project/projectIO.ts` | JSON export/import with Zod validation (`exportProject` / `importProjectFromFile`, `importProjectFromJson`) |
 | `app/api/play/[playId]/route.ts` | GET: fetch + parse + cache a play |
 | `app/api/plays/route.ts` | GET: returns `PLAYS` listing |
+| `components/ProjectNav/` | The bar of a project, one file for each part. `useScriptExports` is the one way for the bar and Settings to save the project, HTML or Word |
+| `components/ScriptEditor/SpeechBlock.tsx` | A speech in the editor and side by side. `editing` has everything it takes to change it; leave it out and nothing can be changed, whatever tool is active. `SpeechLine` and the other parts stand beside it. `speechBlock.test.ts` compares what it shows with the scene view |
 | `components/ScriptEditor/useCutSelection.ts` | The Cut tool's selection: letting go of the mouse cuts from where it was pressed to the line at the height of the pointer; touch waits for a "Cut selection" button. `lib/cuts/resolveSelection.ts` turns the selection into line offsets |
 | `lib/ui/scriptPlace.ts` | `keepPlace(change)`: make every change that adds or hides parts of the script (tools, views, filters, drafts) through it, so that what people read stays where it is on the screen |
 | `lib/cuts/directionText.ts` | `stageTypeInText`, `charactersInText`: what a new direction does and whom it names, going by its words. Suggestions for the Insert SD dialog only |
 | `lib/ui/useAskBeforeUnload.ts` | `useAskBeforeUnload(active)` — the browser asks before the page is closed or reloaded. The desktop app puts the question in `will-prevent-unload` (`electron/main.ts`) |
 | `lib/ui/browserSetting.ts` | `readSetting`, `saveSetting`: settings of this browser (theme, line numbers). Use them instead of `localStorage`, which throws when the browser blocks storage |
-| `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown |
-| `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line". Use it for every number with a noun |
+| `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown. `formatAddedMinutes` is for minutes added by hand ("+2m") |
+| `lib/ui/actorText.ts` | `actorText(color)` — the style for text in an actor's colour, together with the class `text-actor`. The theme sets how light it may be |
+| `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line", `countOf(2, "speech", "speeches")` → "2 speeches". Use it for every number with a noun |
+| `lib/ui/useClickOutside.ts` | `useClickOutside(ref, isOpen, onOutside)` — closes menus and boxes on a click elsewhere |
+| `lib/ui/ThemeContext.tsx` | The three themes. A script in `app/layout.tsx` sets the saved one before the first picture; keep its rule the same |
+| `app.js` | Start file for web hosts that run Node.js apps through Passenger (Hostinger). Nothing in the repository uses it, but the live site does: do not delete it or `dotenv`. The host builds the app itself and skips `devDependencies` (commits of February 2026), so whatever `npm run build` needs, types included, belongs in `dependencies` |
 | `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
-| `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between nav `NavSearchButton` and `ScriptEditor` |
+| `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between the Find button of the bar (`ProjectNav.tsx`) and `ScriptEditor` |
 | `lib/ui/EditNavContext.tsx` | React context for moving between edits: the units the active tool has changed (from `buildEditIndex`), the current position, and `moves` (goes up on each step so the script scrolls). `updateEdits` keeps the user's place when the list changes |
 | `lib/ui/AuditionModeContext.tsx` | Auditions: the `draft` on trial and whether it is `dirty`; `enter`, `open`, `change`, `save`, `choose`, `leave`, and `requestLeave`, which asks first through `leaveQuestion` |
 | `components/CastingManager/AuditionBar.tsx`, `SuggestPanel.tsx` | The option bar shown in Auditions, and the Suggest panel with its preview |
@@ -192,6 +200,12 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | Red | Cut (lines removed, stage time reduced) |
 | Green | Addition (character added to SD, stage time exceeds original) |
 | Actor colors | Blue, amber, violet, teal, fuchsia, slate, orange, cyan — **no reds or greens** |
+
+**Text people have to read** needs a contrast of 4.5:1 in all three themes (light, dark, 1602):
+- Hints, labels and counts: `text-muted`, never `text-stone-400` or `opacity-*`. Only separators such as "·" and disabled controls may be paler
+- Text in an actor's colour: `className="text-actor" style={actorText(color)}`. Bars and dots take the colour itself
+- Coloured text in light: amber, green, cyan and sky from 700, red, violet and blue from 600; in dark the 400s
+- On amber buttons the text is `text-stone-950`; white text only on red or blue from 600 and on green from 700
 
 **View modes** (toggled from Script nav dropdown):
 - `"standard"` — cuts shown with strikethrough (default)

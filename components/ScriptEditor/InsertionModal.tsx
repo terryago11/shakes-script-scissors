@@ -78,7 +78,7 @@ export default function InsertionModal({
         </h2>
         <button
           onClick={onCancel}
-          className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-lg leading-none"
+          className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-lg leading-none"
           aria-label="Close"
         >
           ×
@@ -88,7 +88,7 @@ export default function InsertionModal({
       <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
         {/* Character selector */}
         <div>
-          <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
+          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Character
           </label>
           <select
@@ -105,7 +105,7 @@ export default function InsertionModal({
 
         {/* Text area — one line per line of verse/prose */}
         <div>
-          <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
+          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Lines <span className="normal-case font-normal">(one line per line of verse/prose)</span>
           </label>
           <textarea
@@ -113,7 +113,7 @@ export default function InsertionModal({
             onChange={(e) => setText(e.target.value)}
             rows={5}
             placeholder={"To be, or not to be—\nthat is the question."}
-            className="w-full text-sm font-serif border border-stone-300 dark:border-stone-600 rounded-lg px-3 py-2 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-100 placeholder-stone-300 dark:placeholder-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600 resize-y"
+            className="w-full text-sm font-serif border border-stone-300 dark:border-stone-600 rounded-lg px-3 py-2 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600 resize-y"
             data-autofocus
             required
           />
@@ -130,7 +130,7 @@ export default function InsertionModal({
           <button
             type="submit"
             disabled={!text.trim() || !characterId}
-            className="text-sm px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-600 text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="text-sm px-4 py-2 rounded-lg bg-green-700 hover:bg-green-800 text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isEditing ? "Save" : "Insert"}
           </button>

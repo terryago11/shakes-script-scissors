@@ -6,7 +6,7 @@ import { expandScene } from "@/lib/cuts/expandUtils";
 import { cueTexts } from "@/lib/cuts/cueLines";
 import { buildEditIndex, buildSearchIndex, findInScript, splitAtMatches } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves } from "@/lib/cuts/scriptView";
-import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { formatAddedMinutes, formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { moveEdit, updateEdits } from "@/lib/ui/EditNavContext";
 import { countOf } from "@/lib/ui/textUtils";
 import { makeCut, makeDirection, makePlay, makeSpeech } from "./helpers";
@@ -68,6 +68,7 @@ test("Find in a cue script looks through cues, their speakers, the actor's lines
 
 test("one of a thing is not many", () => {
   assert.deepEqual([0, 1, 2, 1234].map((n) => countOf(n, "line")), ["0 lines", "1 line", "2 lines", "1,234 lines"]);
+  assert.deepEqual([1, 2].map((n) => countOf(n, "speech", "speeches")), ["1 speech", "2 speeches"]);
 });
 
 test("Find sees what the director added, and in Clean view only what is left", () => {
@@ -130,7 +131,9 @@ test("a direction or a line that is as in the play again is no longer an edit", 
   // What older versions saved when a change was taken back
   assert.deepEqual(edits(makeCut({
     stageDirectionEdits: { in: ["ben", "ann"] }, sdFlagOverrides: { dance: { isSong: false, isDance: true } }, lineSongOverrides: { "song-l1": true, "a-l1": false },
+    speechReassignments: { a: ["ann"] },
   })), []);
+  assert.deepEqual(["ben", "__ALL__"].map((to) => edits(makeCut({ speechReassignments: { a: [to] } }))), [["a"], ["a"]]);
 });
 
 test("a change in the second half of a split speech is listed at that half", () => {
@@ -192,7 +195,11 @@ test("running times never say 60 minutes past the hour", () => {
   assert.equal(formatMinutes(59.6), "1h");
   assert.equal(formatMinutes(44.6), "45 min");
   assert.equal(formatMinutes(125.2, "m"), "2h 5m");
+  // Something short is not nothing
+  assert.deepEqual([0.3, 0.6, 0, 1e-9].map((minutes) => formatMinutes(minutes)), ["<1 min", "1 min", "0 min", "0 min"]);
+  assert.equal(formatMinutes(0.3, "m"), "<1m");
   assert.equal(formatMinutesSeconds(2.999), "3m");
+  assert.deepEqual([2, 0.5, 2.25].map(formatAddedMinutes), ["+2m", "+0.5m", "+2.3m"]);
   assert.equal(formatMinutesSeconds(2.75), "2m 45s");
   assert.equal(formatMinutesSeconds(0.5), "30s");
   assert.equal(formatMinutesSeconds(0), "0s");

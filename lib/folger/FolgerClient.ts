@@ -8,18 +8,16 @@ export async function fetchPlayXml(playId: string): Promise<string> {
   if (!play) throw new Error(`Unknown play ID: "${playId}"`);
 
   // Try local files first (submodule, then main-repo tei/ for non-DraCor plays like TNK)
-  if (!play.noLocal) {
-    const filename = play.localFile ?? play.slug;
-    for (const dir of ["shakedracor/tei", "tei"]) {
-      const localPath = path.join(process.cwd(), dir, `${filename}.xml`);
-      try {
-        return await fs.readFile(localPath, "utf-8");
-      } catch {
-        // try next location
-      }
+  const filename = play.localFile ?? play.slug;
+  for (const dir of ["shakedracor/tei", "tei"]) {
+    const localPath = path.join(process.cwd(), dir, `${filename}.xml`);
+    try {
+      return await fs.readFile(localPath, "utf-8");
+    } catch {
+      // try next location
     }
-    console.warn(`[FolgerClient] No local file found for "${filename}", fetching from DraCor`);
   }
+  console.warn(`[FolgerClient] No local file found for "${filename}", fetching from DraCor`);
 
   // Live DraCor fallback (play not found locally)
   const url = `${DRACOR_BASE}/${play.slug}/tei`;
@@ -39,11 +37,10 @@ export interface PlayMeta {
   slug: string;       // DraCor API slug (used for live fallback URL)
   title: string;
   localFile?: string; // shakedracor filename without .xml (if different from slug)
-  noLocal?: boolean;  // true = not in shakedracor submodule, always use DraCor API
   folgerSource?: string; // Folger raw TEI URL — present when the local file was produced by scripts/normalize-folger-tei.py rather than pulled from DraCor; check this URL for updates alongside `git pull` in the shakedracor submodule
 }
 
-/** All 38 Shakespeare plays — 37 from DraCor corpus + TNK from Folger Digital Texts (normalized by scripts/normalize-folger-tei.py), all mirrored locally in shakedracor/tei/ */
+/** All 38 plays: 37 from the DraCor corpus, in shakedracor/tei/, and TNK from Folger Digital Texts (normalized by scripts/normalize-folger-tei.py), in tei/ */
 export const PLAYS: PlayMeta[] = [
   { id: "AWW", slug: "alls-well-that-ends-well", title: "All's Well That Ends Well" },
   { id: "Ant", slug: "antony-and-cleopatra", title: "Antony and Cleopatra" },

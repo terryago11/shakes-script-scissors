@@ -124,14 +124,14 @@ export default function HomePage() {
 
   return (
     <main className="max-w-4xl mx-auto px-6 py-12">
-      <div className="fixed top-4 right-4"><ThemeToggle /></div>
+      <div className="absolute top-4 right-4"><ThemeToggle /></div>
       <div className="mb-10">
         <div className="mb-2">
           <h1 className="text-2xl sm:text-4xl font-bold text-stone-800 dark:text-stone-100">
             ✂ ShakesScriptScissors
           </h1>
         </div>
-        <p className="text-stone-500 dark:text-stone-400 text-lg">
+        <p className="text-muted text-lg">
           Cut Shakespeare scripts, track line counts, generate cue scripts.
         </p>
       </div>
@@ -167,17 +167,17 @@ export default function HomePage() {
             </h2>
             {confirmDelete === "all" ? (
               <span className="flex items-center gap-2 text-sm">
-                <span className="text-stone-500 dark:text-stone-400">Delete all projects from this app?</span>
+                <span className="text-muted">Delete all projects from this app?</span>
                 <button
                   onClick={() => closeDeleteQuestion(projects.map((p) => p.id))}
-                  className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
+                  className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
                 >
                   Yes, delete
                 </button>
                 <button
                   autoFocus
                   onClick={() => closeDeleteQuestion([])}
-                  className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700"
+                  className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700"
                 >
                   Cancel
                 </button>
@@ -185,7 +185,7 @@ export default function HomePage() {
             ) : (
               <button
                 onClick={() => setConfirmDelete("all")}
-                className="text-xs text-stone-400 hover:text-red-500 transition-colors"
+                className="text-xs text-muted hover:text-red-600 dark:hover:text-red-400 transition-colors"
               >
                 Delete all
               </button>
@@ -194,22 +194,22 @@ export default function HomePage() {
           <ul ref={projectList} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {projects.map(({ id, project }) => {
               const title = project ? project.name || project.playTitle : damagedProjectTitle(id);
-              const cardButton = "shrink-0 px-3 border-l border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-xs flex flex-col items-center justify-center gap-0.5";
+              const cardButton = "shrink-0 px-3 border-l border-stone-200 dark:border-stone-700 text-muted hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors text-xs flex flex-col items-center justify-center gap-0.5";
               return (
                 <li key={id} className="flex rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 overflow-hidden hover:border-amber-300 dark:hover:border-amber-700 transition-colors">
                   {confirmDelete === id ? (
                     <div className="flex-1 flex items-center gap-2 px-4 py-3 text-sm">
-                      <span className="flex-1 text-stone-500 dark:text-stone-400">Delete &ldquo;{title}&rdquo; from this app?</span>
+                      <span className="flex-1 text-muted">Delete &ldquo;{title}&rdquo; from this app?</span>
                       <button
                         onClick={() => closeDeleteQuestion([id])}
-                        className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
+                        className="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-950 font-medium"
                       >
                         Yes, delete
                       </button>
                       <button
                         autoFocus
                         onClick={() => closeDeleteQuestion([])}
-                        className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700"
+                        className="px-2 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700"
                       >
                         Cancel
                       </button>
@@ -223,15 +223,15 @@ export default function HomePage() {
                       >
                         <div className="text-stone-800 dark:text-stone-100 text-sm font-medium">{title}</div>
                         {project?.name && project.name !== project.playTitle && (
-                          <div className="text-stone-400 dark:text-stone-400 text-xs">{project.playTitle}</div>
+                          <div className="text-muted text-xs">{project.playTitle}</div>
                         )}
-                        <div className="text-stone-400 dark:text-stone-400 text-xs mt-0.5">
+                        <div className="text-muted text-xs mt-0.5">
                           {!project ? "It cannot be read" : id === unsavedProject?.id ? "Latest changes not saved" : `Last saved ${new Date(project.updatedAt).toLocaleDateString()}`}
                         </div>
                       </button>
                       <button
                         onClick={() => exportStoredProjects([id], unsavedProject)}
-                        className={`${cardButton} hover:text-stone-600 dark:hover:text-stone-300`}
+                        className={`${cardButton} hover:text-stone-800 dark:hover:text-stone-200`}
                         title="Save project file"
                       >
                         <span className="text-base leading-none">↓</span>
@@ -239,7 +239,7 @@ export default function HomePage() {
                       </button>
                       <button
                         onClick={() => setConfirmDelete(id)}
-                        className={`${cardButton} hover:text-red-500`}
+                        className={`${cardButton} hover:text-red-600 dark:hover:text-red-400`}
                         title="Delete this project from this app"
                       >
                         <span className="text-base leading-none">×</span>
@@ -267,7 +267,7 @@ export default function HomePage() {
       />
 
       {loading ? (
-        <div className="text-stone-400 dark:text-stone-400 text-sm">Loading plays…</div>
+        <div className="text-muted text-sm">Loading plays…</div>
       ) : playsError ? (
         <div className="text-red-600 dark:text-red-400 text-sm">
           The list of plays could not be loaded. Check your connection, then reload the page.
@@ -292,14 +292,14 @@ export default function HomePage() {
       )}
 
       {/* Attribution footer */}
-      <footer className="mt-16 pt-6 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-400 dark:text-stone-400 space-y-1">
+      <footer className="mt-16 pt-6 border-t border-stone-200 dark:border-stone-800 text-xs text-muted space-y-1">
         <p>
           Shakespeare texts (37 plays) are provided by{" "}
           <a
             href="https://dracor.org/shake"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-stone-600"
+            className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
             DraCor
           </a>
@@ -308,7 +308,7 @@ export default function HomePage() {
             href="https://www.folger.edu/explore/shakespeares-works/"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-stone-600"
+            className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
             Folger Digital Texts
           </a>
@@ -318,7 +318,7 @@ export default function HomePage() {
             href="https://creativecommons.org/licenses/by-sa/4.0/"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-stone-600"
+            className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
             CC BY-SA 4.0
           </a>
@@ -331,7 +331,7 @@ export default function HomePage() {
             href="https://nextjs.org"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-stone-600"
+            className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
             Next.js
           </a>
@@ -340,7 +340,7 @@ export default function HomePage() {
             href="https://claude.ai/code"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-stone-600"
+            className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
             Claude Code
           </a>
@@ -349,7 +349,7 @@ export default function HomePage() {
             href="https://github.com/terryago11/shakes-script-scissors/blob/main/LICENSE"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-stone-600"
+            className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
             CC BY-NC-SA 4.0
           </a>
@@ -365,11 +365,11 @@ export default function HomePage() {
         <Dialog label="New project" onClose={handleCancelCreate} className="max-w-sm">
           <div className="p-6">
             <h3 className="font-semibold text-stone-800 dark:text-stone-100 mb-1">New project</h3>
-            <p className="text-sm text-stone-500 dark:text-stone-400 mb-4">
+            <p className="text-sm text-muted mb-4">
               {pendingPlay.title}
             </p>
             <form onSubmit={handleConfirmCreate}>
-              <label htmlFor="project-name" className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
+              <label htmlFor="project-name" className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
                 Project name
               </label>
               <input
@@ -385,13 +385,13 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={handleCancelCreate}
-                  className="px-4 py-2 text-sm text-stone-500 dark:text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 rounded-lg transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium bg-amber-500 text-white hover:bg-amber-600 rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm font-medium bg-amber-500 text-stone-950 hover:bg-amber-400 rounded-lg transition-colors"
                 >
                   Create project
                 </button>
@@ -403,7 +403,7 @@ export default function HomePage() {
 
       {conflict && (
         <Dialog label="This project is already in this app" onClose={() => setConflict(null)} className="max-w-md">
-          <div className="p-6 text-sm text-stone-500 dark:text-stone-400">
+          <div className="p-6 text-sm text-muted">
             <h3 className="font-semibold text-base text-stone-800 dark:text-stone-100 mb-3">
               &ldquo;{conflict.file.name || conflict.file.playTitle}&rdquo; is already in this app
             </h3>
@@ -438,7 +438,7 @@ export default function HomePage() {
                   id: generateId(),
                   name: `${conflict.file.name || conflict.file.playTitle} (from file)`,
                 })}
-                className="px-4 py-2 font-medium bg-amber-500 text-white hover:bg-amber-600 rounded-lg transition-colors"
+                className="px-4 py-2 font-medium bg-amber-500 text-stone-950 hover:bg-amber-400 rounded-lg transition-colors"
               >
                 Keep both
               </button>

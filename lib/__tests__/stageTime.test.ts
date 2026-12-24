@@ -4,7 +4,7 @@ import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeDoublingLimits } from "@/lib/cuts/CastingUtils";
 import { sceneTop } from "@/lib/cuts/expandUtils";
 import { splitSpeech } from "@/lib/cuts/editCut";
-import { speakersOffStage, stageMovements } from "@/lib/cuts/onStage";
+import { stageMovements } from "@/lib/cuts/onStage";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import { computeActorTime, computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import type { Speech } from "@/types/play";

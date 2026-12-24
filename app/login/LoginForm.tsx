@@ -56,19 +56,19 @@ export default function LoginForm({ problem }: { problem: string | null }) {
         <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100 mb-1">✂ ShakesScriptScissors</h1>
         {signedIn ? (
           <>
-            <p className="text-stone-500 dark:text-stone-400 text-sm mb-8">
+            <p className="text-muted text-sm mb-8">
               You are signed in. Download the backup below before you go on, because opening the home page drops the changes that are not saved.
             </p>
             <button
               onClick={openHomePage}
-              className="w-full px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-600 dark:hover:bg-amber-500 text-white font-semibold text-sm transition-colors"
+              className="w-full px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-sm transition-colors"
             >
               Open the home page
             </button>
           </>
         ) : (
           <>
-            <p className="text-stone-500 dark:text-stone-400 text-sm mb-8">Enter the team password to continue.</p>
+            <p className="text-muted text-sm mb-8">Enter the team password to continue.</p>
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div className="relative">
@@ -79,12 +79,12 @@ export default function LoginForm({ problem }: { problem: string | null }) {
                   onChange={(e) => setPassword(e.target.value)}
                   autoFocus
                   required
-                  className="w-full px-4 py-2 pr-16 border border-stone-300 dark:border-stone-600 rounded-lg text-sm bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="w-full px-4 py-2 pr-16 border border-stone-300 dark:border-stone-600 rounded-lg text-sm bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200"
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -97,7 +97,7 @@ export default function LoginForm({ problem }: { problem: string | null }) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 dark:bg-amber-600 dark:hover:bg-amber-500 text-white font-semibold text-sm transition-colors disabled:opacity-50"
+                className="w-full px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-sm transition-colors disabled:opacity-50"
               >
                 {loading ? "Signing in…" : "Sign in"}
               </button>

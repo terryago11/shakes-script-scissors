@@ -4,10 +4,27 @@ import { runCountIntegrityCheck } from "@/lib/cuts/countIntegrityCheck";
 import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
-import { resolveScene } from "@/lib/cuts/sceneUnits";
+import { expandScene } from "@/lib/cuts/expandUtils";
+import { resolveScene, resolveUnits } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import type { Cut } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
+
+test("a scene is worked out once for each cut, and never shown as another cut has it", () => {
+  const play = makePlay([[[makeSpeech("s1", "A", 5), makeSpeech("s2", "B", 5)], [makeSpeech("s3", "A", 5)]]]);
+  const [first, second] = play.acts[0].scenes;
+  const cuts = [makeCut(), makeCut({ cutMap: { s1: "cut", s3: "cut" } }), makeCut({ insertions: { x: { id: "x", afterUnitId: "s2", characterId: "B", lines: [{ id: "x1", text: "New" }] } } })];
+  for (const cut of [...cuts, ...cuts.toReversed(), cuts[0]]) {
+    for (const scene of [first, second, first]) {
+      const resolved = resolveScene(scene, cut, play.castList);
+      assert.deepEqual(resolved, resolveUnits(expandScene(scene.units, cut, play.castList), cut));
+      assert.equal(resolveScene(scene, cut, play.castList), resolved);
+    }
+  }
+  // Another cast list can name the speaker of an added speech differently
+  const renamed = play.castList.map((c) => ({ ...c, name: `New ${c.name}` }));
+  assert.notDeepEqual(resolveScene(first, cuts[2], renamed), resolveScene(first, cuts[2], play.castList));
+});
 
 test("nothing is cut in an uncut play, a speech without words included", { skip: skipWithoutTexts }, async () => {
   for (const { id } of PLAYS) {

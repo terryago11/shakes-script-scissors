@@ -65,7 +65,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
         </h2>
         <button
           onClick={onClose}
-          className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 text-lg leading-none"
+          className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-lg leading-none"
           aria-label="Close"
         >
           ×
@@ -75,7 +75,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
       <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
         {/* SD text */}
         <div>
-          <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
+          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Stage Direction Text
           </label>
           <textarea
@@ -83,7 +83,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
             onChange={(e) => setText(e.target.value)}
             rows={3}
             placeholder="They dance together."
-            className="w-full text-sm italic font-serif border border-stone-300 dark:border-stone-600 rounded-lg px-3 py-2 bg-white dark:bg-stone-800 text-stone-500 dark:text-stone-400 placeholder-stone-300 dark:placeholder-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600 resize-y"
+            className="w-full text-sm italic font-serif border border-stone-300 dark:border-stone-600 rounded-lg px-3 py-2 bg-white dark:bg-stone-800 text-muted focus:outline-none focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600 resize-y"
             data-autofocus
             required
           />
@@ -91,7 +91,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
 
         {/* Type */}
         <div>
-          <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
+          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Type
           </label>
           <div className="flex gap-2 flex-wrap">
@@ -103,7 +103,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
                 className={`text-xs px-3 py-1 rounded border transition-colors ${
                   stageType === value
                     ? "bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700"
-                    : "bg-stone-50 text-stone-500 border-stone-200 hover:border-stone-300 dark:bg-stone-800 dark:text-stone-400 dark:border-stone-700"
+                    : "bg-stone-50 text-muted border-stone-200 hover:border-stone-300 dark:bg-stone-800 dark:border-stone-700"
                 }`}
               >
                 {label}
@@ -115,7 +115,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
         {/* Characters (only for entrance/exit) */}
         {showChars && castList.length > 0 && (
           <div>
-            <label className="block text-xs font-medium text-stone-500 dark:text-stone-400 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
               Characters:{" "}
               <span className="normal-case tracking-normal text-stone-700 dark:text-stone-200">
                 {selectedChars.map((id) => resolveCharacterName(id, characterAliases, castList)).join(", ") || "none chosen"}
@@ -130,7 +130,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
                   className={`text-xs px-2 py-0.5 rounded border transition-colors ${
                     selectedChars.includes(c.id)
                       ? "bg-stone-700 text-stone-100 border-stone-600 dark:bg-stone-200 dark:text-stone-900 dark:border-stone-300"
-                      : "bg-stone-50 text-stone-500 border-stone-200 hover:border-stone-400 dark:bg-stone-800 dark:text-stone-400 dark:border-stone-700"
+                      : "bg-stone-50 text-muted border-stone-200 hover:border-stone-400 dark:bg-stone-800 dark:border-stone-700"
                   }`}
                 >
                   {resolveCharacterName(c.id, characterAliases, castList)}
@@ -151,7 +151,7 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
           <button
             type="submit"
             disabled={!text.trim()}
-            className="text-sm px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-600 text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="text-sm px-4 py-2 rounded-lg bg-green-700 hover:bg-green-800 text-white font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {existing ? "Save" : "Insert"}
           </button>
