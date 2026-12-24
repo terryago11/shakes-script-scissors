@@ -21,7 +21,7 @@ components/
   ProjectNav/
     ProjectNav.tsx          ← the bar of a project: links to its pages, Edit, Find, Print and Auditions, Settings, and the messages
     ScriptMenu.tsx          ← Script link with the list of views and the line-number switch
-    EditToolbar.tsx         ← the tools of edit mode (`TOOLS`: name, colour, help), moving between edits, Undo and Redo
+    EditToolbar.tsx         ← the tools of edit mode (`TOOLS`: icon, name, help), moving between edits, Undo and Redo
     AuditionsHeader.tsx     ← covers the bar during Auditions; asks before unsaved changes are left
     useScriptExports.ts     ← saves the project, HTML and Word as files, and what the bar says about it
   ScriptEditor/
@@ -57,7 +57,7 @@ components/
     IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters, and the next two
     RemovedCharacters.tsx   ← Removed / Flagged Characters: a card for each, with what is left of the part
     NameDiagnostics.tsx     ← the table of names: how each is written in the play and what the app made of it
-    PropsTab.tsx            ← prop words, by scene
+    PropsTab.tsx            ← prop words from A to Z, each with the places where it stands
 ```
 
 ## Saving (`lib/project/projectStorage.ts`)

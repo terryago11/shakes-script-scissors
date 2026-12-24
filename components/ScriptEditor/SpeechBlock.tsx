@@ -29,8 +29,8 @@ interface Editing {
   onCut: () => void;
   /** Undoes everything changed in this speech */
   onRestore: () => void;
-  /** Null or nobody gives it back to the speakers of the play */
-  onReassign: (characterIds: string[] | null) => void;
+  /** Given to the speakers of the play, it is as it was */
+  onReassign: (characterIds: string[]) => void;
   /** The next part begins at this line, or at the word that has this character of the line as shown */
   onSplit: (atLineIndex: number, shownAt?: number) => void;
   /** Joins it to the part before it. Only the later parts of a split speech have this. */

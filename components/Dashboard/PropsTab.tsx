@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { scanProps, type PropReference } from "@/lib/cuts/PropsEngine";
+import { countOf } from "@/lib/ui/textUtils";
 
 function getContext(text: string, keyword: string): { prefix: string; match: string; suffix: string } | null {
   const pattern = new RegExp(`\\b${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i");
@@ -105,7 +106,7 @@ export default function PropsTab({ play, activeCut }: { play: Play; activeCut: C
 
       {/* Summary line */}
       <div className="mb-4 text-xs text-muted">
-        {sorted.length} prop type{sorted.length !== 1 ? "s" : ""}
+        {countOf(sorted.length, "prop type")}
         {" · "}{sdCount} in stage direction{sdCount !== 1 ? "s" : ""}
         {" · "}{highCount + lowCount} in dialogue
         {highCount + lowCount > 0 && (
@@ -126,7 +127,7 @@ export default function PropsTab({ play, activeCut }: { play: Play; activeCut: C
             return (
               <div key={prop} className="text-xs">
                 <span className="font-semibold text-stone-600 dark:text-stone-300 capitalize">{prop}</span>
-                <span className="text-muted ml-1.5">— {propRefs.length} ref{propRefs.length !== 1 ? "s" : ""}</span>
+                <span className="text-muted ml-1.5">— {countOf(propRefs.length, "ref")}</span>
                 <div className="flex flex-wrap gap-1.5 mt-1">
                   {[...inDirections, ...high, ...low].map((r, i) => (
                     <PropContextBadge

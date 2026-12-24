@@ -351,7 +351,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     dispatch({ type: "RESTORE_SPEECH", sceneUnits: sceneUnitsAround([unitId]), unitId });
   }
 
-  function handleReassign(unitId: string, characterIds: string[] | null) {
+  function handleReassign(unitId: string, characterIds: string[]) {
     dispatch({ type: "REASSIGN_SPEECH", sceneUnits: sceneUnitsAround([unitId]), unitId, characterIds });
   }
 

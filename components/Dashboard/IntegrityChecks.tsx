@@ -39,7 +39,7 @@ interface Props {
   play: Play;
   activeCut: Cut;
   stageTime: StageTimeResult;
-  /** Scene ID → characters who speak there with no stage time */
+  /** Scene ID → whose entrance or exit is not written there, and who speaks from off stage */
   missingDirections: Map<string, Missing>;
   /** Characters with nothing left to do in the cut */
   fullyCut: Set<string>;

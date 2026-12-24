@@ -6,7 +6,7 @@ export function formatMinutes(minutes: number, unit: " min" | "m" = " min"): str
   return total % 60 > 0 ? `${Math.floor(total / 60)}h ${total % 60}m` : `${total / 60}h`;
 }
 
-/** Minutes the director added for a song, a dance or a pause: "+2m", "+0.5m". */
+/** Minutes the director added for a song or a dance: "+2m", "+0.5m". */
 export function formatAddedMinutes(minutes: number): string {
   return `+${minutes % 1 === 0 ? minutes : minutes.toFixed(1)}m`;
 }

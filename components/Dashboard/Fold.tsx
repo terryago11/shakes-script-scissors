@@ -10,7 +10,8 @@ export default function Fold({ title, note, startOpen = false, children }: {
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
-    <div className="not-first:mt-6 not-first:border-t not-first:pt-4 border-stone-200 dark:border-stone-700">
+    // The 1602 theme draws its double lines on the class `border-t`, and only `!` can take one away again
+    <div className="mt-6 border-t pt-4 first:mt-0 first:border-t-0! first:pt-0 border-stone-200 dark:border-stone-700">
       <button
         onClick={() => setOpen((o) => !o)}
         className="text-sm font-semibold text-muted flex items-center gap-1.5 hover:text-stone-800 dark:hover:text-stone-200 transition-colors"

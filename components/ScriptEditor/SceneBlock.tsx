@@ -45,7 +45,7 @@ interface Props {
   onCutUnit: (unitId: string) => void;
   onRestoreUnits: (unitIds: string[]) => void;
   onRestoreSpeech: (unitId: string) => void;
-  onReassign: (unitId: string, characterIds: string[] | null) => void;
+  onReassign: (unitId: string, characterIds: string[]) => void;
   onSplit: (unitId: string, atLineIndex: number, shownAt?: number) => void;
   onMerge: (unitId: string) => void;
   /** Called when "restore all" is used */

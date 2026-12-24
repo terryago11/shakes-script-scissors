@@ -3,6 +3,7 @@ import test from "node:test";
 import { cloneElement, createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import SpeechBlock from "@/components/ScriptEditor/SpeechBlock";
+import type { Segment } from "@/lib/cuts/applyEdits";
 import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { ProjectProvider } from "@/lib/project/ProjectStore";
 import { EditModeProvider, type EditTool } from "@/lib/ui/EditModeContext";
@@ -38,7 +39,9 @@ const nothing = () => {};
 const EDITING = { sceneUnits: [], charsWithEntrance: new Set<string>(), onStage: new Set<string>(), onCut: nothing, onRestore: nothing, onReassign: nothing, onSplit: nothing };
 
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
-const textOf = (html: string) => html.replace(/<button.*?<\/button>/g, "").replace(/<[^>]*>/g, "").replace(/&[^;]+;/g, (e) => ENTITIES[e] ?? e);
+/** Without tags, but with cut words in [del] and added ones in [ins] */
+const textOf = (html: string) => html.replace(/<button.*?<\/button>/g, "").replace(/<(\/?(?:del|ins))\b[^>]*>/g, "[$1]").replace(/<[^>]*>/g, "").replace(/&[^;]+;/g, (e) => ENTITIES[e] ?? e);
+const marked = ({ type, text }: Segment) => (type === "kept" ? text : type === "cut" ? `[del]${text}[/del]` : `[ins]${text}[/ins]`);
 /** The words of each line, by line id, without line numbers and buttons */
 function shownLines(html: string) {
   return html.split(/<div data-line-id="/).slice(1).map((line) => [
@@ -70,12 +73,13 @@ test("a speech shows the words of the scene view, with every tool and in every v
       }
       for (const item of buildSceneView(scene, cut, play.castList)) {
         if (item.type !== "speech") continue;
-        const inFull = item.lines.map((l) => [l.line.id, l.text ? l.segments.map((s) => s.text).join("") : l.line.text]);
+        const inFull = item.lines.map((l) => [l.line.id, l.text ? l.segments.map(marked).join("") : l.line.text]);
         const tool = TOOLS[random(TOOLS.length)];
         assert.deepEqual(shownLines(render(item, cut, play, tool, "standard", EDITING)), inFull, `${id} ${item.id} with ${tool}`);
         assert.deepEqual(shownLines(render(item, cut, play, "none", "diff")), inFull, `${id} ${item.id} side by side`);
         const left = item.resolved.status === "cut" ? [] : item.lines.filter((l) => l.text).map((l) => [l.line.id, l.segments.filter((s) => s.type !== "cut").map((s) => s.text).join("")]);
         assert.deepEqual(shownLines(render(item, cut, play, "none", "clean")), left, `${id} ${item.id} clean`);
+        if (item.resolved.status === "cut") assert.equal(render(item, cut, play, "none", "clean"), "", `${id} ${item.id}`);
         compared++;
       }
     }

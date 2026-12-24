@@ -133,7 +133,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/ui/useClickOutside.ts` | `useClickOutside(ref, isOpen, onOutside)` — closes menus and boxes on a click elsewhere |
 | `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
-| `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between nav `NavSearchButton` and `ScriptEditor` |
+| `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between the Find button of the bar (`ProjectNav.tsx`) and `ScriptEditor` |
 | `lib/ui/EditNavContext.tsx` | React context for moving between edits: the units the active tool has changed (from `buildEditIndex`), the current position, and `moves` (goes up on each step so the script scrolls). `updateEdits` keeps the user's place when the list changes |
 | `lib/ui/AuditionModeContext.tsx` | Auditions: the `draft` on trial and whether it is `dirty`; `enter`, `open`, `change`, `save`, `choose`, `leave`, and `requestLeave`, which asks first through `leaveQuestion` |
 | `components/CastingManager/AuditionBar.tsx`, `SuggestPanel.tsx` | The option bar shown in Auditions, and the Suggest panel with its preview |

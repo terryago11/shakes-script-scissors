@@ -81,7 +81,7 @@ export default function SpeakerLabel({ item, isReassigned, isClean, nameOf, acto
   }
   if (item.isContinuation && !isClean) {
     return (
-      <span className="text-xs italic text-muted">{names[0].toLowerCase()} cont.</span>
+      <span className="text-xs italic tracking-normal text-muted">{names[0].toLowerCase()} cont.</span>
     );
   }
   return <span className={`${NAME} ${actorColor ? "text-actor" : PLAIN}`} style={actorText(actorColor)}>{names[0]}</span>;

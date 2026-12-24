@@ -131,7 +131,9 @@ test("a direction or a line that is as in the play again is no longer an edit", 
   // What older versions saved when a change was taken back
   assert.deepEqual(edits(makeCut({
     stageDirectionEdits: { in: ["ben", "ann"] }, sdFlagOverrides: { dance: { isSong: false, isDance: true } }, lineSongOverrides: { "song-l1": true, "a-l1": false },
+    speechReassignments: { a: ["ann"] },
   })), []);
+  assert.deepEqual(["ben", "__ALL__"].map((to) => edits(makeCut({ speechReassignments: { a: [to] } }))), [["a"], ["a"]]);
 });
 
 test("a change in the second half of a split speech is listed at that half", () => {

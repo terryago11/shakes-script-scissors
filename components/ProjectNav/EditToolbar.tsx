@@ -102,7 +102,7 @@ export default function EditToolbar() {
           <div className="flex items-center gap-1 shrink-0 ml-2 border-l border-red-600 dark:border-red-800 pl-2">
             {editArrow(-1)}
             <span className="text-xs text-red-100 tabular-nums min-w-[4rem] text-center">
-              {currentIndex !== null && `${currentIndex + 1} / `}{countOf(editCount, "edit")}
+              {currentIndex !== null && `${(currentIndex + 1).toLocaleString()} / `}{countOf(editCount, "edit")}
             </span>
             {editArrow(1)}
           </div>

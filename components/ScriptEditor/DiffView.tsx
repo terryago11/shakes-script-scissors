@@ -27,7 +27,7 @@ interface Props {
   focusedSceneId: string | null;
 }
 
-/** One side of a row: the parts of a unit as one version has them. Without onCut and onRestore, they are read-only. */
+/** One side of a row: the parts of a unit as one version has them, only to read. */
 function Column({ items, cut, castList, charColor }: {
   items: ScriptItem[];
   cut: Cut;

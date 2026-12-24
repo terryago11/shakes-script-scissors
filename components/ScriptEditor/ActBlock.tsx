@@ -34,7 +34,7 @@ interface Props {
   onCutUnit: (unitId: string) => void;
   onRestoreUnits: (unitIds: string[]) => void;
   onRestoreSpeech: (unitId: string) => void;
-  onReassign: (unitId: string, characterIds: string[] | null) => void;
+  onReassign: (unitId: string, characterIds: string[]) => void;
   onSplit: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
   onMerge: (unitId: string) => void;
   onRestoreScene: () => void;
