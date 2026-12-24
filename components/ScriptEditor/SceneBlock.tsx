@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import type { Character, Scene } from "@/types/play";
+import { Fragment, memo, useState } from "react";
+import type { Character, Scene, Speech } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { SceneCounts } from "@/types/cut";
 import type { Insertion } from "@/types/insertion";
@@ -12,7 +12,7 @@ import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useProject } from "@/lib/project/ProjectStore";
 import type { RunningTime } from "@/lib/cuts/StageTimeEngine";
 import { StageTracker } from "@/lib/cuts/onStage";
-import { sceneTop } from "@/lib/cuts/expandUtils";
+import { sceneTop, wholeSpeechId } from "@/lib/cuts/expandUtils";
 import type { CharacterNames } from "@/lib/cuts/directionText";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { involves, type ScriptDirection, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
@@ -41,13 +41,7 @@ interface Props {
   /** Characters with a kept entrance somewhere in the play */
   charsWithEntrance: Set<string>;
   collapsed: boolean;
-  onToggleCollapsed: () => void;
-  onCutUnit: (unitId: string) => void;
-  onRestoreUnits: (unitIds: string[]) => void;
-  onRestoreSpeech: (unitId: string) => void;
-  onReassign: (unitId: string, characterIds: string[]) => void;
-  onSplit: (unitId: string, atLineIndex: number, shownAt?: number) => void;
-  onMerge: (unitId: string) => void;
+  onToggle: (sceneId: string) => void;
   /** Called when "restore all" is used */
   onRestoreScene: () => void;
 }
@@ -72,10 +66,10 @@ function InsertZone({ label, tone, onClick }: { label: string; tone: "green" | "
   );
 }
 
-export default function SceneBlock({
+/** `memo` helps only while every prop stays the same object: pass no function made in place. */
+export default memo(function SceneBlock({
   scene, view, assignments, actors, castList, characterNames, activeCut, sceneCounts, sceneTime, filteredCharacterIds, charsWithEntrance,
-  collapsed, onToggleCollapsed,
-  onCutUnit, onRestoreUnits, onRestoreSpeech, onReassign, onSplit, onMerge, onRestoreScene,
+  collapsed, onToggle, onRestoreScene,
 }: Props) {
   const { characterAliases } = activeCut;
   // Unified insertion modal state: null = closed, create = new insertion, edit = editing existing
@@ -111,9 +105,14 @@ export default function SceneBlock({
   const cutUnitIds = buildEditIndex(view, activeCut, "cut");
   const sceneUnits = view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit]));
 
+  /** The speech as the play has it, for any part of it on screen */
+  const wholeSpeech = (unitId: string) => scene.units.find((u): u is Speech => u.type === "speech" && u.id === wholeSpeechId(unitId))!;
+  const cutUnit = (unitId: string) => projectDispatch({ type: "APPLY_CUTS", sceneUnits, unitIds: [unitId], ops: [] });
+  const restoreUnits = (unitIds: string[]) => projectDispatch({ type: "RESTORE_UNITS", sceneUnits, unitIds });
+
   function handleRestoreAll(e: React.MouseEvent) {
     e.stopPropagation();
-    onRestoreUnits(cutUnitIds);
+    restoreUnits(cutUnitIds);
     onRestoreScene();
   }
 
@@ -169,11 +168,11 @@ export default function SceneBlock({
             sceneUnits,
             charsWithEntrance,
             onStage: onStageAtUnit.get(id)!,
-            onCut: () => onCutUnit(id),
-            onRestore: () => onRestoreSpeech(id),
-            onReassign: (characterIds) => onReassign(id, characterIds),
-            onSplit: (atLineIndex, shownAt) => onSplit(id, atLineIndex, shownAt),
-            onMerge: id.endsWith(":s2") ? () => onMerge(id) : undefined,
+            onCut: () => cutUnit(id),
+            onRestore: () => projectDispatch({ type: "RESTORE_SPEECH", sceneUnits, unitId: id }),
+            onReassign: (characterIds) => projectDispatch({ type: "REASSIGN_SPEECH", sceneUnits, unitId: id, characterIds }),
+            onSplit: (lineIndex, wordOffset) => projectDispatch({ type: "SPLIT_SPEECH", speech: wholeSpeech(id), unitId: id, lineIndex, wordOffset }),
+            onMerge: id.endsWith(":s2") ? () => projectDispatch({ type: "MERGE_SPEECH", speech: wholeSpeech(id), unitId: id }) : undefined,
           }}
         />
       );
@@ -188,7 +187,7 @@ export default function SceneBlock({
           status={status}
           castList={castList}
           characterAliases={characterAliases}
-          onRestore={() => onRestoreUnits([id])}
+          onRestore={() => restoreUnits([id])}
           onRemove={removeInserted}
           onEdit={(sd) => setInsertSDModalState({ mode: "edit", sd })}
         />
@@ -199,9 +198,9 @@ export default function SceneBlock({
         stage={unit}
         status={status}
         cut={activeCut}
-        onCut={() => onCutUnit(id)}
+        onCut={() => cutUnit(id)}
         // A direction inside a cut speech comes back with the speech
-        onRestore={activeCut.cutMap[id] === "cut" ? () => onRestoreUnits([id]) : undefined}
+        onRestore={activeCut.cutMap[id] === "cut" ? () => restoreUnits([id]) : undefined}
         castList={castList}
         onStageAtSd={unit.stageType === "exit" ? onStageAtUnit.get(id) : undefined}
         couldEnter={couldEnterAt.get(id)}
@@ -226,7 +225,7 @@ export default function SceneBlock({
       {/* Header row: collapse button + restore-all + focus */}
       <div className="group flex items-center rounded-lg">
         <button
-          onClick={() => onToggleCollapsed()}
+          onClick={() => onToggle(scene.id)}
           className="flex items-center gap-3 flex-1 text-left px-4 py-3 hover:bg-stone-50 dark:hover:bg-stone-800 rounded-lg"
         >
           <span className="text-xs text-muted">{collapsed ? "▶" : "▼"}</span>
@@ -335,4 +334,4 @@ export default function SceneBlock({
       )}
     </div>
   );
-}
+});

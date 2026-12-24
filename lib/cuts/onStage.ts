@@ -27,7 +27,7 @@ export class StageTracker {
   private readonly lastNamed = new Map<string, number>();
 
   /** "cut" follows the director's edits; "original" follows the uncut text */
-  constructor(scene: ResolvedUnit[], private readonly version: Version = "cut") {
+  constructor(scene: readonly ResolvedUnit[], private readonly version: Version = "cut") {
     this.voices = offStageVoices(scene, version);
     const { assumed, membersOf } = withoutEntrance(scene, version, this.voices);
     this.onStage = new Set(assumed);
@@ -99,7 +99,7 @@ function isSomeOf(id: string): boolean {
  * who still speak or leave before they come on again, also as "Plebeians". When the group leaves ("The Players exit"),
  * somebody stays only if both are true, like the First Player in Hamlet 2.2.
  */
-function whoStays(scene: ResolvedUnit[], version: Version, voices: Set<string>) {
+function whoStays(scene: readonly ResolvedUnit[], version: Version, voices: Set<string>) {
   const named = new Set<string>();
   const namedBefore = new Map<string, Set<string>>();
   for (const resolved of scene) {
@@ -133,7 +133,7 @@ function whoStays(scene: ResolvedUnit[], version: Version, voices: Set<string>) 
 const OFF_STAGE_NOTE = /\b(within|beneath|under the stage|off ?-?stage)\b/i;
 
 /** The speeches heard from off stage. The rest of a divided speech has no note of its own and goes with its start. */
-function offStageVoices(scene: ResolvedUnit[], version: Version): Set<string> {
+function offStageVoices(scene: readonly ResolvedUnit[], version: Version): Set<string> {
   const voices = new Set<string>();
   const divided = new Map<string, string>();
   let lastSpeech = "";
@@ -164,7 +164,7 @@ function offStageVoices(scene: ResolvedUnit[], version: Version): Set<string> {
  * the scene starts. A voice from off stage puts nobody on, and whoever calls out before coming on
  * (Macbeth in 2.2) is off until their entrance.
  */
-function withoutEntrance(scene: ResolvedUnit[], version: Version, voices: Set<string>) {
+function withoutEntrance(scene: readonly ResolvedUnit[], version: Version, voices: Set<string>) {
   const entrances = new Set<string>();
   const assumed = new Set<string>();
   const membersOf = new Map<string, string[]>();

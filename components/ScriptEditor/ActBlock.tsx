@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React from "react";
 import type { Act, Character, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import type { CountPair, LineCounts } from "@/types/cut";
@@ -8,7 +8,6 @@ import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { involves, type ScriptItem } from "@/lib/cuts/scriptView";
 import type { CharacterNames } from "@/lib/cuts/directionText";
 import { useMetric } from "@/lib/ui/MetricContext";
-import { useViewMode } from "@/lib/ui/ViewModeContext";
 import HeadingCount from "./HeadingCount";
 import SceneBlock from "./SceneBlock";
 import PauseIndicator from "./PauseIndicator";
@@ -31,12 +30,6 @@ interface Props {
   focusedSceneId: string | null;
   /** Characters with a kept entrance somewhere in the play */
   charsWithEntrance: Set<string>;
-  onCutUnit: (unitId: string) => void;
-  onRestoreUnits: (unitIds: string[]) => void;
-  onRestoreSpeech: (unitId: string) => void;
-  onReassign: (unitId: string, characterIds: string[]) => void;
-  onSplit: (unitId: string, atLineIndex: number, atWordOffset?: number) => void;
-  onMerge: (unitId: string) => void;
   onRestoreScene: () => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -48,18 +41,7 @@ export default function ActBlock({
   act, scenes, isContinued, views, lineCounts, sceneTimes, filteredCharacterIds, focusedSceneId, activeCut,
   collapsed, onToggleCollapsed, collapsedScenes, onToggleScene, ...sceneProps
 }: Props) {
-  // Increment generation each time act transitions to collapsed → SceneBlocks remount fresh (uncollapsed)
-  const [generation, setGeneration] = useState(0);
-  const prevCollapsedRef = useRef(collapsed);
-  useEffect(() => {
-    if (collapsed && !prevCollapsedRef.current) {
-      setGeneration((g) => g + 1);
-    }
-    prevCollapsedRef.current = collapsed;
-  }, [collapsed]);
   const { metric } = useMetric();
-  const { viewMode } = useViewMode();
-  const isClean = viewMode === "clean";
 
   const isShown = (scene: Scene) => {
     if (focusedSceneId) return scene.id === focusedSceneId;
@@ -102,7 +84,7 @@ export default function ActBlock({
           {displayScenes.map((scene) => {
             const pauseEntry = activeCut.pauses?.[`after:${scene.id}`];
             return (
-              <React.Fragment key={`${scene.id}-${generation}`}>
+              <React.Fragment key={scene.id}>
                 <SceneBlock
                   {...sceneProps}
                   scene={scene}
@@ -112,7 +94,7 @@ export default function ActBlock({
                   sceneCounts={lineCounts.byScene[scene.id]}
                   sceneTime={sceneTimes[scene.id]}
                   collapsed={collapsedScenes.has(scene.id)}
-                  onToggleCollapsed={() => onToggleScene(scene.id)}
+                  onToggle={onToggleScene}
                 />
                 {pauseEntry && (
                   <PauseIndicator name={pauseEntry.name} minutes={pauseEntry.minutes} />

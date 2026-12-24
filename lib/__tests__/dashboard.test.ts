@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
-import { createElement } from "react";
+import { cloneElement, createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import IntegrityChecks from "@/components/Dashboard/IntegrityChecks";
 import RehearsalGroupings from "@/components/Dashboard/RehearsalGroupings";
 import { buildActorSceneMatrix } from "@/components/Dashboard/SceneDashboard";
+import LineCountPanel from "@/components/LineCounts/LineCountPanel";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { charactersToCast } from "@/lib/cuts/CastingUtils";
 import { characterActivity } from "@/lib/cuts/characterActivity";
@@ -17,6 +18,7 @@ import { buildRehearsalBlocks, buildSubScenes, peopleNeeded, type SubScene } fro
 import { addSceneSplit, buildSceneEntries, findUnitAtLine, removeSceneSplit } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { computeOnStageByScene, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
+import { MetricProvider } from "@/lib/ui/MetricContext";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, skipWithoutTexts } from "./helpers";
 
 const settings = { wordsPerMinute: 100 };
@@ -286,4 +288,24 @@ test("a pronoun in a direction is said of a character only where it can be nobod
   assert.deepEqual(said(["They exit.", 1]), ["They"], "a group is one character");
   // Nobody in the cast list, and "his" may be said of Iden: a dash, not Iden's name
   assert.deepEqual(nameReferences("#SERVANTS.IDEN_2H6", null, "Iden's Servants", undefined, [{ ...place, text: "Enter Iden and his men.", named: 2 }]), []);
+});
+
+test("a pause does not hide what was cut in the Time panel", () => {
+  /** `MetricProvider` with Time chosen */
+  function InTime({ children }: { children?: ReactNode }) {
+    const provider = MetricProvider({ children }) as ReactElement<{ value: object }>;
+    return cloneElement(provider, { value: { ...provider.props.value, metric: "time" } });
+  }
+  const total = (cut: Cut) => {
+    const stageTime = computeStageTime(play, cut, settings);
+    const { lineCounts } = computeCuts(play, cut, [], []);
+    const panel = createElement(LineCountPanel, { play, lineCounts, stageTime, settings, actors: [], assignments: [] });
+    const text = renderToStaticMarkup(createElement(InTime, null, panel)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    return text.slice(text.indexOf("Running Time") + 13, text.indexOf("On Stage By")).trim();
+  };
+  // Five speeches of a minute each
+  const pauses = (minutes: number) => ({ pauses: { "after:1.1": { name: "Interval", minutes } } });
+  assert.equal(total(makeCut({ cutMap: { s4: "cut" } })), "4 min / 5 min −20% cut at 100 wpm");
+  assert.equal(total(makeCut({ cutMap: { s4: "cut" }, ...pauses(10) })), "14 min / 5 min −20% cut incl. 10 min pauses at 100 wpm");
+  assert.equal(total(makeCut(pauses(10))), "15 min incl. 10 min pauses at 100 wpm");
 });

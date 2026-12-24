@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, memo, useMemo } from "react";
 import type { Act, Character, Play, Scene } from "@/types/play";
 import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { involves, ORIGINAL_TEXT, pairViews, type ScriptItem } from "@/lib/cuts/scriptView";
@@ -74,7 +74,8 @@ function isCut(item: ScriptItem): boolean {
   return item.type !== "divider" && item.resolved.status === "cut";
 }
 
-export default function DiffView({
+/** `memo` helps only while every prop stays the same object: pass no function made in place. */
+export default memo(function DiffView({
   play, orderedGroups, leftCut, rightCut, leftViews, rightViews, assignments, actors, filteredCharacterIds, focusedSceneId,
 }: Props) {
   const right = rightCut ?? ORIGINAL_TEXT;
@@ -165,4 +166,4 @@ export default function DiffView({
       })}
     </div>
   );
-}
+});

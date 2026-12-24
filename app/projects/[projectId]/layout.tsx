@@ -9,7 +9,6 @@ import { AuditionModeProvider } from "@/lib/ui/AuditionModeContext";
 import { EditModeProvider } from "@/lib/ui/EditModeContext";
 import { EditNavProvider } from "@/lib/ui/EditNavContext";
 import { MetricProvider } from "@/lib/ui/MetricContext";
-import { SceneJumpProvider } from "@/lib/ui/SceneJumpContext";
 import { SearchProvider } from "@/lib/ui/SearchContext";
 import { ViewModeProvider } from "@/lib/ui/ViewModeContext";
 
@@ -65,9 +64,8 @@ export default function ProjectLayout({
   }
 
   return (
-    <SceneJumpProvider>
-      <EditModeProvider>
-        <EditNavProvider>
+    <EditModeProvider>
+      <EditNavProvider>
         <MetricProvider>
           <ViewModeProvider>
             <SearchProvider>
@@ -78,8 +76,7 @@ export default function ProjectLayout({
             </SearchProvider>
           </ViewModeProvider>
         </MetricProvider>
-        </EditNavProvider>
-      </EditModeProvider>
-    </SceneJumpProvider>
+      </EditNavProvider>
+    </EditModeProvider>
   );
 }

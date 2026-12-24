@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Play, Act, Scene } from "@/types/play";
 import type { Project, Cut, Actor, ActorAssignment } from "@/types/project";
@@ -173,17 +173,14 @@ export function findSongsAndDances(scene: Scene, cut: Cut, play: Play): SongDanc
 
 export default function SceneDashboard({ play, project, activeCut }: Props) {
   const { dispatch } = useProject();
-  const { metric, setMetric, wpm, setWpm } = useMetric();
+  const { metric, setMetric } = useMetric();
+  const wpm = project.settings?.wordsPerMinute ?? DEFAULT_WPM;
   const searchParams = useSearchParams();
   const initialTab = (searchParams.get("tab") as Tab | null) ?? "scenes";
   const [tab, setTab] = useState<Tab>(initialTab);
   // The character whose card on the Casting page brought people here, until they look at another tab
   const [openCharacter, setOpenCharacter] = useState(searchParams.get("character") ?? undefined);
   const [chartMode, setChartMode] = useState<"bar" | "presence">("bar");
-
-  useEffect(() => {
-    setWpm(project.settings?.wordsPerMinute ?? DEFAULT_WPM);
-  }, [project.settings?.wordsPerMinute, setWpm]);
 
   const effectiveSceneOrder = getEffectiveSceneOrder(play, activeCut);
 
@@ -223,7 +220,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
   const cellMatrix = buildCharSceneMatrix(lineCounts.byUnit, columnEntries);
   const missingDirections = findMissingDirections(play, activeCut);
   const needed = new Map([...sceneById].map(([sceneId, scene]) => (
-    [sceneId, buildSubScenes(scene, activeCut, project.settings?.wordsPerMinute ?? DEFAULT_WPM, play.castList, "none")[0]?.charSet ?? new Set<string>()]
+    [sceneId, buildSubScenes(scene, activeCut, wpm, play.castList, "none")[0]?.charSet ?? new Set<string>()]
   )));
   const actorSceneMatrix = buildActorSceneMatrix(
     lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments, needed
@@ -362,7 +359,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
             </div>
           )}
           <div className="text-xs text-muted mt-0.5">
-            @ {project.settings?.wordsPerMinute ?? DEFAULT_WPM} wpm
+            @ {wpm} wpm
           </div>
         </div>
       </div>

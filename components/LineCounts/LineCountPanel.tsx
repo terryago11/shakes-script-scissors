@@ -3,6 +3,7 @@
 import type { Play } from "@/types/play";
 import type { Actor, ActorAssignment, ProjectSettings } from "@/types/project";
 import type { LineCounts } from "@/types/cut";
+import { DEFAULT_WPM } from "@/lib/cuts/onStage";
 import { computeActorTime, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
 import { useMetric } from "@/lib/ui/MetricContext";
@@ -110,8 +111,10 @@ export default function LineCountPanel({
       byCharList[0]?.originalMinutes ?? 0,
       1
     );
-    const hasCuts = stageTime.totalMinutes < stageTime.originalTotalMinutes - 0.01;
-    const cutPercent = Math.round((1 - stageTime.totalMinutes / stageTime.originalTotalMinutes) * 100);
+    // The play has no pauses, so they are no part of what was cut
+    const playingMinutes = stageTime.totalMinutes - stageTime.pauseMinutes;
+    const hasCuts = playingMinutes < stageTime.originalTotalMinutes - 0.01;
+    const cutPercent = Math.round((1 - playingMinutes / stageTime.originalTotalMinutes) * 100);
 
     const actorTime = computeActorTime(stageTime, assignments);
     const byActorTimeList = actors
@@ -152,11 +155,14 @@ export default function LineCountPanel({
               −{cutPercent}% cut
             </div>
           )}
-          {settings?.wordsPerMinute && (
-            <div className="text-xs text-muted mt-1">
-              at {settings.wordsPerMinute} wpm
+          {stageTime.pauseMinutes > 0 && (
+            <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+              incl. {formatMinutes(stageTime.pauseMinutes)} pauses
             </div>
           )}
+          <div className="text-xs text-muted mt-1">
+            at {settings?.wordsPerMinute ?? DEFAULT_WPM} wpm
+          </div>
         </div>
 
         {/* By Actor */}

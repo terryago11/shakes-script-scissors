@@ -10,7 +10,14 @@ const ViewModeContext = createContext<{
   setViewMode: (mode: ViewMode) => void;
   showLineNumbers: boolean;
   setShowLineNumbers: (v: boolean) => void;
-}>({ viewMode: "standard", setViewMode: () => {}, showLineNumbers: true, setShowLineNumbers: () => {} });
+  /** The only scene shown, or null for all of them. It stays while people look at another page. */
+  focusedSceneId: string | null;
+  setFocusedSceneId: (id: string | null) => void;
+}>({
+  viewMode: "standard", setViewMode: () => {},
+  showLineNumbers: true, setShowLineNumbers: () => {},
+  focusedSceneId: null, setFocusedSceneId: () => {},
+});
 
 export function ViewModeProvider({
   children,
@@ -22,6 +29,7 @@ export function ViewModeProvider({
 }) {
   const outer = useContext(ViewModeContext);
   const [viewMode, setViewMode] = useState<ViewMode>("standard");
+  const [focusedSceneId, setFocusedSceneId] = useState<string | null>(null);
   const [showLineNumbers, setShowLineNumbersState] = useState(() => {
     if (typeof window === "undefined") return true;
     return readSetting("showLineNumbers") !== "false";
@@ -33,8 +41,10 @@ export function ViewModeProvider({
   }, []);
 
   const value = useMemo(
-    () => (forceValue ? { ...outer, viewMode: forceValue } : { viewMode, setViewMode, showLineNumbers, setShowLineNumbers }),
-    [outer, forceValue, viewMode, showLineNumbers, setViewMode, setShowLineNumbers]
+    () => (forceValue
+      ? { ...outer, viewMode: forceValue }
+      : { viewMode, setViewMode, showLineNumbers, setShowLineNumbers, focusedSceneId, setFocusedSceneId }),
+    [outer, forceValue, viewMode, showLineNumbers, setShowLineNumbers, focusedSceneId]
   );
 
   return (

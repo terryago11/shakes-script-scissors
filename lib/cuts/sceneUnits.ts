@@ -195,6 +195,15 @@ function baseSpeechId(unitId: string): string {
   return id;
 }
 
-export function resolveScene(scene: Scene, cut: Cut, castList: Character[]): ResolvedUnit[] {
-  return resolveUnits(expandScene(scene.units, cut, castList), cut);
+let latest: { cut: Cut; castList: Character[]; scenes: Map<Scene, readonly ResolvedUnit[]> } | null = null;
+
+/**
+ * The scene as the cut leaves it. It remembers the scenes of the last cut, because one page asks for each
+ * of them several times. So never change a cut in place, nor what this gives: every edit makes a new cut.
+ */
+export function resolveScene(scene: Scene, cut: Cut, castList: Character[]): readonly ResolvedUnit[] {
+  if (latest?.cut !== cut || latest.castList !== castList) latest = { cut, castList, scenes: new Map() };
+  const units = latest.scenes.get(scene) ?? resolveUnits(expandScene(scene.units, cut, castList), cut);
+  latest.scenes.set(scene, units);
+  return units;
 }
