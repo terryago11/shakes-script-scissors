@@ -58,9 +58,9 @@ type Tab = "scenes" | "matrix" | "chart" | "rehearsal" | "props" | "integrity";
  * out groups that only directions name, such as "Attendants". They count when they were given a speech.
  */
 function activeCharacters(
-  columnEntries: EffectiveSceneEntry[], lineCounts: LineCounts, stageTime: StageTimeResult, castList: Character[],
+  sceneEntries: EffectiveSceneEntry[], lineCounts: LineCounts, stageTime: StageTimeResult, castList: Character[],
 ): Set<string> {
-  const speeches = columnEntries.flatMap((entry) => entry.units).flatMap((unit) => lineCounts.byUnit[unit.id] ?? []);
+  const speeches = sceneEntries.flatMap((entry) => entry.units).flatMap((unit) => lineCounts.byUnit[unit.id] ?? []);
   const speakers = speeches.flatMap((s) => [...s.originalSpeakers, ...s.effectiveSpeakers]).filter((charId) => {
     const { original, afterCut } = lineCounts.byCharacter[charId];
     return original > 0 || afterCut > 0;
@@ -78,7 +78,7 @@ function activeCharacters(
  */
 export function buildActorSceneMatrix(
   byUnit: LineCounts["byUnit"],
-  columnEntries: EffectiveSceneEntry[],
+  sceneEntries: EffectiveSceneEntry[],
   stageTime: StageTimeResult,
   missingDirections: Map<string, Missing>,
   actors: Actor[],
@@ -98,7 +98,7 @@ export function buildActorSceneMatrix(
     [...new Set([...charIds].map((id) => charToActor.get(id) ?? ""))].filter((actorId) => matrix.has(actorId));
 
   for (const [sceneId, charIds] of needed) actorsOf(charIds).forEach((actorId) => ensureCell(actorId, sceneId));
-  for (const entry of columnEntries) {
+  for (const entry of sceneEntries) {
     for (const { id } of entry.units) {
       if (!byUnit[id]?.lines.afterCut) continue;
       for (const actorId of actorsOf(byUnit[id].effectiveSpeakers)) {
@@ -173,8 +173,8 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     }
   }
 
-  // Build column entries — expand subdivided scenes into virtual A/B/C sub-columns
-  const columnEntries: EffectiveSceneEntry[] = effectiveSceneOrder.flatMap((sceneId) => {
+  // The scenes in the order of this draft, each part of a divided one by itself
+  const sceneEntries: EffectiveSceneEntry[] = effectiveSceneOrder.flatMap((sceneId) => {
     const scene = sceneById.get(sceneId);
     if (!scene) return [];
     return buildSceneEntries(scene, activeCut, play);
@@ -197,11 +197,11 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
     [sceneId, buildSubScenes(scene, activeCut, wpm, play.castList, "none")[0]?.charSet ?? new Set<string>()]
   )));
   const actorSceneMatrix = buildActorSceneMatrix(
-    lineCounts.byUnit, columnEntries, stageTime, missingDirections, project.actors, project.assignments, needed
+    lineCounts.byUnit, sceneEntries, stageTime, missingDirections, project.actors, project.assignments, needed
   );
 
   const actorGroups = groupByActor(
-    activeCharacters(columnEntries, lineCounts, stageTime, play.castList), play.castList, project.actors, project.assignments
+    activeCharacters(sceneEntries, lineCounts, stageTime, play.castList), play.castList, project.actors, project.assignments
   );
   // Some speeches in the source name no speaker
   const nameOf = (charId: string) =>
@@ -324,7 +324,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
             effectiveSceneOrder={effectiveSceneOrder}
             sceneById={sceneById}
             sceneActMap={sceneActMap}
-            columnEntries={columnEntries}
+            sceneEntries={sceneEntries}
             actorSceneMatrix={actorSceneMatrix}
             lineCounts={lineCounts}
             stageTime={stageTime}
@@ -342,7 +342,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
           activeCut={activeCut}
           actorGroups={actorGroups}
           nameOf={nameOf}
-          columnEntries={columnEntries}
+          sceneEntries={sceneEntries}
           sceneById={sceneById}
           sceneActMap={sceneActMap}
           lineCounts={lineCounts}
@@ -386,7 +386,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
             <PresenceChart
               play={play}
               byUnit={lineCounts.byUnit}
-              columnEntries={columnEntries}
+              sceneEntries={sceneEntries}
               actors={project.actors}
               assignments={project.assignments}
               nameOf={nameOf}
@@ -400,7 +400,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
         <RehearsalGroupings
           play={play}
           effectiveSceneOrder={effectiveSceneOrder}
-          columnEntries={columnEntries}
+          sceneEntries={sceneEntries}
           sceneById={sceneById}
           sceneActMap={sceneActMap}
           actors={project.actors}

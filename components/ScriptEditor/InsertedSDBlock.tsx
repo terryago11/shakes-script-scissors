@@ -5,7 +5,7 @@ import type { ScriptDirection } from "@/lib/cuts/scriptView";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
-import { CharacterChips, DirectionText } from "./StageDirectionBlock";
+import { CharacterChips, DirectionText, RESTORE_BUTTON } from "./StageDirectionBlock";
 
 interface Props {
   /** The direction as this cut has it */
@@ -72,7 +72,7 @@ export default function InsertedSDBlock({ item, castList, characterAliases, onRe
       {onRestore && isCut && activeTool === "restore" && (
         <button
           onClick={onRestore}
-          className="self-center text-xs px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all shrink-0"
+          className={`self-center shrink-0 ${RESTORE_BUTTON}`}
           title="Restore stage direction"
         >
           ↩ restore

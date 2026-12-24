@@ -142,7 +142,7 @@ CutEngine is the single source of truth for every line/word count exposed to UI.
 
 1. **Runtime check** — `lib/cuts/countIntegrityCheck.ts` runs on every dashboard render. It cross-checks the counts of characters by unit and by scene, of actors by unit, of the whole play by unit, act and scene, and of the parts of scenes against the totals. On failure it logs `[CountIntegrity]` to the console with the discrepancy list — it does **not** throw, so a regression surfaces in dev/QA without crashing user dashboards.
 
-2. **Unit tests** — with everyone cast, they run `computeCuts` and `runCountIntegrityCheck` and compare the lines and words with what `buildSceneView` shows. `randomEdits.test.ts` does so after random edits of every kind, and checks that the full text keeps its length. `sceneUnits.test.ts` does so for *Hamlet* with cuts and other speakers in every scene, because some faults show only after the first act, and counts the printed lines of all plays.
+2. **Unit tests** — with everyone cast, they run `computeCuts` and `runCountIntegrityCheck` and compare the lines and words with what `buildSceneView` shows. `randomEdits.test.ts` does so after random cuts, added words, splits, insertions, new speakers, pauses and songs, and checks that the full text keeps its length. `sceneUnits.test.ts` does so for *Hamlet* with cuts and other speakers in every scene, because some faults show only after the first act, and counts the printed lines of all plays.
 
 A printed line is one line. `ResolvedSpeech.lineCounts` holds the lines of a unit. Never use `lines.length` or `lineCount` of a part: the halves of a divided line would count twice.
 
@@ -196,7 +196,7 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 **Tab 1 — Scenes & Pauses** (`SceneList.tsx`): drag-reorder via grab handle, dispatches `SET_SCENE_ORDER`; **+ Add pause** inserts named intermissions with durations. A scene can be divided into parts: `ADD_SCENE_SPLIT` and `REMOVE_SCENE_SPLIT` carry the expanded units of the scene (`sceneUnits`), and pauses at divisions get new keys when the divisions change.
 
-**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in the same file re-buckets `lineCounts.byUnit` onto column entry IDs (subdivision-aware) — it does **not** re-interpret cuts/edits. `resolveScene` is the only place that reads `cutMap` / `lineCutMap` / `speechEdits` / `speechReassignments`.
+**Tab 2 — Matrix** (`DashboardMatrix.tsx`): character × scene grid, cut-only values. Actor-grouped column headers. Column click filters rows. `buildCharSceneMatrix` in the same file re-buckets `lineCounts.byUnit` onto the rows (`sceneEntries`: scenes, and parts of divided ones) — it does **not** re-interpret cuts/edits. `resolveScene` is the only place that decides what is cut, what words are left and who speaks.
 
 **Tab 3 — Charts** (`BarChart.tsx` and `PresenceChart.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
 
@@ -208,7 +208,7 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 ## Speech Reassignment
 
-`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. `buildCharSceneMatrix`: original counts on `unit.characterId`, afterCut on reassigned ID.
+`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. In `LineCounts`, the original counts stay with the printed speakers, and what is left goes to the new ones.
 
 ## Running Line Counter
 

@@ -12,7 +12,7 @@ import { resolveCharacterName } from "@/lib/project/projectUtils";
 
 const SONG = "text-violet-600 dark:text-violet-400";
 const DANCE = "text-cyan-700 dark:text-cyan-400";
-const RESTORE_BUTTON = "text-xs px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all";
+export const RESTORE_BUTTON = "text-xs px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:border-green-300 dark:border-green-800 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50 dark:hover:border-green-700 transition-all";
 
 /** The words of a direction: violet after ♪ for a song, cyan after ⊛ for a dance, and struck through when it is cut */
 export function DirectionText({ item, children }: { item: ScriptDirection; children: ReactNode }) {

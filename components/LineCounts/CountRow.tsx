@@ -10,7 +10,7 @@ export interface CountRowData {
   counts: CountPair;
   /** Only for an actor: their colour, and the names of the characters they play */
   actor?: { color: string; characters: string };
-  /** Says nothing in the script, so filtering it by them would leave it empty */
+  /** Has no speech in this draft, so filtering the script by them would leave it empty */
   isSilent: boolean;
 }
 

@@ -13,7 +13,7 @@ import { groupByActor, toggled, UNCAST_COLOR } from "./dashboardUtils";
 interface Props {
   play: Play;
   byUnit: LineCounts["byUnit"];
-  columnEntries: EffectiveSceneEntry[];
+  sceneEntries: EffectiveSceneEntry[];
   actors: Actor[];
   assignments: ActorAssignment[];
   nameOf: (charId: string) => string;
@@ -22,7 +22,7 @@ interface Props {
 export default function PresenceChart({
   play,
   byUnit,
-  columnEntries,
+  sceneEntries,
   actors,
   assignments,
   nameOf,
@@ -45,7 +45,7 @@ export default function PresenceChart({
 
   const actorOf = new Map(assignments.map((a) => [a.characterId, actors.find((actor) => actor.id === a.actorId)]));
 
-  const { scenes, acts, totalLines } = buildPresence(play, columnEntries, byUnit);
+  const { scenes, acts, totalLines } = buildPresence(play, sceneEntries, byUnit);
 
   const charSpeeches = new Map<string, SpeechBar[]>();
   for (const bar of scenes.flatMap((scene) => scene.bars)) {

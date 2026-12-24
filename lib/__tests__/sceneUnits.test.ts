@@ -5,10 +5,10 @@ import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
 import { expandScene } from "@/lib/cuts/expandUtils";
-import { countWords, resolveScene, resolveUnits } from "@/lib/cuts/sceneUnits";
+import { resolveScene, resolveUnits } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
 import type { Cut } from "@/types/project";
-import { allSpeeches, castOfThree, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
+import { allSpeeches, castOfThree, countOnPage, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
 
 test("a scene is worked out once for each cut, and never shown as another cut has it", () => {
   const play = makePlay([[[makeSpeech("s1", "A", 5), makeSpeech("s2", "B", 5)], [makeSpeech("s3", "A", 5)]]]);
@@ -70,24 +70,21 @@ test("the counts add up, and are those of the page, with cuts and other speakers
   const play = await loadPlay("Ham");
   const cut = { ...makeCut(), lineCutMap: {} as Cut["cutMap"], speechReassignments: {} as Record<string, string[]> };
   allSpeeches(play).forEach(({ id, lines }, i) => {
+    const others = [i, i + 1].map((n) => play.castList[n % play.castList.length].id);
     if (i % 3 === 0) cut.cutMap[id] = "cut";
     if (i % 4 === 0) cut.lineCutMap[lines[0].id] = "cut";
-    if (i % 5 === 0) cut.speechReassignments[id] = [i, i + 1].map((n) => play.castList[n % play.castList.length].id);
+    if (i % 5 === 0) cut.speechReassignments[id] = others;
+    // What follows a direction inside a line can have other speakers than what comes before it
+    const divided = lines.findIndex((line) => line.stageNotePre && line.text);
+    if (divided >= 0 && i % 2 === 0) cut.speechReassignments[`${id}:sn${divided}`] = others;
   });
   const { lineCounts } = computeCuts(play, cut, ...castOfThree(play));
+  const { byScene: uncut } = computeCuts(play, makeCut(), [], []).lineCounts;
   assert.deepEqual(runCountIntegrityCheck(lineCounts).discrepancies, []);
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
-    let wordsLeft = 0;
-    const linesLeft = new Set<string>(); // the halves of a line around a direction are one, unless their speakers differ
-    for (const item of buildSceneView(scene, cut, play.castList)) {
-      if (item.type !== "speech") continue;
-      for (const { line, text } of item.lines.filter((l) => l.text)) {
-        linesLeft.add(`${line.id.split(":")[0]} ${item.resolved.speakers}`);
-        wordsLeft += countWords(text);
-      }
-    }
-    const { lines, words } = lineCounts.byScene[scene.id];
-    assert.deepEqual([lines.afterCut, words.afterCut], [linesLeft.size, wordsLeft], scene.id);
+    const { lines, wordsLeft } = countOnPage(buildSceneView(scene, cut, play.castList));
+    const words = { original: uncut[scene.id].words.original, afterCut: wordsLeft };
+    assert.deepEqual(lineCounts.byScene[scene.id], { lines, words }, scene.id);
   }
 });
 

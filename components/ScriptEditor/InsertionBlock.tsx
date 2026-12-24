@@ -16,10 +16,9 @@ interface Props {
   characterAliases?: Record<string, string>;
   /** When true, this insertion continues from the same character as the preceding speech */
   isContinuation?: boolean;
-  /** Called when the user clicks the ✕ Remove button. Leave out to make the block read-only. */
-  onRemove?: (insertionId: string) => void;
-  /** Called when the user clicks the ✎ Edit button */
-  onEdit?: (insertion: Insertion) => void;
+  /** Leave both out to make the block read-only */
+  onRemove?: () => void;
+  onEdit?: () => void;
 }
 
 export default function InsertionBlock({
@@ -87,7 +86,7 @@ export default function InsertionBlock({
             <div className="ml-auto flex items-center gap-1 shrink-0">
               {onEdit && (
                 <button
-                  onClick={(e) => { e.stopPropagation(); onEdit(insertion); }}
+                  onClick={onEdit}
                   className="text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-muted hover:bg-stone-100 hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900/50 dark:hover:bg-stone-800 transition-all"
                   title="Edit this insertion"
                 >
@@ -95,7 +94,7 @@ export default function InsertionBlock({
                 </button>
               )}
               <button
-                onClick={(e) => { e.stopPropagation(); onRemove(insertion.id); }}
+                onClick={onRemove}
                 className="text-xs px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:border-red-300 dark:border-red-800 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/50 transition-all"
                 title="Remove this insertion"
               >

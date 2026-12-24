@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StageDirection } from "@/types/play";
+import type { Play, StageDirection } from "@/types/play";
 import type { Cut } from "@/types/project";
-import { cloneElement, createElement, type ReactElement, type ReactNode } from "react";
+import { cloneElement, createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import IntegrityChecks from "@/components/Dashboard/IntegrityChecks";
 import RehearsalGroupings from "@/components/Dashboard/RehearsalGroupings";
@@ -216,8 +216,9 @@ test("a rehearsal block shows whose part is not cast, and is not the full compan
     [[makeDirection("in2", "entrance", ["A"]), makeSpeech("s3", "A", 100)]]]);
   const scenes = small.acts.flatMap((act) => act.scenes);
   const blocksWith = (cast: Record<string, string>, cut = makeCut()) => renderToStaticMarkup(createElement(RehearsalGroupings, {
-    play: small, activeCut: cut, wpm: 100, metric: "lines", minBlockMinutes: 1,
+    play: small, activeCut: cut, wpm: 100, metric: "lines", minBlockMinutes: 1, maxBlockMinutes: 60,
     effectiveSceneOrder: scenes.map((s) => s.id),
+    sceneEntries: scenes.flatMap((s) => buildSceneEntries(s, cut, small)),
     sceneById: new Map(scenes.map((s) => [s.id, s])),
     sceneActMap: new Map(small.acts.flatMap((act) => act.scenes.map((s) => [s.id, act]))),
     actors: [...new Set(Object.values(cast))].map((id) => ({ id, name: `Actor ${id}`, color: "#3b82f6" })),
@@ -290,20 +291,35 @@ test("a pronoun in a direction is said of a character only where it can be nobod
   assert.deepEqual(nameReferences("#SERVANTS.IDEN_2H6", null, "Iden's Servants", undefined, [{ ...place, text: "Enter Iden and his men.", named: 2 }]), []);
 });
 
-test("a pause does not hide what was cut in the Time panel", () => {
-  /** `MetricProvider` with Time chosen */
+/** The counts panel with Time chosen */
+function timePanel(play: Play, cut: Cut, props: Partial<ComponentProps<typeof LineCountPanel>> = {}): string {
   function InTime({ children }: { children?: ReactNode }) {
     const provider = MetricProvider({ children }) as ReactElement<{ value: object }>;
     return cloneElement(provider, { value: { ...provider.props.value, metric: "time" } });
   }
+  const { actors = [], assignments = [] } = props;
+  const panel = createElement(LineCountPanel, {
+    play, lineCounts: computeCuts(play, cut, assignments, actors).lineCounts, stageTime: computeStageTime(play, cut, settings), settings,
+    actors, assignments, speakers: new Set<string>(), filter: null, onFilterCharacter: () => {}, onFilterActor: () => {}, isFocused: false, ...props,
+  });
+  return renderToStaticMarkup(createElement(InTime, null, panel));
+}
+
+test("in the counts panel, people without a speech cannot be clicked, unless the script is filtered by them", () => {
+  const play = makePlay([[[makeDirection("in", "entrance", ["A", "B"]), makeSpeech("s1", "A", 100)]]]);
+  const actors = [{ id: "a", name: "Ann", color: "" }, { id: "b", name: "Bo", color: "" }];
+  const assignments = [{ characterId: "A", actorId: "a" }, { characterId: "B", actorId: "b" }];
+  const clickable = (filter: ComponentProps<typeof LineCountPanel>["filter"]) =>
+    timePanel(play, makeCut(), { actors, assignments, speakers: new Set(["A"]), filter })
+      .split("-mx-1 ").slice(1).filter((row) => /^[^"]*cursor-pointer/.test(row)).map((row) => />([^<>]+)</.exec(row)![1]);
+  assert.deepEqual(clickable(null), ["Ann", "A"]);
+  assert.deepEqual(clickable({ type: "actor", id: "b" }), ["Ann", "Bo", "A"]);
+  assert.deepEqual(clickable({ type: "character", id: "B" }), ["Ann", "A", "B"]);
+});
+
+test("a pause does not hide what was cut in the Time panel", () => {
   const total = (cut: Cut) => {
-    const stageTime = computeStageTime(play, cut, settings);
-    const { lineCounts } = computeCuts(play, cut, [], []);
-    const panel = createElement(LineCountPanel, {
-      play, lineCounts, stageTime, settings, actors: [], assignments: [],
-      filter: null, onFilterCharacter: () => {}, onFilterActor: () => {}, isFocused: false,
-    });
-    const text = renderToStaticMarkup(createElement(InTime, null, panel)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    const text = timePanel(play, cut).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
     return text.slice(text.indexOf("Running Time") + 13, text.indexOf("Click an actor")).trim();
   };
   // Five speeches of a minute each

@@ -29,7 +29,7 @@ interface Props {
   sceneById: Map<string, Scene>;
   sceneActMap: Map<string, Act>;
   /** The scenes in the order of this draft, each part of a divided one by itself */
-  columnEntries: EffectiveSceneEntry[];
+  sceneEntries: EffectiveSceneEntry[];
   /** Actor ID → real scene ID → lines, words and stage time */
   actorSceneMatrix: Map<string, Map<string, ActorSceneTotals>>;
   lineCounts: LineCounts;
@@ -66,7 +66,7 @@ export default function SceneList({
   effectiveSceneOrder,
   sceneById,
   sceneActMap,
-  columnEntries,
+  sceneEntries,
   actorSceneMatrix,
   lineCounts,
   stageTime,
@@ -131,7 +131,7 @@ export default function SceneList({
         const act = sceneActMap.get(scene.id)!;
         // A moved scene can give an act two headings
         const needsActHeading = i === 0 || act !== sceneActMap.get(scenes[i - 1].id);
-        const parts = columnEntries.filter((entry) => entry.realSceneId === scene.id);
+        const parts = sceneEntries.filter((entry) => entry.realSceneId === scene.id);
         const isDivided = parts.length > 1;
         const size = sizeOf(scene.id);
         const percentLeft = size.original > 0 ? Math.min(100, (size.afterCut / size.original) * 100) : 100;

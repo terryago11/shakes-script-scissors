@@ -18,7 +18,7 @@ interface Props {
   actorGroups: ActorGroup[];
   nameOf: (charId: string) => string;
   /** The rows: scenes in the order of this draft, each part of a divided one by itself */
-  columnEntries: EffectiveSceneEntry[];
+  sceneEntries: EffectiveSceneEntry[];
   sceneById: Map<string, Scene>;
   sceneActMap: Map<string, Act>;
   lineCounts: LineCounts;
@@ -30,16 +30,16 @@ interface Props {
 
 /** Scene ID → character ID → the lines, words or minutes that the cuts leave. A part of a scene has a row of its own. */
 function buildCharSceneMatrix(
-  columnEntries: EffectiveSceneEntry[], metric: Metric, lineCounts: LineCounts, stageTime: StageTimeResult,
+  sceneEntries: EffectiveSceneEntry[], metric: Metric, lineCounts: LineCounts, stageTime: StageTimeResult,
 ): Map<string, Map<string, number>> {
-  const matrix = new Map(columnEntries.map((entry) => [entry.id, new Map<string, number>()]));
+  const matrix = new Map(sceneEntries.map((entry) => [entry.id, new Map<string, number>()]));
   if (metric === "time") {
     for (const { characterId, scenes } of Object.values(stageTime.byCharacter)) {
       for (const { sceneId, minutes } of scenes) matrix.get(sceneId)!.set(characterId, minutes);
     }
     return matrix;
   }
-  for (const { id: sceneId, units } of columnEntries) {
+  for (const { id: sceneId, units } of sceneEntries) {
     const row = matrix.get(sceneId)!;
     for (const speech of units.flatMap((unit) => lineCounts.byUnit[unit.id] ?? [])) {
       for (const charId of speech.effectiveSpeakers) {
@@ -59,7 +59,7 @@ export default function DashboardMatrix({
   activeCut,
   actorGroups,
   nameOf,
-  columnEntries,
+  sceneEntries,
   sceneById,
   sceneActMap,
   lineCounts,
@@ -73,7 +73,7 @@ export default function DashboardMatrix({
   const [filterSceneIds, setFilterSceneIds] = useState(new Set<string>());
   const [showHelp, setShowHelp] = useState(false);
 
-  const matrix = buildCharSceneMatrix(columnEntries, metric, lineCounts, stageTime);
+  const matrix = buildCharSceneMatrix(sceneEntries, metric, lineCounts, stageTime);
 
   function valueOf(charId: string, sceneId: string): number {
     return matrix.get(sceneId)?.get(charId) ?? 0;
@@ -91,7 +91,7 @@ export default function DashboardMatrix({
   const columns = shownGroups.flatMap(({ actor, shownIds }) =>
     shownIds.map((charId, i) => ({ charId, actor, isGroupStart: i === 0 })));
 
-  const rows = columnEntries.filter((entry) =>
+  const rows = sceneEntries.filter((entry) =>
     filterCharIds.size === 0 || [...filterCharIds].some((charId) => valueOf(charId, entry.id) > 0));
   const totalOfScene = (entry: EffectiveSceneEntry) => measureScene(entry.id, metric, lineCounts, stageTime).afterCut;
   const grandTotal = rows.reduce((sum, entry) => sum + totalOfScene(entry), 0);
@@ -109,7 +109,7 @@ export default function DashboardMatrix({
 
   /** The filter stays when another draft is chosen, which may divide its scenes differently */
   function titleOf(sceneId: string): string {
-    return columnEntries.find((entry) => entry.id === sceneId)?.title ?? sceneById.get(sceneId)?.title ?? sceneId;
+    return sceneEntries.find((entry) => entry.id === sceneId)?.title ?? sceneById.get(sceneId)?.title ?? sceneId;
   }
 
   function clearFilters() {

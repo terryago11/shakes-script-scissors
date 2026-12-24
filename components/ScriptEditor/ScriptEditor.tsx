@@ -20,6 +20,7 @@ import DraftPickers from "./DraftPickers";
 import { useCutSelection } from "./useCutSelection";
 import FindBar, { useFindKeys } from "@/components/FindBar";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
+import type { ScriptFilter } from "@/components/LineCounts/CountList";
 import LineCountPanel from "@/components/LineCounts/LineCountPanel";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useEditNav } from "@/lib/ui/EditNavContext";
@@ -75,8 +76,7 @@ export default function ScriptEditor({ playId }: Props) {
 
 function LoadedEditor({ play, project, activeCut }: { play: Play; project: Project; activeCut: Cut }) {
   const { dispatch } = useProject();
-  type FilterState = { type: "character"; id: string } | { type: "actor"; id: string } | null;
-  const [filter, setFilter] = useState<FilterState>(null);
+  const [filter, setFilter] = useState<ScriptFilter>(null);
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<"info" | "onstage">("info");
@@ -113,6 +113,10 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const [activeSceneId, setActiveSceneId] = useState(sceneOrder[0]);
   const sceneOfUnit = useMemo(
     () => new Map([...views].flatMap(([sceneId, items]) => items.map((item) => [item.id, sceneId] as const))),
+    [views]
+  );
+  const speakers = useMemo(
+    () => new Set([...views.values()].flat().flatMap((item) => (item.type === "speech" ? item.resolved.speakers : []))),
     [views]
   );
   const { sceneById, actOfScene } = useMemo(() => {
@@ -456,6 +460,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           settings={settings}
           isFocused={!!focusedSceneId}
           characterAliases={activeCut.characterAliases}
+          speakers={speakers}
         />
       ) : (
         <OnStageSidebar

@@ -34,9 +34,6 @@ function timeCounts(stageTime: StageTimeResult, assignments: ActorAssignment[]):
   };
 }
 
-/** In the play, or because they were given something to say */
-const saysSomething = (counts: CountPair | undefined) => counts !== undefined && (counts.original > 0 || counts.afterCut > 0);
-
 function MetricTabs({ isFocused }: { isFocused: boolean }) {
   const { metric, setMetric } = useMetric();
   return (
@@ -75,6 +72,8 @@ interface Props {
   settings?: ProjectSettings;
   /** Cut-level character display-name aliases */
   characterAliases?: Record<string, string>;
+  /** Everyone who has a speech in this draft, also outside the scene in focus */
+  speakers: Set<string>;
   filter: ScriptFilter;
   onFilterCharacter: (characterId: string | null) => void;
   onFilterActor: (actorId: string | null) => void;
@@ -83,7 +82,7 @@ interface Props {
 }
 
 export default function LineCountPanel({
-  play, lineCounts, stageTime, actors, assignments, settings, characterAliases, filter, onFilterCharacter, onFilterActor, isFocused,
+  play, lineCounts, stageTime, actors, assignments, settings, characterAliases, speakers, filter, onFilterCharacter, onFilterActor, isFocused,
 }: Props) {
   const { metric } = useMetric();
   const { viewMode } = useViewMode();
@@ -97,29 +96,33 @@ export default function LineCountPanel({
   const showsOriginal = !isClean && (!isTime || total.afterCut < total.original - 0.01);
 
   const nameOf = (characterId: string) => resolveCharacterName(characterId, characterAliases, play.castList);
-  const charactersOf = (actorId: string) => assignments
-    .filter((a) => a.actorId === actorId && (!isTime || counts.byCharacter[a.characterId]))
-    .map((a) => nameOf(a.characterId))
-    .join(", ");
+  const charactersOf = (actorId: string) => assignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
 
   // Actors who are never on stage have no time
   const actorRows = actors.filter((actor) => counts.byActor[actor.id]).map((actor): CountRowData => ({
     id: actor.id,
     name: actor.name,
     counts: counts.byActor[actor.id],
-    actor: { color: actor.color, characters: charactersOf(actor.id) },
-    isSilent: !saysSomething(lineCounts.words.byActor[actor.id]),
+    actor: {
+      color: actor.color,
+      characters: charactersOf(actor.id).filter((id) => !isTime || counts.byCharacter[id]).map(nameOf).join(", "),
+    },
+    isSilent: !charactersOf(actor.id).some((id) => speakers.has(id)),
   }));
 
   // Groups such as "Messengers" are on stage too, but not in the cast list
   const characterIds = isTime
     ? Object.keys(counts.byCharacter)
-    : play.castList.map((c) => c.id).filter((id) => saysSomething(counts.byCharacter[id]));
+    : play.castList.map((c) => c.id).filter((id) => {
+      const count = counts.byCharacter[id];
+      // Someone with no lines in the play can be given some
+      return count && (count.original > 0 || count.afterCut > 0);
+    });
   const characterRows = characterIds.map((id): CountRowData => ({
     id,
     name: nameOf(id),
     counts: counts.byCharacter[id],
-    isSilent: !saysSomething(lineCounts.words.byCharacter[id]),
+    isSilent: !speakers.has(id),
   }));
 
   const largestFirst = (part: keyof CountPair) => (a: CountRowData, b: CountRowData) => b.counts[part] - a.counts[part];

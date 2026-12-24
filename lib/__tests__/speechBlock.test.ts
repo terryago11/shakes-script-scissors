@@ -1,46 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cloneElement, createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement, type ComponentProps } from "react";
 import SpeechBlock from "@/components/ScriptEditor/SpeechBlock";
 import type { Segment } from "@/lib/cuts/applyEdits";
 import { buildSceneView, type ScriptSpeech } from "@/lib/cuts/scriptView";
-import { ProjectProvider } from "@/lib/project/ProjectStore";
-import { EditModeProvider, type EditTool } from "@/lib/ui/EditModeContext";
-import { MetricProvider } from "@/lib/ui/MetricContext";
-import { ViewModeProvider } from "@/lib/ui/ViewModeContext";
+import type { EditTool } from "@/lib/ui/EditModeContext";
 import type { EditOp } from "@/types/edit";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, randomFrom, skipWithoutTexts } from "./helpers";
-
-type ViewMode = NonNullable<ComponentProps<typeof ViewModeProvider>["forceValue"]>;
-
-const TOOLS: EditTool[] = ["none", "cut", "insert", "restore", "edit-sds", "reassign", "split", "song-dance"];
-
-/** `EditModeProvider` with this tool active */
-function WithTool({ tool, children }: { tool: EditTool; children?: ReactNode }) {
-  const provider = EditModeProvider({ children }) as ReactElement<{ value: object }>;
-  return cloneElement(provider, { value: { ...provider.props.value, activeTool: tool } });
-}
-
-function InView({ view, children }: { view: ViewMode; children?: ReactNode }) {
-  return createElement(ViewModeProvider, { forceValue: view } as ComponentProps<typeof ViewModeProvider>, children);
-}
+import { buttons, renderBlock, textOf, TOOLS, type ViewMode } from "./renderBlock";
 
 /** The HTML of a speech. `editing` as the script page gives it, or left out to only show the speech. */
 function render(item: ScriptSpeech, cut: Cut, play: Play, tool: EditTool, view: ViewMode, editing?: ComponentProps<typeof SpeechBlock>["editing"]) {
-  const block = createElement(SpeechBlock, { item, cut, castList: play.castList, editing });
-  const inView = createElement(InView, { view }, block);
-  return renderToStaticMarkup(createElement(ProjectProvider, null, createElement(WithTool, { tool }, createElement(MetricProvider, null, inView))));
+  return renderBlock(createElement(SpeechBlock, { item, cut, castList: play.castList, editing }), tool, view);
 }
 
 const nothing = () => {};
 const EDITING = { sceneUnits: [], charsWithEntrance: new Set<string>(), onStage: new Set<string>(), onCut: nothing, onRestore: nothing, onReassign: nothing, onSplit: nothing };
 
-const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
-/** Without tags, but with cut words in [del] and added ones in [ins] */
-const textOf = (html: string) => html.replace(/<button.*?<\/button>/g, "").replace(/<(\/?(?:del|ins))\b[^>]*>/g, "[$1]").replace(/<[^>]*>/g, "").replace(/&[^;]+;/g, (e) => ENTITIES[e] ?? e);
 const marked = ({ type, text }: Segment) => (type === "kept" ? text : type === "cut" ? `[del]${text}[/del]` : `[ins]${text}[/ins]`);
 /** The words of each line, by line id, without line numbers and buttons */
 function shownLines(html: string) {
@@ -49,7 +27,6 @@ function shownLines(html: string) {
     textOf(line.slice(line.indexOf(">", line.indexOf("data-line-text")) + 1).replace(/<span class="[^"]*(?:select-none|not-italic text-xs)[^"]*".*$/, "")),
   ]);
 }
-const buttons = (html: string) => [...html.matchAll(/<button.*?<\/button>/g)].map(([b]) => /title="([^"]*)"/.exec(b)?.[1]);
 
 test("a speech shows the words of the scene view, with every tool and in every view", { skip: skipWithoutTexts }, async () => {
   const random = randomFrom(5);
