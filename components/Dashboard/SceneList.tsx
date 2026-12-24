@@ -13,6 +13,7 @@ import { buildSceneView } from "@/lib/cuts/scriptView";
 import Dialog from "@/components/Dialog";
 import PauseRow from "./PauseRow";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
 
 interface SplitPreview {
@@ -722,7 +723,7 @@ export default function SceneList({
                     className="flex items-center gap-1 text-xs text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300"
                   >
                     <span>⊕</span>
-                    <span>{subs.length} natural subdivision{subs.length !== 1 ? "s" : ""} detected</span>
+                    <span>{countOf(subs.length - 1, "place")} to divide this scene</span>
                     <span className="text-stone-300 dark:text-stone-600">[{isExpanded ? "Hide" : "Show"}]</span>
                   </button>
                   {isExpanded && (
@@ -731,7 +732,7 @@ export default function SceneList({
                         <div key={sub.id} className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
                           <span>
                             {PART_LABELS[i]}→{PART_LABELS[i + 1]}:{" "}
-                            {sub.charSet.size} char{sub.charSet.size !== 1 ? "s" : ""} · ~{Math.round(sub.minutes)}m
+                            {countOf(sub.charSet.size, "character")} · ~{Math.round(sub.minutes)}m
                           </span>
                           {sub.splitAfterUnitId && onAddSceneSplit && (
                             <button

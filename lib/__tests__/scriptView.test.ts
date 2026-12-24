@@ -95,15 +95,24 @@ test("an untouched play lines up with itself, row by row", { skip: skipWithoutTe
   }
 });
 
+interface ExportedScript { setMode: (mode: string) => void; filterChar: (id: string) => void; clearFilter: () => void }
+
+/** Run the scripts of an exported page with these for its column of text and its list of characters */
+function openExported(html: string, column: object, list: object = column): ExportedScript {
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const window: { SSS?: ExportedScript } = {};
+  const document = { addEventListener() {}, querySelectorAll: () => [], getElementById: (id: string) => (id === "script-col" ? column : list) };
+  new Function("window", "document", scripts.join("\n"))(window, document);
+  return window.SSS!;
+}
+
 /** What the script of the exported HTML fills in: the page after a click on one of its views, or the list of characters. */
 function exportedPage(source: Play, cut: Cut, mode: "clean" | "standard" | "diff" | "characters", cast: Partial<Project> = {}): string {
   const html = generateScriptHtml(source, cut, undefined, cast.actors, cast.assignments);
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  const script = { innerHTML: "" };
-  const window: { SSS?: { setMode: (mode: string) => void; clearFilter: () => void } } = {};
-  new Function("window", "document", scripts.join("\n"))(window, { addEventListener() {}, querySelectorAll: () => [], getElementById: () => script });
-  if (mode === "characters") window.SSS!.clearFilter();
-  else window.SSS!.setMode(mode);
+  const script = { innerHTML: "", scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }) };
+  const page = openExported(html, script);
+  if (mode === "characters") page.clearFilter();
+  else page.setMode(mode);
   return script.innerHTML;
 }
 
@@ -194,6 +203,39 @@ test("exports survive awkward names and pasted control characters", async () => 
 test("the exported HTML names its three views as the app does", () => {
   const names = [...generateScriptHtml(play, makeCut()).matchAll(/class="mode-btn.*>(.+)<\/button>/g)].map((m) => m[1]);
   assert.deepEqual(names, ["Clean", "Standard", "Side by side"]);
+});
+
+test("in the exported HTML, a part begins at its top, and nothing else moves what is being read", () => {
+  const scene = makePlay([[Array.from({ length: 20 }, (_, i) => makeSpeech(`s${i}`, i % 4 ? "A" : "B", "one"))]]);
+  // A page of blocks that are 100 high, seen through a window of 600 that begins 50 below the top of the screen
+  const column = {
+    innerHTML: "", scrollTop: 0, clientHeight: 600,
+    getBoundingClientRect: () => ({ top: 50, bottom: 650 }),
+    querySelectorAll: () => [...column.innerHTML.matchAll(/data-unit="0\.(\d+)"/g)].map(([, unit], i) => {
+      const top = 50 + i * 100 - column.scrollTop;
+      return { dataset: { unit: `0.${unit}` }, getBoundingClientRect: () => ({ top, bottom: top + 100 }) };
+    }),
+    querySelector: (selector: string) => column.querySelectorAll().find((el) => selector === `[data-unit="${el.dataset.unit}"]`) ?? null,
+  };
+  const page = openExported(generateScriptHtml(scene, makeCut({ cutMap: { s8: "cut" } })), column, { innerHTML: "" });
+  /** The first speech in sight, and how far it stands above the edge */
+  const atTop = () => {
+    const el = column.querySelectorAll().find((unit) => unit.getBoundingClientRect().bottom > 50)!;
+    return [el.dataset.unit, 50 - el.getBoundingClientRect().top];
+  };
+
+  page.setMode("standard");
+  column.scrollTop = 1230;
+  page.filterChar("B");
+  assert.deepEqual([column.scrollTop, atTop()], [0, ["0.0", 0]]);
+  column.scrollTop = 230;
+  assert.deepEqual(atTop(), ["0.8", 30]);
+  page.clearFilter();
+  assert.deepEqual([column.scrollTop, atTop()], [830, ["0.8", 30]]);
+  page.setMode("diff");
+  assert.deepEqual(atTop(), ["0.8", 30]);
+  page.setMode("clean");
+  assert.deepEqual([atTop(), column.querySelectorAll().length], [["0.7", 30], 19], "s8 is cut: s9 stays where it was");
 });
 
 test("saving and opening a project keeps everything in it", () => {

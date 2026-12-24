@@ -11,8 +11,8 @@ import { useEditMode } from "@/lib/ui/EditModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { useProject } from "@/lib/project/ProjectStore";
 import { caretAt } from "@/lib/ui/caret";
+import { nearestGap } from "@/lib/cuts/applyEdits";
 import { textBefore } from "@/lib/cuts/resolveSelection";
-import { getWordGaps } from "@/lib/ui/textUtils";
 import LineNumber from "./LineNumber";
 
 interface Props {
@@ -196,12 +196,6 @@ export default function SpeechBlock({
     const caret = caretAt(e.clientX, e.clientY);
     const lineEl = e.currentTarget.closest<HTMLElement>("[data-line-id]");
     return caret && lineEl ? textBefore(lineEl, caret.node, caret.offset) : 0;
-  }
-  /** The word boundary nearest to a click on a line. */
-  function clickedWordStart(e: React.MouseEvent, text: string): number {
-    const clicked = clickedCharacter(e);
-    return getWordGaps(text).reduce((best, { offset }) =>
-      Math.abs(offset - clicked) < Math.abs(best - clicked) ? offset : best, 0);
   }
   /** The start of the word that was clicked, as an offset into the line as shown: with its cut and added words. */
   function clickedWord(e: React.MouseEvent): number {
@@ -516,7 +510,7 @@ export default function SpeechBlock({
             const lineClickHandler = canClickWord
               ? (e: React.MouseEvent<HTMLSpanElement>) => {
                   if (canInsertWords) {
-                    if (!isCut && !isLineCut) return openWordBox(e, line.id, clickedWordStart(e, line.text));
+                    if (!isCut && !isLineCut) return openWordBox(e, line.id, nearestGap(line.text, clickedCharacter(e)));
                     // No words are left, so typed words go in the place of the last one. Its full stop may not be cut.
                     return openWordBox(e, line.id, Math.max(line.text.search(/[^\p{L}\p{N}]*$/u), 1) - 0.5);
                   }

@@ -380,12 +380,41 @@ function render(){
     h.push('<div id="sc-'+sc.id.replace(/[^a-zA-Z0-9]/g,'_')+'" class="scene-header">'+esc(sc.sceneTitle)+'</div>');
     for(var j=0;j<sc.units.length;j++){
       var r=renderUnit(sc.units[j]);
-      if(r)h.push(r);
+      if(r)h.push('<div data-unit="'+i+'.'+j+'">'+r+'</div>');
     }
     var pause=D.pauses['after:'+sc.id];
     if(pause)h.push(pauseHtml(pause));
   }
   col.innerHTML=h.join('');
+}
+
+// Draw the script anew and keep what is being read where it is on the screen
+function redraw(){
+  var col=document.getElementById('script-col');
+  var top=col.getBoundingClientRect().top;
+  var seen=[];
+  if(col.scrollTop>0)col.querySelectorAll('[data-unit]').forEach(function(el){
+    var box=el.getBoundingClientRect();
+    if(box.bottom>top)seen.push({unit:el.dataset.unit,top:box.top});
+  });
+  render();
+  for(var i=0;i<seen.length;i++){
+    var el=col.querySelector('[data-unit="'+seen[i].unit+'"]');
+    if(!el)continue;
+    // What was at the top may be gone, and the next thing that is left far down the page
+    col.scrollTop+=el.getBoundingClientRect().top-Math.min(seen[i].top,top+col.clientHeight/3);
+    return;
+  }
+}
+
+function showCharacter(id){
+  filterChar=id;
+  if(id){
+    // A part is read from its beginning
+    render();
+    document.getElementById('script-col').scrollTop=0;
+  }else redraw();
+  renderPanel();
 }
 
 function renderUnit(u){
@@ -511,15 +540,10 @@ window.SSS={
   setMode:function(m){
     mode=m;
     document.querySelectorAll('.mode-btn').forEach(function(b){b.classList.toggle('active',b.dataset.mode===m);});
-    render();
+    redraw();
   },
-  filterChar:function(id){
-    filterChar=filterChar===id?null:id;
-    render();renderPanel();
-  },
-  clearFilter:function(){
-    filterChar=null;render();renderPanel();
-  }
+  filterChar:function(id){showCharacter(filterChar===id?null:id);},
+  clearFilter:function(){showCharacter(null);}
 };
 
 document.addEventListener('DOMContentLoaded',function(){

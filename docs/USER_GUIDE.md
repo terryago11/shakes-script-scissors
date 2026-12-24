@@ -201,7 +201,7 @@ To say how long a song or a dance lasts, see [Running time](#running-time).
 ## 3. Word-Level Editing
 
 - **Cut a word**: choose **✂ Cut** and drag across it.
-- **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. The app adds the spaces around them. Added words are green and underlined.
+- **Add words**: choose **+ Insert** and click in the line where they should go. Type them and press **Enter**. The app adds the spaces around them. To add words at the end of a sentence, click the last letters of its last word: "nine." becomes "nine sharp." Click after the full stop, and they come behind it. Added words are green and underlined.
 - **Change words you added**: with **+ Insert** chosen, click them.
 - **Remove words you added**: with **+ Insert** chosen, point at them and click the small **×**.
 - **Replace words**: cut them, choose **+ Insert**, and click on what you cut. What you type goes in its place. This also works on a whole line or a whole speech that is cut: then only the words you type are spoken.
@@ -428,7 +428,7 @@ All scenes in playing order, with their length and the actors who are in them. P
 2. Type the number of the last line of the first part, as the Standard view shows it. The part ends with the speech that has this line. The box shows where Part B would begin.
 3. Click **Split here**. A scene can have up to three parts: A, B and C.
 
-Where several people come on together, the app suggests a place to divide: "2 natural subdivisions detected". Click it to see each place, with the number of characters and the minutes of the part before it. Then click **Apply split here**. The other suggestions for the scene go away; for a third part, use the icon.
+Where several people come on together, the app suggests where to divide: "2 places to divide this scene". Click it to see each place, with the number of characters and the minutes of the part before it. Then click **Apply split here**. The other suggestions for the scene go away; for a third part, use the icon.
 
 Point at Part B or C and click **×** to join it to the part above. A pause between the two is removed as well. In the script, a line marked "Part B" shows where the part begins.
 

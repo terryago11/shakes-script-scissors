@@ -17,6 +17,17 @@ export const FOLLOWS = /^(?:[.,;:!?)\]”—…]|[’'](?:(?:s|d|ll|re|ve|m)\b|(
 /** Words that end like this have the next word right behind them: "(" */
 const LEADS = /[“‘([]$/;
 
+/** The start of a word, before the punctuation behind it ("nine|."), after an opening quote, on both sides of a dash, and the end */
+const GAPS = /(?<!\S)(?=\S)|(?<=[\p{L}\p{N}’-])(?=[.,;:!?)\]”…—])|(?<=[“‘([—])(?=[\p{L}\p{N}’])|$/gu;
+
+/** The characters of a line that words can be added before, and the end of the line */
+const wordGaps = (text: string) => [...text.matchAll(GAPS)].map((gap) => gap.index);
+
+/** The place for added words that is nearest to a click. In the middle between two, it is the second: "nine.| And" is before "And". */
+export function nearestGap(text: string, clicked: number): number {
+  return wordGaps(text).reduce((best, gap) => (Math.abs(gap - clicked) <= Math.abs(best - clicked) ? gap : best));
+}
+
 const isCutAt = (ops: EditOp[], at: number) => ops.some((op) => op.type === "cut" && op.start <= at && at < op.end);
 
 /** Older versions saved added words with the spaces around them. Those read as they were saved. */
@@ -51,6 +62,7 @@ export function applyEditsToLine(lineId: string, text: string, ops: EditOp[]): S
 
 /** Words that took the place of a part of a word come after that word when it is whole again. */
 function standsAt(op: AddedWords, text: string, edits: EditOp[]): number {
+  if (wordGaps(text).includes(op.offset)) return op.offset;
   const at = Math.ceil(op.offset);
   const isInWord = /[^\s—]{2}/.test(text.slice(Math.max(at - 1, 0), at + 1)) && !isCutAt(edits, at - 1) && !isCutAt(edits, at);
   return isInWord && !hasOwnSpaces(op) ? at + text.slice(at).search(/\s|—|$/) : at;
