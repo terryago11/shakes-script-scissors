@@ -69,21 +69,23 @@ export function exportLineBuddy(cueScript: CueScript): string {
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
-    --amber: #d97706;
+    --amber: #b45309;
+    --on-amber: #fff;
     --amber-light: #fef3c7;
-    --stone: #78716c;
+    --stone: #6b6560;
     --stone-light: #f5f5f4;
     --card-bg: #fff;
     --text: #1c1917;
-    --muted: #78716c;
+    --muted: #6b6560;
     --border: #e7e5e4;
     --reveal-bg: #fffbeb;
     --song: #7c3aed;
-    --dance: #0891b2;
+    --dance: #0e7490;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --amber: #fbbf24;
+      --on-amber: #1c1917;
       --amber-light: #451a03;
       --card-bg: #1c1917;
       --text: #f5f5f4;
@@ -254,7 +256,7 @@ export function exportLineBuddy(cueScript: CueScript): string {
     border-radius: 8px;
     border: none;
     background: var(--amber);
-    color: #fff;
+    color: var(--on-amber);
     font-size: 15px;
     font-weight: bold;
     cursor: pointer;

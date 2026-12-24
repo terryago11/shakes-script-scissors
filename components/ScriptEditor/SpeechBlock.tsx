@@ -5,6 +5,7 @@ import type { AddedWords, EditOp } from "@/types/edit";
 import type { Character, ScriptUnit, Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
 import type { ScriptSpeech } from "@/lib/cuts/scriptView";
+import { actorText } from "@/lib/ui/actorText";
 import { useMetric } from "@/lib/ui/MetricContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { useEditMode } from "@/lib/ui/EditModeContext";
@@ -150,11 +151,10 @@ export default function SpeechBlock({
 
   // Shared name-rendering pieces — used for single-speaker non-reassigned display
   const nameClass = isCut
-    ? "text-red-400 opacity-60 line-through"
-    : (isContinuation && !isClean) ? "text-stone-300 dark:text-stone-600" : "text-stone-600 dark:text-stone-300";
-  const nameColorStyle = (isCut || (isContinuation && !isClean)) ? undefined : actorColor || undefined;
+    ? "text-red-600 dark:text-red-400 line-through"
+    : (isContinuation && !isClean) ? "text-muted" : actorColor ? "text-actor" : "text-stone-600 dark:text-stone-300";
   const nameContent = (isContinuation && !isCut && !isClean)
-    ? <span className="font-normal italic normal-case tracking-normal text-stone-300 dark:text-stone-600">{effectiveSpeakerName.toLowerCase()} cont.</span>
+    ? <span className="font-normal italic normal-case tracking-normal text-muted">{effectiveSpeakerName.toLowerCase()} cont.</span>
     : <>{effectiveSpeakerName}</>;
 
   // Split tool: ✂ between lines, and a click in a line splits at that word
@@ -218,7 +218,7 @@ export default function SpeechBlock({
         <div className={`flex items-center gap-1.5 mb-1 min-w-0 flex-wrap ${isClean && isContinuation ? "hidden" : ""}`}>
           {/* Song indicator */}
           {isSongSpeech && !isCut && (
-            <span className="text-xs text-violet-500 dark:text-violet-400 shrink-0" title="Song">♪</span>
+            <span className="text-xs text-violet-600 dark:text-violet-400 shrink-0" title="Song">♪</span>
           )}
 
           {/* Character name area — chip editor for all speech types in reassign mode */}
@@ -254,7 +254,7 @@ export default function SpeechBlock({
                 title="Click to edit speakers for this speech"
               >
                 <span className="absolute -top-3 inset-x-0 flex justify-center opacity-0 group-hover/charname:opacity-100 transition-opacity pointer-events-none">
-                  <span className="text-[9px] text-stone-400 leading-none">⇄</span>
+                  <span className="text-[9px] text-muted leading-none">⇄</span>
                 </span>
                 <SpeakerLabel
                   originalSpeakers={originalSpeakers}
@@ -269,7 +269,6 @@ export default function SpeechBlock({
                   isCut={isCut}
                   isClean={isClean}
                   nameClass={nameClass}
-                  nameColorStyle={nameColorStyle}
                   nameContent={nameContent}
                 />
               </button>
@@ -290,7 +289,6 @@ export default function SpeechBlock({
                 isCut={isCut}
                 isClean={isClean}
                 nameClass={nameClass}
-                nameColorStyle={nameColorStyle}
                 nameContent={nameContent}
               />
             </span>
@@ -333,13 +331,13 @@ export default function SpeechBlock({
               <span key="delivery-edit" className="flex items-center gap-0.5 shrink-0">
                 {dot}
                 {effectiveDeliveryNote && (
-                  <span className="text-xs font-normal italic normal-case tracking-normal text-stone-400 dark:text-stone-500">
+                  <span className="text-xs font-normal italic normal-case tracking-normal text-muted">
                     {effectiveDeliveryNote}
                   </span>
                 )}
                 <button
                   onClick={(e) => { e.stopPropagation(); startDeliveryNoteEdit(); }}
-                  className="text-xs text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 transition-colors"
+                  className="text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
                   title={effectiveDeliveryNote ? "Edit delivery note" : "Add delivery note"}
                 >
                   {effectiveDeliveryNote ? "✎" : "+ note"}
@@ -350,7 +348,7 @@ export default function SpeechBlock({
             if (effectiveDeliveryNote) return (
               <span key="delivery-display" className="flex items-center gap-0.5 shrink-0">
                 {dot}
-                <span className="text-xs font-normal italic normal-case tracking-normal text-stone-400 dark:text-stone-500">
+                <span className="text-xs font-normal italic normal-case tracking-normal text-muted">
                   {effectiveDeliveryNote}
                 </span>
               </span>
@@ -364,14 +362,14 @@ export default function SpeechBlock({
 
           {/* "split" badge of a later part; hidden in clean view; "cont." only if isContinuation covers it */}
           {onMerge && !isCut && !isContinuation && !isClean && (
-            <span className="text-[10px] text-stone-400 dark:text-stone-500 italic font-normal normal-case tracking-normal shrink-0">
+            <span className="text-[10px] text-muted italic font-normal normal-case tracking-normal shrink-0">
               split
             </span>
           )}
 
           {/* The rest of a line that began before a direction or a split has no line of its own */}
           {!isContinuation && (displayed.original > 0 || displayed.afterCut > 0) && (
-            <span className="text-xs font-normal text-stone-400 dark:text-stone-400 normal-case tracking-normal shrink-0">
+            <span className="text-xs font-normal text-muted normal-case tracking-normal shrink-0">
               {displayed.afterCut < displayed.original && !isClean ? (
                 <><span className="text-red-700 dark:text-red-400">{displayed.afterCut.toLocaleString()}</span><span> / {displayed.original.toLocaleString()}{metricLabel}</span></>
               ) : (
@@ -381,7 +379,7 @@ export default function SpeechBlock({
           )}
           {/* Duration badge — shown when a song duration is set in the Scenes & Pauses dashboard */}
           {stageDuration != null && (
-            <span className="text-xs text-amber-600 dark:text-amber-400 font-normal normal-case tracking-normal shrink-0">
+            <span className="text-xs text-amber-700 dark:text-amber-400 font-normal normal-case tracking-normal shrink-0">
               +{stageDuration % 1 === 0 ? stageDuration : stageDuration.toFixed(1)}m
             </span>
           )}
@@ -390,7 +388,7 @@ export default function SpeechBlock({
           {!readonly && onCut && activeTool === "cut" && !isCut && (
             <button
               onClick={(e) => { e.stopPropagation(); onCut(); }}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-400 hover:bg-red-50 hover:text-red-600 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-500 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all shrink-0 select-none"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-muted hover:bg-red-50 hover:text-red-700 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all shrink-0 select-none"
               title="Cut this speech"
             >
               ✂ cut
@@ -418,7 +416,7 @@ export default function SpeechBlock({
                 e.stopPropagation();
                 onMerge(speech.id);
               }}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700 transition-all shrink-0"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-xs px-1.5 py-0.5 rounded border border-stone-300 bg-stone-50 text-muted hover:bg-stone-100 hover:border-stone-400 dark:border-stone-600 dark:bg-stone-800 dark:hover:bg-stone-700 transition-all shrink-0"
               title="Merge Part 2 back into Part 1"
             >
               ↩ merge
@@ -430,8 +428,8 @@ export default function SpeechBlock({
         <div className={`font-serif text-sm leading-relaxed ${
           isCut
             ? viewMode === "diff"
-              ? "text-red-500 line-through bg-red-50 dark:bg-red-950/50 rounded px-1"
-              : "text-red-400 opacity-60 line-through"
+              ? "text-red-700 dark:text-red-400 line-through bg-red-50 dark:bg-red-950/50 rounded px-1"
+              : "text-red-600 dark:text-red-400 line-through"
             : "text-stone-800 dark:text-stone-100"
         }`}>
           {item.lines.flatMap((scriptLine, lineIndex) => {
@@ -458,7 +456,7 @@ export default function SpeechBlock({
                 return (
                   <del
                     key={i}
-                    className={viewMode === "diff" ? "text-red-500 bg-red-50 dark:bg-red-950/50 rounded" : "text-red-400 opacity-60"}
+                    className={viewMode === "diff" ? "text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 rounded" : "text-red-700 dark:text-red-400"}
                     onClick={canInsertWords ? (e) => openWordBox(e, line.id, Math.min(Math.max(clickedCharacter(e), segment.start), last) + 0.5) : undefined}
                   >{segment.text}</del>
                 );
@@ -466,7 +464,7 @@ export default function SpeechBlock({
               if (isClean) return <span key={i} data-inserted="true">{segment.text}</span>;
               const words = viewMode === "diff"
                 ? <ins className="text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/50 no-underline rounded px-0.5">{segment.text}</ins>
-                : <ins className="text-green-600 dark:text-green-400 no-underline underline decoration-green-400">{segment.text}</ins>;
+                : <ins className="text-green-700 dark:text-green-400 no-underline underline decoration-green-400">{segment.text}</ins>;
               if (!canInsertWords) return <span key={i} data-inserted="true">{words}</span>;
               return (
                 <span key={i} data-inserted="true" className="relative group/ins">
@@ -480,7 +478,7 @@ export default function SpeechBlock({
                       e.stopPropagation();
                       dispatch({ type: "REMOVE_WORDS", unitId: speech.id, words: segment.op });
                     }}
-                    className="absolute -top-2.5 -right-1 opacity-0 group-hover/ins:opacity-100 text-[9px] w-3.5 h-3.5 flex items-center justify-center bg-red-100 dark:bg-red-900/50 text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 rounded-full leading-none transition-opacity"
+                    className="absolute -top-2.5 -right-1 opacity-0 group-hover/ins:opacity-100 text-[9px] w-3.5 h-3.5 flex items-center justify-center bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 hover:text-red-900 dark:hover:text-red-200 rounded-full leading-none transition-opacity"
                     title="Remove this inserted word"
                   >×</button>
                 </span>
@@ -528,8 +526,8 @@ export default function SpeechBlock({
                 data-uncuttable={isCut || isLineCut || readonly || undefined}
                 className={`flex items-baseline gap-1 ${isLineCut
                   ? viewMode === "diff"
-                    ? "line-through text-red-500 bg-red-50 dark:bg-red-950/50 rounded px-0.5"
-                    : "line-through text-red-400 opacity-60"
+                    ? "line-through text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/50 rounded px-0.5"
+                    : "line-through text-red-600 dark:text-red-400"
                   : isLineSong
                     ? `text-violet-700 dark:text-violet-300 italic ${isLinePoem ? "pl-6" : "pl-4"}`
                     : isLinePoem
@@ -556,8 +554,8 @@ export default function SpeechBlock({
                     }}
                     className={`text-[10px] shrink-0 px-1 py-0.5 rounded border self-start mt-0.5 font-mono transition-colors select-none ${
                       isSuppressed || isManuallyAdded
-                        ? "border-amber-400 text-amber-600 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/30"
-                        : "border-stone-300 dark:border-stone-600 text-stone-500 dark:text-stone-400 bg-stone-50 dark:bg-stone-800 hover:border-amber-400 hover:text-amber-600 dark:hover:text-amber-400"
+                        ? "border-amber-400 text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/30"
+                        : "border-stone-300 dark:border-stone-600 text-muted bg-stone-50 dark:bg-stone-800 hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-400"
                     }`}
                     title={
                       isSuppressed ? "Restore shared-verse indent (↺ revert to TEI default)"
@@ -587,7 +585,7 @@ export default function SpeechBlock({
 
                 {/* Read-only duration badge for song lines */}
                 {songMinutes > 0 && (
-                  <span className="not-italic text-xs text-amber-600 dark:text-amber-400 shrink-0">
+                  <span className="not-italic text-xs text-amber-700 dark:text-amber-400 shrink-0">
                     (+{songMinutes % 1 === 0 ? songMinutes : songMinutes.toFixed(1)}m)
                   </span>
                 )}
@@ -602,12 +600,12 @@ export default function SpeechBlock({
                 lineEl,
                 <button
                   key={`split-${line.id}`}
-                  className="group/split w-full flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 cursor-pointer transition-opacity"
+                  className="group/split w-full flex items-center gap-0.5 -my-px opacity-0 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 cursor-pointer transition-opacity"
                   onClick={(e) => { e.stopPropagation(); onSplit!(speech.id, lineIndex + 1); }}
                   title="Split here — Part 1 ends at this line, Part 2 starts at the next"
                 >
                   <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
-                  <span className="text-[9px] text-stone-400 group-hover/split:text-amber-600 dark:group-hover/split:text-amber-400 select-none leading-none px-1 font-sans not-italic">✂</span>
+                  <span className="text-[9px] text-muted group-hover/split:text-amber-700 dark:group-hover/split:text-amber-400 select-none leading-none px-1 font-sans not-italic">✂</span>
                   <span className="flex-1 h-px bg-stone-300 dark:bg-stone-600" />
                 </button>,
               ];
@@ -639,8 +637,8 @@ export default function SpeechBlock({
             placeholder="Insert text…"
             className="text-sm w-40 outline-none bg-transparent text-stone-800 dark:text-stone-100 placeholder-stone-400"
           />
-          <button onClick={saveWordBox} className="text-green-600 dark:text-green-400 text-sm font-medium">✓</button>
-          <button onClick={() => setWordBox(null)} className="text-stone-400 dark:text-stone-500 text-sm">✕</button>
+          <button onClick={saveWordBox} className="text-green-700 dark:text-green-400 text-sm font-medium">✓</button>
+          <button onClick={() => setWordBox(null)} className="text-muted text-sm">✕</button>
         </div>
       )}
     </div>
@@ -797,7 +795,7 @@ function SpeakerChipEditor({
           {speakers.length > 1 && (
             <button
               onClick={() => removeChar(id)}
-              className="text-stone-400 hover:text-red-500 dark:hover:text-red-400 leading-none ml-0.5 font-normal text-sm"
+              className="text-muted hover:text-red-600 dark:hover:text-red-400 leading-none ml-0.5 font-normal text-sm"
               title={`Remove ${resolveCharacterName(id, characterAliases, castList)}`}
             >×</button>
           )}
@@ -830,7 +828,7 @@ function SpeakerChipEditor({
         ) : (
           <button
             onClick={() => setShowAdd(true)}
-            className="text-xs text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 font-normal normal-case tracking-normal px-1 py-0.5 rounded border border-dashed border-stone-300 dark:border-stone-600 hover:border-amber-400 transition-colors"
+            className="text-xs text-muted hover:text-amber-700 dark:hover:text-amber-400 font-normal normal-case tracking-normal px-1 py-0.5 rounded border border-dashed border-stone-300 dark:border-stone-600 hover:border-amber-400 transition-colors"
             title="Add a speaker"
           >＋ add</button>
         )
@@ -840,7 +838,7 @@ function SpeakerChipEditor({
       {expanded && (
         <button
           onClick={fillAllOnStage}
-          className="text-[10px] text-violet-500 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 px-1 py-0.5 rounded border border-violet-200 dark:border-violet-700 hover:border-violet-400 transition-colors normal-case font-normal tracking-normal"
+          className="text-[10px] text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 px-1 py-0.5 rounded border border-violet-200 dark:border-violet-700 hover:border-violet-400 transition-colors normal-case font-normal tracking-normal"
           title="Fill with all on-stage characters"
         >→ ALL</button>
       )}
@@ -853,7 +851,7 @@ function SpeakerChipEditor({
             // Collapse back to ALL badge for any TEI-tagged ALL speech (even if it had an override)
             if (isAllSpeech || isAllByTag) setExpanded(false);
           }}
-          className="text-[10px] text-stone-400 hover:text-amber-600 dark:hover:text-amber-400 px-1 py-0.5 rounded border border-stone-200 dark:border-stone-700 hover:border-amber-400 transition-colors normal-case font-normal tracking-normal"
+          className="text-[10px] text-muted hover:text-amber-700 dark:hover:text-amber-400 px-1 py-0.5 rounded border border-stone-200 dark:border-stone-700 hover:border-amber-400 transition-colors normal-case font-normal tracking-normal"
           title={(isAllSpeech || isAllByTag) ? "Collapse back to ALL" : "Restore original speakers"}
         >↺ orig</button>
       )}
@@ -868,7 +866,7 @@ function SpeakerChipEditor({
             onCommit(speakers);
           }
         }}
-        className="text-xs text-green-600 dark:text-green-400 font-medium hover:text-green-700 dark:hover:text-green-300 px-1 py-0.5 rounded hover:bg-green-50 dark:hover:bg-green-950/30 transition-colors normal-case tracking-normal font-normal"
+        className="text-xs text-green-700 dark:text-green-400 font-medium hover:text-green-900 dark:hover:text-green-300 px-1 py-0.5 rounded hover:bg-green-50 dark:hover:bg-green-950/30 transition-colors normal-case tracking-normal font-normal"
         title="Confirm speaker list"
       >✓</button>
     </div>
@@ -903,7 +901,6 @@ function SpeakerLabel({
   isCut,
   isClean,
   nameClass,
-  nameColorStyle,
   nameContent,
 }: {
   originalSpeakers: string[];
@@ -920,7 +917,6 @@ function SpeakerLabel({
   isCut: boolean;
   isClean: boolean;
   nameClass: string;
-  nameColorStyle: string | undefined;
   nameContent: React.ReactNode;
 }) {
   if (hasReassignment && !isCut && !isClean) {
@@ -929,16 +925,16 @@ function SpeakerLabel({
       <span className="flex items-center flex-wrap gap-y-0.5">
         {/* Original speakers — red strikethrough */}
         {originalGroupName ? (
-          <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-red-50 dark:bg-red-950/30 text-red-400 border border-red-200 dark:border-red-800 line-through opacity-70">
+          <span className="text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800 line-through">
             {originalGroupName}
           </span>
         ) : originalSpeakers.map((id, i) => (
           <Fragment key={`orig-${id}`}>
-            <span className="text-xs font-bold uppercase tracking-wider text-red-400 line-through">
+            <span className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400 line-through">
               {resolveCharacterName(id, characterAliases, castList)}
             </span>
             {speakerSep(i, originalSpeakers.length) && (
-              <span className="text-xs font-normal normal-case tracking-normal text-red-400 line-through whitespace-pre">
+              <span className="text-xs font-normal normal-case tracking-normal text-red-600 dark:text-red-400 line-through whitespace-pre">
                 {speakerSep(i, originalSpeakers.length)}
               </span>
             )}
@@ -974,7 +970,7 @@ function SpeakerLabel({
   if (group) {
     return (
       <span className={`text-xs font-bold uppercase tracking-wider px-1 py-0.5 rounded border ${isCut
-        ? "text-red-400 opacity-60 line-through border-red-200 dark:border-red-800"
+        ? "text-red-600 dark:text-red-400 line-through border-red-200 dark:border-red-800"
         : "bg-violet-100 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-800"}`}>
         {group}
       </span>
@@ -983,17 +979,17 @@ function SpeakerLabel({
 
   if (speakers.length > 1) {
     return (
-      <span className={`flex items-center flex-wrap gap-y-0.5 ${isCut ? "opacity-60 line-through" : ""}`}>
+      <span className={`flex items-center flex-wrap gap-y-0.5 ${isCut ? "line-through" : ""}`}>
         {speakers.map((id, i) => (
           <Fragment key={id}>
             <span
-              className={`text-xs font-bold uppercase tracking-wider ${isCut ? "text-red-400" : "text-stone-600 dark:text-stone-300"}`}
-              style={{ color: i === 0 && !isCut ? actorColor : undefined }}
+              className={`text-xs font-bold uppercase tracking-wider ${isCut ? "text-red-600 dark:text-red-400" : i === 0 && actorColor ? "text-actor" : "text-stone-600 dark:text-stone-300"}`}
+              style={actorText(actorColor)}
             >
               {resolveCharacterName(id, characterAliases, castList)}
             </span>
             {speakerSep(i, speakers.length) && (
-              <span className="text-xs font-normal normal-case tracking-normal text-stone-400 whitespace-pre">
+              <span className="text-xs font-normal normal-case tracking-normal text-muted whitespace-pre">
                 {speakerSep(i, speakers.length)}
               </span>
             )}
@@ -1006,14 +1002,14 @@ function SpeakerLabel({
   // Single speaker (continuation / regular)
   if (isCut) {
     return (
-      <span className="text-xs font-bold uppercase tracking-wider text-red-400 opacity-60 line-through">
+      <span className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400 line-through">
         {resolveCharacterName(originalSpeakers[0], characterAliases, castList)}
       </span>
     );
   }
 
   return (
-    <span className={`text-xs font-bold uppercase tracking-wider ${nameClass}`} style={{ color: nameColorStyle }}>
+    <span className={`text-xs font-bold uppercase tracking-wider ${nameClass}`} style={actorText(actorColor)}>
       {nameContent}
     </span>
   );

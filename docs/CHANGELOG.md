@@ -15,6 +15,16 @@ Completed feature groups for shakes-script-scissors.
   - The two ZIP buttons on the Cue Scripts page no longer move while a file is being made.
   - "1 line" instead of "1 lines", wherever something is counted.
   - The hint on the Dashboard says where a pause can stand: after a scene or a part.
+  - **Easier to read**: the pale grey hints, labels and counts stand out more in all three themes and in the exported files, and so do names in an actor's colour. The app's text now has the contrast that WCAG 2.1 asks for (4.5 to 1). Fainter on purpose are only what you cannot choose at the moment, the dots and dashes between things, and on the right of Side by side the speeches that did not change.
+  - **Rehearsal blocks** list the characters who still need an actor under "Not cast". A block with such a character is no longer called "Full company".
+  - **Marked characters (⚑)**: the link on the card opens the Integrity tab at that character, and both give the same number of stage directions.
+  - The app says when an HTML, Word or project file is ready, and what it is called. Messages no longer cover each other. The Word file is named after your production, as the HTML file is.
+  - Pointing at a gap with **+ Insert** or **+ Insert SD** no longer moves the text.
+  - A struck word and the word that replaces it no longer touch, on screen and in the exported HTML.
+  - "<1 min" for something short, where it said "0 min".
+  - "Draft" in the app where it said "cut" for a version of the script. What you print or hand out still says "Cut:" before the draft's name. The Scenes tab uses more of a wide window, the numbers in the Matrix stay on one line, and Find and Print in the ☰ menu have their names beside them.
+  - Name Diagnostics counts "he" or "she" in a stage direction for a character only if the direction is about nobody else.
+  - "Helenas" in a direction of *Troilus and Cressida* 2.2 is "Helenus".
   - The user guide was compared with the app, statement by statement.
 - ***The Two Noble Kinsmen* is complete**: the play was converted again from the Folger's original file. Back in the text are the Epilogue, the first eight lines of the Daughter's song and the Schoolmaster's blessing in 3.5, a line of her song in 4.1, 71 stage directions inside speeches and 65 notes such as "[aside]". The songs are in verse again, without page headings in them, and long verse lines count as one line. Because the entrances and exits are there now, the play has 2 missing entrances and 2 missing exits instead of 17 and 16, and the smallest cast is 14 instead of 15. Projects from released versions are converted when you open them, and cuts stay on the same words.
 - **All 38 plays compared word by word with the Folger's original files**: no spoken word and no stage direction is missing. Three errors are corrected: "vvz" and "av" in *Romeo and Juliet* 3.3 are "is" and "hence" again, and a doubled "’s" in *King John* 3.1 is gone. "And thou shall live" in *Hamlet* 3.2 is "shalt" now, as the Folger prints it today. The headings above songs ("Song.") are shown as directions now and go with the song when you cut it. The printed preface of *Troilus and Cressida* can be read above Act 1; it was never spoken, so it is not counted or exported.

@@ -84,7 +84,7 @@ export default function ActBlock({
         onClick={onToggleCollapsed}
         className="flex items-center gap-2 w-full text-left mb-3 group"
       >
-        <span className="text-xs text-stone-400 dark:text-stone-400 group-hover:text-stone-600 dark:group-hover:text-stone-300">
+        <span className="text-xs text-muted group-hover:text-stone-800 dark:group-hover:text-stone-200">
           {collapsed ? "▶" : "▼"}
         </span>
         <h2 className="text-lg font-bold text-stone-700 dark:text-stone-200 uppercase tracking-wide">
@@ -92,7 +92,7 @@ export default function ActBlock({
             : act.divType === "epilogue" ? "EPILOGUE"
             : act.divType === "induction" ? "INDUCTION"
             : act.title}
-          {isContinued && <span className="font-normal normal-case text-stone-400"> (continued)</span>}
+          {isContinued && <span className="font-normal normal-case text-muted"> (continued)</span>}
         </h2>
         <HeadingCount original={sum("original")} afterCut={sum("afterCut")} className="ml-2" />
       </button>

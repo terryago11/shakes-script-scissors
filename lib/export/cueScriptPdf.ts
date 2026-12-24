@@ -67,7 +67,7 @@ class CueScriptPages {
   cover(characterNames: string[]) {
     const centred = { width: this.width, align: "center" } as const;
     const { playTitle, actorName, cutName } = this.cueScript;
-    this.print(playTitle.toUpperCase(), { ...centred, font: "Helvetica", size: 8, color: "#888888" });
+    this.print(playTitle.toUpperCase(), { ...centred, font: "Helvetica", size: 8, color: "#6b6560" });
     this.y += 4;
     this.print(actorName, { ...centred, font: "Helvetica-Bold", size: 18, color: "#1a1a1a" });
     this.y += 2;
@@ -75,7 +75,7 @@ class CueScriptPages {
       this.print(characterNames.join(" · "), { ...centred, font: "Helvetica-Oblique", size: 10, color: "#555555" });
       this.y += 2;
     }
-    this.print(`Cut: ${cutName}`, { ...centred, font: "Helvetica", size: 8, color: "#888888" });
+    this.print(`Cut: ${cutName}`, { ...centred, font: "Helvetica", size: 8, color: "#6b6560" });
     this.y += 8;
     this.rule(this.y, "#cccccc", 0.5);
     this.y += 14;
@@ -99,7 +99,7 @@ class CueScriptPages {
     const cue = this.text.wrap(entry.text, cueStyle);
     this.keepTogether(20 + this.text.height(cue, cueStyle));
     if (entry.cueSpeakerName) {
-      this.print(entry.cueSpeakerName.toUpperCase(), { font: "Helvetica", size: 7, color: "#aaaaaa", width, align: "right" }, x);
+      this.print(entry.cueSpeakerName.toUpperCase(), { font: "Helvetica", size: 7, color: "#6b6560", width, align: "right" }, x);
       this.y += 2;
     }
     const top = this.y;
@@ -139,7 +139,7 @@ class CueScriptPages {
   private newPage() {
     this.doc.addPage();
     this.pageNum++;
-    const half: TextStyle = { font: "Helvetica", size: 7, color: "#999999", width: this.width / 2 };
+    const half: TextStyle = { font: "Helvetica", size: 7, color: "#6b6560", width: this.width / 2 };
     this.firstLine(this.cueScript.playTitle, M_LEFT, half);
     this.firstLine(this.cueScript.actorName, M_LEFT + this.width / 2, { ...half, align: "right" });
     this.rule(32, "#e0e0e0", 0.3);
@@ -152,7 +152,7 @@ class CueScriptPages {
   }
 
   private footer() {
-    const style: TextStyle = { font: "Helvetica", size: 7, color: "#aaaaaa", width: this.width, align: "center" };
+    const style: TextStyle = { font: "Helvetica", size: 7, color: "#6b6560", width: this.width, align: "center" };
     const text = `Page ${this.pageNum}  ·  ${this.date}  ·  Shakespeare Script Scissors`;
     this.text.draw(this.text.wrap(text, style), M_LEFT, this.doc.page.height - M_BOTTOM + 10, style);
   }

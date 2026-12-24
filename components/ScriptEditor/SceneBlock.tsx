@@ -52,15 +52,18 @@ interface Props {
   onRestoreScene: () => void;
 }
 
-/** A thin gap between units that opens into a button when pointed at or reached with the keyboard. */
+/**
+ * The gap between units. Its button lies over the gap when it is pointed at or reached with the keyboard, so the
+ * text does not move. On a touch screen every gap is as high as its button.
+ */
 function InsertZone({ label, tone, onClick }: { label: string; tone: "green" | "sky"; onClick: () => void }) {
   const color = tone === "green"
-    ? "border-green-300 bg-green-50 text-green-700 hover:bg-green-100 dark:border-green-700 dark:bg-green-950/50 dark:text-green-400 dark:hover:bg-green-900/50"
-    : "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-950/50 dark:text-sky-400 dark:hover:bg-sky-900/50";
+    ? "border-green-300 bg-green-50 text-green-700 hover:bg-green-100 dark:border-green-700 dark:bg-green-950 dark:text-green-400 dark:hover:bg-green-900"
+    : "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-400 dark:hover:bg-sky-900";
   return (
-    <div className="insert-zone group/insert h-2 hover:h-7 focus-within:h-7 pointer-coarse:h-7 transition-[height] flex items-center overflow-hidden">
+    <div className="group/insert relative h-2 pointer-coarse:h-7">
       <button
-        className={`opacity-0 group-hover/insert:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 transition-opacity text-xs px-2 py-0.5 rounded border w-full text-left ${color}`}
+        className={`absolute inset-x-0 top-1/2 -translate-y-1/2 z-10 opacity-0 pointer-events-none group-hover/insert:opacity-100 group-hover/insert:pointer-events-auto focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto transition-opacity text-xs px-2 py-0.5 rounded border text-left ${color}`}
         onClick={(e) => { e.stopPropagation(); onClick(); }}
       >
         {label}
@@ -222,23 +225,23 @@ export default function SceneBlock({
       }`}
     >
       {/* Header row: collapse button + restore-all + focus */}
-      <div className={`group flex items-center rounded-lg ${isFullyCut ? "opacity-50" : ""}`}>
+      <div className="group flex items-center rounded-lg">
         <button
           onClick={() => onToggleCollapsed()}
           className="flex items-center gap-3 flex-1 text-left px-4 py-3 hover:bg-stone-50 dark:hover:bg-stone-800 rounded-lg"
         >
-          <span className="text-xs text-stone-400 dark:text-stone-400">{collapsed ? "▶" : "▼"}</span>
-          <span className={`font-semibold text-sm ${isFullyCut ? "text-stone-400 dark:text-stone-400 line-through" : "text-stone-600 dark:text-stone-300"}`}>
+          <span className="text-xs text-muted">{collapsed ? "▶" : "▼"}</span>
+          <span className={`font-semibold text-sm ${isFullyCut ? "text-muted line-through" : "text-stone-600 dark:text-stone-300"}`}>
             {scene.sceneType === "chorus" ? "CHORUS"
               : scene.sceneType === "epilogue" ? "EPILOGUE"
               : scene.sceneType === "prologue" ? "PROLOGUE"
               : scene.title}
           </span>
           {(scene.sceneType === "chorus" || scene.sceneType === "epilogue" || scene.sceneType === "prologue") && (
-            <span className="text-xs text-stone-400 dark:text-stone-500 font-normal italic">{scene.sceneType}</span>
+            <span className="text-xs text-muted font-normal italic">{scene.sceneType}</span>
           )}
           {isFullyCut && (
-            <span className="text-xs text-stone-400 bg-stone-200 dark:text-stone-400 dark:bg-stone-700 px-1.5 py-0.5 rounded font-normal">
+            <span className="text-xs text-stone-600 bg-stone-200 dark:text-stone-300 dark:bg-stone-700 px-1.5 py-0.5 rounded font-normal">
               fully cut
             </span>
           )}
@@ -269,7 +272,7 @@ export default function SceneBlock({
                   {(viewMode !== "clean" || item.followsKept) && (
                     <div className="flex items-center gap-2 my-3 px-2 select-none pointer-events-none">
                       <div className="flex-1 h-px bg-amber-300 dark:bg-amber-700" />
-                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400 px-1">Part {item.label}</span>
+                      <span className="text-xs font-bold text-amber-700 dark:text-amber-400 px-1">Part {item.label}</span>
                       <div className="flex-1 h-px bg-amber-300 dark:bg-amber-700" />
                     </div>
                   )}

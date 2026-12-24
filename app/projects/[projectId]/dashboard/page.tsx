@@ -15,15 +15,15 @@ export default function DashboardPage({
   const { play, error } = usePlay(project?.playId);
 
   if (!project || project.id !== projectId || !activeCut) {
-    return <div className="text-stone-400 text-sm p-6">Loading project…</div>;
+    return <div className="text-muted text-sm p-6">Loading project…</div>;
   }
 
   if (error) {
-    return <div className="text-red-500 dark:text-red-400 text-sm p-6">{error}</div>;
+    return <div className="text-red-600 dark:text-red-400 text-sm p-6">{error}</div>;
   }
 
   if (!play) {
-    return <div className="text-stone-400 text-sm p-6">Loading play…</div>;
+    return <div className="text-muted text-sm p-6">Loading play…</div>;
   }
 
   return (

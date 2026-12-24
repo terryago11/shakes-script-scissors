@@ -47,7 +47,7 @@ export default function ShakespeareAnimation({ variant, visible, onDismiss }: Pr
         <p className="font-serif text-sm font-semibold leading-snug">
           {variant === "cut" ? "Scratch it out!" : "Scratch it back in!"}
         </p>
-        <p className="text-xs text-stone-400 dark:text-stone-400 mt-0.5 font-sans">
+        <p className="text-xs text-stone-300 mt-0.5 font-sans">
           — Wm. Shakespeare, probably
         </p>
       </div>

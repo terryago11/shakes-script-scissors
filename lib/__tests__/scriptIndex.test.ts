@@ -192,6 +192,9 @@ test("running times never say 60 minutes past the hour", () => {
   assert.equal(formatMinutes(59.6), "1h");
   assert.equal(formatMinutes(44.6), "45 min");
   assert.equal(formatMinutes(125.2, "m"), "2h 5m");
+  // Something short is not nothing
+  assert.deepEqual([0.3, 0.6, 0, 1e-9].map((minutes) => formatMinutes(minutes)), ["<1 min", "1 min", "0 min", "0 min"]);
+  assert.equal(formatMinutes(0.3, "m"), "<1m");
   assert.equal(formatMinutesSeconds(2.999), "3m");
   assert.equal(formatMinutesSeconds(2.75), "2m 45s");
   assert.equal(formatMinutesSeconds(0.5), "30s");

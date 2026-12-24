@@ -142,7 +142,17 @@ test("the original side of the exported comparison keeps the indents of the uncu
 test("two actors with the same name each have their own part of the exported list of characters", () => {
   const actors = ["#111111", "#222222"].map((color, i) => ({ id: `${i}`, name: "Dana Lee", color }));
   const list = exportedPage(play, makeCut(), "characters", { actors, assignments: [{ characterId: "A", actorId: "0" }, { characterId: "B", actorId: "1" }] });
-  assert.deepEqual([...list.matchAll(/panel-section" style="color:(.*?)">(.*?)</g)].map((m) => m.slice(1)), [["#111111", "Dana Lee"], ["#222222", "Dana Lee"]]);
+  assert.deepEqual([...list.matchAll(/panel-section" style="color:(#\w+)[^"]*">(.*?)</g)].map((m) => m.slice(1)), [["#111111", "Dana Lee"], ["#222222", "Dana Lee"]]);
+});
+
+test("the exported page can tell a word that replaces a struck one from words added further on", () => {
+  const line = makePlay([[[makeSpeech("s1", "A", "He is very near by this")]]]);
+  const page = (added: { offset: number; text: string }) => exportedPage(line, makeCut({
+    speechEdits: { s1: { unitId: "s1", ops: [{ type: "cut", lineId: "s1-l1", start: 6, end: 11 }, { type: "insert", lineId: "s1-l1", ...added }] } },
+  }), "standard");
+  // A gap goes only where the style sheet finds <del> and <ins> next to each other
+  assert.match(page({ offset: 6, text: "quite" }), /<ins>quite ?<\/ins><del>very ?<\/del>|<del>very ?<\/del><ins>quite ?<\/ins>/);
+  assert.match(page({ offset: 23, text: "," }), /<del>very ?<\/del><span>near by this<\/span><ins>,<\/ins>/);
 });
 
 test("the exported comparison heads both sides alike where nothing changed", () => {

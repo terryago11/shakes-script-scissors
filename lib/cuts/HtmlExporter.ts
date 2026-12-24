@@ -107,7 +107,8 @@ function segmentsToHtml(segments: Array<Pick<Segment, "type" | "text">>, between
   return segments.map((s) => {
     if (s.type === "cut") return `<del>${escHtml(s.text)}</del>`;
     if (s.type === "insert") return `<ins>${escHtml(s.text)}</ins>`;
-    return escHtml(s.text);
+    // In a <span>, because the style sheet must see that kept words stand between struck and new ones
+    return segments.length > 1 ? `<span>${escHtml(s.text)}</span>` : escHtml(s.text);
   }).join(between);
 }
 
@@ -277,7 +278,7 @@ body{font-family:Georgia,'Times New Roman',serif;font-size:14px;line-height:1.65
 #char-panel{width:210px;flex-shrink:0;overflow-y:auto;border-left:1px solid #e7e5e4;background:#fafaf9;padding:10px 6px}
 #title-area{display:flex;flex-direction:column;margin-right:8px;min-width:0;overflow:hidden;max-width:200px}
 #play-title{font-size:13px;font-weight:600;color:#292524;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#project-sub{font-size:10px;color:#78716c;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#project-sub{font-size:10px;color:#6b6560;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mode-group{display:flex;gap:3px;flex-shrink:0}
 .mode-btn{padding:3px 9px;border:1px solid #d6d3d1;border-radius:4px;background:#fff;font-size:12px;cursor:pointer;color:#57534e;font-family:Georgia,serif;transition:all .15s}
 .mode-btn.active{background:#fbbf24;border-color:#f59e0b;color:#1c1917;font-weight:600}
@@ -286,23 +287,24 @@ body{font-family:Georgia,'Times New Roman',serif;font-size:14px;line-height:1.65
 #print-btn:hover{background:#1c1917}
 .page-header{text-align:center;margin-bottom:40px;padding-bottom:20px;border-bottom:1px solid #d6d3d1}
 .play-title-h{font-size:20px;font-weight:bold;text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px}
-.proj-name{font-size:12px;color:#78716c;margin-bottom:2px;font-style:italic}
-.cut-label{font-size:11px;color:#a8a29e}
+.proj-name{font-size:12px;color:#6b6560;margin-bottom:2px;font-style:italic}
+.cut-label{font-size:11px;color:#6b6560}
 .act-header{font-size:14px;font-weight:bold;text-transform:uppercase;letter-spacing:.08em;margin:44px 0 6px;border-bottom:2px solid #292524;padding-bottom:5px}
 .scene-header{font-size:12px;font-style:italic;color:#57534e;margin:18px 0 10px}
 .speech{margin-bottom:14px}
 .char-name{font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:.1em;color:#57534e;margin-bottom:2px}
-del,.cut{text-decoration:line-through;color:#b91c1c;opacity:.65}
-ins,.added{text-decoration:none;color:#16a34a}
+del,.cut{text-decoration:line-through;color:#b91c1c}
+del+ins,ins+del{margin-left:.2em}
+ins,.added{text-decoration:none;color:#15803d}
 .song{color:#7c3aed;font-style:italic}
-.dance{color:#0891b2}
+.dance{color:#0e7490}
 .name-note{font-weight:normal;font-style:italic;text-transform:none;letter-spacing:0}
-.line-num{display:inline-block;width:2.5em;margin-right:6px;text-align:right;color:#a8a29e;font-size:11px;user-select:none}
-.diff-none{color:#a8a29e;font-size:12px;font-style:italic}
-.stage-dir{text-align:center;font-style:italic;color:#78716c;font-size:13px;margin:8px 0}
+.line-num{display:inline-block;width:2.5em;margin-right:6px;text-align:right;color:#6b6560;font-size:11px;user-select:none}
+.diff-none{color:#6b6560;font-size:12px;font-style:italic}
+.stage-dir{text-align:center;font-style:italic;color:#6b6560;font-size:13px;margin:8px 0}
 .stage-dir-edited{text-align:left;border-left:3px solid #4ade80;background:rgba(240,253,244,.5);padding-left:8px}
-.stage-dir-edited::before{content:attr(data-change);display:inline-block;font-size:9px;color:#16a34a;background:#dcfce7;border-radius:2px;padding:0 3px;margin-right:6px;font-style:normal;vertical-align:middle}
-.pause{text-align:center;border-top:1px dashed #d6d3d1;border-bottom:1px dashed #d6d3d1;padding:12px 0;margin:24px 0;font-size:13px;color:#78716c;font-style:italic}
+.stage-dir-edited::before{content:attr(data-change);display:inline-block;font-size:9px;color:#166534;background:#dcfce7;border-radius:2px;padding:0 3px;margin-right:6px;font-style:normal;vertical-align:middle}
+.pause{text-align:center;border-top:1px dashed #d6d3d1;border-bottom:1px dashed #d6d3d1;padding:12px 0;margin:24px 0;font-size:13px;color:#6b6560;font-style:italic}
 .sub-divider{display:flex;align-items:center;gap:8px;margin:20px 0;user-select:none}
 .sub-divider-line{flex:1;height:1px;background:#fcd34d}
 .sub-divider-label{font-size:11px;font-weight:bold;color:#b45309;padding:0 4px}
@@ -310,13 +312,13 @@ ins,.added{text-decoration:none;color:#16a34a}
 .diff-col{flex:1;min-width:0;padding:0 12px}
 .diff-left{border-right:1px solid #e7e5e4}
 .diff-right{color:#57534e}
-.diff-label{font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.06em;color:#a8a29e;margin-bottom:3px}
-.panel-section{font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.07em;color:#a8a29e;margin:14px 0 4px 4px}
+.diff-label{font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.06em;color:#6b6560;margin-bottom:3px}
+.panel-section{font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.07em;color:#6b6560;margin:14px 0 4px 4px}
 .panel-char{display:block;width:100%;text-align:left;padding:3px 6px;border-radius:4px;border:none;background:none;font-size:12px;cursor:pointer;font-family:Georgia,serif;color:#44403c}
 .panel-char:hover{background:#f0efee}
 .panel-char.active{background:#fef9c3;color:#713f12;font-weight:600}
 .panel-show-all{display:block;width:100%;text-align:left;padding:3px 6px;margin-bottom:6px;border-radius:4px;border:1px solid #d6d3d1;background:#fff;font-size:11px;cursor:pointer;font-family:Georgia,serif;color:#57534e}
-.panel-count{font-size:10px;color:#a8a29e;margin-left:4px}
+.panel-count{font-size:10px;color:#6b6560;margin-left:4px}
 @media(max-width:700px){#char-panel{display:none}#script-col{padding:16px 20px}}
 @media print{
   body{overflow:visible;height:auto;background:white!important}
@@ -511,7 +513,8 @@ function renderPanel(){
     var chs=groups[akey];
     if(akey){
       var col=chs[0].actorColor||'#a8a29e';
-      h.push('<div class="panel-section" style="color:'+esc(col)+'">'+esc(chs[0].actorName)+'</div>');
+      // The actor's colour, dark enough to read; a browser that does not know oklch() takes the colour itself
+      h.push('<div class="panel-section" style="color:'+esc(col)+';color:oklch(from '+esc(col)+' min(l,.5) c h)">'+esc(chs[0].actorName)+'</div>');
     } else if(order.length>1){
       h.push('<div class="panel-section">Unassigned</div>');
     }

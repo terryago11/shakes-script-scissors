@@ -61,9 +61,9 @@ export default function FindBar({ placeholder, query, onQueryChange, count, curr
           if (e.key === "Enter" && count > 0) onMove(e.shiftKey ? -1 : 1);
         }}
         placeholder={placeholder}
-        className="flex-1 min-w-0 text-sm bg-transparent border border-stone-300 dark:border-stone-600 rounded px-2.5 py-1 outline-none focus:border-amber-400 dark:focus:border-amber-500 dark:text-stone-100 placeholder:text-stone-400"
+        className="flex-1 min-w-0 text-sm bg-transparent border border-stone-300 dark:border-stone-600 rounded px-2.5 py-1 outline-none focus:border-amber-400 dark:focus:border-amber-500 dark:text-stone-100"
       />
-      <span className="text-xs text-stone-500 dark:text-stone-400 shrink-0 tabular-nums min-w-[4rem] text-center">
+      <span className="text-xs text-muted shrink-0 tabular-nums min-w-[4rem] text-center">
         {query.trim() ? (count > 0 ? `${current + 1} / ${count}` : "0 results") : ""}
       </span>
       <button onClick={() => onMove(-1)} disabled={count === 0} className={`${button} disabled:opacity-30`} title="Previous match (Shift+Enter)">
@@ -72,7 +72,7 @@ export default function FindBar({ placeholder, query, onQueryChange, count, curr
       <button onClick={() => onMove(1)} disabled={count === 0} className={`${button} disabled:opacity-30`} title="Next match (Enter)">
         <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7l4 4 4-4"/></svg>
       </button>
-      <button onClick={onClose} className={`${button} text-stone-400 hover:text-stone-700 dark:hover:text-stone-200`} title="Close (Esc)">
+      <button onClick={onClose} className={`${button} text-muted hover:text-stone-800 dark:hover:text-stone-200`} title="Close (Esc)">
         <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
     </div>

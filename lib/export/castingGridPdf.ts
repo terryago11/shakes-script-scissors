@@ -8,7 +8,7 @@
 import PDFDocument from "pdfkit";
 import type { Character, Play } from "@/types/play";
 import type { Actor, Cut } from "@/types/project";
-import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
+import { charactersToCast } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
@@ -49,8 +49,7 @@ export function castingSheetCharacters(
 ): CastingSheetCharacter[] {
   const { lineCounts } = computeCuts(play, cut, [], []);
   const stageTime = computeStageTime(play, cut, wordsPerMinute ? { wordsPerMinute } : undefined);
-  const fullyCut = fullyCutCharacters(play, cut, lineCounts.byCharacter);
-  const isCast = (id: string) => !cut.markedForRemoval?.includes(id) && !fullyCut.has(id);
+  const toCast = charactersToCast(play, cut, lineCounts.byCharacter);
   const nameOf = (id: string) => resolveCharacterName(id, cut.characterAliases, play.castList);
   const toCharacter = ({ id }: Character) => ({
     id,
@@ -58,12 +57,9 @@ export function castingSheetCharacters(
     lines: lineCounts.byCharacter[id].afterCut,
     words: lineCounts.words.byCharacter[id].afterCut,
     minutes: stageTime.byCharacter[id]?.minutes ?? 0,
-    mustDouble: characterLinks.filter((pair) => pair.includes(id)).map(([a, b]) => (a === id ? b : a)).filter(isCast).map(nameOf),
+    mustDouble: characterLinks.filter((pair) => pair.includes(id)).map(([a, b]) => (a === id ? b : a)).filter((other) => toCast.has(other)).map(nameOf),
   });
-  return play.castList
-    .filter(({ id }) => isCast(id))
-    .map(toCharacter)
-    .filter((c) => c.lines > 0 || lineCounts.byCharacter[c.id].original > 0);
+  return play.castList.filter(({ id }) => toCast.has(id)).map(toCharacter);
 }
 
 /** Letters that no font has are added to `missing`. */
@@ -137,7 +133,7 @@ export async function exportCastingGridPdf(params: {
     const indent = DOT_RADIUS * 2 + 4;
     const style: TextStyle = { ...nameStyle, width: innerW - indent };
     const name = text.wrap(actor.name, style);
-    const headerStyle: TextStyle = { font: "Helvetica", size: 7, color: "#888888", width: innerW };
+    const headerStyle: TextStyle = { font: "Helvetica", size: 7, color: "#6b6560", width: innerW };
     return {
       height: text.height(name, style) + 12 + BLANK_ROLES * WRITING_ROW_H,
       draw(x, y) {
@@ -184,7 +180,7 @@ export async function exportCastingGridPdf(params: {
   const subtitle = [play.title, ...(optionName ? [`Cast: ${optionName}`] : [])].join(" · ");
   currentY = print(title, M_LEFT, currentY, { font: "Helvetica-Bold", size: 16, color: "#111111", width: contentW });
   currentY = print(subtitle, M_LEFT, currentY, { font: "Helvetica", size: 10, color: "#555555", width: contentW });
-  currentY = print(`Generated ${date}`, M_LEFT, currentY, { font: "Helvetica", size: 9, color: "#999999", width: contentW }) + 12;
+  currentY = print(`Generated ${date}`, M_LEFT, currentY, { font: "Helvetica", size: 9, color: "#6b6560", width: contentW }) + 12;
 
   section("Characters", castingSheetCharacters(play, cut, characterLinks, wordsPerMinute).map(characterCard));
   section("Actors", actors.map(actorCard));

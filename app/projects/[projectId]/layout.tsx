@@ -4,9 +4,10 @@ import { useEffect, useEffectEvent, use, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
-import { exportScriptHtml } from "@/lib/project/projectIO";
+import { exportProject, exportScriptHtml } from "@/lib/project/projectIO";
 import { damagedProjectTitle, exportStoredProjects, loadProjectFromStorage, readStoredText } from "@/lib/project/projectStorage";
 import type { Cut, Project } from "@/types/project";
+import { Message, MessageArea } from "@/components/Messages";
 import SettingsModal from "@/components/SettingsModal/SettingsModal";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import { SceneJumpProvider, useSceneJump } from "@/lib/ui/SceneJumpContext";
@@ -101,7 +102,7 @@ export default function ProjectLayout({
   if (!project || project.id !== projectId) {
     if (problem) {
       return (
-        <div className="max-w-md mx-auto px-6 py-24 text-center text-sm text-stone-500 dark:text-stone-400">
+        <div className="max-w-md mx-auto px-6 py-24 text-center text-sm text-muted">
           <h1 className="mb-2 text-lg font-semibold text-stone-800 dark:text-stone-100">
             {problem === "missing" ? "This project is not in this app" : damagedProjectTitle(projectId)}
           </h1>
@@ -111,7 +112,7 @@ export default function ProjectLayout({
               : "What is stored for it cannot be read. If you have a backup file (.sss.json), open it from the home page."}
           </p>
           <div className="flex justify-center items-center gap-3">
-            <Link href="/" className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-medium transition-colors">
+            <Link href="/" className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-medium transition-colors">
               Go to the home page
             </Link>
             {problem === "damaged" && (
@@ -124,7 +125,7 @@ export default function ProjectLayout({
       );
     }
     return (
-      <div className="flex items-center justify-center min-h-screen text-stone-400 dark:text-stone-400">
+      <div className="flex items-center justify-center min-h-screen text-muted">
         Loading project…
       </div>
     );
@@ -227,7 +228,7 @@ function ProjectNav({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportingHtml, setExportingHtml] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
-  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [exportMessage, setExportMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const [showSaveReminder, setShowSaveReminder] = useState(false);
   const [hamburgerOpen, setHamburgerOpen] = useState(false);
@@ -258,15 +259,26 @@ function ProjectNav({
     return () => clearTimeout(timer);
   }, [activeTool]);
 
+  const failed = (text: string) => setExportMessage({ text, isError: true });
+  // A browser puts the file in its downloads folder or asks where to save it, and does not tell the page which
+  const succeeded = (fileName: string) =>
+    setExportMessage({ text: `“${fileName}” is ready. It goes to your downloads, or where you choose to save it.`, isError: false });
+
+  useEffect(() => {
+    if (!exportMessage || exportMessage.isError) return;
+    const timer = setTimeout(() => setExportMessage(null), 8000);
+    return () => clearTimeout(timer);
+  }, [exportMessage]);
+
   async function handleExportHtml(project: Project) {
     if (!activeCut) return;
     setExportingHtml(true);
     setExportMessage(null);
     try {
       const play = await fetchPlay(project.playId);
-      exportScriptHtml(play, activeCut, project.name, project.actors, project.assignments);
+      succeeded(exportScriptHtml(play, activeCut, project.name, project.actors, project.assignments));
     } catch (e) {
-      setExportMessage(`The HTML script was not exported. ${(e as Error).message}`);
+      failed(`The HTML script was not exported. ${(e as Error).message}`);
     } finally {
       setExportingHtml(false);
     }
@@ -277,11 +289,12 @@ function ProjectNav({
     setExportingDocx(true);
     setExportMessage(null);
     try {
-      await downloadExport("script-docx", {
+      const { fileName } = await downloadExport("script-docx", {
         playId: project.playId, cut: activeCut, viewMode, projectName: project.name, showLineNumbers,
       });
+      succeeded(fileName);
     } catch (e) {
-      setExportMessage(`The Word script was not exported. ${(e as Error).message}`);
+      failed(`The Word script was not exported. ${(e as Error).message}`);
     } finally {
       setExportingDocx(false);
     }
@@ -320,7 +333,7 @@ function ProjectNav({
           `}</style>
 
           {/* Scissors — fades/scales out on hover */}
-          <span className="sss-scissors absolute inset-0 flex items-center justify-center text-base select-none text-stone-400">✂</span>
+          <span className="sss-scissors absolute inset-0 flex items-center justify-center text-base select-none text-muted">✂</span>
 
           {/* Shakespeare head — fades/scales in on hover */}
           <span className="sss-shakes w-6 h-6 rounded-full bg-amber-50 dark:bg-stone-200 overflow-hidden flex items-center justify-center">
@@ -367,21 +380,21 @@ function ProjectNav({
             <span className={`font-semibold text-sm truncate leading-tight transition-colors ${
               isDashboard
                 ? "text-amber-800 dark:text-amber-300"
-                : "text-stone-700 dark:text-stone-200 group-hover:text-amber-600 dark:group-hover:text-amber-400"
+                : "text-stone-700 dark:text-stone-200 group-hover:text-amber-700 dark:group-hover:text-amber-400"
             }`}>
               {project.name || project.playTitle}
             </span>
-            <span className={`transition-opacity shrink-0 ${
+            <span className={`transition-colors shrink-0 ${
               isDashboard
-                ? "opacity-70 text-amber-700 dark:text-amber-400"
-                : "opacity-40 group-hover:opacity-80 text-stone-400 group-hover:text-amber-500 dark:text-stone-500 dark:group-hover:text-amber-400"
+                ? "text-amber-700 dark:text-amber-400"
+                : "text-muted group-hover:text-amber-700 dark:group-hover:text-amber-400"
             }`}>
               <DashboardIcon />
             </span>
           </div>
           {/* Second line: play title (when project name differs) + cut name (always shown) */}
           {(project.name && project.playTitle && project.name !== project.playTitle) || activeCut?.name ? (
-            <span className="text-stone-400 dark:text-stone-500 text-xs truncate leading-tight">
+            <span className="text-muted text-xs truncate leading-tight">
               {project.name && project.playTitle && project.name !== project.playTitle
                 ? <em>{project.playTitle}</em> : null}
               {project.name && project.playTitle && project.name !== project.playTitle && activeCut?.name ? " " : null}
@@ -405,7 +418,7 @@ function ProjectNav({
                 className={`px-2.5 py-1.5 rounded text-sm font-medium transition-colors flex items-center gap-1.5 ${
                   isActive
                     ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-                    : "text-stone-500 hover:text-stone-800 hover:bg-stone-100 dark:text-stone-400 dark:hover:text-stone-200 dark:hover:bg-stone-800"
+                    : "text-muted hover:text-stone-800 hover:bg-stone-100 dark:hover:text-stone-200 dark:hover:bg-stone-800"
                 }`}
               >
                 <Icon />
@@ -439,7 +452,7 @@ function ProjectNav({
           <div ref={hamburgerRef} className="relative lg:hidden">
             <button
               onClick={() => setHamburgerOpen((o) => !o)}
-              className="p-1.5 rounded text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+              className="p-1.5 rounded text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
               title="Script controls"
               aria-label="Script controls menu"
             >
@@ -447,7 +460,7 @@ function ProjectNav({
             </button>
             {hamburgerOpen && (
               <div className="absolute right-0 top-full mt-1 w-56 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-lg shadow-lg p-3 z-50 flex flex-col gap-3">
-                <div className="text-xs text-stone-400 dark:text-stone-500 uppercase tracking-wider font-semibold">Script controls</div>
+                <div className="text-xs text-muted uppercase tracking-wider font-semibold">Script controls</div>
                 <NavEditModeButton onActivated={() => setHamburgerOpen(false)} />
                 <NavSearchButton onActivated={() => setHamburgerOpen(false)} />
                 <NavPrintButton onActivated={() => setHamburgerOpen(false)} />
@@ -459,7 +472,7 @@ function ProjectNav({
         {/* Settings gear */}
         <button
           onClick={() => setSettingsOpen(true)}
-          className="shrink-0 text-stone-400 hover:text-stone-700 dark:text-stone-400 dark:hover:text-stone-200 p-1.5 rounded hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
+          className="shrink-0 text-muted hover:text-stone-800 dark:hover:text-stone-200 p-1.5 rounded hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors"
           title="Settings"
           aria-label="Open settings"
         >
@@ -470,6 +483,7 @@ function ProjectNav({
           <SettingsModal
             project={project}
             onClose={() => setSettingsOpen(false)}
+            onSaveProject={(project) => succeeded(exportProject(project))}
             onExportHtml={handleExportHtml}
             exportingHtml={exportingHtml}
             onExportDocx={handleExportDocx}
@@ -487,37 +501,37 @@ function ProjectNav({
       {isCastingPage && audition.draft && (
         <div className="absolute inset-0 bg-blue-600 dark:bg-blue-800 border-b border-blue-700 dark:border-blue-900 z-10 flex items-center gap-3 px-4 overflow-x-auto">
           <span className="font-semibold text-white shrink-0 text-sm">Auditions</span>
-          <span className="text-blue-200 text-xs shrink-0">
+          <span className="text-white text-xs shrink-0">
             {audition.draft.order} · {audition.draft.name}
           </span>
           {audition.leaveQuestion ? (
             <>
-              <span className="text-white text-xs flex-1 whitespace-nowrap">
+              <span className="text-white text-xs whitespace-nowrap">
                 Lose unsaved changes to &ldquo;{audition.draft.name}&rdquo;?
               </span>
               <button
                 onClick={audition.leaveQuestion.confirm}
-                className="text-xs px-2.5 py-1 rounded border border-red-400 bg-red-500 hover:bg-red-400 transition-colors shrink-0 text-white"
+                className="text-xs px-2.5 py-1 rounded border border-red-300 bg-red-700 hover:bg-red-800 transition-colors shrink-0 text-white"
               >
                 Yes, exit
               </button>
               <button
                 key="stay" // so that the button just pressed becomes Cancel, and a second press loses nothing
                 onClick={audition.leaveQuestion.cancel}
-                className="text-xs px-2.5 py-1 rounded border border-blue-300 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
+                className="text-xs px-2.5 py-1 rounded border border-blue-300 bg-blue-700 hover:bg-blue-800 transition-colors shrink-0 text-white"
               >
                 Cancel
               </button>
             </>
           ) : (
             <>
-              <span className="text-blue-200 text-xs flex-1 whitespace-nowrap">
+              <span className="text-white text-xs flex-1 whitespace-nowrap">
                 Use &ldquo;Update Option&rdquo; to save casting changes to this option.
               </span>
               <button
                 key="stay"
                 onClick={() => audition.requestLeave()}
-                className="text-xs px-2.5 py-1 rounded border border-blue-400 bg-blue-500 hover:bg-blue-400 transition-colors shrink-0 text-white"
+                className="text-xs px-2.5 py-1 rounded border border-blue-300 bg-blue-700 hover:bg-blue-800 transition-colors shrink-0 text-white"
               >
                 Exit Auditions ×
               </button>
@@ -533,28 +547,19 @@ function ProjectNav({
         onDismiss={() => setEasterEggVisible(false)}
       />
 
-      {/* Save reminder — shown briefly whenever any edit tool is exited */}
-      {showSaveReminder && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 shadow-lg dark:border-amber-700 dark:bg-amber-950/90 dark:text-amber-200 text-sm">
-          <span>Changes are saved in <strong>this app only</strong>. Download a backup: <strong>⚙ → Save Project</strong>.</span>
-          <button
-            onClick={() => setShowSaveReminder(false)}
-            className="ml-1 text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200 transition-colors text-base leading-none"
-            aria-label="Dismiss"
-          >✕</button>
-        </div>
-      )}
-
-      {exportMessage && (
-        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg border border-red-300 bg-red-50 text-red-800 shadow-lg dark:border-red-700 dark:bg-red-950/90 dark:text-red-200 text-sm">
-          <span>{exportMessage}</span>
-          <button
-            onClick={() => setExportMessage(null)}
-            className="ml-1 text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-200 transition-colors text-base leading-none"
-            aria-label="Dismiss"
-          >✕</button>
-        </div>
-      )}
+      <MessageArea>
+        {/* Save reminder — shown briefly whenever any edit tool is exited */}
+        {showSaveReminder && !exportMessage && (
+          <Message tone="amber" onDismiss={() => setShowSaveReminder(false)}>
+            Changes are saved in <strong>this app only</strong>. Download a backup: <strong>⚙ → Save Project</strong>.
+          </Message>
+        )}
+        {exportMessage && (
+          <Message tone={exportMessage.isError ? "red" : "green"} onDismiss={() => setExportMessage(null)}>
+            {exportMessage.text}
+          </Message>
+        )}
+      </MessageArea>
     </header>
   );
 }
@@ -588,17 +593,17 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
       <button
         onClick={() => setOpen((o) => !o)}
         className={`px-2.5 py-1.5 rounded text-sm font-medium transition-colors flex items-center gap-1.5 ${
-          isActive ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" : "text-stone-500 hover:text-stone-800 hover:bg-stone-100 dark:text-stone-400 dark:hover:text-stone-200 dark:hover:bg-stone-800"
+          isActive ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" : "text-muted hover:text-stone-800 hover:bg-stone-100 dark:hover:text-stone-200 dark:hover:bg-stone-800"
         }`}
       >
         <Icon />
         <span className="hidden md:inline">Script</span>
-        <span className="text-xs opacity-70">{currentIcon}</span>
-        <span className="text-xs opacity-40">▾</span>
+        <span className="text-xs">{currentIcon}</span>
+        <span className="text-xs">▾</span>
       </button>
       {open && (
         <div className="absolute left-0 top-full mt-1 w-52 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-lg shadow-lg py-1 z-50">
-          <div className="px-3 pt-1.5 pb-1 text-xs text-stone-400 dark:text-stone-400 uppercase tracking-wider font-semibold">
+          <div className="px-3 pt-1.5 pb-1 text-xs text-muted uppercase tracking-wider font-semibold">
             View mode
           </div>
           {modeOptions.map(({ value, icon, label, desc }) => (
@@ -612,10 +617,10 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
               <span className="mt-0.5 w-4 shrink-0 text-center text-xs">{icon}</span>
               <span className="flex flex-col min-w-0">
                 <span className={viewMode === value ? "font-semibold" : "font-medium"}>{label}</span>
-                <span className="text-xs text-stone-400 dark:text-stone-400 font-normal">{desc}</span>
+                <span className="text-xs text-muted font-normal">{desc}</span>
               </span>
               {viewMode === value && (
-                <span className="ml-auto shrink-0 text-amber-500 text-xs mt-0.5">●</span>
+                <span className="ml-auto shrink-0 text-amber-700 dark:text-amber-400 text-xs mt-0.5">●</span>
               )}
             </button>
           ))}
@@ -629,7 +634,7 @@ function NavScriptMenu({ projectId, isActive, Icon }: { projectId: string; isAct
             <span className="w-4 shrink-0 text-center text-xs">#</span>
             <span className={showLineNumbers ? "font-semibold" : "font-medium"}>Line numbers</span>
             {showLineNumbers && (
-              <span className="ml-auto shrink-0 text-amber-500 text-xs mt-0.5">●</span>
+              <span className="ml-auto shrink-0 text-amber-700 dark:text-amber-400 text-xs mt-0.5">●</span>
             )}
           </button>
         </div>
@@ -647,7 +652,7 @@ function NavAuditionModeButton() {
   return (
     <button
       onClick={enter}
-      className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:border-blue-300 dark:hover:border-blue-800 hover:text-blue-700 dark:hover:text-blue-400 transition-colors shrink-0"
+      className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-muted hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:border-blue-300 dark:hover:border-blue-800 hover:text-blue-700 dark:hover:text-blue-400 transition-colors shrink-0"
       title="Auditions — compare and manage cast options"
     >
       Auditions
@@ -668,7 +673,7 @@ function NavEditModeButton({ onActivated }: { onActivated?: () => void }) {
         });
         onActivated?.();
       }}
-      className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800 hover:text-amber-700 dark:hover:text-amber-400 transition-colors shrink-0"
+      className="text-xs px-3 py-1.5 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-muted hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-300 dark:hover:border-amber-800 hover:text-amber-700 dark:hover:text-amber-400 transition-colors shrink-0"
       title={viewMode === "standard" ? "Enter edit mode" : "Enter edit mode (will switch to Standard view)"}
     >
       ✎ Edit
@@ -685,7 +690,7 @@ const CUT_GUIDE = (
     <p><strong className="text-stone-200">Know what you lose.</strong> A cut that saves five minutes may remove texture, thematic resonance, or a setup for a later payoff. Cuts must be justified — and you should be clear about what the production gains and loses.</p>
     <p><strong className="text-stone-200">No single right answer.</strong> Different directors cut the same play very differently. Your cut reflects your production&apos;s interpretation. Lines, Words and Time at the top of the Dashboard help you track the impact as you go.</p>
     <p><strong className="text-stone-200">Copyright.</strong> Shakespeare is public domain. For plays from the last ~80 years, cutting may require permission from the rights holder.</p>
-    <p className="text-stone-500 italic">— adapted from Toby Malone &amp; Aili Huber, <em>Cutting Plays for Performance</em> (Routledge, 2022)</p>
+    <p className="text-stone-400 italic">— adapted from Toby Malone &amp; Aili Huber, <em>Cutting Plays for Performance</em> (Routledge, 2022)</p>
   </div>
 );
 
@@ -719,7 +724,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
               className={`text-xs px-2.5 py-1 rounded transition-colors font-medium ${
                 activeTool === tool
                   ? "bg-white text-red-700 font-semibold"
-                  : "text-red-200 hover:text-white hover:bg-red-600 dark:text-red-300 dark:hover:bg-red-800"
+                  : "text-red-100 hover:text-white hover:bg-red-600 dark:text-red-200 dark:hover:bg-red-800"
               }`}
               title={cfg.desc}
             >
@@ -736,7 +741,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
               className={`text-xs w-5 h-5 rounded-full flex items-center justify-center transition-colors font-mono ${
                 showHelp
                   ? "bg-white text-red-700"
-                  : "text-red-300 hover:text-white border border-red-500 hover:border-red-300"
+                  : "text-red-100 hover:text-white border border-red-400 hover:border-red-300"
               }`}
               title="Toggle help text"
             >?</button>
@@ -756,17 +761,17 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
           <div className="flex items-center gap-1 shrink-0 ml-2 border-l border-red-600 dark:border-red-800 pl-2">
             <button
               onClick={() => navigateEdit(-1)}
-              className="text-red-200 hover:text-white hover:bg-red-600 dark:hover:bg-red-800 rounded p-0.5 transition-colors"
+              className="text-red-100 hover:text-white hover:bg-red-600 dark:hover:bg-red-800 rounded p-0.5 transition-colors"
               title="Previous edit"
             >
               <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M7 2L3 6l4 4"/></svg>
             </button>
-            <span className="text-xs text-red-200 tabular-nums min-w-[4rem] text-center">
+            <span className="text-xs text-red-100 tabular-nums min-w-[4rem] text-center">
               {currentIndex === null ? "" : `${currentIndex + 1} / `}{editCount} {editCount === 1 ? "edit" : "edits"}
             </span>
             <button
               onClick={() => navigateEdit(1)}
-              className="text-red-200 hover:text-white hover:bg-red-600 dark:hover:bg-red-800 rounded p-0.5 transition-colors"
+              className="text-red-100 hover:text-white hover:bg-red-600 dark:hover:bg-red-800 rounded p-0.5 transition-colors"
               title="Next edit"
             >
               <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 2l4 4-4 4"/></svg>
@@ -779,16 +784,16 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
           <button
             onClick={() => dispatch({ type: "UNDO" })}
             disabled={!canUndo}
-            className={`text-xs px-2 py-1 rounded transition-colors ${canUndo ? "text-red-200 hover:text-white hover:bg-red-600 dark:hover:bg-red-800" : "text-red-200/30 dark:text-red-300/25 cursor-not-allowed pointer-events-none"}`}
-            title="Undo last edit (⌘Z) — up to 20 steps; history clears when switching cuts or reloading"
+            className={`text-xs px-2 py-1 rounded transition-colors ${canUndo ? "text-red-100 hover:text-white hover:bg-red-600 dark:hover:bg-red-800" : "text-red-200/60 dark:text-red-300/50 cursor-not-allowed pointer-events-none"}`}
+            title="Undo last edit (⌘Z) — up to 20 steps; history clears when you change drafts or reload"
           >
             ⟲ Undo
           </button>
           <button
             onClick={() => dispatch({ type: "REDO" })}
             disabled={!canRedo}
-            className={`text-xs px-2 py-1 rounded transition-colors ${canRedo ? "text-red-200 hover:text-white hover:bg-red-600 dark:hover:bg-red-800" : "text-red-200/30 dark:text-red-300/25 cursor-not-allowed pointer-events-none"}`}
-            title="Redo (⌘⇧Z or Ctrl+Y) — history clears when switching cuts or reloading"
+            className={`text-xs px-2 py-1 rounded transition-colors ${canRedo ? "text-red-100 hover:text-white hover:bg-red-600 dark:hover:bg-red-800" : "text-red-200/60 dark:text-red-300/50 cursor-not-allowed pointer-events-none"}`}
+            title="Redo (⌘⇧Z or Ctrl+Y) — history clears when you change drafts or reload"
           >
             ⟳ Redo
           </button>
@@ -796,7 +801,7 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
           {/* Done button */}
           <button
             onClick={() => keepPlace(() => setActiveTool("none"))}
-            className="text-xs text-red-200 dark:text-red-300 hover:text-white border border-red-500 dark:border-red-700 hover:border-red-300 dark:hover:border-red-500 px-3 py-1 rounded transition-colors"
+            className="text-xs text-red-100 hover:text-white border border-red-400 dark:border-red-600 hover:border-red-300 dark:hover:border-red-500 px-3 py-1 rounded transition-colors"
             title="Exit edit mode (Esc)"
           >
             ✕ Done
@@ -807,22 +812,25 @@ function EditToolbar({ activeTool, setActiveTool }: { activeTool: EditTool; setA
   );
 }
 
+/** `onActivated` closes the ☰ menu it stands in, where it has its name beside the icon */
 function NavSearchButton({ onActivated }: { onActivated?: () => void }) {
   const { searchOpen, setSearchOpen } = useSearch();
   return (
     <button
       onClick={() => { setSearchOpen(!searchOpen); onActivated?.(); }}
       title="Find in script (Cmd+F / Ctrl+F)"
-      className={`p-1.5 rounded border transition-colors ${
+      aria-label="Find in script"
+      className={`p-1.5 rounded border transition-colors flex items-center gap-2 text-xs ${
         searchOpen
           ? "bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-900/40 dark:border-amber-800 dark:text-amber-400"
-          : "border-stone-200 dark:border-stone-700 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-stone-300 dark:hover:border-stone-600"
+          : "border-stone-200 dark:border-stone-700 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-stone-300 dark:hover:border-stone-600"
       }`}
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="11" cy="11" r="8"/>
         <line x1="21" y1="21" x2="16.65" y2="16.65"/>
       </svg>
+      {onActivated && "Find"}
     </button>
   );
 }
@@ -832,13 +840,15 @@ function NavPrintButton({ onActivated }: { onActivated?: () => void }) {
     <button
       onClick={() => { onActivated?.(); window.print(); }}
       title="Print script"
-      className="no-print p-1.5 rounded border border-stone-200 dark:border-stone-700 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-stone-300 dark:hover:border-stone-600 transition-colors"
+      aria-label="Print script"
+      className="no-print flex items-center gap-2 text-xs p-1.5 rounded border border-stone-200 dark:border-stone-700 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 hover:border-stone-300 dark:hover:border-stone-600 transition-colors"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="6 9 6 2 18 2 18 9"/>
         <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
         <rect x="6" y="14" width="12" height="8"/>
       </svg>
+      {onActivated && "Print"}
     </button>
   );
 }

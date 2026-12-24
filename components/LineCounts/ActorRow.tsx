@@ -29,7 +29,7 @@ export default function ActorRow({ actor, counts, charNames, isFiltered, onClick
         <div className={`text-xs font-medium truncate ${isFiltered ? "text-amber-800 dark:text-amber-200" : "text-stone-700 dark:text-stone-200"}`}>
           {actor.name}
         </div>
-        <div className="ml-auto text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+        <div className="ml-auto text-xs text-muted tabular-nums">
           <CountChange {...counts} />
         </div>
       </div>
@@ -41,7 +41,7 @@ export default function ActorRow({ actor, counts, charNames, isFiltered, onClick
           />
         </div>
         {charNames && (
-          <div className="text-xs text-stone-400 dark:text-stone-400 truncate">{charNames}</div>
+          <div className="text-xs text-muted truncate">{charNames}</div>
         )}
       </div>
     </div>

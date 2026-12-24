@@ -129,14 +129,14 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
                 onClick={() => setMetric(m)}
                 className={`px-3 py-1.5 transition-colors ${
                   metric === m
-                    ? "bg-amber-500 text-white font-medium"
-                    : "text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
+                    ? "bg-amber-500 text-stone-950 font-medium"
+                    : "text-muted hover:bg-stone-100 dark:hover:bg-stone-800"
                 }`}
               >
                 {METRIC_LABELS[m]}
                 {m === "lines" && (
                   <span className="relative group/tip ml-0.5">
-                    <span className="text-[9px] opacity-60 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
+                    <span className="text-[9px] cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
                     <span className="absolute bottom-full right-0 mb-1 hidden group-hover/tip:block w-52 bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none font-normal normal-case tracking-normal">
                       Each kept line counts as 1. When two characters share a line, it counts once for each. A line that a stage direction interrupts, or that you split, still counts as 1.
                     </span>
@@ -147,7 +147,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
           </div>
           <button
             onClick={onClose}
-            className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 text-xl leading-none px-1"
+            className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-xl leading-none px-1"
             aria-label="Close"
           >
             ×
@@ -158,7 +158,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
         <div className="flex gap-3 px-5 py-3 border-b border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900/60">
           {cols.map((colId, ci) => (
             <div key={ci} className="flex-1">
-              <label htmlFor={`compare-${ci}`} className="block text-xs text-stone-400 dark:text-stone-500 mb-1">Column {ci + 1}</label>
+              <label htmlFor={`compare-${ci}`} className="block text-xs text-muted mb-1">Column {ci + 1}</label>
               <select
                 id={`compare-${ci}`}
                 value={colId}
@@ -183,7 +183,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
         {/* Table */}
         <div className="overflow-auto flex-1 px-5 py-3">
           {activeCols.length === 0 ? (
-            <p className="text-stone-400 dark:text-stone-500 text-sm text-center py-8">
+            <p className="text-muted text-sm text-center py-8">
               Select at least one cast option above.
             </p>
           ) : (
@@ -191,7 +191,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
               <thead>
                 <tr>
                   <th
-                    className="sticky top-0 bg-white dark:bg-stone-900 text-left px-3 py-2 text-xs font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:text-stone-700 dark:hover:text-stone-200 whitespace-nowrap"
+                    className="sticky top-0 bg-white dark:bg-stone-900 text-left px-3 py-2 text-xs font-semibold text-muted uppercase tracking-wider border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:text-stone-800 dark:hover:text-stone-200 whitespace-nowrap"
                     onClick={() => handleHeaderClick("actor")}
                   >
                     Actor {sortKey === "actor" ? (sortDir === "asc" ? "↑" : "↓") : ""}
@@ -200,7 +200,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
                     opt ? (
                       <th
                         key={ci}
-                        className="sticky top-0 bg-white dark:bg-stone-900 text-left px-3 py-2 text-xs font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wider border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:text-stone-700 dark:hover:text-stone-200 whitespace-nowrap"
+                        className="sticky top-0 bg-white dark:bg-stone-900 text-left px-3 py-2 text-xs font-semibold text-muted uppercase tracking-wider border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:text-stone-800 dark:hover:text-stone-200 whitespace-nowrap"
                         onClick={() => handleHeaderClick(`col${ci}` as SortKey)}
                       >
                         {opt.order} · {opt.name}
@@ -235,7 +235,7 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
                                     style={{ width: `${Math.min(100, (cell.value / colMaxValues[ci]) * 100)}%` }}
                                   />
                                 </span>
-                                <span className="text-stone-400 dark:text-stone-500 text-xs tabular-nums shrink-0">
+                                <span className="text-muted text-xs tabular-nums shrink-0">
                                   {formatValue(cell.value, metric)}
                                 </span>
                               </span>

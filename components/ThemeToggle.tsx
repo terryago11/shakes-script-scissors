@@ -66,7 +66,7 @@ export default function ThemeToggle() {
           className={`px-1.5 py-1.5 transition-colors flex items-center justify-center ${
             theme === value
               ? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"
-              : "text-stone-400 hover:text-stone-600 hover:bg-stone-50 dark:text-stone-400 dark:hover:text-stone-200 dark:hover:bg-stone-800"
+              : "text-muted hover:text-stone-800 hover:bg-stone-50 dark:hover:text-stone-200 dark:hover:bg-stone-800"
           }`}
         >
           <Icon />

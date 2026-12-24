@@ -66,13 +66,13 @@ export default function LineCountPanel({
       <button
         onClick={() => setMetric("lines")}
         className={`flex-1 text-xs py-1 px-2 rounded transition-colors font-medium ${
-          metric === "lines" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+          metric === "lines" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
         }`}
       >
         <span className="flex items-center justify-center gap-0.5">
           Lines
           <span className="relative group/linetip" onClick={(e) => e.stopPropagation()}>
-            <span className="text-[9px] opacity-40 cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
+            <span className="text-[9px] cursor-help border border-current rounded-full w-3 h-3 inline-flex items-center justify-center leading-none">?</span>
             <span className="absolute top-full left-0 mt-1 hidden group-hover/linetip:block w-52 max-w-[min(13rem,calc(100vw-1rem))] bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-normal z-50 shadow-lg pointer-events-none text-left font-normal normal-case tracking-normal">
               Each kept line counts as 1. When two characters share a line, it counts once for each. A line that a stage direction interrupts, or that you split, still counts as 1.
             </span>
@@ -82,7 +82,7 @@ export default function LineCountPanel({
       <button
         onClick={() => setMetric("words")}
         className={`flex-1 text-xs py-1 px-2 rounded transition-colors font-medium ${
-          metric === "words" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+          metric === "words" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
         }`}
       >
         Words
@@ -91,7 +91,7 @@ export default function LineCountPanel({
         <button
           onClick={() => setMetric("time")}
           className={`flex-1 text-xs py-1 px-2 rounded transition-colors font-medium ${
-            metric === "time" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-stone-400 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-300"
+            metric === "time" ? "bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 shadow-sm" : "text-muted hover:text-stone-800 dark:hover:text-stone-200"
           }`}
         >
           Time
@@ -134,7 +134,7 @@ export default function LineCountPanel({
 
         {/* Running time total */}
         <div className="mb-5">
-          <div className="text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider mb-2">
+          <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">
             Running Time
           </div>
           <div className="flex items-baseline gap-2">
@@ -142,7 +142,7 @@ export default function LineCountPanel({
               {formatMinutes(stageTime.totalMinutes)}
             </span>
             {!isClean && hasCuts && (
-              <span className="text-sm text-stone-400 dark:text-stone-400">
+              <span className="text-sm text-muted">
                 / {formatMinutes(stageTime.originalTotalMinutes)}
               </span>
             )}
@@ -153,7 +153,7 @@ export default function LineCountPanel({
             </div>
           )}
           {settings?.wordsPerMinute && (
-            <div className="text-xs text-stone-400 dark:text-stone-400 mt-1">
+            <div className="text-xs text-muted mt-1">
               at {settings.wordsPerMinute} wpm
             </div>
           )}
@@ -162,7 +162,7 @@ export default function LineCountPanel({
         {/* By Actor */}
         {byActorTimeList.length > 0 && (
           <div className="mb-5">
-            <div className="text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider mb-2">
+            <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">
               On Stage By Actor
             </div>
             <div className="space-y-2">
@@ -185,7 +185,7 @@ export default function LineCountPanel({
                         />
                         <span className="text-stone-600 dark:text-stone-300 truncate">{actor.name}</span>
                       </div>
-                      <span className="text-stone-400 dark:text-stone-400 shrink-0 tabular-nums">
+                      <span className="text-muted shrink-0 tabular-nums">
                         <CountChange original={originalMinutes} afterCut={minutes} format={formatMinutes} />
                       </span>
                     </div>
@@ -202,7 +202,7 @@ export default function LineCountPanel({
                       />
                     </div>
                     {charNames && (
-                      <div className="text-xs text-stone-300 dark:text-stone-600 mt-0.5 truncate">{charNames}</div>
+                      <div className="text-xs text-muted mt-0.5 truncate">{charNames}</div>
                     )}
                   </div>
                 );
@@ -213,7 +213,7 @@ export default function LineCountPanel({
 
         {/* By Character */}
         <div>
-          <div className="text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider mb-2">
+          <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">
             On Stage By Character
           </div>
           <div className="space-y-2">
@@ -228,7 +228,7 @@ export default function LineCountPanel({
                 <div key={characterId}>
                   <div className="flex items-baseline justify-between text-xs mb-0.5">
                     <span className="text-stone-600 dark:text-stone-300 truncate mr-2">{charName}</span>
-                    <span className="text-stone-400 dark:text-stone-400 shrink-0 tabular-nums">
+                    <span className="text-muted shrink-0 tabular-nums">
                       <CountChange original={originalMinutes} afterCut={minutes} format={formatMinutes} />
                     </span>
                   </div>
@@ -248,7 +248,7 @@ export default function LineCountPanel({
               );
             })}
             {byCharList.length === 0 && (
-              <p className="text-xs text-stone-400 dark:text-stone-400">No stage time data yet.</p>
+              <p className="text-xs text-muted">No stage time data yet.</p>
             )}
           </div>
         </div>
@@ -268,13 +268,13 @@ export default function LineCountPanel({
 
       {/* Total */}
       <div className="mb-5">
-        <div className="text-xs font-semibold text-stone-400 uppercase tracking-wider mb-2">
+        <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">
           Total {metric === "lines" ? "Lines" : "Words"}
         </div>
         <div className="flex items-baseline gap-2">
           <span className="text-2xl font-bold text-stone-800 dark:text-stone-100">{activeCounts.total.afterCut.toLocaleString()}</span>
           {!isClean && (
-            <span className="text-sm text-stone-400 dark:text-stone-400">/ {activeCounts.total.original.toLocaleString()}</span>
+            <span className="text-sm text-muted">/ {activeCounts.total.original.toLocaleString()}</span>
           )}
         </div>
         {!isClean && pct > 0 && (
@@ -287,7 +287,7 @@ export default function LineCountPanel({
           />
         </div>
         {(onFilterActor || onFilterCharacter) && (
-          <p className="mt-2 text-[10px] text-stone-300 dark:text-stone-600">
+          <p className="mt-2 text-[10px] text-muted">
             Click an actor or character to filter the script view.
           </p>
         )}
@@ -296,10 +296,10 @@ export default function LineCountPanel({
       {/* By Actor */}
       {actors.length > 0 && (
         <div className="mb-5">
-          <div className="text-xs font-semibold text-stone-400 dark:text-stone-400 uppercase tracking-wider mb-2">
+          <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">
             By Actor
             {filter?.type === "actor" && (
-              <button onClick={() => onFilterActor?.(null)} className="ml-2 normal-case font-normal text-amber-500 hover:text-amber-700">
+              <button onClick={() => onFilterActor?.(null)} className="ml-2 normal-case font-normal text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200">
                 Clear filter
               </button>
             )}
@@ -324,10 +324,10 @@ export default function LineCountPanel({
 
       {/* By Character */}
       <div>
-        <div className="text-xs font-semibold text-stone-400 uppercase tracking-wider mb-2">
+        <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">
           By Character
           {filter?.type === "character" && (
-            <button onClick={() => onFilterCharacter?.(null)} className="ml-2 normal-case font-normal text-amber-500 hover:text-amber-700">
+            <button onClick={() => onFilterCharacter?.(null)} className="ml-2 normal-case font-normal text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200">
               Clear filter
             </button>
           )}

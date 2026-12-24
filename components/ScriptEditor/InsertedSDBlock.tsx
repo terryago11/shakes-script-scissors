@@ -40,10 +40,10 @@ export default function InsertedSDBlock({
     const sdTextColor = isSong
       ? "text-violet-600 dark:text-violet-400"
       : isDance
-      ? "text-cyan-600 dark:text-cyan-400"
-      : "text-stone-500 dark:text-stone-400";
+      ? "text-cyan-700 dark:text-cyan-400"
+      : "text-muted";
     const prefix = isSong && isDance
-      ? <><span className="text-violet-600 dark:text-violet-400 not-italic">♪</span><span className="text-cyan-600 dark:text-cyan-400 not-italic">⊛</span>{" "}</>
+      ? <><span className="text-violet-600 dark:text-violet-400 not-italic">♪</span><span className="text-cyan-700 dark:text-cyan-400 not-italic">⊛</span>{" "}</>
       : isSong ? "♪ " : isDance ? "⊛ " : "";
     return (
       <div data-unit-id={sd.id} className="flex items-start gap-3 py-1.5 px-2 rounded">
@@ -58,36 +58,36 @@ export default function InsertedSDBlock({
   const sdTextColor = isSong
     ? "text-violet-600 dark:text-violet-400"
     : isDance
-    ? "text-cyan-600 dark:text-cyan-400"
-    : "text-stone-500 dark:text-stone-400";
+    ? "text-cyan-700 dark:text-cyan-400"
+    : "text-muted";
   const prefix = isSong && isDance
-    ? <><span className="text-violet-600 dark:text-violet-400 not-italic">♪</span><span className="text-cyan-600 dark:text-cyan-400 not-italic">⊛</span>{" "}</>
+    ? <><span className="text-violet-600 dark:text-violet-400 not-italic">♪</span><span className="text-cyan-700 dark:text-cyan-400 not-italic">⊛</span>{" "}</>
     : isSong ? "♪ " : isDance ? "⊛ " : "";
 
   const showChars = !isCut && (sd.stageType === "entrance" || sd.stageType === "exit") && sd.characters.length > 0;
 
   return (
     <>
-      <div data-unit-id={sd.id} className={`group flex items-start gap-3 py-1.5 px-2 rounded border-l-2 border-green-400 dark:border-green-600 bg-green-50/50 dark:bg-green-950/20 ${isCut ? "opacity-50" : ""}`}>
+      <div data-unit-id={sd.id} className="group flex items-start gap-3 py-1.5 px-2 rounded border-l-2 border-green-400 dark:border-green-600 bg-green-50/50 dark:bg-green-950/20">
         <div className="w-1 shrink-0" />
         <div className="flex-1 min-w-0">
           {/* Header row with badge + edit/remove controls */}
           <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
-            <span className="text-[10px] text-green-600 dark:text-green-500 italic font-normal bg-green-100 dark:bg-green-900/50 px-1 rounded shrink-0">
+            <span className="text-[10px] text-green-700 dark:text-green-400 italic font-normal bg-green-100 dark:bg-green-900/50 px-1 rounded shrink-0">
               inserted
             </span>
             {onEdit && onRemove && activeTool === "edit-sds" && !isCut && (
               <div className="ml-auto flex items-center gap-1 shrink-0">
                 <button
                   onClick={(e) => { e.stopPropagation(); onEdit(sd); }}
-                  className="text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100 hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900/50 dark:text-stone-400 dark:hover:bg-stone-800 transition-all"
+                  className="text-xs px-1.5 py-0.5 rounded border border-stone-200 bg-stone-50 text-muted hover:bg-stone-100 hover:border-stone-300 dark:border-stone-700 dark:bg-stone-900/50 dark:hover:bg-stone-800 transition-all"
                   title="Edit this stage direction"
                 >
                   ✎ edit
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); onRemove(sd.id); }}
-                  className="text-xs px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:border-red-300 dark:border-red-800 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/50 transition-all"
+                  className="text-xs px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:border-red-300 dark:border-red-800 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/50 transition-all"
                   title="Remove this stage direction"
                 >
                   ✕ remove
@@ -97,7 +97,7 @@ export default function InsertedSDBlock({
           </div>
 
           {/* SD text */}
-          <div className={`text-sm italic ${sdTextColor} ${isCut ? "line-through text-stone-400 dark:text-stone-400" : ""}`}>
+          <div className={`text-sm italic ${isCut ? "text-red-600 dark:text-red-400 line-through" : sdTextColor}`}>
             {prefix}{sd.text}
           </div>
 
@@ -107,7 +107,7 @@ export default function InsertedSDBlock({
               {sd.characters.map((charId) => (
                 <span
                   key={charId}
-                  className="text-xs px-1.5 py-0.5 rounded bg-stone-100 text-stone-500 dark:bg-stone-700 dark:text-stone-400"
+                  className="text-xs px-1.5 py-0.5 rounded bg-stone-100 text-muted dark:bg-stone-800"
                 >
                   {resolveCharacterName(charId, characterAliases, castList)}
                 </span>

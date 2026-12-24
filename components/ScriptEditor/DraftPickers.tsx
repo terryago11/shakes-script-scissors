@@ -23,7 +23,7 @@ export default function DraftPickers({ cuts, activeCutId, leftId, rightId, onSet
   return (
     <div className="h-9 px-4 flex items-stretch divide-x divide-stone-100 dark:divide-stone-800 border-b border-stone-100 dark:border-stone-800">
       {sides.map(({ label, value, options, onSet }) => (
-        <label key={label} className="flex-1 min-w-0 flex items-center gap-2 px-1 text-xs font-medium text-stone-400">
+        <label key={label} className="flex-1 min-w-0 flex items-center gap-2 px-1 text-xs font-medium text-muted">
           {label}:
           <select value={value} onChange={(e) => onSet(e.target.value)} className={selectCls}>
             {options.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}

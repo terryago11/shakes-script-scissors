@@ -7,7 +7,6 @@ export interface DirectionMention {
   actTitle: string;
   sceneTitle: string;
   text: string;
-  type: "entrance" | "exit" | "other";
 }
 
 export interface CharacterActivity {
@@ -44,9 +43,7 @@ export function characterActivity(play: Play, cut: Cut): Map<string, CharacterAc
             speechesByChar.set(charId, (speechesByChar.get(charId) ?? new Set()).add(speechId));
           }
         } else if (item.resolved.status === "kept") {
-          const { stageType } = item.resolved.unit;
-          const type = stageType === "entrance" || stageType === "exit" ? stageType : "other";
-          for (const charId of item.resolved.characters) of(charId).directions.push({ ...place, text: item.text.trim(), type });
+          for (const charId of item.resolved.characters) of(charId).directions.push({ ...place, text: item.text.trim() });
         }
       }
 

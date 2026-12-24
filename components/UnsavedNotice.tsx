@@ -2,16 +2,14 @@
 
 import { useProject } from "@/lib/project/ProjectStore";
 import { exportProject } from "@/lib/project/projectIO";
-import { useAskBeforeUnload } from "@/lib/ui/useAskBeforeUnload";
 
-/** Stays on every page for as long as the open project has edits that could not be saved. */
+/** Stays on every page, below other messages, for as long as the open project has edits that could not be saved. */
 export default function UnsavedNotice() {
   const { project, unsaved } = useProject();
-  useAskBeforeUnload(unsaved);
   if (!project || !unsaved) return null;
 
   return (
-    <div role="alert" className="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100%-2rem)] flex items-center gap-3 px-4 py-2.5 rounded-lg border border-red-300 bg-red-50 text-red-800 shadow-lg dark:border-red-800 dark:bg-red-950 dark:text-red-200 text-sm">
+    <div role="alert" className="pointer-events-auto max-w-full flex max-sm:flex-col items-center gap-3 max-sm:gap-2 px-4 py-2.5 rounded-lg border border-red-300 bg-red-50 text-red-800 shadow-lg dark:border-red-800 dark:bg-red-950 dark:text-red-200 text-sm">
       <span>
         <strong>Your latest changes are not saved</strong>, because this app&rsquo;s storage is full or turned off.
         Download a backup, then delete old projects on the home page to make room.

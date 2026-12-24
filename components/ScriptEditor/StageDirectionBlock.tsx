@@ -168,12 +168,12 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
   const sdTextColor = isSong
     ? "text-violet-600 dark:text-violet-400"
     : isDance
-    ? "text-cyan-600 dark:text-cyan-400"
-    : "text-stone-500 dark:text-stone-400";
+    ? "text-cyan-700 dark:text-cyan-400"
+    : "text-muted";
 
   // Both flags set → two separately-coloured symbols so neither is lost
   const sdPrefixNode = isSong && isDance ? (
-    <><span className="text-violet-600 dark:text-violet-400 not-italic">♪</span><span className="text-cyan-600 dark:text-cyan-400 not-italic">⊛</span>{" "}</>
+    <><span className="text-violet-600 dark:text-violet-400 not-italic">♪</span><span className="text-cyan-700 dark:text-cyan-400 not-italic">⊛</span>{" "}</>
   ) : isSong ? "♪ " : isDance ? "⊛ " : "";
 
   // Text editing is available in edit-sds mode on non-cut, non-readonly SDs
@@ -185,8 +185,8 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
   // Cut text style mirrors SpeechBlock: red in standard mode, red+bg in diff
   const cutTextClass = isCut
     ? viewMode === "diff"
-      ? "text-red-500 line-through"
-      : "text-red-400 line-through opacity-60"
+      ? "text-red-600 dark:text-red-400 line-through"
+      : "text-red-600 dark:text-red-400 line-through"
     : "";
 
   return (
@@ -196,7 +196,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
         <div className="flex-1 min-w-0">
           {showEditedStyle && (
             <div className="flex items-center gap-1.5 mb-0.5">
-              <span className="text-[10px] text-green-600 dark:text-green-500 italic font-normal bg-green-100 dark:bg-green-900/50 px-1 rounded">
+              <span className="text-[10px] text-green-700 dark:text-green-400 italic font-normal bg-green-100 dark:bg-green-900/50 px-1 rounded">
                 edited
               </span>
             </div>
@@ -226,7 +226,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                 <span>{effectiveText}</span>
                 <button
                   onClick={startTextEdit}
-                  className="not-italic ml-1 text-xs text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 transition-colors"
+                  className="not-italic ml-1 text-xs text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
                   title="Edit stage direction text"
                 >✎</button>
               </span>
@@ -235,7 +235,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
             )}
             {/* Read-only duration badge — editing happens in the Scenes & Pauses dashboard */}
             {!isEditingText && currentDuration && !isCut && (
-              <span className="not-italic ml-1.5 text-xs text-amber-600 dark:text-amber-400">
+              <span className="not-italic ml-1.5 text-xs text-amber-700 dark:text-amber-400">
                 (+{currentDuration % 1 === 0 ? currentDuration : currentDuration.toFixed(1)}m)
               </span>
             )}
@@ -250,7 +250,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                   <button
                     key={charId}
                     onClick={() => removeChar(charId)}
-                    className="text-xs px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 hover:bg-red-50 hover:text-red-600 dark:bg-stone-700 dark:text-stone-300 dark:hover:bg-red-950/50 dark:hover:text-red-400 transition-colors"
+                    className="text-xs px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 hover:bg-red-50 hover:text-red-700 dark:bg-stone-700 dark:text-stone-300 dark:hover:bg-red-950/50 dark:hover:text-red-400 transition-colors"
                     title={`Remove ${charName(charId)} from this ${stage.stageType}`}
                   >
                     {charName(charId)} ×
@@ -259,7 +259,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                   // Read-only: static pill, no hover/click
                   <span
                     key={charId}
-                    className="text-xs px-1.5 py-0.5 rounded bg-stone-100 text-stone-500 dark:bg-stone-700 dark:text-stone-400"
+                    className="text-xs px-1.5 py-0.5 rounded bg-stone-100 text-muted dark:bg-stone-800"
                   >
                     {charName(charId)}
                   </span>
@@ -270,7 +270,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                 <button
                   key={charId}
                   onClick={() => restoreChar(charId)}
-                  className="text-xs px-1.5 py-0.5 rounded bg-stone-50 text-stone-300 hover:text-stone-500 dark:bg-stone-900 dark:text-stone-600 dark:hover:text-stone-400 line-through transition-colors"
+                  className="text-xs px-1.5 py-0.5 rounded bg-stone-50 text-muted hover:text-stone-800 dark:bg-stone-900 dark:hover:text-stone-200 line-through transition-colors"
                   title={`Restore ${charName(charId)} to this ${stage.stageType}`}
                 >
                   {charName(charId)}
@@ -309,7 +309,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                 <select
                   value=""
                   onChange={(e) => addChar(e.target.value)}
-                  className="text-xs px-1 py-0.5 rounded bg-stone-50 text-stone-400 hover:text-stone-600 border border-stone-200 hover:border-stone-300 dark:bg-stone-900 dark:text-stone-400 dark:hover:text-stone-300 dark:border-stone-700 dark:hover:border-stone-600 cursor-pointer transition-colors"
+                  className="text-xs px-1 py-0.5 rounded bg-stone-50 text-muted hover:text-stone-800 border border-stone-200 hover:border-stone-300 dark:bg-stone-900 dark:hover:text-stone-200 dark:border-stone-700 dark:hover:border-stone-600 cursor-pointer transition-colors"
                   title={`Add a character to this ${stage.stageType}`}
                 >
                   <option value="">+ add</option>
@@ -329,7 +329,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                 className={`text-xs px-2 py-0.5 rounded border transition-colors ${
                   isSong
                     ? "bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-700"
-                    : "bg-stone-50 text-stone-400 border-stone-200 hover:text-violet-600 hover:border-violet-300 dark:bg-stone-900 dark:text-stone-500 dark:border-stone-700 dark:hover:text-violet-400 dark:hover:border-violet-700"
+                    : "bg-stone-50 text-muted border-stone-200 hover:text-violet-600 hover:border-violet-300 dark:bg-stone-900 dark:border-stone-700 dark:hover:text-violet-400 dark:hover:border-violet-700"
                 }`}
                 title={isSong ? "Remove song flag" : "Mark as song"}
               >
@@ -340,7 +340,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
                 className={`text-xs px-2 py-0.5 rounded border transition-colors ${
                   isDance
                     ? "bg-cyan-100 text-cyan-700 border-cyan-300 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-700"
-                    : "bg-stone-50 text-stone-400 border-stone-200 hover:text-cyan-600 hover:border-cyan-300 dark:bg-stone-900 dark:text-stone-500 dark:border-stone-700 dark:hover:text-cyan-400 dark:hover:border-cyan-700"
+                    : "bg-stone-50 text-muted border-stone-200 hover:text-cyan-700 hover:border-cyan-300 dark:bg-stone-900 dark:border-stone-700 dark:hover:text-cyan-400 dark:hover:border-cyan-700"
                 }`}
                 title={isDance ? "Remove dance flag" : "Mark as dance"}
               >
@@ -354,7 +354,7 @@ export default function StageDirectionBlock({ stage, status, cut, onCut, onResto
           <div className="flex flex-col gap-1 shrink-0 self-center">
             <button
               onClick={onCut}
-              className="text-xs px-2 py-0.5 rounded border border-stone-200 bg-stone-50 text-stone-400 hover:bg-red-50 hover:text-red-600 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-500 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all"
+              className="text-xs px-2 py-0.5 rounded border border-stone-200 bg-stone-50 text-muted hover:bg-red-50 hover:text-red-700 hover:border-red-200 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-red-950/50 dark:hover:text-red-400 dark:hover:border-red-800 transition-all"
               title="Cut this stage direction entirely (use Restore tool or undo to recover)"
             >
               ✂ cut

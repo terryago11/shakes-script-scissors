@@ -80,10 +80,10 @@ export default function ScriptEditor({ playId }: Props) {
   }, [play, setScenes]);
 
   if (error) {
-    return <div className="flex items-center justify-center py-24 text-red-500">{error}</div>;
+    return <div className="flex items-center justify-center py-24 text-red-600 dark:text-red-400">{error}</div>;
   }
   if (!play) {
-    return <div className="flex items-center justify-center py-24 text-stone-400">Loading {playId}…</div>;
+    return <div className="flex items-center justify-center py-24 text-muted">Loading {playId}…</div>;
   }
   if (!project || !activeCut) return null;
   return <LoadedEditor play={play} project={project} activeCut={activeCut} />;
@@ -492,7 +492,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         {([["info", "Info"], ["onstage", "On Stage"]] as const).map(([mode, label]) => (
           <button
             key={mode}
-            className={`flex-1 py-1.5 font-medium transition-colors ${sidebarMode === mode ? "bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300" : "text-stone-500 hover:text-stone-700 dark:hover:text-stone-300"}`}
+            className={`flex-1 py-1.5 font-medium transition-colors ${sidebarMode === mode ? "bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300" : "text-muted hover:text-stone-800 dark:hover:text-stone-200"}`}
             onClick={() => setSidebarMode(mode)}
           >{label}</button>
         ))}
@@ -534,7 +534,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           <button
             onClick={() => keepPlace(() => setFocusedSceneId(null))}
             title="Exit focus"
-            className="shrink-0 px-3 py-1 text-amber-500 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-100/95 dark:hover:bg-amber-900/95 transition-colors border-r border-amber-200 dark:border-amber-900 text-sm"
+            className="shrink-0 px-3 py-1 text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-300 hover:bg-amber-100/95 dark:hover:bg-amber-900/95 transition-colors border-r border-amber-200 dark:border-amber-900 text-sm"
           >
             ◉
           </button>
@@ -553,7 +553,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           <button
             onClick={() => activeSceneId && focusScene(activeSceneId)}
             title="Focus on current scene"
-            className="shrink-0 px-3 py-1 text-stone-400 dark:text-stone-500 hover:text-stone-600 dark:hover:text-stone-300 hover:bg-stone-50/95 dark:hover:bg-stone-900/95 transition-colors border-r border-stone-100 dark:border-stone-800 text-sm"
+            className="shrink-0 px-3 py-1 text-muted hover:text-stone-800 dark:hover:text-stone-200 hover:bg-stone-50/95 dark:hover:bg-stone-900/95 transition-colors border-r border-stone-100 dark:border-stone-800 text-sm"
           >
             ○
           </button>
@@ -562,11 +562,11 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             onClick={() => setScenePickerOpen((o) => !o)}
             className="flex-1 flex items-center gap-1.5 px-3 py-1 hover:bg-stone-50/95 dark:hover:bg-stone-900/95 transition-colors text-left"
           >
-            <span className="text-xs text-stone-400 dark:text-stone-500 font-medium tracking-wide flex-1">
+            <span className="text-xs text-muted font-medium tracking-wide flex-1">
               {contextLabel}
             </span>
             <svg
-              className={`w-3 h-3 text-stone-400 dark:text-stone-500 shrink-0 transition-transform ${scenePickerOpen ? "rotate-180" : ""}`}
+              className={`w-3 h-3 text-muted shrink-0 transition-transform ${scenePickerOpen ? "rotate-180" : ""}`}
               viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="1.5"
             >
               <path d="M1 1l4 4 4-4"/>
@@ -584,12 +584,12 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
                   disabled={isHidden}
                   onClick={() => { goToScene(scene.id); setScenePickerOpen(false); }}
                   className={`w-full flex items-center gap-3 px-4 py-1.5 text-left text-xs transition-colors ${
-                    isHidden ? "text-stone-300 dark:text-stone-600 cursor-default"
+                    isHidden ? "text-muted opacity-50 cursor-default"
                     : isActive ? "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400"
                     : "text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800"
                   }`}
                 >
-                  <span className="tabular-nums font-mono text-stone-400 dark:text-stone-500 shrink-0 w-8">{scene.label}</span>
+                  <span className="tabular-nums font-mono text-muted shrink-0 w-8">{scene.label}</span>
                   <span>{sceneTitle(scene.id)}</span>
                 </button>
               );
@@ -612,7 +612,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             <div className="no-print h-[2.7rem] px-4 border-b border-stone-100 dark:border-stone-800 flex items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 px-2 py-1 rounded">
                 <span>Showing: <strong>{filterLabel}</strong></span>
-                <button onClick={() => keepPlace(() => setFilter(null))} className="text-amber-500 hover:text-amber-700 font-medium ml-1">✕</button>
+                <button onClick={() => keepPlace(() => setFilter(null))} className="text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 font-medium ml-1">✕</button>
               </div>
             </div>
           )}
@@ -710,6 +710,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         <button
           className={`no-print lg:hidden fixed ${panelOpen ? "bottom-68" : "bottom-16"} left-4 z-50 px-3 py-2 text-sm font-medium rounded-full shadow-md bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors`}
           onClick={() => setPanelOpen((o) => !o)}
+          data-below-messages={panelOpen ? undefined : ""}
           aria-label={panelOpen ? "Close line counts" : "Show line counts"}
         >
           {panelOpen ? "✕ Close" : sidebarMode === "onstage" ? "≡ On Stage" : "≡ Info"}

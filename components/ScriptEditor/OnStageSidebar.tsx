@@ -48,24 +48,24 @@ export default function OnStageSidebar({
   return (
     <div className="p-3">
       <div className="mb-3">
-        <p className="text-xs font-semibold text-stone-500 dark:text-stone-400 uppercase tracking-wide">
+        <p className="text-xs font-semibold text-muted uppercase tracking-wide">
           On Stage
         </p>
         {activeScene && (
-          <p className="text-xs text-stone-400 dark:text-stone-500 mt-0.5 truncate" title={activeScene.title}>
+          <p className="text-xs text-muted mt-0.5 truncate" title={activeScene.title}>
             {activeScene.title || "Scene"}
           </p>
         )}
       </div>
 
       {!activeSceneId && (
-        <p className="text-xs text-stone-400 dark:text-stone-500 italic">
+        <p className="text-xs text-muted italic">
           Scroll to a scene to see who&apos;s on stage.
         </p>
       )}
 
       {activeSceneId && charIds.length === 0 && (
-        <p className="text-xs text-stone-400 dark:text-stone-500 italic">
+        <p className="text-xs text-muted italic">
           No characters on stage.
         </p>
       )}
@@ -87,7 +87,7 @@ export default function OnStageSidebar({
                   {charName}
                 </p>
                 {actor && (
-                  <p className="text-xs text-stone-400 dark:text-stone-500 truncate">
+                  <p className="text-xs text-muted truncate">
                     {actor.name}
                   </p>
                 )}

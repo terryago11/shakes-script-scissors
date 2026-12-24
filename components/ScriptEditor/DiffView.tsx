@@ -39,7 +39,7 @@ function Column({ items, cut, castList, charColor }: {
       return (
         <Fragment key={item.id}>
           {item.pause && <PauseIndicator {...item.pause} />}
-          <div className="text-center text-xs font-bold text-amber-600 dark:text-amber-400 my-2">
+          <div className="text-center text-xs font-bold text-amber-700 dark:text-amber-400 my-2">
             Part {item.label}
           </div>
         </Fragment>
@@ -104,8 +104,8 @@ export default function DiffView({
   return (
     <div className="px-4 pb-6 pt-12">
       {sameCut && (
-        <div className="mb-4 text-xs text-stone-400 dark:text-stone-500 italic px-1">
-          Both columns showing the same cut.
+        <div className="mb-4 text-xs text-muted italic px-1">
+          Both columns show the same draft.
         </div>
       )}
 
@@ -122,7 +122,7 @@ export default function DiffView({
         return (
           <div key={`${group.act.id}-${scenes[0].scene.id}`} className="mb-8">
             <div className="mb-3">
-              <span className="text-xs font-semibold uppercase tracking-widest text-stone-400 dark:text-stone-400">
+              <span className="text-xs font-semibold uppercase tracking-widest text-muted">
                 {group.act.title}
               </span>
             </div>
@@ -150,7 +150,7 @@ export default function DiffView({
                         <div className="w-px bg-stone-100 dark:bg-stone-800 shrink-0" />
                         <ViewModeProvider forceValue="standard">
                           <div className={`flex-1 min-w-0 bg-stone-50/50 dark:bg-stone-900/50 ${
-                            rightIsCut ? "bg-red-50/30 dark:bg-red-950/20" : row.isChanged ? "" : "opacity-50"
+                            rightIsCut ? "bg-red-50/30 dark:bg-red-950/20" : row.isChanged ? "" : "opacity-75"
                           }`}>
                             <Column items={row.right} cut={right} {...shared} />
                           </div>

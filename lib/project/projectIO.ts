@@ -148,9 +148,10 @@ export function projectFile(project: Project): { name: string; text: string } {
 }
 
 /** Download the project as a JSON file */
-export function exportProject(project: Project): void {
+export function exportProject(project: Project): string {
   const file = projectFile(project);
   download(file.text, "application/json", file.name);
+  return file.name;
 }
 
 /** Parse and validate a project from a JSON string (e.g. from file import) */
@@ -180,10 +181,11 @@ export function exportScriptHtml(
   projectName?: string,
   actors?: Actor[],
   assignments?: ActorAssignment[]
-): void {
+): string {
   const html = generateScriptHtml(play, cut, projectName, actors, assignments);
   const fileName = `${sanitizeName(projectName || play.title)}-${sanitizeName(cut.name)}-${exportDateSuffix()}.html`;
   download(html, "text/html", fileName);
+  return fileName;
 }
 
 /** Open a file picker and return the imported Project */

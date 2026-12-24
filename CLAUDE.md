@@ -87,10 +87,11 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/cuts/CutEngine.ts` | Pure fn: `(Play, Cut, assignments, actors)` → `LineCounts` + filtered units |
 | `lib/cuts/StageTimeEngine.ts` | `computeStageTime` — on-stage time for each character, running time for each scene and part (`byScene`), warnings. Also `computeActorTime` (on-stage time for each actor, each moment once), `findMissingDirections` (who has no written entrance or exit in a scene; always warn about these), `computePairwiseSharedMinutes` (shared time, for doubling), `computeOnStageByScene` (On Stage sidebar) |
 | `lib/cuts/CueScriptBuilder.ts` | Builds per-actor cue scripts from cut play |
-| `lib/cuts/CastingUtils.ts` | `computeDoublingLimits` — why two characters should not share an actor; `suggestMinimumCast` → `SuggestResult` (graph colouring that keeps `alreadyCast` in place, then merging, and moving single parts to where they cost least, or splitting to reach `desiredActorCount`, which counts all actors; characters of one name share an actor where that breaks no limit and costs no extra actor); `fullyCutCharacters` |
+| `lib/cuts/CastingUtils.ts` | `computeDoublingLimits` — why two characters should not share an actor; `suggestMinimumCast` → `SuggestResult` (graph colouring that keeps `alreadyCast` in place, then merging, and moving single parts to where they cost least, or splitting to reach `desiredActorCount`, which counts all actors; characters of one name share an actor where that breaks no limit and costs no extra actor); `fullyCutCharacters`; `charactersToCast` (who needs an actor: ask it wherever "not cast" is shown, because silent groups have no card on the Casting page) |
 | `lib/cuts/SceneSubdivisionUtils.ts` | Scenes divided into parts: `buildSceneEntries` (each part has the `pause` after it, and `pauseAfter`, the key that pause is saved under), `addSceneSplit`, `removeSceneSplit`, `moveSceneSplits`, `findUnitAtLine`, `PART_LABELS` |
 | `lib/cuts/rehearsalBlocks.ts` | `buildSubScenes` (natural divisions of a scene at major entrances) and `buildRehearsalBlocks` |
 | `lib/cuts/characterActivity.ts` | What each character still says and which directions name them; used by the Integrity tab |
+| `lib/cuts/nameReferences.ts` | `nameReferences` — which words of the directions are about a character; for Name Diagnostics on the Integrity tab |
 | `components/ScriptEditor/OnStageSidebar.tsx` | Right-sidebar panel showing characters currently on stage for the visible scene; colored actor dots; memoized map lookups; driven by `computeOnStageByScene` |
 | `lib/export/castingGridPdf.ts` | `exportCastingGridPdf` — blank casting worksheet as PDF (character cards + actor cards). It never shows assignments; it works out counts and stage time itself |
 | `lib/export/pdfText.ts` | All text in PDFs goes through `PdfText`: wrapping, a wider font for letters the built-in fonts lack, right-to-left order |
@@ -98,9 +99,10 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/export/fileNames.ts` | `sanitizeName`, and `actorFileNames` (one file name per actor, also when names are the same) |
 | `lib/cuts/cueLines.ts` | Which lines of a cue-script entry are sung, the ♪ / ⊛ marks, and `cueTexts` (what Find looks through on the Cue Scripts page) |
 | `components/FindBar.tsx` | The Find bar of the Script and Cue Scripts pages, and `useFindKeys` (Cmd/Ctrl+F, Esc) |
-| `lib/ui/download.ts` | `downloadExport`, `fetchOrExplain`, `saveFile` — fetch with messages people can read |
+| `lib/ui/download.ts` | `downloadExport` (gives the file's name and a warning, if any), `fetchOrExplain`, `saveFile` — fetch with messages people can read |
 | `lib/ui/usePlay.ts` | `usePlay`, `fetchPlay`, `fetchJson` — the one way for pages to call the app's API; an expired login goes to `/login` |
 | `components/Dialog.tsx` | Base for every modal dialog (Escape, Tab, focus). Mark the first field with `data-autofocus`; React's `autoFocus` does nothing in it |
+| `components/Messages.tsx` | `Message` — a short message at the foot of the window. `MessageArea` puts them one above the other, with `UnsavedNotice` below them; it is in the bar of a project, and `PageMessages` has one for the other pages. Do not place a message yourself: they would cover each other |
 | `components/UnsavedNotice.tsx` | Shown on every page while the last edits could not be saved |
 | `components/MissingDirections.tsx` | The warning about missing entrances and exits, scene by scene |
 | `lib/import/DocxHighlightExtractor.ts` | Reads the text and highlighting of a `.docx` |
@@ -124,6 +126,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/ui/useAskBeforeUnload.ts` | `useAskBeforeUnload(active)` — the browser asks before the page is closed or reloaded. The desktop app puts the question in `will-prevent-unload` (`electron/main.ts`) |
 | `lib/ui/browserSetting.ts` | `readSetting`, `saveSetting`: settings of this browser (theme, line numbers). Use them instead of `localStorage`, which throws when the browser blocks storage |
 | `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown |
+| `lib/ui/actorText.ts` | `actorText(color)` — the style for text in an actor's colour, together with the class `text-actor`. The theme sets how light it may be |
 | `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line". Use it for every number with a noun |
 | `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
@@ -192,6 +195,12 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | Red | Cut (lines removed, stage time reduced) |
 | Green | Addition (character added to SD, stage time exceeds original) |
 | Actor colors | Blue, amber, violet, teal, fuchsia, slate, orange, cyan — **no reds or greens** |
+
+**Text people have to read** needs a contrast of 4.5:1 in all three themes (light, dark, 1602):
+- Hints, labels and counts: `text-muted`, never `text-stone-400` or `opacity-*`. Only separators such as "·" and disabled controls may be paler
+- Text in an actor's colour: `className="text-actor" style={actorText(color)}`. Bars and dots take the colour itself
+- Coloured text in light: amber, green, cyan and sky from 700, red, violet and blue from 600; in dark the 400s
+- On amber buttons the text is `text-stone-950`; white text only on red or blue from 600 and on green from 700
 
 **View modes** (toggled from Script nav dropdown):
 - `"standard"` — cuts shown with strikethrough (default)

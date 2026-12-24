@@ -50,7 +50,7 @@ const CORRECTED_TYPE: Record<string, Record<string, string>> = {
   TNK: { "stg-3336.1": "exit" }, // 5.4 "Arcite’s body is carried out"
 };
 
-/** Lines with a mistake in the words: what stands there, and what the Folger's own text has */
+/** Lines and directions with a mistake in the words: what stands there, and what the Folger's own text has */
 const CORRECTED_WORDS: Record<string, Record<string, [wrong: string, right: string]>> = {
   Ant: { "ftln-1066": ["speak’st ", "speak’st. "] },
   Cor: { "ftln-2022": ["'t", "’t"] },
@@ -59,7 +59,7 @@ const CORRECTED_WORDS: Record<string, Record<string, [wrong: string, right: stri
   Jn: { "ftln-0984": ["’s ’s", "’s"] },
   Oth: { "ftln-1517": ["'t", "’t"] },
   Rom: { "ftln-2007": ["vvz", "is"], "ftln-2008": ["av", "hence"] }, // "How well my comfort is revived by this!" "Go hence"
-  Tro: { "ftln-0238": ["other's", "other’s"] },
+  Tro: { "ftln-0238": ["other's", "other’s"], "stg-0986.2": ["Helenas", "Helenus"] }, // 2.2 "Enter Priam, Hector, Troilus, Paris and Helenus"
 };
 
 /**

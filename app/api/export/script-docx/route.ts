@@ -11,7 +11,7 @@ const ScriptRequest = ExportRequest.extend({
 });
 
 export const POST = exportRoute(ScriptRequest, async ({ cut, viewMode, projectName, showLineNumbers }, play) => ({
-  name: `${sanitizeName(play.title)}_${sanitizeName(cut.name)}_${viewMode}_${exportDateSuffix()}.docx`,
+  name: `${sanitizeName(projectName || play.title)}_${sanitizeName(cut.name)}_${viewMode}_${exportDateSuffix()}.docx`,
   type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   data: await renderScriptDocx(play, cut, viewMode, projectName, showLineNumbers),
 }));

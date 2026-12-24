@@ -27,7 +27,7 @@ export type ScriptDocxViewMode = "clean" | "standard";
 const CUT = { strike: true, color: "b91c1c" };
 const ADDED = { color: "1d6b38" };
 const SONG = { italics: true, color: "7c3aed" };
-const MUTED = "888888";
+const MUTED = "6b6560";
 /** Width of one character of verse indent, in twentieths of a point */
 const INDENT_TWIPS_PER_CHAR = 100;
 
@@ -71,7 +71,7 @@ function lineParagraph(line: ScriptLine, speech: ScriptSpeech, viewMode: ScriptD
   const number = isClean ? line.keptNumber : line.originalNumber;
   return new Paragraph({
     children: [
-      ...(showLineNumbers && number !== null && number % 5 === 0 ? [run(`${number}  `, { color: "aaaaaa", size: 16 })] : []),
+      ...(showLineNumbers && number !== null && number % 5 === 0 ? [run(`${number}  `, { color: "6b6560", size: 16 })] : []),
       ...segments.map((s) => run(s.text, { size: 24, ...styleOf(s.type) })),
     ],
     spacing: { before: 0, after: 0 },
@@ -84,7 +84,7 @@ function directionParagraph(direction: ScriptDirection, viewMode: ScriptDocxView
   return new Paragraph({
     children: [
       ...(direction.isSong ? [run("♪ ", { ...SONG, size: 18 })] : []),
-      ...(direction.isDance ? [run("⊛ ", { italics: true, color: "0891b2", size: 18 })] : []),
+      ...(direction.isDance ? [run("⊛ ", { italics: true, color: "0e7490", size: 18 })] : []),
       run(`[${direction.text}]`, {
         italics: true,
         size: 18,
@@ -175,7 +175,7 @@ export async function renderScriptDocx(
     for (const char of play.castList) {
       const name = resolveCharacterName(char.id, cut.characterAliases, play.castList);
       const runs = speaksInPlay.has(char.id) && !speaksInCut.has(char.id)
-        ? [run(char.name, { size: 24, color: "aaaaaa", strike: true })]
+        ? [run(char.name, { size: 24, color: "6b6560", strike: true })]
         : name !== char.name
         ? [run(name, { size: 24, ...ADDED }), run(` (${char.name})`, { size: 24, color: MUTED })]
         : [run(char.name, { size: 24 })];
@@ -250,7 +250,7 @@ export async function renderScriptDocx(
       footers: {
         default: new Footer({
           children: [new Paragraph({
-            children: [new TextRun({ children: [PageNumber.CURRENT], size: 18, color: "888888" })],
+            children: [new TextRun({ children: [PageNumber.CURRENT], size: 18, color: "6b6560" })],
             alignment: AlignmentType.CENTER,
           })],
         }),

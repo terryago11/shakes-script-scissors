@@ -6,7 +6,7 @@ import "@fontsource/unifrakturmaguntia/400.css";
 import "./globals.css";
 import { ProjectProvider } from "@/lib/project/ProjectStore";
 import { ThemeProvider } from "@/lib/ui/ThemeContext";
-import UnsavedNotice from "@/components/UnsavedNotice";
+import { PageMessages } from "@/components/Messages";
 
 export const metadata: Metadata = {
   title: "ShakesScriptScissors",
@@ -27,7 +27,7 @@ export default function RootLayout({
         <ThemeProvider>
           <ProjectProvider>
             {children}
-            <UnsavedNotice />
+            <PageMessages />
           </ProjectProvider>
         </ThemeProvider>
       </body>

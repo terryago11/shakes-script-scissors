@@ -68,11 +68,11 @@ export default function CueScriptDocument({ cueScript, characterNames = [], find
       {/* Header */}
       <div className="text-center mb-8 print:mb-6">
         <div className="text-2xl font-bold uppercase tracking-widest mb-1">{playTitle}</div>
-        <div className="text-sm text-stone-500 mb-0.5">Cue Script</div>
+        <div className="text-sm text-muted mb-0.5">Cue Script</div>
         <div className="text-lg font-semibold">{actorName}</div>
-        <div className="text-xs text-stone-400 mt-1">Cut: {cutName}</div>
+        <div className="text-xs text-muted mt-1">Cut: {cutName}</div>
         {charDisplay && (
-          <div className="text-xs text-stone-400 mt-0.5">{charDisplay}</div>
+          <div className="text-xs text-muted mt-0.5">{charDisplay}</div>
         )}
         <div className="border-t border-stone-300 mt-4 print:mt-2" />
       </div>
@@ -95,18 +95,18 @@ function CueEntryView({ entry, index, find }: { entry: CueEntry; index: number; 
     return (
       <div className="break-inside-avoid text-right pr-2 border-r-2 border-stone-300">
         {entry.cueSpeakerName && (
-          <div className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-0.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-muted mb-0.5">
             {name(entry.cueSpeakerName)}
           </div>
         )}
-        <div className="text-sm italic text-stone-500">{line(entry.text)}</div>
+        <div className="text-sm italic text-muted">{line(entry.text)}</div>
       </div>
     );
   }
 
   if (entry.type === "stage") {
     return (
-      <div className="break-inside-avoid text-sm italic text-stone-500 text-center">
+      <div className="break-inside-avoid text-sm italic text-muted text-center">
         [{directionMark(entry)}{line(entry.text)}]
       </div>
     );
@@ -116,7 +116,7 @@ function CueEntryView({ entry, index, find }: { entry: CueEntry; index: number; 
   return (
     <div className="break-inside-avoid pl-2">
       {entry.characterName && (
-        <div className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-0.5">
+        <div className="text-xs font-bold uppercase tracking-wider text-muted mb-0.5">
           {name(entry.characterName)}
         </div>
       )}
