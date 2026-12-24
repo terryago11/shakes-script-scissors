@@ -40,6 +40,7 @@ Completed feature groups for shakes-script-scissors.
   - The user guide was compared with the app, statement by statement.
   - **Simpler code**: four large components (the project bar, the display of a speech, the Integrity tab and the Dashboard's scenes, Matrix and charts) are divided into files of one job each. The counts panel, the display of stage directions and the project store no longer repeat themselves.
   - **Web hosts**: `app.js` always serves the build, so run `npm run build` on the host before you restart it, and after every update. Without a build it does not start. With a `.env` made from the old template it started the development server, which is slower and needs no build. The type definitions the build needs are now installed by `npm ci --omit=dev` too.
+  - The desktop app is smaller, by about 46 MB on Linux and 20 MB on Mac and Windows: an image library that it never used is no longer in it.
   - Unused files, packages and code are gone, and the type check now reports unused names.
   - **Settings** shows one message for a wrong number, at the field itself.
   - The unit tests now check the line and word counts more strictly than `npm run audit-counts` did, so that script and its CI step are gone.
