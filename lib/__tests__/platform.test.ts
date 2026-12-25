@@ -11,6 +11,14 @@ import { sealData } from "iron-session";
 import { getPasswordHash, sessionOptions } from "@/lib/session";
 import { middleware } from "@/middleware";
 
+test("the settings of Next.js survive being copied, as Hostinger does", async () => {
+  // Not a plain import: Hostinger's build checks the types of this file too, with its own next.config.ts in place
+  const file = path.resolve("next.config.ts");
+  const copied = { ...(await import(file)).default };
+  assert.deepEqual(copied.serverExternalPackages, ["pdfkit"]);
+  assert.equal(copied.experimental?.turbopackPluginRuntimeStrategy, "workerThreads");
+});
+
 describe("password attempts", () => {
   let now = performance.now();
   const right = async () => true;
