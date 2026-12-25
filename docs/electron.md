@@ -16,6 +16,7 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 ## Key Conventions
 
 - **Electron version**: only the three newest major versions get security fixes, and a new one appears about every two months. Before a release, run `npm audit` and move to a supported version. Read [Electron's list of breaking changes](https://github.com/electron/electron/blob/main/docs/breaking-changes.md) for each major version in between, then do the smoke test below.
+- **`overrides` in `package.json`**: electron-builder and electron-updater ask for older versions of `tar`, `semver` and `minimatch` that have known security faults, so npm is told to install newer ones. After an update of the two, take the overrides out and run `npm install` and `npm audit`: if it reports nothing, they are no longer needed. After any change to them, build the desktop app and open it, because CI does not.
 - Electron 45 needs macOS 13 or later. On macOS 12 the version people already have keeps working, but a newer one does not open.
 - `npm install` no longer downloads Electron itself. The first `npm run electron:dev` does, so that one needs the internet.
 - `next.config.ts` has `output: "standalone"` for `next build` — required for Electron packaging; do not remove.
