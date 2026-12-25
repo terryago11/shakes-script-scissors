@@ -27,6 +27,7 @@ const ICON_BUTTON_OFF = `border-stone-200 dark:border-stone-700 hover:border-sto
 /** The bar of a project: its pages, the controls of the page that is open, Settings, and the messages. */
 export default function ProjectNav({ project, activeCut }: { project: Project; activeCut: Cut | null }) {
   const { activeTool } = useEditMode();
+  const { draft } = useAuditionMode();
   const pathname = usePathname();
   const home = `/projects/${project.id}`;
   const isScriptPage = pathname === home;
@@ -53,7 +54,8 @@ export default function ProjectNav({ project, activeCut }: { project: Project; a
 
   return (
     <header className="no-print border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 sticky top-0 z-50 relative">
-      <div className="max-w-screen-xl mx-auto px-4 h-14 flex items-center gap-3 border-b border-stone-200 dark:border-stone-800">
+      {/* `AuditionsHeader` covers this, so the keyboard must not get to it either */}
+      <div inert={isCastingPage && draft !== null} className="max-w-screen-xl mx-auto px-4 h-14 flex items-center gap-3 border-b border-stone-200 dark:border-stone-800">
         <Logo />
         <ProjectTitle project={project} cutName={activeCut?.name} href={`${home}/dashboard`} isActive={pathname.startsWith(`${home}/dashboard`)} />
 

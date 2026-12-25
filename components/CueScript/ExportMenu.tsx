@@ -7,7 +7,6 @@ import type { Actor, ActorAssignment, Cut } from "@/types/project";
 import { buildCueScript } from "@/lib/cuts/CueScriptBuilder";
 import { cueTexts } from "@/lib/cuts/cueLines";
 import { findInScript } from "@/lib/cuts/scriptIndex";
-import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { exportLineBuddy, LINE_BUDDY_SUFFIX } from "@/lib/cuts/LineBuddyExporter";
 import { sanitizeName } from "@/lib/export/fileNames";
 import { downloadExport, saveFile } from "@/lib/ui/download";
@@ -39,10 +38,6 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
   const page = useRef<HTMLDivElement>(null);
 
   const selectedActor = actors.find((a) => a.id === selectedActorId) || null;
-
-  const actorCharacterNames = assignments
-    .filter((a) => a.actorId === selectedActorId)
-    .map((a) => resolveCharacterName(a.characterId, cut.characterAliases, play.castList));
 
   const cueScript = useMemo(
     () => selectedActor ? buildCueScript(play, cut, selectedActor, assignments) : null,
@@ -186,7 +181,7 @@ export default function ExportMenu({ projectId, play, cut, actors, assignments }
 
       {/* Cue script preview */}
       {cueScript ? (
-        <CueScriptDocument cueScript={cueScript} characterNames={actorCharacterNames} find={{ query: searchQuery, currentId: matches[current]?.id }} />
+        <CueScriptDocument cueScript={cueScript} find={{ query: searchQuery, currentId: matches[current]?.id }} />
       ) : (
         <div className="text-muted text-sm p-6">Select an actor above.</div>
       )}

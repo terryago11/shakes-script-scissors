@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
-import { resolveSelectionToOps, type LineEditTarget } from "@/lib/cuts/resolveSelection";
+import { resolveSelectionToOps, selectedSpeeches, type LineEditTarget } from "@/lib/cuts/resolveSelection";
 import { caretAt, type Caret } from "@/lib/ui/caret";
 import { topOfScript } from "@/lib/ui/scriptPlace";
 
@@ -39,13 +39,13 @@ function placeAt(script: HTMLElement, x: number, y: number): Caret | null {
 export function useCutSelection(
   containerRef: RefObject<HTMLElement | null>,
   enabled: boolean,
-  onCut: (targets: LineEditTarget[]) => void
+  onCut: (targets: LineEditTarget[], speeches: Set<string>) => void
 ): { pending: boolean; cutPending: () => void } {
   const [pendingRange, setPendingRange] = useState<Range | null>(null);
 
   function cut(range: Range) {
     const targets = resolveSelectionToOps(range, containerRef.current!);
-    if (targets.length > 0) onCut(targets);
+    if (targets.length > 0) onCut(targets, selectedSpeeches(range, containerRef.current!));
     window.getSelection()?.removeAllRanges();
     setPendingRange(null);
   }

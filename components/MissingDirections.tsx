@@ -45,7 +45,7 @@ export default function MissingDirections({ play, missing, characterAliases }: P
           {scenes.map(({ act, scene, charIds }) => (
             <li key={scene.id}>
               <span className="font-medium">{act.title} › {scene.title}:</span>{" "}
-              {charIds.map((id) => resolveCharacterName(id, characterAliases, play.castList)).join(", ")}
+              {charIds.map((id) => resolveCharacterName(id, characterAliases, play.castList)).join("; ")}
             </li>
           ))}
         </ul>

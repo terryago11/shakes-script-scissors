@@ -14,12 +14,6 @@ See [CHANGELOG.md](./CHANGELOG.md) for what is done.
 
 ---
 
-## Known Issues / Tech Debt
-
-- **React key warning in `CastingManager`** — "Each child in a list should have a unique 'key' prop. Check the render method of `CastingManager`." Reproducible by editing a character-card alias and then switching to a different cast option. All explicit `.map()` calls in `CastingManager.tsx`, `CharacterCard.tsx`, and `CompareCastOptions.tsx` have been audited and carry `key` props; root cause not yet located. Needs browser DevTools inspection with the full component stack to pinpoint the offending list.
-
----
-
 ## Deferred / N/A
 - Google Drive backup integration
 - **On Stage sidebar — per-entrance/exit granularity**: it updates per scene (one snapshot for each, from `computeOnStageByScene`). Finer tracking needs a snapshot after every entrance and exit, and a look at which speech is at the top of the screen; speeches and directions already have `data-unit-id`, and `lib/ui/scriptPlace.ts` reads it.

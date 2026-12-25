@@ -1,6 +1,7 @@
 import type { CountPair, LineCounts } from "@/types/cut";
 import type { Character } from "@/types/play";
 import type { Actor, ActorAssignment } from "@/types/project";
+import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import type { StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import type { Metric } from "@/lib/ui/MetricContext";
@@ -38,9 +39,13 @@ export function groupByActor(
   return [...played, { actor: null, charIds: uncast }].filter((group) => group.charIds.length > 0);
 }
 
-/** The ids with one more, or without it when it was among them */
-export function toggled(ids: Set<string>, id: string): Set<string> {
-  const next = new Set(ids);
-  if (!next.delete(id)) next.add(id);
-  return next;
+/** The scenes a view is filtered by. They stay chosen in another draft, which may divide its scenes differently and lack some of them. */
+export function scenesHere(chosenIds: Set<string>, sceneEntries: EffectiveSceneEntry[]): Set<string> {
+  return new Set(sceneEntries.map((entry) => entry.id).filter((id) => chosenIds.has(id)));
+}
+
+/** The ids with these as well, or without them when all of these were among them */
+export function toggled(ids: Set<string>, ...these: string[]): Set<string> {
+  const hasAll = these.every((id) => ids.has(id));
+  return new Set(hasAll ? [...ids].filter((id) => !these.includes(id)) : [...ids, ...these]);
 }

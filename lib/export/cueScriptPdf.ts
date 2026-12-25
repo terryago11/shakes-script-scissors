@@ -32,7 +32,6 @@ export function pdfToBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
 /** Letters that no font has are added to `missing`. */
 export async function renderCueScriptPdf(
   cueScript: CueScript,
-  characterNames: string[],
   missing: Set<string>
 ): Promise<Buffer> {
   const doc = new PDFDocument({
@@ -44,7 +43,7 @@ export async function renderCueScriptPdf(
     },
   });
   const pages = new CueScriptPages(doc, cueScript, missing);
-  pages.cover(characterNames);
+  pages.cover();
   for (const entry of cueScript.entries) pages.entry(entry);
   return pdfToBuffer(doc);
 }
@@ -64,9 +63,9 @@ class CueScriptPages {
     this.footer();
   }
 
-  cover(characterNames: string[]) {
+  cover() {
     const centred = { width: this.width, align: "center" } as const;
-    const { playTitle, actorName, cutName } = this.cueScript;
+    const { playTitle, actorName, cutName, characterNames } = this.cueScript;
     this.print(playTitle.toUpperCase(), { ...centred, font: "Helvetica", size: 8, color: "#6b6560" });
     this.y += 4;
     this.print(actorName, { ...centred, font: "Helvetica-Bold", size: 18, color: "#1a1a1a" });

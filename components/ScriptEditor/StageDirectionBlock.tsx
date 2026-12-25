@@ -32,6 +32,19 @@ export function DirectionText({ item, children }: { item: ScriptDirection; child
   );
 }
 
+/** Beside words that still name someone who is no longer in the draft */
+export function RewordButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="not-italic ml-1.5 text-xs font-normal px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-400 dark:hover:bg-amber-900/50 transition-colors"
+      title="It still has the name of someone who is no longer in this draft"
+    >
+      ✎ Reword
+    </button>
+  );
+}
+
 /** Who comes on or leaves, only to read */
 export function CharacterChips({ names }: { names: string[] }) {
   if (names.length === 0) return null;
@@ -44,7 +57,7 @@ export function CharacterChips({ names }: { names: string[] }) {
   );
 }
 
-/** Edit SDs tool: who comes on or leaves, to remove, put back or add */
+/** Edit SDs tool: whom the direction is about, to remove, put back or add */
 function CharacterEditor({ item, castList, nameOf, toSync }: {
   item: ScriptDirection;
   castList: Character[];
@@ -54,6 +67,7 @@ function CharacterEditor({ item, castList, nameOf, toSync }: {
   const { dispatch } = useProject();
   const { unit: stage, characters } = item.resolved;
   const isExit = stage.stageType === "exit";
+  const kind = isExit || stage.stageType === "entrance" ? stage.stageType : "stage direction";
   const removed = stage.characters.filter((id) => !characters.includes(id));
   const others = castList.filter(({ id }) => !stage.characters.includes(id) && !characters.includes(id));
 
@@ -66,7 +80,7 @@ function CharacterEditor({ item, castList, nameOf, toSync }: {
           key={id}
           onClick={() => setCharacters(characters.filter((c) => c !== id))}
           className="text-xs px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 hover:bg-red-50 hover:text-red-700 dark:bg-stone-700 dark:text-stone-300 dark:hover:bg-red-950/50 dark:hover:text-red-400 transition-colors"
-          title={`Remove ${nameOf(id)} from this ${stage.stageType}`}
+          title={`Remove ${nameOf(id)} from this ${kind}`}
         >
           {nameOf(id)} ×
         </button>
@@ -76,7 +90,7 @@ function CharacterEditor({ item, castList, nameOf, toSync }: {
           key={id}
           onClick={() => setCharacters([...characters, id])}
           className="text-xs px-1.5 py-0.5 rounded bg-stone-50 text-muted hover:text-stone-800 dark:bg-stone-900 dark:hover:text-stone-200 line-through transition-colors"
-          title={`Restore ${nameOf(id)} to this ${stage.stageType}`}
+          title={`Restore ${nameOf(id)} to this ${kind}`}
         >
           {nameOf(id)}
         </button>
@@ -92,7 +106,7 @@ function CharacterEditor({ item, castList, nameOf, toSync }: {
           </button>
           <span className="absolute bottom-full left-0 mb-1 hidden group-hover/sync:block bg-stone-800 text-white text-[10px] leading-snug rounded px-2 py-1.5 whitespace-nowrap z-50 shadow-lg pointer-events-none">
             {isExit
-              ? "Adds any onstage characters not mentioned in the exit text to the list"
+              ? "Lists everyone who is on stage here, and nobody else"
               : "Adds the characters for whom the scene has no entrance, unless they have already spoken"}
           </span>
         </span>
@@ -102,7 +116,7 @@ function CharacterEditor({ item, castList, nameOf, toSync }: {
           value=""
           onChange={(e) => setCharacters([...characters, e.target.value])}
           className="text-xs px-1 py-0.5 rounded bg-stone-50 text-muted hover:text-stone-800 border border-stone-200 hover:border-stone-300 dark:bg-stone-900 dark:hover:text-stone-200 dark:border-stone-700 dark:hover:border-stone-600 cursor-pointer transition-colors"
-          title={`Add a character to this ${stage.stageType}`}
+          title={`Add a character to this ${kind}`}
         >
           <option value="">+ add</option>
           {others.map(({ id }) => (
@@ -128,9 +142,11 @@ interface Props {
    * entrance in the scene and have not spoken or left before it.
    */
   toSync?: Set<string>;
+  /** Its words name someone who is no longer in the draft: they can be changed without the Edit SDs tool */
+  needsRewording?: boolean;
 }
 
-export default function StageDirectionBlock({ item, cut, castList, onCut, onRestore, toSync }: Props) {
+export default function StageDirectionBlock({ item, cut, castList, onCut, onRestore, toSync, needsRewording }: Props) {
   const { dispatch } = useProject();
   const { activeTool } = useEditMode();
   const { viewMode } = useViewMode();
@@ -196,6 +212,9 @@ export default function StageDirectionBlock({ item, cut, castList, onCut, onRest
                   title="Edit stage direction text"
                 >✎</button>
               )}
+              {needsRewording && !canEdit && viewMode === "standard" && (
+                <RewordButton onClick={() => setDraft(item.text)} />
+              )}
               {minutes !== undefined && (
                 <span className="not-italic ml-1.5 text-xs text-amber-700 dark:text-amber-400">
                   ({formatAddedMinutes(minutes)})
@@ -205,10 +224,9 @@ export default function StageDirectionBlock({ item, cut, castList, onCut, onRest
           )}
         </DirectionText>
 
-        {movesCharacters && !isCut && (canEdit
+        {canEdit && (movesCharacters || stage.characters.length > 0 || characters.length > 0)
           ? <CharacterEditor item={item} castList={castList} nameOf={nameOf} toSync={toSync} />
-          : <CharacterChips names={characters.map(nameOf)} />
-        )}
+          : movesCharacters && !isCut && <CharacterChips names={characters.map(nameOf)} />}
 
         {tool === "song-dance" && !isCut && (
           <div className="flex flex-wrap gap-1.5 mt-1.5">

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import type { LineCounts } from "@/types/cut";
-import type { Act, Scene } from "@/types/play";
+import type { Act } from "@/types/play";
 import type { Actor, Cut, Project } from "@/types/project";
 import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import type { MissingDirections as Missing, StageTimeResult } from "@/lib/cuts/StageTimeEngine";
@@ -10,7 +10,7 @@ import { actorText } from "@/lib/ui/actorText";
 import type { Metric } from "@/lib/ui/MetricContext";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
-import { formatMeasure, measureScene, toggled, UNCAST_COLOR, type ActorGroup } from "./dashboardUtils";
+import { formatMeasure, measureScene, scenesHere, toggled, UNCAST_COLOR, type ActorGroup } from "./dashboardUtils";
 
 interface Props {
   project: Project;
@@ -19,7 +19,6 @@ interface Props {
   nameOf: (charId: string) => string;
   /** The rows: scenes in the order of this draft, each part of a divided one by itself */
   sceneEntries: EffectiveSceneEntry[];
-  sceneById: Map<string, Scene>;
   sceneActMap: Map<string, Act>;
   lineCounts: LineCounts;
   stageTime: StageTimeResult;
@@ -60,7 +59,6 @@ export default function DashboardMatrix({
   actorGroups,
   nameOf,
   sceneEntries,
-  sceneById,
   sceneActMap,
   lineCounts,
   stageTime,
@@ -70,10 +68,11 @@ export default function DashboardMatrix({
   // Row filter: scenes that contain at least one of these characters
   const [filterCharIds, setFilterCharIds] = useState(new Set<string>());
   // Column filter: only characters present in any of these scenes
-  const [filterSceneIds, setFilterSceneIds] = useState(new Set<string>());
+  const [chosenSceneIds, setChosenSceneIds] = useState(new Set<string>());
   const [showHelp, setShowHelp] = useState(false);
 
   const matrix = buildCharSceneMatrix(sceneEntries, metric, lineCounts, stageTime);
+  const filterSceneIds = scenesHere(chosenSceneIds, sceneEntries);
 
   function valueOf(charId: string, sceneId: string): number {
     return matrix.get(sceneId)?.get(charId) ?? 0;
@@ -96,28 +95,18 @@ export default function DashboardMatrix({
   const totalOfScene = (entry: EffectiveSceneEntry) => measureScene(entry.id, metric, lineCounts, stageTime).afterCut;
   const grandTotal = rows.reduce((sum, entry) => sum + totalOfScene(entry), 0);
 
-  function toggleCharacter(charId: string) {
-    setFilterCharIds((ids) => toggled(ids, charId));
-  }
-
-  /** Adds the characters of an actor to the filter, or takes them out if it has them all */
-  function toggleActor(charIds: string[]) {
-    const hasAll = charIds.every((id) => filterCharIds.has(id));
-    const others = [...filterCharIds].filter((id) => !charIds.includes(id));
-    setFilterCharIds(new Set(hasAll ? others : [...filterCharIds, ...charIds]));
-  }
-
-  /** The filter stays when another draft is chosen, which may divide its scenes differently */
-  function titleOf(sceneId: string): string {
-    return sceneEntries.find((entry) => entry.id === sceneId)?.title ?? sceneById.get(sceneId)?.title ?? sceneId;
+  function toggleCharacters(...charIds: string[]) {
+    setFilterCharIds((ids) => toggled(ids, ...charIds));
   }
 
   function clearFilters() {
     setFilterCharIds(new Set());
-    setFilterSceneIds(new Set());
+    setChosenSceneIds(new Set());
   }
 
   const hasFilter = filterCharIds.size > 0 || filterSceneIds.size > 0;
+  const filteredNames = [...filterCharIds].map(nameOf).join(", ");
+  const about = filteredNames && ` for ${filteredNames}`;
 
   return (
     <div>
@@ -129,13 +118,13 @@ export default function DashboardMatrix({
               {filterCharIds.size > 0 && (
                 <span className="text-muted">
                   Scenes with{" "}
-                  <span className="font-medium">{[...filterCharIds].map(nameOf).join(", ")}</span>
+                  <span className="font-medium">{filteredNames}</span>
                 </span>
               )}
               {filterSceneIds.size > 0 && (
                 <span className="text-muted">
                   {filterCharIds.size > 0 ? " · " : ""}Characters in{" "}
-                  <span className="font-medium">{[...filterSceneIds].map(titleOf).join(", ")}</span>
+                  <span className="font-medium">{sceneEntries.filter((entry) => filterSceneIds.has(entry.id)).map((entry) => entry.title).join(", ")}</span>
                 </span>
               )}
               <button
@@ -186,8 +175,8 @@ export default function DashboardMatrix({
                   colSpan={shownIds.length}
                   className="text-actor sticky top-0 z-30 bg-white dark:bg-stone-950 py-1 px-2 text-xs font-semibold text-left border-l border-b border-stone-200 dark:border-stone-700 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50 select-none"
                   style={actorText(actor.color)}
-                  onClick={() => toggleActor(charIds)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleActor(charIds); } }}
+                  onClick={() => toggleCharacters(...charIds)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCharacters(...charIds); } }}
                   tabIndex={0}
                   role="button"
                   aria-label={`Filter to ${actor.name}'s scenes`}
@@ -216,9 +205,9 @@ export default function DashboardMatrix({
               </th>
             </tr>
 
-            {/* Row 2: Character headers (clickable to filter rows) */}
+            {/* Row 2: Character headers (clickable to filter rows). It sticks a little under row 1, whose border scrolls away */}
             <tr className="border-b-2 border-stone-200 dark:border-stone-700">
-              <th className="sticky left-0 top-7 z-40 bg-white dark:bg-stone-950 py-1.5 text-left text-xs font-semibold text-muted uppercase tracking-wider pr-4 min-w-44">
+              <th className="sticky left-0 top-[23px] z-40 bg-white dark:bg-stone-950 py-1.5 text-left text-xs font-semibold text-muted uppercase tracking-wider pr-4 min-w-44">
                 Scene
               </th>
               {columns.map(({ charId, actor, isGroupStart }) => {
@@ -227,7 +216,7 @@ export default function DashboardMatrix({
                 return (
                   <th
                     key={charId}
-                    className={`text-actor sticky top-7 z-20 py-1.5 px-2 text-xs font-medium text-center min-w-20 max-w-28 cursor-pointer select-none transition-colors ${
+                    className={`text-actor sticky top-[23px] z-20 py-1.5 px-2 text-xs font-medium text-center min-w-20 max-w-28 cursor-pointer select-none transition-colors ${
                       isGroupStart ? "border-l border-stone-200 dark:border-stone-700" : ""
                     } ${
                       isFiltered
@@ -235,8 +224,8 @@ export default function DashboardMatrix({
                         : "bg-white dark:bg-stone-950 hover:bg-stone-50 dark:hover:bg-stone-800/50"
                     }`}
                     style={actorText(actor?.color)}
-                    onClick={() => toggleCharacter(charId)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCharacter(charId); } }}
+                    onClick={() => toggleCharacters(charId)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCharacters(charId); } }}
                     tabIndex={0}
                     role="button"
                     aria-label={`Filter to scenes with ${name}`}
@@ -251,7 +240,7 @@ export default function DashboardMatrix({
                   </th>
                 );
               })}
-              <th className="sticky top-7 z-20 bg-white dark:bg-stone-950 py-1.5 px-2 text-xs font-semibold text-center text-muted border-l border-stone-200 dark:border-stone-700 min-w-20">
+              <th className="sticky top-[23px] z-20 bg-white dark:bg-stone-950 py-1.5 px-2 text-xs font-semibold text-center text-muted border-l border-stone-200 dark:border-stone-700 min-w-20">
                 Total
               </th>
             </tr>
@@ -282,14 +271,14 @@ export default function DashboardMatrix({
                           ? "bg-amber-50 dark:bg-amber-950/50"
                           : "bg-white dark:bg-stone-950 hover:bg-stone-50 dark:hover:bg-stone-800"
                       }`}
-                      onClick={() => setFilterSceneIds((ids) => toggled(ids, entry.id))}
+                      onClick={() => setChosenSceneIds((ids) => toggled(ids, entry.id))}
                       title="Click to filter columns to characters in this scene"
                     >
-                      <div className="flex items-center gap-1.5 text-xs truncate max-w-40">
+                      <div className="flex items-center gap-1.5 text-xs max-w-40">
                         <span className="text-muted shrink-0">{act.title}</span>
                         <span className="text-stone-300 dark:text-stone-600 shrink-0">·</span>
                         <span
-                          className={`font-medium ${
+                          className={`font-medium truncate ${
                             isFiltered
                               ? "text-amber-700 dark:text-amber-300"
                               : isCut ? "text-muted" : "text-stone-700 dark:text-stone-200"
@@ -349,10 +338,12 @@ export default function DashboardMatrix({
                   {pause && (
                     <tr>
                       <td colSpan={columns.length + 2} className="py-1 px-3">
-                        <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded px-3 py-1">
-                          <span>⏸</span>
-                          <span className="font-medium">{pause.name}</span>
-                          <span className="text-amber-700 dark:text-amber-400">{pause.minutes} min</span>
+                        <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded px-3 py-1">
+                          <div className="sticky left-3 w-fit flex items-center gap-2">
+                            <span>⏸</span>
+                            <span className="font-medium">{pause.name}</span>
+                            <span className="text-amber-700 dark:text-amber-400">{pause.minutes} min</span>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -401,6 +392,14 @@ export default function DashboardMatrix({
           </tfoot>
         </table>
       </div>
+
+      {rows.length === 0 && (
+        <p className="mt-3 text-sm text-muted">
+          {metric === "time"
+            ? `No time on stage${about} in this draft.`
+            : `No ${metric}${about} in this draft. Choose Time to see the scenes where someone is on stage without speaking.`}
+        </p>
+      )}
     </div>
   );
 }

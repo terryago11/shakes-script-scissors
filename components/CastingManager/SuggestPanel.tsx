@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { suggestMinimumCast, type DoublingLimits, type SuggestResult } from "@/lib/cuts/CastingUtils";
 import type { QuickChangeWarning } from "@/lib/cuts/QuickChangeEngine";
-import { newActors } from "@/lib/project/castOptions";
+import { newActors, recast } from "@/lib/project/castOptions";
 import { formatMinutesSeconds } from "@/lib/ui/formatMinutes";
 import { countOf } from "@/lib/ui/textUtils";
 import type { Actor, ActorAssignment } from "@/types/project";
@@ -88,7 +88,7 @@ export default function SuggestPanel({
       ...result.groups.flatMap((group, i) => group.map((characterId) => ({ characterId, actorId: performers[i].id }))),
     ];
     const isNew = new Set(suggested.map((a) => a.characterId));
-    const nextAssignments = mode === "replace" ? suggested : [...assignments, ...suggested];
+    const nextAssignments = recast(assignments, suggested, links, new Set(chars.map((c) => c.id)));
     setPreview({
       mode, basis, result, performers,
       assignments: nextAssignments,

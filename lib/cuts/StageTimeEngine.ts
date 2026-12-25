@@ -52,6 +52,8 @@ export interface StageTimeResult {
   warnings: Array<{
     characterId: string;
     type: "entrance-only" | "few-lines";
+    /** Where they come on or leave, or where they speak */
+    sceneIds: string[];
     lineCount?: number;
   }>;
 }
@@ -84,10 +86,9 @@ export function computeStageTime(
   const show: RunningTime = { minutes: 0, originalMinutes: 0 };
   const byScene: Record<string, RunningTime> = {};
 
-  // For the warnings: who enters, exits and speaks anywhere in the cut
-  const exitedAnywhereChars = new Set<string>();
-  const enteredAnywhereChars = new Set<string>();
-  const speakingKeptChars = new Set<string>();
+  // For the warnings: the scenes in which each character enters or exits, and those in which they speak
+  const movesIn = new Map<string, Set<string>>();
+  const speaksIn = new Map<string, Set<string>>();
   const keptLinesByChar = new Map<string, number>();
 
   const sceneById = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, scene])));
@@ -104,6 +105,7 @@ export function computeStageTime(
     const stage = new StageTracker(units);
     const originalStage = new StageTracker(units, "original");
     const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
+    const addScene = (scenes: Map<string, Set<string>>, charId: string) => scenes.set(charId, (scenes.get(charId) ?? new Set()).add(sceneId));
 
     for (const part of buildSceneEntries(scene, cut, play)) {
       pauseMinutes += part.pause?.minutes ?? 0;
@@ -120,8 +122,8 @@ export function computeStageTime(
         running.forEach((time) => { time.minutes += minutes; });
 
         if (!isResolvedSpeech(resolved)) {
-          if (kept && resolved.unit.stageType === "entrance") resolved.characters.forEach((c) => enteredAnywhereChars.add(c));
-          if (kept && resolved.unit.stageType === "exit") resolved.characters.forEach((c) => exitedAnywhereChars.add(c));
+          const { stageType } = resolved.unit;
+          if (kept && (stageType === "entrance" || stageType === "exit")) resolved.characters.forEach((charId) => addScene(movesIn, charId));
           if (!resolved.isInsertion) running.forEach((time) => { time.originalMinutes += extra; });
           continue;
         }
@@ -131,7 +133,7 @@ export function computeStageTime(
           moments.push({ sceneId: part.id, characters: [...stage.onStage], minutes: resolved.keptWords / wpm, originalMinutes: 0 });
           for (const charId of resolved.speakers) {
             if (!charId) continue; // some speeches in the source name no speaker
-            speakingKeptChars.add(charId);
+            addScene(speaksIn, charId);
             keptLinesByChar.set(charId, (keptLinesByChar.get(charId) ?? 0) + resolved.lineCounts.afterCut);
           }
         }
@@ -148,18 +150,17 @@ export function computeStageTime(
 
   const warnings: StageTimeResult["warnings"] = [];
   // Presence-only: appear in kept SDs but have no kept speeches
-  const sdChars = new Set([...enteredAnywhereChars, ...exitedAnywhereChars]);
-  for (const charId of sdChars) {
-    if (!speakingKeptChars.has(charId)) {
-      warnings.push({ characterId: charId, type: "entrance-only" });
+  for (const [charId, sceneIds] of movesIn) {
+    if (!speaksIn.has(charId)) {
+      warnings.push({ characterId: charId, type: "entrance-only", sceneIds: [...sceneIds] });
     }
   }
 
   // Few lines: kept speeches but fewer than 10 kept lines total
-  for (const charId of speakingKeptChars) {
+  for (const [charId, sceneIds] of speaksIn) {
     const count = keptLinesByChar.get(charId) ?? 0;
     if (count < 10) {
-      warnings.push({ characterId: charId, type: "few-lines", lineCount: count });
+      warnings.push({ characterId: charId, type: "few-lines", sceneIds: [...sceneIds], lineCount: count });
     }
   }
 
@@ -203,14 +204,16 @@ export function findMissingDirections(play: Play, cut: Cut): Map<string, Missing
     const entrance = new Set(stage.onStage);
     const exit = new Set<string>();
     const offStage = new Set<string>();
+    const spokeSinceLeaving = new Set<string>();
     for (const resolved of units) {
-      const { unexpected } = stage.step(resolved);
+      const { entered, left, unexpected } = stage.step(resolved);
       if (isResolvedSpeech(resolved)) {
-        if (resolved.status === "kept") stage.unannounced(resolved).forEach((id) => offStage.add(id));
+        if (resolved.status === "kept") stage.unannounced(resolved).forEach((id) => { offStage.add(id); spokeSinceLeaving.add(id); });
       } else {
         const missing = resolved.unit.stageType === "entrance" ? exit : entrance;
-        // Whoever spoke since they left is on the third list already
-        unexpected.filter((id) => !offStage.has(id)).forEach((id) => missing.add(id));
+        // They are on the third list already
+        unexpected.filter((id) => !spokeSinceLeaving.has(id)).forEach((id) => missing.add(id));
+        [...entered, ...left, ...unexpected].forEach((id) => spokeSinceLeaving.delete(id));
       }
     }
     stage.onStage.forEach((id) => exit.add(id));

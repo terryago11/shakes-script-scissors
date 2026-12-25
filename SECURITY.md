@@ -66,7 +66,7 @@ The desktop app has no password, and its server answers only to the computer it 
 
 ### Dependencies
 
-Dependencies are audited with `npm audit`. Run `npm audit fix` to apply available fixes. As of the most recent review (December 2026), one moderate issue remains in production dependencies: `semver`, used by `electron-updater` to read version numbers from this project's own releases.
+Dependencies are audited with `npm audit`. Run `npm audit fix` to apply available fixes. As of the most recent review (25 December 2026) it reports nothing. For `tar`, `semver` and `minimatch` this takes the `overrides` in `package.json`; `docs/electron.md` says why.
 
 ### Known Limitations
 

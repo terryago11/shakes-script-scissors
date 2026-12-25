@@ -72,8 +72,8 @@ interface Props {
   settings?: ProjectSettings;
   /** Cut-level character display-name aliases */
   characterAliases?: Record<string, string>;
-  /** Everyone whose speeches the script shows, also outside the scene in focus */
-  speakers: Set<string>;
+  /** Characters who are no longer in the draft */
+  gone: Set<string>;
   filter: ScriptFilter;
   onFilterCharacter: (characterId: string | null) => void;
   onFilterActor: (actorId: string | null) => void;
@@ -82,7 +82,7 @@ interface Props {
 }
 
 export default function LineCountPanel({
-  play, lineCounts, stageTime, actors, assignments, settings, characterAliases, speakers, filter, onFilterCharacter, onFilterActor, isFocused,
+  play, lineCounts, stageTime, actors, assignments, settings, characterAliases, gone, filter, onFilterCharacter, onFilterActor, isFocused,
 }: Props) {
   const { metric } = useMetric();
   const { viewMode } = useViewMode();
@@ -105,9 +105,8 @@ export default function LineCountPanel({
     counts: counts.byActor[actor.id],
     actor: {
       color: actor.color,
-      characters: charactersOf(actor.id).filter((id) => !isTime || counts.byCharacter[id]).map(nameOf).join(", "),
+      characters: charactersOf(actor.id).filter((id) => !gone.has(id) && (!isTime || counts.byCharacter[id])).map(nameOf).join(", "),
     },
-    isSilent: !charactersOf(actor.id).some((id) => speakers.has(id)),
   }));
 
   // Groups such as "Messengers" are on stage too, but not in the cast list
@@ -122,7 +121,7 @@ export default function LineCountPanel({
     id,
     name: nameOf(id),
     counts: counts.byCharacter[id],
-    isSilent: !speakers.has(id),
+    isGone: gone.has(id),
   }));
 
   const largestFirst = (part: keyof CountPair) => (a: CountRowData, b: CountRowData) => b.counts[part] - a.counts[part];

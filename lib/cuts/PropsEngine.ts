@@ -1,23 +1,25 @@
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
+import { sceneLabel } from "./QuickChangeEngine";
 import { buildSceneView } from "./scriptView";
 
-export interface PropReference {
-  /** Matched keyword (lowercase) */
+interface FoundProp {
+  /** The keyword it is listed under (lowercase, singular): "sceptre" for "scepter" */
   prop: string;
+  /** The word in the text */
+  word: string;
+  /** Up to five words on either side of it, with "…" where the direction or line goes on */
+  before: string;
+  after: string;
+}
+
+export interface PropReference extends FoundProp {
   source: "sd" | "speech";
   /** High = action verb on same line; low = demonstrative context only. Undefined for SD refs. */
   confidence?: "high" | "low";
-  /** Full SD text (source === "sd") */
-  sdText: string;
-  sdId: string;
-  /** Speech line text (source === "speech") */
-  lineText?: string;
-  lineId?: string;
   characterName?: string;
-  sceneId: string;
-  actNum: number;
-  sceneNum: number;
+  /** "Act 1, scene 2" */
+  place: string;
   /** The number the script shows beside the line, or beside the last line before a direction */
   approxLine: number;
 }
@@ -109,14 +111,21 @@ function hasDemonstrativeContext(line: string, matchIndex: number): boolean {
   return /\b(this|the|thy|my|your|his|her|our|their|yon|yond)\s+\w*\s*$/i.test(before);
 }
 
-/** The props a text names, leaving out places that `accept` turns down. */
-function findProps(text: string, accept: (prop: string, index: number) => boolean = () => true): Set<string> {
-  return new Set(
-    [...text.matchAll(propPattern)]
-      .map((match) => ({ prop: canonicalize(match[1].toLowerCase()), index: match.index }))
-      .filter(({ prop, index }) => accept(prop, index))
-      .map(({ prop }) => prop)
-  );
+/** The words around the part of a text from `start` to `end` */
+function wordsAround(text: string, start: number, end: number): Pick<FoundProp, "before" | "after"> {
+  const [left, right] = [text.slice(0, start).trimStart(), text.slice(end).trimEnd()];
+  const [before] = /(\S+\s+){0,5}\S*$/.exec(left)!;
+  const [after] = /^\S*(\s+\S+){0,5}/.exec(right)!;
+  return { before: before === left ? before : `…${before}`, after: after === right ? after : `${after}…` };
+}
+
+/** The props a text names, each where it first does, leaving out places that `accept` turns down. */
+function findProps(text: string, accept: (prop: string, index: number) => boolean = () => true): FoundProp[] {
+  return [...text.matchAll(propPattern)]
+    .map(({ 0: word, index }) => ({ prop: canonicalize(word.toLowerCase()), word, index }))
+    .filter(({ prop, index }) => accept(prop, index))
+    .filter(({ prop }, i, found) => found.findIndex((other) => other.prop === prop) === i)
+    .map(({ prop, word, index }) => ({ prop, word, ...wordsAround(text, index, index + word.length) }));
 }
 
 /** Props named in what is left of the play after the cut. */
@@ -125,27 +134,27 @@ export function scanProps(play: Play, cut: Cut): PropReference[] {
 
   for (const act of play.acts) {
     for (const scene of act.scenes) {
-      const place = { sceneId: scene.id, actNum: act.number ?? 0, sceneNum: scene.number ?? 0 };
+      const place = sceneLabel(act, scene);
       let approxLine = 0;
 
       for (const item of buildSceneView(scene, cut, play.castList)) {
         if (item.type === "speech") {
-          for (const { line, text, originalNumber } of item.lines) {
+          for (const { text, originalNumber } of item.lines) {
             approxLine = originalNumber ?? approxLine;
             // Only include if there's a physical-use signal on the same line
             const hasVerb = actionVerbPattern.test(text);
             const props = findProps(text, (prop, index) =>
               !SPEECH_EXCLUDED.has(prop) && (hasVerb || hasDemonstrativeContext(text, index)));
-            for (const prop of props) {
+            for (const found of props) {
               results.push({
-                ...place, prop, source: "speech", confidence: hasVerb ? "high" : "low",
-                sdText: "", sdId: "", lineText: text, lineId: line.id, characterName: item.speaker, approxLine,
+                ...found, source: "speech", confidence: hasVerb ? "high" : "low",
+                characterName: item.speaker, place, approxLine,
               });
             }
           }
         } else if (item.type === "stage" && item.resolved.status === "kept") {
-          for (const prop of findProps(item.text)) {
-            results.push({ ...place, prop, source: "sd", sdText: item.text, sdId: item.id, approxLine });
+          for (const found of findProps(item.text)) {
+            results.push({ ...found, source: "sd", place, approxLine });
           }
         }
       }

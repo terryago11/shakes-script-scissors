@@ -6,6 +6,7 @@ import type { Project, CastOption } from "@/types/project";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { computeCuts } from "@/lib/cuts/CutEngine";
+import { needNoActor } from "@/lib/cuts/CastingUtils";
 import { computeActorTime, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
@@ -17,6 +18,8 @@ interface Props {
   play: Play;
   activeCut: Cut;
   stageTime: StageTimeResult;
+  /** The option on trial, while it has unsaved changes. The columns show the options as they are saved. */
+  unsavedName?: string;
   onClose: () => void;
 }
 
@@ -37,8 +40,12 @@ const NONE = "__none__";
 
 const METRIC_LABELS: Record<Metric, string> = { words: "Words", lines: "Lines", time: "Time" };
 
-export default function CompareCastOptions({ project, play, activeCut, stageTime, onClose }: Props) {
-  const options = project.castOptions ?? [];
+export default function CompareCastOptions({ project, play, activeCut, stageTime, unsavedName, onClose }: Props) {
+  // Without the characters who need no actor in this draft
+  const options = useMemo(() => {
+    const leftOut = needNoActor(play, activeCut);
+    return (project.castOptions ?? []).map((o) => ({ ...o, assignments: o.assignments.filter((a) => !leftOut.has(a.characterId)) }));
+  }, [project.castOptions, play, activeCut]);
   const defaultFirst = project.activeCastOptionId
     ? Math.max(0, options.findIndex((o) => o.id === project.activeCastOptionId))
     : 0;
@@ -58,12 +65,12 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
   const activeCols = selectedOptions.filter(Boolean) as CastOption[];
 
   const countsByOption = useMemo(
-    () => new Map(project.castOptions?.map((o) => [o.id, computeCuts(play, activeCut, o.assignments, project.actors).lineCounts])),
-    [project.castOptions, play, activeCut, project.actors]
+    () => new Map(options.map((o) => [o.id, computeCuts(play, activeCut, o.assignments, project.actors).lineCounts])),
+    [options, play, activeCut, project.actors]
   );
   const timeByOption = useMemo(
-    () => new Map(project.castOptions?.map((o) => [o.id, computeActorTime(stageTime, o.assignments)])),
-    [project.castOptions, stageTime]
+    () => new Map(options.map((o) => [o.id, computeActorTime(stageTime, o.assignments)])),
+    [options, stageTime]
   );
 
   function actorStats(option: CastOption, actorId: string): { chars: string[]; value: number } | null {
@@ -182,6 +189,11 @@ export default function CompareCastOptions({ project, play, activeCut, stageTime
 
         {/* Table */}
         <div className="overflow-auto flex-1 px-5 py-3">
+          {unsavedName && (
+            <p className="text-sm text-amber-700 dark:text-amber-400 mb-3">
+              Without your unsaved changes to &ldquo;{unsavedName}&rdquo;. To see them here, click Update Option first.
+            </p>
+          )}
           {activeCols.length === 0 ? (
             <p className="text-muted text-sm text-center py-8">
               Select at least one cast option above.

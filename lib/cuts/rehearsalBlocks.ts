@@ -2,7 +2,7 @@ import type { Character, Scene } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { cutMinutes, StageTracker } from "./onStage";
 import { getSplitUnitIds, getSubSceneId } from "./SceneSubdivisionUtils";
-import { isResolvedSpeech, resolveScene } from "./sceneUnits";
+import { isResolvedSpeech, LineCounter, resolveScene, type ResolvedUnit } from "./sceneUnits";
 
 /** A scene, or a run of it, that is rehearsed in one go */
 export interface SubScene {
@@ -13,13 +13,26 @@ export interface SubScene {
   /** Everyone needed: on stage while something happens, coming on, or speaking from off stage */
   charSet: Set<string>;
   minutes: number;
+  /** Where a part after the first begins: "After line 82: Enter Olivia, and Maria" */
+  begins?: string;
   /** The unit to divide the scene after, to make the next part start where it does here */
   splitAfterUnitId?: string;
 }
 
+/** Nobody rehearses less than this by itself */
+const MIN_PART_MINUTES = 1;
+
+/** The line numbers are those of the script page */
+function describeBeginning(first: ResolvedUnit, linesBefore: number, cut: Cut): string {
+  const words = isResolvedSpeech(first)
+    ? first.keptLines.length > 0 && `“${first.keptLines[0].text}”`
+    : cut.sdTextEdits?.[first.unit.id] ?? first.unit.text;
+  return [linesBefore > 0 && `After line ${linesBefore}`, words].filter(Boolean).join(": ");
+}
+
 /**
  * The parts of a scene that have something to rehearse. `divideAt`:
- *   "entrances"  wherever two or more characters enter together after somebody has spoken
+ *   "entrances"  wherever two or more characters enter together, with at least a minute on either side
  *   "splits"     where the director divided the scene
  *   "none"       the whole scene
  */
@@ -33,16 +46,19 @@ export function buildSubScenes(
   const splits = divideAt === "splits" ? getSplitUnitIds(scene, cut, castList) : [];
   const units = resolveScene(scene, cut, castList);
   const stage = new StageTracker(units);
-  const parts: Array<{ charSet: Set<string>; minutes: number; lastUnitId?: string }> = [];
+  const lines = new LineCounter();
+  const parts: Array<{ charSet: Set<string>; minutes: number; begins?: string; lastUnitId?: string }> = [];
   const startPart = () => parts[parts.push({ charSet: new Set(), minutes: 0 }) - 1];
 
   let part = startPart();
+  let minutesLeft = units.reduce((sum, resolved) => sum + cutMinutes(resolved, cut, wpm), 0);
   for (const resolved of units) {
     const minutes = cutMinutes(resolved, cut, wpm);
     const { entered } = stage.step(resolved);
     const isMajorEntrance = !isResolvedSpeech(resolved) && resolved.status === "kept" &&
       resolved.unit.stageType === "entrance" && resolved.characters.length >= 2;
-    if (divideAt === "entrances" && isMajorEntrance && part.minutes > 0) part = startPart();
+    if (divideAt === "entrances" && isMajorEntrance && Math.min(part.minutes, minutesLeft) >= MIN_PART_MINUTES) part = startPart();
+    if (parts.length > 1 && resolved.status === "kept") part.begins ??= describeBeginning(resolved, lines.number, cut);
 
     entered.forEach((id) => part.charSet.add(id));
     if (minutes > 0) {
@@ -50,19 +66,19 @@ export function buildSubScenes(
       stage.onStage.forEach((id) => part.charSet.add(id));
       if (isResolvedSpeech(resolved)) resolved.speakers.filter(Boolean).forEach((id) => part.charSet.add(id));
     }
+    if (isResolvedSpeech(resolved) && !resolved.isInsertion) resolved.unit.lines.forEach((line) => lines.count(line));
+    minutesLeft -= minutes;
     part.lastUnitId = resolved.unit.id;
     if (splits.includes(resolved.unit.id)) part = startPart();
   }
 
-  const isWorthRehearsing = parts.map((p) => p.minutes > 0);
-  const totalParts = divideAt === "splits" ? parts.length : isWorthRehearsing.filter(Boolean).length;
-  return parts.flatMap(({ lastUnitId, ...rest }, i) => isWorthRehearsing[i] ? [{
+  return parts.flatMap(({ lastUnitId, ...rest }, i) => rest.minutes > 0 ? [{
     ...rest,
-    id: totalParts > 1 ? getSubSceneId(scene.id, i) : scene.id,
+    id: parts.length > 1 ? getSubSceneId(scene.id, i) : scene.id,
     sceneId: scene.id,
     partIdx: i,
-    totalParts,
-    splitAfterUnitId: i < totalParts - 1 ? lastUnitId : undefined,
+    totalParts: parts.length,
+    splitAfterUnitId: i < parts.length - 1 ? lastUnitId : undefined,
   }] : []);
 }
 

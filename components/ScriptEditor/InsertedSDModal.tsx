@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Dialog from "@/components/Dialog";
 import type { Character, Scene } from "@/types/play";
 import type { InsertedSD } from "@/types/insertedsd";
@@ -30,6 +30,7 @@ const SD_TYPES: Array<{ value: InsertedSD["stageType"]; label: string }> = [
 const movesCharacters = (stageType: InsertedSD["stageType"]) => stageType === "entrance" || stageType === "exit";
 
 export default function InsertedSDModal({ afterUnitId, scene, castList, characterNames, characterAliases, existing, onSave, onClose }: Props) {
+  const fieldId = useId();
   const [text, setText] = useState(existing?.text ?? "");
   // The type and the characters follow the text until the user chooses them
   const [chosenType, setChosenType] = useState(existing && (existing.stageType ?? "business"));
@@ -75,10 +76,11 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
       <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
         {/* SD text */}
         <div>
-          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
+          <label htmlFor={`${fieldId}-text`} className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Stage Direction Text
           </label>
           <textarea
+            id={`${fieldId}-text`}
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
@@ -90,15 +92,16 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
         </div>
 
         {/* Type */}
-        <div>
-          <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
+        <div role="group" aria-labelledby={`${fieldId}-type`}>
+          <div id={`${fieldId}-type`} className="text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
             Type
-          </label>
+          </div>
           <div className="flex gap-2 flex-wrap">
             {SD_TYPES.map(({ value, label }) => (
               <button
                 key={value}
                 type="button"
+                aria-pressed={stageType === value}
                 onClick={() => setChosenType(value)}
                 className={`text-xs px-3 py-1 rounded border transition-colors ${
                   stageType === value
@@ -114,18 +117,19 @@ export default function InsertedSDModal({ afterUnitId, scene, castList, characte
 
         {/* Characters (only for entrance/exit) */}
         {showChars && castList.length > 0 && (
-          <div>
-            <label className="block text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
+          <div role="group" aria-labelledby={`${fieldId}-characters`}>
+            <div id={`${fieldId}-characters`} className="text-xs font-medium text-muted uppercase tracking-wider mb-1.5">
               Characters:{" "}
               <span className="normal-case tracking-normal text-stone-700 dark:text-stone-200">
                 {selectedChars.map((id) => resolveCharacterName(id, characterAliases, castList)).join(", ") || "none chosen"}
               </span>
-            </label>
+            </div>
             <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
               {castList.map((c) => (
                 <button
                   key={c.id}
                   type="button"
+                  aria-pressed={selectedChars.includes(c.id)}
                   onClick={() => toggleChar(c.id)}
                   className={`text-xs px-2 py-0.5 rounded border transition-colors ${
                     selectedChars.includes(c.id)

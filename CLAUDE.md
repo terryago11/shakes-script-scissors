@@ -17,7 +17,7 @@ npm run electron:typecheck  # TypeScript check of the desktop app
 
 CI runs these checks on every push to `main` and on pull requests to it.
 
-Node must be loaded via nvm: `export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"`
+Node 22.12 or later must be loaded via nvm: `source ~/.nvm/nvm.sh && nvm use 22`
 
 ## Electron Desktop App
 
@@ -86,10 +86,12 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/cuts/CutEngine.ts` | Pure fn: `(Play, Cut, assignments, actors)` → `LineCounts` |
 | `lib/cuts/StageTimeEngine.ts` | `computeStageTime` — on-stage time for each character, running time for each scene and part (`byScene`), warnings. Also `computeActorTime` (on-stage time for each actor, each moment once), `findMissingDirections` (who has no written entrance or exit in a scene; always warn about these), `computePairwiseSharedMinutes` (shared time, for doubling), `computeOnStageByScene` (On Stage sidebar) |
 | `lib/cuts/CueScriptBuilder.ts` | Builds per-actor cue scripts from cut play |
-| `lib/cuts/CastingUtils.ts` | `computeDoublingLimits` — why two characters should not share an actor; `suggestMinimumCast` → `SuggestResult` (graph colouring that keeps `alreadyCast` in place, then merging, and moving single parts to where they cost least, or splitting to reach `desiredActorCount`, which counts all actors; characters of one name share an actor where that breaks no limit and costs no extra actor); `fullyCutCharacters`; `charactersToCast` (who needs an actor: ask it wherever "not cast" is shown, because silent groups have no card on the Casting page) |
+| `lib/cuts/CastingUtils.ts` | `computeDoublingLimits` — why two characters should not share an actor; `suggestMinimumCast` → `SuggestResult` (graph colouring that keeps `alreadyCast` in place, then merging, and moving single parts to where they cost least, or splitting to reach `desiredActorCount`, which counts all actors; characters of one name share an actor where that breaks no limit and costs no extra actor); `fullyCutCharacters(play, cut)` (**the only rule for "gone"**: a speech, entrance or exit in the play and none left in the cut; ask it wherever someone gone should not show); `needNoActor` (gone, or marked for removal); `charactersToCast` (who needs an actor: ask it wherever "not cast" is shown, because silent groups have no card on the Casting page) |
 | `lib/cuts/SceneSubdivisionUtils.ts` | Scenes divided into parts: `buildSceneEntries` (each part has the `pause` after it, and `pauseAfter`, the key that pause is saved under), `addSceneSplit`, `removeSceneSplit`, `moveSceneSplits`, `findUnitAtLine`, `PART_LABELS` |
-| `lib/cuts/rehearsalBlocks.ts` | `buildSubScenes` (natural divisions of a scene at major entrances) and `buildRehearsalBlocks` |
-| `lib/cuts/characterActivity.ts` | What each character still says and which directions name them; used by the Integrity tab |
+| `lib/cuts/rehearsalBlocks.ts` | `buildSubScenes` (natural divisions of a scene at major entrances, none shorter than a minute; `begins` says where a part begins) and `buildRehearsalBlocks` |
+| `lib/cuts/characterPart.ts` | `characterParts` — what the cut leaves each character: speeches, directions, whom their speeches went to, and `namedOnly` (directions and notes that only mention the name). `whatBecameOf` and `whereStillFound` say it in words. For the filter bar, Casting and the Integrity tab |
+| `lib/cuts/removeCharacter.ts` | `removeCharacter` and `bringBackCharacter` — a whole character out of a cut, or back. `cut.removals` records every removal in order, and `bringBackCharacter` makes the later ones again without this one. `isPartlyRemoved` is for "Bring back the rest". People also come on and leave with their group, so check a change here with every speaking character of every play |
+| `components/RemoveCharacterDialog.tsx`, `ScriptEditor/FilterBar.tsx`, `CastingManager/NotInDraft.tsx` | The dialog for it, the bar above a filtered script, and the list of those who need no actor |
 | `lib/cuts/nameReferences.ts` | `nameReferences` — which words of the directions are about a character; for Name Diagnostics on the Integrity tab |
 | `components/ScriptEditor/OnStageSidebar.tsx` | Right-sidebar panel showing characters currently on stage for the visible scene; colored actor dots; memoized map lookups; driven by `computeOnStageByScene` |
 | `lib/export/castingGridPdf.ts` | `exportCastingGridPdf` — blank casting worksheet as PDF (character cards + actor cards). It never shows assignments; it works out counts and stage time itself |
@@ -108,8 +110,8 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/import/alignWords.ts` | Pairs a document's words with the play's. It needs no headings |
 | `lib/import/WordCutParser.ts` | Turns what is highlighted into cuts and lists what it could not find |
 | `lib/cuts/LineBuddyExporter.ts` | `exportLineBuddy` — an HTML page for one actor to learn lines with: scene by scene, lines revealed one at a time, keyboard control; ZIP delivery via `app/api/export/line-buddy-zip/route.ts` |
-| `lib/cuts/QuickChangeEngine.ts` | `computeQuickChanges` — quick-change warnings with `exitLocation` and `enterLocation` as text; `sceneLabel` names a scene for people, prologues and choruses included |
-| `lib/cuts/PropsEngine.ts` | `scanProps` — looks for prop words in what `buildSceneView` still shows; returns `PropReference[]` with `source`, `confidence`, and context fields |
+| `lib/cuts/QuickChangeEngine.ts` | `computeQuickChanges` — quick-change warnings with `exitLocation` and `enterLocation` as text; `sceneLabel` names a scene for people, prologues and choruses included, and `placeLabel` adds the line |
+| `lib/cuts/PropsEngine.ts` | `scanProps` — looks for prop words in what `buildSceneView` still shows; returns `PropReference[]` with `source`, `confidence`, the place, and the word with the words around it |
 | `lib/cuts/countIntegrityCheck.ts` | `runCountIntegrityCheck(lineCounts)` — cross-checks characters, actors, the total, acts, scenes and parts of scenes against each other; called from `SceneDashboard` on every render; `console.error` on failure, never throws |
 | `lib/project/ProjectStore.tsx` | React context; all project mutations, undo and redo. Undo leaves the draft's name, `characterLinks` and `markedForRemoval` alone (`notUndone`) |
 | `lib/project/projectStorage.ts` | Reads and writes stored projects, and makes the backups of the home page. `StoredCopy` keeps tabs from overwriting each other. For a stored project that fails `ProjectSchema`, `loadProjectFromStorage` gives null and `readStoredText` still gives its text |
@@ -124,8 +126,10 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `components/ScriptEditor/StageDirectionBlock.tsx` | A direction in the editor and side by side. It shows the `ScriptDirection` of the scene view and never looks into the cut for text, signs or characters. `DirectionText` is the only place for its colour and the ♪ / ⊛ signs; `InsertedSDBlock` uses it too. `stageDirectionBlock.test.ts` compares both with the scene view |
 | `components/ScriptEditor/useCutSelection.ts` | The Cut tool's selection: letting go of the mouse cuts from where it was pressed to the line at the height of the pointer; touch waits for a "Cut selection" button. `lib/cuts/resolveSelection.ts` turns the selection into line offsets |
 | `lib/ui/scriptPlace.ts` | `keepPlace(change)`: make every change that adds or hides parts of the script (tools, views, filters, drafts) through it, so that what people read stays where it is on the screen |
-| `lib/cuts/directionText.ts` | `stageTypeInText`, `charactersInText`: what a new direction does and whom it names, going by its words. Suggestions for the Insert SD dialog only |
+| `lib/cuts/directionText.ts` | `stageTypeInText`, `charactersInText`: what a new direction does and whom it names, going by its words. Suggestions for the Insert SD dialog only. `characterNames` and `namedInText`: which characters a text names, also for `characterParts` |
+| `lib/cuts/namesakes.ts` | `namesakeScenes` tells characters of one name apart by where they first speak in the cut |
 | `lib/ui/useAskBeforeUnload.ts` | `useAskBeforeUnload(active)` — the browser asks before the page is closed or reloaded. The desktop app puts the question in `will-prevent-unload` (`electron/main.ts`) |
+| `lib/ui/onFirstClick.ts` | `onFirstClick(run)` — for every button that goes away when pressed, or takes its row with it: the second click of a double click would press what moves up in its place |
 | `lib/ui/browserSetting.ts` | `readSetting`, `saveSetting`: settings of this browser (theme, line numbers). Use them instead of `localStorage`, which throws when the browser blocks storage |
 | `lib/ui/formatMinutes.ts` | Running times for people ("2h 5m"). Use it for every duration shown. `formatAddedMinutes` is for minutes added by hand ("+2m") |
 | `lib/ui/actorText.ts` | `actorText(color)` — the style for text in an actor's colour, together with the class `text-actor`. The theme sets how light it may be |
@@ -159,7 +163,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 - `preface?`: a printed preface, only shown, never counted
 - `Act`: `id`, `number`, `title`, `scenes[]`, `divType?` (`"prologue"|"epilogue"|"induction"`)
 - `Scene`: `id`, `number`, `title`, `units[]`, `sceneType?` (`"chorus"|"epilogue"|"prologue"`)
-- `Speech`: `characterId`, `characterName`, `speakerTag` (raw `<speaker>` text), `deliveryNote?`, `lines[]`, `lineCount`
+- `Speech`: `characterId` (the first speaker), `characterIds?` (all of them, when several speak together), `characterName`, `speakerTag` (raw `<speaker>` text), `deliveryNote?`, `isSong?`, `lines[]`, `lineCount`
 - `StageDirection`: `id`, `text`, `characters[]`, `stageType?` (`"entrance"|"exit"|"business"|"delivery"`; dumbshow → `"business"` + `isDance: true`), `isSong?`, `isDance?`, `heads?` (of a heading such as "Song.": the speeches below it, with which it goes when they are cut; one inside a speech has none and goes with the rest of that speech)
 - `Line`: `id`, `ftln`, `text`, `isSong?`, `poemIndent?`, `partIndent?`, `partIndentChars?`, `stageNote?`, `stageNotePre?`, `laterNotes?`
   - `stageNote`: inline `<stage>` text extracted from a verse/prose line; `expandStageNotes` in `expandUtils.ts` splits the speech around it at render time
@@ -184,12 +188,14 @@ Both updates should be done together. The normalizer stops if any letter of the 
   - `sdFlagOverrides?: Record<sdId, { isSong?: boolean; isDance?: boolean }>`
   - `sdTextEdits?: Record<sdId, string>` — cosmetic SD prose rewrites (display-only)
   - `speechSplits?`, `insertions?`, `sceneSubdivisions?`, `lineSongOverrides?`, `partIndentOverrides?`, `deliveryNoteEdits?` — see the comments in `types/project.ts`
-  - `markedForRemoval?: string[]` — character IDs explicitly flagged for removal; merged with `fullyCutCharIds` into `effectivelyExcludedIds` in CastingManager
+  - `removals?: Array<{ characterId, heirId, changes: Record<unitId, { from, to }> }>` — what each **Remove…** changed, in order, so that **Bring back** can undo it. An edit that changes unit ids or cuts whole units must keep it right, as `applyCuts` and `redivide` do. Nothing else reads it: whether somebody is gone is always worked out from the cut
+  - `markedForRemoval?: string[]` — character IDs explicitly flagged for removal. `needNoActor` in `CastingUtils.ts` gives them together with those who are gone
 - `actors[]`: name + color hex (global pool — shared across all cast options)
 - `assignments[]`: `characterId` → `actorId` (the currently applied casting)
 - `castOptions?: CastOption[]` — named casting snapshots; each stores `assignments`, optional `desiredActorCount`, optional `characterLinks` (absent = the cut's pairs apply), and `aheadOfCast` (updated in Auditions, not chosen again yet, and still different from the cast)
 - `activeCastOptionId?: string` — ID of the option the cast was chosen from; changes on the Casting page are saved to it too
-- `settings?: { wordsPerMinute: number; quickChangeThresholdMinutes?: number }`
+- `settings?: { wordsPerMinute: number; quickChangeThresholdMinutes?, rehearsalMinBlockMinutes?, rehearsalMaxBlockMinutes?, minActorStageTimeMinutes?: number }`
+- `actDescriptions?`, `sceneDescriptions?` — the notes of the acts and scenes, by id
 
 ## UI Conventions
 

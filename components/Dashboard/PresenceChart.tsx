@@ -8,7 +8,7 @@ import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildPresence, type SpeechBar } from "@/lib/cuts/presence";
 import { actorText } from "@/lib/ui/actorText";
 import { countOf } from "@/lib/ui/textUtils";
-import { groupByActor, toggled, UNCAST_COLOR } from "./dashboardUtils";
+import { groupByActor, scenesHere, toggled, UNCAST_COLOR } from "./dashboardUtils";
 
 interface Props {
   play: Play;
@@ -16,6 +16,8 @@ interface Props {
   sceneEntries: EffectiveSceneEntry[];
   actors: Actor[];
   assignments: ActorAssignment[];
+  /** Characters who are no longer in the draft: they have no row */
+  gone: Set<string>;
   nameOf: (charId: string) => string;
 }
 
@@ -25,22 +27,24 @@ export default function PresenceChart({
   sceneEntries,
   actors,
   assignments,
+  gone,
   nameOf,
 }: Props) {
-  const [selectedCharIds, setSelectedCharIds] = useState<Set<string>>(new Set());
-  const [selectedSceneIds, setSelectedSceneIds] = useState<Set<string>>(new Set());
+  const [chosenCharIds, setChosenCharIds] = useState<Set<string>>(new Set());
+  const [chosenSceneIds, setChosenSceneIds] = useState<Set<string>>(new Set());
+  const selectedSceneIds = scenesHere(chosenSceneIds, sceneEntries);
 
-  function toggleChar(charId: string) {
-    setSelectedCharIds((ids) => toggled(ids, charId));
+  function toggleChars(...charIds: string[]) {
+    setChosenCharIds((ids) => toggled(ids, ...charIds));
   }
 
   function toggleScene(sceneId: string) {
-    setSelectedSceneIds((ids) => toggled(ids, sceneId));
+    setChosenSceneIds((ids) => toggled(ids, sceneId));
   }
 
   function clearFilters() {
-    setSelectedCharIds(new Set());
-    setSelectedSceneIds(new Set());
+    setChosenCharIds(new Set());
+    setChosenSceneIds(new Set());
   }
 
   const actorOf = new Map(assignments.map((a) => [a.characterId, actors.find((actor) => actor.id === a.actorId)]));
@@ -52,7 +56,9 @@ export default function PresenceChart({
     for (const charId of bar.charIds) charSpeeches.set(charId, [...(charSpeeches.get(charId) ?? []), bar]);
   }
 
-  const actorGroups = groupByActor(new Set(charSpeeches.keys()), play.castList, actors, assignments);
+  const present = new Set([...charSpeeches.keys()].filter((id) => !gone.has(id)));
+  const selectedCharIds = new Set([...chosenCharIds].filter((id) => present.has(id))); // another draft may lack some
+  const actorGroups = groupByActor(present, play.castList, actors, assignments);
 
   // ── Scene → character membership (for scene filter) ───────────────────────
   const sceneToCharIds = new Map(scenes.map(({ id, bars }) => [id, new Set(bars.flatMap((bar) => bar.charIds))]));
@@ -156,7 +162,7 @@ export default function PresenceChart({
                         style={{ ...actorText(actor?.color), fontWeight: selectedCharIds.has(charId) ? 700 : 400 }}
                         title={`Filter to ${nameOf(charId)}`}
                         aria-label={`Filter to ${nameOf(charId)}`}
-                        onClick={() => toggleChar(charId)}
+                        onClick={() => toggleChars(charId)}
                       >
                         {nameOf(charId)}
                       </button>
@@ -241,7 +247,7 @@ export default function PresenceChart({
                           transition: "opacity 0.15s",
                         }}
                         title={barTitle(bar)}
-                        onClick={() => bar.charIds.forEach(toggleChar)}
+                        onClick={() => toggleChars(...bar.charIds)}
                       />
                     );
                   })}

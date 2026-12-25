@@ -451,10 +451,7 @@ export default function SettingsModal({
               <a href="https://www.folger.edu/explore/shakespeares-works/" target="_blank" rel="noopener noreferrer" className="underline">Folger Digital Texts</a>.
               Folger Shakespeare editions ed. Mowat, Werstine, Poston &amp; Niles.
               Licensed{" "}
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY-SA 4.0</a>{" "}
-              (DraCor) and{" "}
-              <a href="https://creativecommons.org/licenses/by-nc/3.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY-NC 3.0</a>{" "}
-              (Folger Digital Texts).
+              <a href="https://creativecommons.org/licenses/by-nc/3.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY-NC 3.0</a>.
             </p>
             <p>
               ShakesScriptScissors © Natan Skop.

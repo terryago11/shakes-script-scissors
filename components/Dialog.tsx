@@ -34,10 +34,11 @@ export default function Dialog({ label, onClose, className, children }: Props) {
       // React also passes on the closing of a dialog nested in this one, so check that this one closed
       onClose={() => { if (ref.current && !ref.current.open) onClose(); }}
       // A press beside the box closes it. One on its scroll bar or border also has the dialog as its target.
+      // The second press of a double click does not count: the first one opened the dialog.
       onMouseDown={(e) => {
         const box = e.currentTarget.getBoundingClientRect();
         const isInside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
-        if (e.target === e.currentTarget && !isInside) onClose();
+        if (e.target === e.currentTarget && !isInside && e.detail < 2) onClose();
       }}
       // Holding Enter down must not send a form again and again
       onKeyDown={(e) => { if (e.repeat && e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault(); }}

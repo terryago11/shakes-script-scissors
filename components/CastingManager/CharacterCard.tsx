@@ -1,8 +1,8 @@
 import { useState } from "react";
-import Link from "next/link";
 import type { Character } from "@/types/play";
 import type { Actor } from "@/types/project";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
 
 export interface CompatEntry {
@@ -22,14 +22,14 @@ interface Props {
   conflictCount?: number;
   /** Actor IDs that would cause a doubling conflict with this character */
   conflictingActorIds?: Set<string>;
-  /** When true, all speeches for this character are cut — grey out and disable assignment */
-  isFullyCut?: boolean;
   /** Cut-only line count */
   lineCounts?: { original: number; afterCut: number };
   /** Cut-only word count */
   wordCounts?: { original: number; afterCut: number };
   /** Cut-only stage minutes */
   stageMinutes?: number;
+  /** Where they first speak, when another character has the same name */
+  firstScene?: string;
   /** Current display-name alias for this character (cut-level) */
   alias?: string;
   /** Called when the user sets or clears a display-name alias */
@@ -44,14 +44,10 @@ interface Props {
   compatibilityList?: CompatEntry[];
   /** Whether any "must double" linked character is assigned to a different actor */
   hasLinkViolation?: boolean;
-  /** For fully-cut characters: count of non-cut SDs still mentioning them */
-  sdRemnantCount?: number;
-  /** Project ID for the integrity link */
-  projectId?: string;
-  /** Whether this character is explicitly flagged for removal */
-  isMarkedForRemoval?: boolean;
-  /** Called to toggle the mark-for-removal flag */
-  onToggleMarkedForRemoval: () => void;
+  /** Takes them off this list, and leaves the script as it is */
+  onMarkForRemoval: () => void;
+  /** Asks how to take them out of the script */
+  onRemove: () => void;
   /** Whether this character is involved in a quick-change warning */
   hasQuickChange?: boolean;
 }
@@ -66,10 +62,10 @@ export default function CharacterCard({
   onAssign,
   conflictCount,
   conflictingActorIds,
-  isFullyCut,
   lineCounts,
   wordCounts,
   stageMinutes,
+  firstScene,
   alias,
   onSetAlias,
   linkedChars,
@@ -77,10 +73,8 @@ export default function CharacterCard({
   onToggleLink,
   compatibilityList,
   hasLinkViolation,
-  sdRemnantCount,
-  projectId,
-  isMarkedForRemoval,
-  onToggleMarkedForRemoval,
+  onMarkForRemoval,
+  onRemove,
   hasQuickChange,
 }: Props) {
   const [editingAlias, setEditingAlias] = useState(false);
@@ -112,16 +106,12 @@ export default function CharacterCard({
   const compatSiblings = compatibilityList?.filter((e) => e.assigned) ?? [];
   const compatOk = compatibilityList?.filter((e) => !e.assigned && e.status === "ok") ?? [];
   const compatConflict = compatibilityList?.filter((e) => !e.assigned && e.status === "conflict") ?? [];
-  // Grey out and disable if fully cut OR explicitly marked for removal
-  const isExcluded = isFullyCut || !!isMarkedForRemoval;
 
   return (
-    <div className={`group/card border rounded-lg px-4 py-3 flex items-start gap-3 ${
-      isExcluded ? "border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950" : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
-    }`}>
+    <div className="group/card border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 rounded-lg px-4 py-3 flex items-start gap-3">
       {/* Actor color swatch */}
       <div
-        className={`w-3 h-3 rounded-full shrink-0 border border-stone-200 dark:border-stone-700 mt-0.5 ${isExcluded ? "opacity-40" : ""}`}
+        className="w-3 h-3 rounded-full shrink-0 border border-stone-200 dark:border-stone-700 mt-0.5"
         style={{ backgroundColor: assignedActor?.color || "#e5e7eb" }}
       />
 
@@ -144,13 +134,9 @@ export default function CharacterCard({
               />
             ) : (
               <span
-                className={`min-w-0 break-words text-sm font-semibold ${
-                  isExcluded
-                    ? "text-muted italic"
-                    : "text-stone-700 dark:text-stone-200 cursor-text hover:text-stone-900 dark:hover:text-stone-100"
-                }`}
-                title={isExcluded ? undefined : "Click to rename"}
-                onClick={isExcluded ? undefined : startEdit}
+                className="min-w-0 break-words text-sm font-semibold text-stone-700 dark:text-stone-200 cursor-text hover:text-stone-900 dark:hover:text-stone-100"
+                title="Click to rename"
+                onClick={startEdit}
               >
                 {displayName}
               </span>
@@ -160,17 +146,10 @@ export default function CharacterCard({
                 ({character.name})
               </span>
             )}
-            {isMarkedForRemoval && !isFullyCut && (
-              <span className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 rounded font-normal shrink-0">
-                ⚑ marked
-              </span>
+            {firstScene && (
+              <span className="text-xs text-muted" title="Where they first speak">({firstScene})</span>
             )}
-            {isFullyCut && (
-              <span className="text-xs text-muted bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded font-normal shrink-0">
-                {isMarkedForRemoval ? "⚑ marked · fully cut" : "fully cut"}
-              </span>
-            )}
-            {!isExcluded && (conflictCount ?? 0) > 0 && (
+            {(conflictCount ?? 0) > 0 && (
               <span
                 className="text-xs text-amber-700 dark:text-amber-400 font-medium shrink-0"
                 title={`${conflictCount} doubling conflict${conflictCount! > 1 ? "s" : ""} — this actor also plays someone who is, or may be, on stage at the same time`}
@@ -178,7 +157,7 @@ export default function CharacterCard({
                 ⚠ {conflictCount}
               </span>
             )}
-            {!isExcluded && hasLinkViolation && (
+            {hasLinkViolation && (
               <span
                 className="text-xs text-amber-700 dark:text-amber-400 font-medium shrink-0"
                 title="Must-double conflict — linked characters are assigned to different actors"
@@ -186,28 +165,32 @@ export default function CharacterCard({
                 ⚠ must-double conflict
               </span>
             )}
-            {!isExcluded && hasQuickChange && (
+            {hasQuickChange && (
               <span className="text-xs text-amber-700 dark:text-amber-400 font-medium shrink-0" title="Quick-change warning for this character">
                 ⚡
               </span>
             )}
           </div>
           <div className="shrink-0 flex gap-2 text-xs leading-5 select-none">
-            {!isExcluded && (
-              <button onClick={startEdit} title={`Rename ${displayName}`} className={NAME_BUTTON}>
-                ✎
-              </button>
-            )}
-            {!isFullyCut && (
-              <button
-                onClick={onToggleMarkedForRemoval}
-                title={isMarkedForRemoval ? "Unmark for removal" : "Mark for removal"}
-                aria-label={`${isMarkedForRemoval ? "Unmark" : "Mark"} ${displayName} for removal`}
-                className={isMarkedForRemoval ? "text-amber-700 dark:text-amber-400" : NAME_BUTTON}
-              >
-                ⚑
-              </button>
-            )}
+            <button onClick={startEdit} title={`Rename ${displayName}`} className={NAME_BUTTON}>
+              ✎
+            </button>
+            <button
+              onClick={onFirstClick(onMarkForRemoval)}
+              title="Mark for removal: needs no actor, but stays in the script"
+              aria-label={`Mark ${displayName} for removal`}
+              className={NAME_BUTTON}
+            >
+              ⚑
+            </button>
+            <button
+              onClick={onRemove}
+              title="Remove from this draft…"
+              aria-label={`Remove ${displayName} from this draft`}
+              className={NAME_BUTTON}
+            >
+              ✕
+            </button>
           </div>
         </div>
         <div className="flex items-start justify-between gap-3">
@@ -215,7 +198,7 @@ export default function CharacterCard({
             {assignedActor && (
               <div className="text-xs text-muted">{assignedActor.name}</div>
             )}
-            {(lineCounts || wordCounts || stageMinutes != null) && !isExcluded && (
+            {(lineCounts || wordCounts || stageMinutes != null) && (
               <div className="text-xs text-muted tabular-nums mt-0.5 flex flex-wrap gap-x-2 items-center">
                 {lineCounts && lineCounts.afterCut > 0 && (
                   <span className="flex items-center gap-0.5">
@@ -241,8 +224,7 @@ export default function CharacterCard({
             aria-label={`Actor for ${displayName}`}
             value={assignedActorId || ""}
             onChange={(e) => onAssign(e.target.value || null)}
-            disabled={isExcluded}
-            className={`shrink-0 mt-0.5 max-w-32 text-xs border rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`shrink-0 mt-0.5 max-w-32 text-xs border rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400 ${
               assignmentConflicts
                 ? "border-amber-400 text-amber-700 dark:text-amber-400"
                 : "border-stone-300 dark:border-stone-600 text-stone-600 dark:text-stone-300"
@@ -261,7 +243,7 @@ export default function CharacterCard({
         </div>
 
         {/* Must-double links — characters pinned to always share an actor */}
-        {onToggleLink && !isExcluded && (
+        {onToggleLink && (
           <div className="mt-1.5 flex flex-wrap gap-1 items-center">
             {linkedChars.map(({ id, name }) => (
               <span
@@ -311,7 +293,7 @@ export default function CharacterCard({
         )}
 
         {/* Compatibility list — who else can this actor play? */}
-        {compatibilityList && !isExcluded && assignedActorId && (
+        {compatibilityList && assignedActorId && (
           <div className="mt-1.5">
             <button
               onClick={() => setShowCompat((v) => !v)}
@@ -375,19 +357,6 @@ export default function CharacterCard({
               </div>
             )}
           </div>
-        )}
-
-        {/* Integrity link for excluded characters that still appear in stage directions */}
-        {isExcluded && sdRemnantCount && sdRemnantCount > 0 && projectId && (
-          <Link
-            href={`/projects/${projectId}/dashboard?tab=integrity&character=${encodeURIComponent(character.id)}`}
-            className="mt-1.5 text-xs text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 flex items-start gap-0.5"
-          >
-            <span>⚠</span>
-            <span className="underline decoration-dotted">
-              Still in {sdRemnantCount} stage direction{sdRemnantCount > 1 ? "s" : ""} — view in Integrity
-            </span>
-          </Link>
         )}
       </div>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { flushSync } from "react-dom";
 import type { Play, Act, Scene, ScriptUnit } from "@/types/play";
 import type { Cut, Project } from "@/types/project";
@@ -9,15 +10,21 @@ import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/proj
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEngine";
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
+import { savedStatus } from "@/lib/cuts/sceneUnits";
 import { buildEditIndex, buildSearchIndex, findInScript, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
-import { buildSceneView, involves, ORIGINAL_TEXT, speakersShown, type ScriptItem } from "@/lib/cuts/scriptView";
+import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/cuts/scriptView";
+import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
+import { characterParts, NO_PART } from "@/lib/cuts/characterPart";
 import { characterNames } from "@/lib/cuts/directionText";
+import { isPartlyRemoved } from "@/lib/cuts/removeCharacter";
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
 import PrefaceBlock from "./PrefaceBlock";
 import DiffView from "./DiffView";
 import DraftPickers from "./DraftPickers";
+import FilterBar from "./FilterBar";
 import { useCutSelection } from "./useCutSelection";
+import RemoveCharacterDialog from "@/components/RemoveCharacterDialog";
 import FindBar, { useFindKeys } from "@/components/FindBar";
 import ShakespeareAnimation from "@/components/EasterEgg/ShakespeareAnimation";
 import type { ScriptFilter } from "@/components/LineCounts/CountList";
@@ -53,7 +60,7 @@ function buildViews(play: Play, cut: Cut): Map<string, ScriptItem[]> {
 }
 
 function isTyping(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("input, textarea, select, [contenteditable]") !== null;
+  return target instanceof Element && target.closest("input, textarea, [contenteditable]") !== null;
 }
 
 interface Props {
@@ -76,7 +83,10 @@ export default function ScriptEditor({ playId }: Props) {
 
 function LoadedEditor({ play, project, activeCut }: { play: Play; project: Project; activeCut: Cut }) {
   const { dispatch } = useProject();
-  const [filter, setFilter] = useState<ScriptFilter>(null);
+  // Other pages link to one character's part
+  const linkedCharacter = useSearchParams().get("character");
+  const [filter, setFilter] = useState<ScriptFilter>(linkedCharacter ? { type: "character", id: linkedCharacter } : null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<"info" | "onstage">("info");
@@ -87,7 +97,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const jumpingRef = useRef(false);
   const { activeTool, setActiveTool } = useEditMode();
   const { setEdits, currentUnitId, moves } = useEditNav();
-  const { viewMode, focusedSceneId, setFocusedSceneId } = useViewMode();
+  const { viewMode, setViewMode, focusedSceneId, setFocusedSceneId } = useViewMode();
   const { searchOpen, setSearchOpen } = useSearch();
   const scriptColRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -115,11 +125,6 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     () => new Map([...views].flatMap(([sceneId, items]) => items.map((item) => [item.id, sceneId] as const))),
     [views]
   );
-  const speakersByScene = useMemo(
-    () => new Map([...views].map(([sceneId, items]) => [sceneId, speakersShown(items, viewMode === "clean")])),
-    [views, viewMode]
-  );
-  const speakers = useMemo(() => new Set([...speakersByScene.values()].flatMap((ids) => [...ids])), [speakersByScene]);
   const { sceneById, actOfScene } = useMemo(() => {
     const pairs = play.acts.flatMap((act) => act.scenes.map((scene) => ({ act, scene })));
     return {
@@ -136,6 +141,21 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   }, [filter, assignments]);
 
   const { lineCounts } = useMemo(() => computeCuts(play, activeCut, assignments, actors), [play, activeCut, assignments, actors]);
+  const gone = useMemo(() => fullyCutCharacters(play, activeCut), [play, activeCut]);
+  const filteredPart = useMemo(
+    () => (filter?.type === "character" ? characterParts(play, activeCut).get(filter.id) ?? NO_PART : null),
+    [filter, play, activeCut]
+  );
+  /** Directions, and speeches with a note, that have the name of the filtered character, who is no longer in the draft */
+  const toReword = useMemo(
+    () => new Set(filteredPart && !isDiff && gone.has(filter!.id) ? [...filteredPart.directions, ...filteredPart.namedOnly].map(({ id }) => id) : []),
+    [filteredPart, isDiff, gone, filter]
+  );
+  /** The speeches and directions that the filter shows, or null when everything is shown */
+  const filteredIds = useMemo(() => filter && new Set([...views.values(), ...rightViews?.values() ?? []].flat()
+    .filter((item) => toReword.has(item.id) || involves(item, filteredCharacterIds, viewMode === "clean"))
+    .map((item) => item.id)
+  ), [filter, filteredCharacterIds, views, rightViews, viewMode, toReword]);
   const stageTime = useMemo(() => computeStageTime(play, activeCut, settings), [play, activeCut, settings]);
   const focused = useMemo(() => {
     if (!focusedSceneId) return null;
@@ -155,15 +175,16 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // The tool ends with this page. Its bar would cover the bar of the next one, and undo edits nobody sees there.
   useEffect(() => () => setActiveTool("none"), [setActiveTool]);
 
-  // Esc leaves edit mode; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. While the user
-  // is typing in a field these keys belong to the field.
+  // Esc leaves edit mode; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z or Ctrl+Y redoes, also without a tool, because
+  // a character can be removed without one. While the user is typing in a field these keys belong to the field.
   useEffect(() => {
-    if (activeTool === "none") return;
+    if (viewMode !== "standard") return;
     function handleKeyDown(e: KeyboardEvent) {
       if (document.querySelector("dialog[open]")) return; // these keys are for the dialog
       if (isTyping(e.target)) return;
       const key = e.key.toLowerCase();
       if (e.key === "Escape") {
+        if (activeTool === "none" || e.target instanceof HTMLSelectElement) return; // Esc closes the list
         if (!searchOpen) keepPlace(() => setActiveTool("none")); // the first Esc closes Find
       } else if ((e.metaKey || e.ctrlKey) && (key === "z" || key === "y")) {
         e.preventDefault();
@@ -172,7 +193,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [activeTool, setActiveTool, searchOpen, dispatch]);
+  }, [viewMode, activeTool, setActiveTool, searchOpen, dispatch]);
 
   // Highlight the current search match in the DOM
   useEffect(() => {
@@ -231,9 +252,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moves]);
 
-  /** Scenes where the filtered characters say nothing are not shown, and cannot be jumped to. */
-  const isSilent = (sceneId: string) =>
-    filteredCharacterIds.size > 0 && ![...filteredCharacterIds].some((id) => speakersByScene.get(sceneId)?.has(id));
+  /** Scenes where the filtered characters have no part are not shown, and cannot be jumped to. */
+  const isShown = (sceneId: string) => !filteredIds ||
+    [views, rightViews].some((of) => of?.get(sceneId)?.some((item) => filteredIds.has(item.id)));
 
   /** The scene name and the On Stage panel go with the scene at the top of the screen. */
   const followScript = useCallback(() => {
@@ -254,7 +275,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   }, [followScript]);
 
   // Scenes can come and go without any scrolling
-  useEffect(followScript, [followScript, shownCut.id, viewMode, focusedSceneId, filteredCharacterIds, collapsedActs]);
+  useEffect(followScript, [followScript, shownCut.id, viewMode, focusedSceneId, filteredIds, collapsedActs]);
 
   function jumpToScene(sceneId: string) {
     const from = window.scrollY;
@@ -281,17 +302,17 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   // ── Search ────────────────────────────────────────────────────────────────
   const searchIndex = useMemo(() => {
     if (!searchOpen) return [];
-    const isShown = (item: ScriptItem) => filteredCharacterIds.size === 0 || involves(item, filteredCharacterIds);
+    const isFound = (item: ScriptItem) => !filteredIds || filteredIds.has(item.id);
     return sceneOrder.filter((id) => !focusedSceneId || id === focusedSceneId).flatMap((sceneId) => {
       const index = (from: Map<string, ScriptItem[]>, cut: Cut) =>
-        buildSearchIndex((from.get(sceneId) ?? []).filter(isShown), cut, viewMode === "clean");
+        buildSearchIndex((from.get(sceneId) ?? []).filter(isFound), cut, viewMode === "clean");
       const left = index(views, shownCut);
       if (!rightViews) return left;
       // Side by side: a line that reads the same on both sides is one match
       const seen = new Set(left.map((e) => e.selector + e.text));
       return [...left, ...index(rightViews, rightDiffCut ?? ORIGINAL_TEXT).filter((e) => !seen.has(e.selector + e.text))];
     });
-  }, [searchOpen, views, rightViews, sceneOrder, focusedSceneId, filteredCharacterIds, viewMode, shownCut, rightDiffCut]);
+  }, [searchOpen, views, rightViews, sceneOrder, focusedSceneId, filteredIds, viewMode, shownCut, rightDiffCut]);
 
   const searchMatches = findInScript(searchIndex, searchQuery);
   const clampedMatchIdx = searchMatches.length > 0 ? searchMatchIdx % searchMatches.length : 0;
@@ -324,7 +345,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     );
   }
 
-  function handleCutSelection(targets: LineEditTarget[]) {
+  function handleCutSelection(targets: LineEditTarget[], speeches: Set<string>) {
     const unitIds = [...new Set(targets.map((t) => t.unitId))];
     const sceneUnits = sceneUnitsAround(unitIds);
     const isWhole = (unitId: string) => {
@@ -334,10 +355,12 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       );
     };
     const wholeUnits = new Set(unitIds.filter(isWhole));
-    // A speech without words, such as "MARINA [sings]", cannot be selected, but goes with what is cut around it
-    const isSelected = (unit: ScriptUnit) => unitIds.includes(unit.id);
-    sceneUnits.slice(sceneUnits.findIndex(isSelected), sceneUnits.findLastIndex(isSelected))
-      .filter((unit) => unit.type === "speech" && !unit.lines.some((line) => line.text.trim()))
+    // Speeches without words, such as "MARINA [sings]", and those that are cut already go with what is cut around
+    // them, if they are shown. So what the removal of a character has cut stays cut here when they come back.
+    const isSelected = (unit: ScriptUnit) => speeches.has(unit.id);
+    sceneUnits.slice(sceneUnits.findIndex(isSelected), sceneUnits.findLastIndex(isSelected) + 1)
+      .filter((unit) => unit.type === "speech" && (!filteredIds || filteredIds.has(unit.id))
+        && (savedStatus(activeCut, unit.id) === "cut" || !unit.lines.some((line) => line.text.trim())))
       .forEach((unit) => wholeUnits.add(unit.id));
     // One gesture is one edit, so that one Undo takes it all back
     dispatch({
@@ -391,9 +414,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     keepPlace(() => setFilter(actorId ? { type: "actor", id: actorId } : null));
   }
 
-  const filterLabel = filter && (filter.type === "character"
-    ? resolveCharacterName(filter.id, activeCut.characterAliases, play.castList)
-    : actors.find((a) => a.id === filter.id)?.name) || filter?.id;
+  const nameOf = (characterId: string) => resolveCharacterName(characterId, activeCut.characterAliases, play.castList);
+  const filterLabel = filter && (filter.type === "character" ? nameOf(filter.id) : actors.find((a) => a.id === filter.id)?.name) || filter?.id;
+  const hasNothingToShow = focusedSceneId ? !isShown(focusedSceneId) : !sceneOrder.some(isShown);
 
   // Neighbouring scenes of one act share a heading. A moved scene can give an act two headings.
   const orderedGroups = useMemo(() => {
@@ -423,20 +446,32 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     actors,
     castList: play.castList,
     characterNames: names,
-    isSilent,
-    filteredCharacterIds,
+    isShown,
+    filteredIds,
+    toReword,
     focusedSceneId,
     charsWithEntrance,
     onRestoreScene,
     activeCut,
   };
 
+  const filteredCharacter = filter && filteredPart && !isDiff ? {
+    part: filteredPart,
+    isGone: gone.has(filter.id),
+    isMarked: activeCut.markedForRemoval?.includes(filter.id) ?? false,
+    canBringBack: gone.has(filter.id) || isPartlyRemoved(play, activeCut, filter.id),
+    // In Standard, where they see what it changed and can undo it
+    onRemove: () => { keepPlace(() => setViewMode("standard")); setRemovingId(filter.id); },
+    onBringBack: () => dispatch({ type: "BRING_BACK_CHARACTER", play, characterId: filter.id }),
+  } : undefined;
+
   // The bar that is fixed under the page header, if any, covers the top of both columns
   const hasSceneBar = Boolean(focusedSceneId || contextLabel);
   const barHeight = searchOpen ? "3rem" : hasSceneBar ? "1.8rem" : "0rem";
   const sceneBarBottom = `calc(3.5rem + ${barHeight})`;
   // Below it: who is shown, or side by side the names of the two drafts
-  const secondBarHeight = `${(filterLabel ? 2.7 : 0) + (isDiff ? 2.25 : 0)}rem`;
+  const filterBarHeight = !filterLabel ? "[--filter-bar:0rem]" : filteredCharacter ? "[--filter-bar:4.5rem] sm:[--filter-bar:2.7rem]" : "[--filter-bar:2.7rem]";
+  const secondBarHeight = `var(--filter-bar) + ${isDiff ? 2.25 : 0}rem`;
 
   const sidebar = (
     <>
@@ -462,7 +497,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           settings={settings}
           isFocused={!!focusedSceneId}
           characterAliases={activeCut.characterAliases}
-          speakers={speakers}
+          gone={gone}
         />
       ) : (
         <OnStageSidebar
@@ -531,7 +566,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             {orderedGroups.flatMap(({ act, scenes }) => scenes.map((scene) => ({ act, scene }))).map(({ act, scene }) => {
               const sceneId = scene.id;
               const isActive = sceneId === activeSceneId;
-              const isHidden = isSilent(sceneId);
+              const isHidden = !isShown(sceneId);
               return (
                 <button
                   key={sceneId}
@@ -556,19 +591,18 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       {/* Script column */}
       <div
         ref={scriptColRef}
-        className={`flex-1 min-w-0 overflow-x-clip ${activeTool === "cut" ? "cursor-crosshair select-text" : ""}`}
+        className={`flex-1 min-w-0 overflow-x-clip ${activeTool === "cut" ? "cursor-crosshair select-text" : ""} ${filterBarHeight}`}
         // A scene that is jumped to stops below the bars
         style={{ "--scene-bar-bottom": sceneBarBottom, "--bars-bottom": `calc(${sceneBarBottom} + ${secondBarHeight})` } as React.CSSProperties}
       >
         <div className="sticky print:static top-(--scene-bar-bottom) z-20 bg-white dark:bg-stone-950">
-          {/* Filter badge — shown when filtering by character/actor */}
           {filterLabel && (
-            <div className="no-print h-[2.7rem] px-4 border-b border-stone-100 dark:border-stone-800 flex items-center gap-2">
-              <div className="flex items-center gap-1.5 text-xs bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 px-2 py-1 rounded">
-                <span>Showing: <strong>{filterLabel}</strong></span>
-                <button onClick={() => keepPlace(() => setFilter(null))} className="text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 font-medium ml-1">✕</button>
-              </div>
-            </div>
+            <FilterBar
+              label={filterLabel}
+              onClear={() => keepPlace(() => setFilter(null))}
+              nameOf={nameOf}
+              character={filteredCharacter}
+            />
           )}
           {isDiff && (
             <DraftPickers
@@ -596,6 +630,12 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           />
         )}
 
+        {hasNothingToShow && (
+          <p className={`px-4 text-sm text-muted text-center ${hasSceneBar ? "pt-24" : "pt-16"}`}>
+            {focusedSceneId ? `${filterLabel} has no part in this scene.` : `${filterLabel} has no part in this draft.`}
+          </p>
+        )}
+
         {/* Diff mode: true paired-row DiffView */}
         {isDiff ? (
           <DiffView
@@ -607,12 +647,12 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             rightViews={rightViews!}
             assignments={assignments}
             actors={actors}
-            filteredCharacterIds={filteredCharacterIds}
+            filteredIds={filteredIds}
             focusedSceneId={focusedSceneId}
           />
         ) : (
           <div className={`px-4 pb-6 ${hasSceneBar ? "pt-12" : "pt-6"}`}>
-            {play.preface && viewMode === "standard" && !focusedSceneId && filteredCharacterIds.size === 0 && (
+            {play.preface && viewMode === "standard" && !focusedSceneId && !filteredIds && (
               <PrefaceBlock preface={play.preface} />
             )}
             {orderedGroups.map((group, i) => (
@@ -669,6 +709,10 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         >
           {panelOpen ? "✕ Close" : sidebarMode === "onstage" ? "≡ On Stage" : "≡ Info"}
         </button>
+      )}
+
+      {removingId && (
+        <RemoveCharacterDialog play={play} activeCut={activeCut} characterId={removingId} onClose={() => setRemovingId(null)} />
       )}
 
       {/* Easter egg animation */}

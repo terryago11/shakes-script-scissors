@@ -10,7 +10,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/terryago11/shakes-script-scissors?label=download&color=blue)](https://github.com/terryago11/shakes-script-scissors/releases/latest)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20(untested)-lightgrey)](https://github.com/terryago11/shakes-script-scissors/releases/latest)
 
-A tool for directors and dramaturgs to cut Shakespeare scripts for production. Load any of the 38 Folger texts of Shakespeare plays, edit (cut, insert, change speech titles, etc.), track before/after line/word counts and estimated running time, manage multiple cut versions, handle double-casting, generate export actor cue scripts, and see charts and stats on your cut — all from the app with no account required.
+A tool for directors and dramaturgs to cut Shakespeare scripts for production. Load any of the 38 Folger texts of Shakespeare plays, edit (cut, insert, change speech titles, etc.), track before/after line/word counts and estimated running time, manage multiple cut versions, handle double-casting, export actor cue scripts, and see charts and stats on your cut — all from the app with no account required.
 
 <p align="center">
   <img src="docs/demo.gif" width="800" alt="A 24-second clip: open Hamlet, cut lines and a whole speech, watch the line count and running time fall, find the smallest cast, and read a cue script" />
@@ -28,20 +28,20 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 
 | Platform | File to download |
 |----------|-----------------|
-| macOS (Apple Silicon — M1/M2/M3/M4), 13 or later | `ShakesScriptScissors-<version>-arm64.dmg` |
+| macOS (Apple Silicon: M1 or later), 13 or later | `ShakesScriptScissors-<version>-arm64.dmg` |
 | macOS (Intel), 13 or later | `ShakesScriptScissors-<version>.dmg` |
 | Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux (**untested**) | `ShakesScriptScissors-<version>.AppImage` |
 
 ### macOS
 1. Open the `.dmg` file and drag **ShakesScriptScissors** to your Applications folder.
-2. **First launch only**: macOS will block the app because it is not code-signed. To open it: right-click (or Control-click) the app in Finder → **Open** → **Open**. You only need to do this once.
+2. **First launch only**: macOS will block the app because it is not code-signed. On macOS 15 or later, try to open it once and close the message. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 13 or 14, right-click (or Control-click) the app in Finder → **Open** → **Open**. You only need to do this once.
 
 ### Windows
 1. Run the `.exe` installer. An install wizard will guide you through the setup and create desktop and Start Menu shortcuts.
 2. **First launch only**: Windows SmartScreen may show a warning. Click **More info** → **Run anyway**.
 3. To open a `.sss.json` project file, start the app and click **Open Project**.
-4. To uninstall: **Settings → Apps → Apps & features → ShakesScriptScissors → Uninstall**.
+4. To uninstall: **Settings → Apps → Installed apps**, click the three dots beside ShakesScriptScissors, then **Uninstall**. In Windows 10 the page is called **Apps & features**.
 
 ### Linux
 
@@ -53,7 +53,7 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 
 The desktop app runs the same Next.js server locally — no internet connection required after install (play texts are bundled). Authentication is disabled in the desktop build; the play selector opens directly.
 
-**Network access**: The built-in server answers only to your own computer (`localhost`). The app uses the internet only to check for new versions. If your computer still asks about network access on first launch, click **Allow**.
+**Network access**: The built-in server answers only to your own computer (`localhost`). The app uses the internet only to look for new versions and, on Windows and Linux, to download them. If your computer still asks about network access on first launch, click **Allow**.
 
 ---
 
@@ -68,6 +68,7 @@ The desktop app runs the same Next.js server locally — no internet connection 
 | [`docs/architecture.md`](docs/architecture.md) | Component layout, TEI parsing, engine internals |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | History of completed feature groups |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Planned and deferred features |
+| [`docs/electron.md`](docs/electron.md) | Building, testing and releasing the desktop app (for contributors) |
 | [`CLAUDE.md`](CLAUDE.md) | Architecture overview, data models, conventions (for contributors) |
 
 ---
@@ -76,11 +77,11 @@ The desktop app runs the same Next.js server locally — no internet connection 
 
 > Use this if you want to develop, self-host, or contribute. Most users should [download the desktop app](#download) instead.
 
-Requires Node.js v22 via nvm.
+Requires Node.js 22.12 or later, for example through [nvm](https://github.com/nvm-sh/nvm).
 
 ```bash
 # 1. Install dependencies
-export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"
+nvm install 22   # 22.12 or later
 npm install
 
 # 2. Check out the Shakespeare TEI corpus (37 plays, ~15MB)
@@ -110,6 +111,8 @@ npm start       # → http://localhost:3000, and the network address it prints
 | `npm run lint` | ESLint check |
 | `npm run validate` | Check the text of all 38 plays and report line and character counts |
 | `npx tsc --noEmit` | TypeScript type check |
+| `npm test` | Unit tests |
+| `npm run electron:typecheck` | TypeScript type check of the desktop app |
 
 ---
 
@@ -140,7 +143,7 @@ python3 scripts/normalize-folger-tei.py /tmp/TNK_extracted/the-two-noble-kinsmen
 git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from Folger"
 ```
 
-Both updates should be done together whenever play texts are refreshed.
+Both updates should be done together whenever play texts are refreshed. Then run `npm test`. A changed text needs new entries in `CHANGED_SPEECHES` (see [`CLAUDE.md`](CLAUDE.md)), or cuts in saved projects land on other words.
 
 ---
 
@@ -168,6 +171,6 @@ This bypasses the login gate and is safe when only running on `localhost`. Do **
 
 See [`CLAUDE.md`](./CLAUDE.md) for architecture overview, data flow, type system, and development conventions.
 
-Play text licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (DraCor / Folger Editions). *The Two Noble Kinsmen* from Folger Digital Texts is licensed under [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/).
+All play texts are licensed under [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/): 37 plays from DraCor, based on the Folger editions, and *The Two Noble Kinsmen* from the Folger Digital Texts.
 
 The 1602 theme uses the fonts IM Fell English and IM Fell English SC (Igino Marini) and UnifrakturMaguntia (j. 'mach' wust and Peter Wiegel). They come with the app under the [SIL Open Font License 1.1](https://openfontlicense.org/).

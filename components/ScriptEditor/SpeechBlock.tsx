@@ -35,6 +35,8 @@ interface Editing {
   onSplit: (atLineIndex: number, shownAt?: number) => void;
   /** Joins it to the part before it. Only the later parts of a split speech have this. */
   onMerge?: () => void;
+  /** The note beside the name names someone who is no longer in the draft */
+  isNoteToReword?: boolean;
 }
 
 interface Props {
@@ -107,7 +109,7 @@ export default function SpeechBlock({ item, cut, castList, actorColor, editing }
     setWordPlace(null);
   }
 
-  const speakerLabel = <SpeakerLabel item={item} isReassigned={hasNewSpeakers} isClean={isClean} nameOf={nameOf} actorColor={actorColor} />;
+  const speakerLabel = <SpeakerLabel item={item} isClean={isClean} nameOf={nameOf} actorColor={actorColor} />;
 
   return (
     <div data-unit-id={speech.id} className={`group relative py-2 pr-2 pl-6 rounded ${isSplit && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>
@@ -153,7 +155,7 @@ export default function SpeechBlock({ item, cut, castList, actorColor, editing }
           )}
 
           {!isCut && !isContinuation && (
-            <DeliveryNote speech={speech} cut={cut} note={item.deliveryNote} canEdit={tool === "edit-sds"} isClean={isClean} />
+            <DeliveryNote speech={speech} cut={cut} note={item.deliveryNote} canEdit={tool === "edit-sds"} needsRewording={editing?.isNoteToReword && viewMode === "standard"} isClean={isClean} />
           )}
 
           {/* "cont." already says it of a part that carries on */}

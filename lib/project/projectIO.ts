@@ -62,6 +62,10 @@ export const CutSchema = z.object({
   characterAliases: z.record(z.string(), z.string()).optional(),
   characterLinks: z.array(z.tuple([z.string(), z.string()])).optional(),
   markedForRemoval: z.array(z.string()).optional(),
+  removals: z.array(z.object({
+    characterId: z.string(), heirId: z.string().nullable(),
+    changes: z.record(z.string(), z.object({ from: z.array(z.string()), to: z.array(z.string()) })),
+  })).optional(),
   // Group 15 additions:
   speechSplits: z.record(z.string(), z.object({
     splitAtLineIndex: z.number().int().nonnegative(),

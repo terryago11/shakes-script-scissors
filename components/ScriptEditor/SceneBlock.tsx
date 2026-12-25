@@ -15,7 +15,7 @@ import { StageTracker } from "@/lib/cuts/onStage";
 import { sceneTop, wholeSpeechId } from "@/lib/cuts/expandUtils";
 import type { CharacterNames } from "@/lib/cuts/directionText";
 import { buildEditIndex } from "@/lib/cuts/scriptIndex";
-import { involves, type ScriptDirection, type ScriptItem, type ScriptSpeech } from "@/lib/cuts/scriptView";
+import type { ScriptDirection, ScriptItem, ScriptSpeech } from "@/lib/cuts/scriptView";
 import HeadingCount from "./HeadingCount";
 import SpeechBlock from "./SpeechBlock";
 import StageDirectionBlock from "./StageDirectionBlock";
@@ -36,8 +36,10 @@ interface Props {
   activeCut: Cut;
   sceneCounts: SceneCounts;
   sceneTime: RunningTime;
-  /** Show only these characters. Empty shows everyone. */
-  filteredCharacterIds: Set<string>;
+  /** Show only these speeches and directions. Null shows all. */
+  filteredIds: Set<string> | null;
+  /** Directions, and speeches with a note, that still have the name of someone who is no longer in the draft */
+  toReword: Set<string>;
   /** Characters with a kept entrance somewhere in the play */
   charsWithEntrance: Set<string>;
   collapsed: boolean;
@@ -68,7 +70,7 @@ function InsertZone({ label, tone, onClick }: { label: string; tone: "green" | "
 
 /** `memo` helps only while every prop stays the same object: pass no function made in place. */
 export default memo(function SceneBlock({
-  scene, view, assignments, actors, castList, characterNames, activeCut, sceneCounts, sceneTime, filteredCharacterIds, charsWithEntrance,
+  scene, view, assignments, actors, castList, characterNames, activeCut, sceneCounts, sceneTime, filteredIds, toReword, charsWithEntrance,
   collapsed, onToggle, onRestoreScene,
 }: Props) {
   const { characterAliases } = activeCut;
@@ -92,7 +94,7 @@ export default memo(function SceneBlock({
     : sceneCounts[metric];
   const isFullyCut = sceneCounts.lines.original > 0 && sceneCounts.lines.afterCut === 0;
 
-  const cutUnitIds = buildEditIndex(view, activeCut, "cut");
+  const cutUnitIds = buildEditIndex(view, activeCut, "cut").filter((id) => !filteredIds || filteredIds.has(id));
   const sceneUnits = view.flatMap((item) => (item.type === "divider" ? [] : [item.resolved.unit]));
 
   /** The speech as the play has it, for any part of it on screen */
@@ -163,6 +165,7 @@ export default memo(function SceneBlock({
             onReassign: (characterIds) => projectDispatch({ type: "REASSIGN_SPEECH", sceneUnits, unitId: id, characterIds }),
             onSplit: (lineIndex, wordOffset) => projectDispatch({ type: "SPLIT_SPEECH", speech: wholeSpeech(id), unitId: id, lineIndex, wordOffset }),
             onMerge: id.endsWith(":s2") ? () => projectDispatch({ type: "MERGE_SPEECH", speech: wholeSpeech(id), unitId: id }) : undefined,
+            isNoteToReword: toReword.has(id),
           }}
         />
       );
@@ -189,6 +192,7 @@ export default memo(function SceneBlock({
         onCut={() => cutUnit(id)}
         // A direction inside a cut speech comes back with the speech
         onRestore={activeCut.cutMap[id] === "cut" ? () => restoreUnits([id]) : undefined}
+        needsRewording={toReword.has(id)}
         toSync={item.resolved.unit.stageType === "exit" ? onStageAtUnit.get(id) : couldEnterAt.get(id)}
       />
     );
@@ -263,7 +267,7 @@ export default memo(function SceneBlock({
                 </Fragment>
               );
             }
-            if (filteredCharacterIds.size > 0 && !involves(item, filteredCharacterIds)) return null;
+            if (filteredIds && !filteredIds.has(item.id)) return null;
             if (viewMode === "clean" && item.resolved.status === "cut") return null;
             return (
               <Fragment key={item.id}>

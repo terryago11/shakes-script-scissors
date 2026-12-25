@@ -315,12 +315,12 @@ export default function HomePage() {
           . All texts are based on the Folger Shakespeare editions, edited by Barbara Mowat, Paul Werstine, Michael Poston, and Rebecca Niles.
           Licensed{" "}
           <a
-            href="https://creativecommons.org/licenses/by-sa/4.0/"
+            href="https://creativecommons.org/licenses/by-nc/3.0/"
             target="_blank"
             rel="noopener noreferrer"
             className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
-            CC BY-SA 4.0
+            CC BY-NC 3.0
           </a>
           .
         </p>

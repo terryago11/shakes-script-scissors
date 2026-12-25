@@ -60,6 +60,41 @@ test("people move with their group unless a direction names them", () => {
   assert.equal(time(other, speaks, off(group), other), 2, "nobody is brought on, so they were there");
 });
 
+test("whoever is taken out of an entrance or exit does not move with their group in it", () => {
+  const [first, group] = ["#WATCH.0.1_X", "#WATCH_X"];
+  const play = makePlay([[[
+    makeDirection("in", "entrance", ["A", first, group]), makeSpeech("s1", "A", 100), makeSpeech("s2", first, 100),
+    makeDirection("out", "exit", [first, group]), makeSpeech("s3", "A", 100), makeDirection("end", "exit", ["A"]),
+  ]]]);
+  const read = (cut: Partial<Cut>) => {
+    const { entrance = [], exit = [] } = findMissingDirections(play, makeCut(cut)).get("1.1") ?? {};
+    return [minutes(play, makeCut(cut))[first] ?? 0, entrance.join(), exit.join()];
+  };
+  const [notIn, notOut] = [{ in: ["A", group] }, { out: [group] }];
+  assert.deepEqual(read({}), [2, "", ""]);
+  assert.deepEqual(read({ stageDirectionEdits: notIn }), [2, first, ""], "there from the start, and the entrance is missing");
+  assert.deepEqual(read({ stageDirectionEdits: notIn, cutMap: { s2: "cut" } }), [1, first, ""], "whoever leaves was there");
+  assert.deepEqual(read({ stageDirectionEdits: { ...notIn, ...notOut }, cutMap: { s2: "cut" } }), [0, "", ""], "nothing is left of them");
+  assert.deepEqual(read({ stageDirectionEdits: notOut }), [3, "", first], "there until the end, and the exit is missing");
+
+  // King Lear 5.3: the group leaves before the entrance that he is taken out of
+  const later = makePlay([[[
+    makeDirection("in", "entrance", ["A", group]), makeSpeech("s1", "A", 100), makeDirection("out", "exit", [group]),
+    makeDirection("in2", "entrance", [first]), makeSpeech("s2", first, 100), makeDirection("end", "exit", ["A", first]),
+  ]]]);
+  const inLater = (cut: Partial<Cut>) => [minutes(later, makeCut(cut))[first], findMissingDirections(later, makeCut(cut)).get("1.1")?.entrance?.join()];
+  assert.deepEqual(inLater({}), [1, undefined]);
+  assert.deepEqual(inLater({ stageDirectionEdits: { in2: [] } }), [2, first], "there all the time, and the entrance is missing");
+
+  // Hamlet 3.2: the Player Queen has come on with the Players before the entrance that she is taken out of, so she leaves with them too
+  const before = makePlay([[[
+    makeDirection("in", "entrance", ["A", group]), makeSpeech("s1", "A", 100), makeDirection("out", "exit", [group]), makeSpeech("s2", "A", 100),
+    makeDirection("out2", "exit", [first]), makeDirection("in2", "entrance", ["B", first]), makeSpeech("s3", "B", 100),
+  ]]]);
+  assert.equal(minutes(before)[first], 2);
+  assert.equal(minutes(before, makeCut({ stageDirectionEdits: { in2: ["B"] } }))[first], 1);
+});
+
 test("when a group is sent off, whoever still has something to do stays", () => {
   const [first, group, some] = ["#WATCH.0.1_X", "#WATCH_X", "#WATCH.0_X"];
   type Units = Parameters<typeof makePlay>[0][0][0];
@@ -89,6 +124,11 @@ test("a direction missing in the middle of a scene is listed", () => {
   assert.deepEqual(missing(on("1"), off("2"), s1, off("3"), s2), { entrance: ["B"], exit: [], offStage: [] }, "leaves twice");
   assert.equal(missing(on("1"), on("2"), s1, off("3"), off("4"), s2), undefined, "nothing is spoken between the two");
   assert.equal(missing(on("1"), s1, on("2", "Enter more Mariners"), s2, off("3")), undefined);
+
+  const calls = (id: string) => makeSpeech(id, "B", 10);
+  assert.deepEqual(missing(calls("c"), on("1"), s1, on("2"), off("3")), { entrance: [], exit: ["B"], offStage: ["B"] }, "speaking before the entrance does not settle the exit");
+  assert.deepEqual(missing(on("1"), off("2"), calls("c"), off("3")), { entrance: [], exit: [], offStage: ["B"] }, "one entrance is missing, not two");
+  assert.deepEqual(missing(on("1"), off("2"), calls("c"), off("3"), s1, off("4")), { entrance: ["B"], exit: [], offStage: ["B"] }, "and now another");
 });
 
 test("the rule starts again in every scene, also for quick changes and doubling", () => {

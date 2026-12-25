@@ -33,9 +33,8 @@ function Names({ names, color, separatorColor, style }: {
  * Who speaks: the names, or a group name such as "ALL" as a badge. A speech given to others has
  * the old speakers crossed out and the new ones in green; a cut speech has its own crossed out.
  */
-export default function SpeakerLabel({ item, isReassigned, isClean, nameOf, actorColor }: {
+export default function SpeakerLabel({ item, isClean, nameOf, actorColor }: {
   item: ScriptSpeech;
-  isReassigned: boolean;
   isClean: boolean;
   nameOf: (characterId: string) => string;
   actorColor?: string;
@@ -46,8 +45,9 @@ export default function SpeakerLabel({ item, isReassigned, isClean, nameOf, acto
   const originalGroup = groupName(unit.speakerTag);
   const names = speakers.map(nameOf);
   const originalNames = originalSpeakers.map(nameOf);
+  const hasNewHeading = item.marked.length === 2; // the old one struck, the new one added
 
-  if (isReassigned && !isCut && !isClean) {
+  if (hasNewHeading && !isClean) {
     return (
       <span className="flex items-center flex-wrap gap-y-0.5">
         {originalGroup

@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { DirectionMention } from "@/lib/cuts/characterActivity";
+import type { DirectionMention } from "@/lib/cuts/characterPart";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
+import { toggled } from "./dashboardUtils";
 import Fold, { ALL_FINE, NothingFound } from "./Fold";
 
 export interface RemovedCharacter {
@@ -12,7 +15,10 @@ export interface RemovedCharacter {
   isFullyCut: boolean;
   /** What is left of them in the draft */
   speeches: number;
+  /** Those that list them, and those that only name them in their words */
   directions: DirectionMention[];
+  /** Whether one of them still lists them, which "Remove…" changes */
+  isListed: boolean;
 }
 
 const AMBER = "text-amber-700 dark:text-amber-400";
@@ -28,16 +34,34 @@ function Remaining({ count, one, many }: { count: number; one: string; many?: st
   );
 }
 
-function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
+function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRemove, ref }: {
   character: RemovedCharacter;
+  projectId: string;
   isOpen: boolean;
   onToggle: () => void;
-  onUnmark?: () => void;
+  onUnmark: () => void;
+  onRemove: () => void;
   ref?: React.Ref<HTMLDivElement>;
 }) {
-  const { name, isMarked, isFullyCut, speeches, directions } = character;
+  const { id, name, isMarked, isFullyCut, speeches, directions, isListed } = character;
   const hasMentions = directions.length > 0;
   const arrow = isOpen ? "▲" : "▼";
+  const showInScript = (
+    <Link
+      href={`/projects/${projectId}?character=${encodeURIComponent(id)}`}
+      // So that Back opens this card again
+      onClick={() => window.history.replaceState(null, "", `?tab=integrity&character=${encodeURIComponent(id)}`)}
+      className="shrink-0 text-amber-800 dark:text-amber-200 underline decoration-dotted hover:text-amber-900 dark:hover:text-amber-100"
+    >
+      Show in script
+    </Link>
+  );
+
+  const remove = (!isFullyCut || isListed) && (
+    <button onClick={onRemove} className="shrink-0 text-red-700 dark:text-red-400 hover:underline" title="Take them out of the script in one step">
+      {isFullyCut ? "Remove the rest…" : "Remove…"}
+    </button>
+  );
 
   if (!isMarked && !hasMentions) {
     return (
@@ -54,15 +78,14 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
       {isMarked ? (
         <div className="flex items-center gap-2 px-3 py-2 text-amber-800 dark:text-amber-200 font-medium">
           <span className={`${AMBER} shrink-0`}>⚑</span>
-          <span className="flex-1 min-w-0 truncate">{name}</span>
+          <span className="flex-1 min-w-0">{name}</span>
           <span className={`text-[10px] px-1.5 py-0.5 rounded font-normal shrink-0 ${isFullyCut ? `bg-green-100 dark:bg-green-900/40 ${GREEN}` : `bg-amber-100 dark:bg-amber-900/40 ${AMBER}`}`}>
             {isFullyCut ? "⚑ Marked · ✓ Fully cut" : "⚑ Marked"}
           </span>
-          {onUnmark && (
-            <button onClick={onUnmark} className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-[10px] shrink-0 ml-1" title="Unmark for removal">
-              × Unmark
-            </button>
-          )}
+          {remove && <span className="text-[10px] shrink-0 ml-1">{remove}</span>}
+          <button onClick={onFirstClick(onUnmark)} className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-[10px] shrink-0 ml-1" title="Unmark for removal">
+            × Unmark
+          </button>
           {hasMentions && <button onClick={onToggle} className={`${AMBER} shrink-0 ml-1`}>{arrow}</button>}
         </div>
       ) : (
@@ -71,7 +94,7 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
           className="w-full flex items-center gap-2 px-3 py-2 text-left text-amber-800 dark:text-amber-200 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
         >
           <span className={`${AMBER} shrink-0`}>⚠</span>
-          <span className="flex-1 min-w-0 truncate">{name}</span>
+          <span className="flex-1 min-w-0">{name}</span>
           <span className="text-muted font-normal text-[10px]">Auto-detected</span>
           <span className={`${AMBER} shrink-0 font-normal`}>{countOf(directions.length, "SD")}</span>
           <span className={`${AMBER} shrink-0 ml-1`}>{arrow}</span>
@@ -79,15 +102,21 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
       )}
 
       {isMarked && (!isFullyCut || speeches > 0 || hasMentions) && (
-        <div className={`${DIVIDER} space-y-1`}>
-          <Remaining count={speeches} one="speech" many="speeches" />
-          <Remaining count={directions.length} one="stage direction" />
+        <div className={`${DIVIDER} flex items-end justify-between gap-2`}>
+          <div className="space-y-1">
+            <Remaining count={speeches} one="speech" many="speeches" />
+            <Remaining count={directions.length} one="stage direction" />
+          </div>
+          {showInScript}
         </div>
       )}
 
       {isOpen && hasMentions && (
         <div className={`${DIVIDER} space-y-1.5`}>
-          <div className={`${AMBER} font-medium mb-1`}>Still mentioned in stage directions</div>
+          <div className="flex justify-between gap-2 mb-1">
+            <span className={`${AMBER} font-medium`}>Still mentioned in stage directions</span>
+            {!isMarked && <span className="flex gap-3">{remove}{showInScript}</span>}
+          </div>
           {directions.map(({ text, actTitle, sceneTitle }, i) => (
             <div key={i} className="space-y-0.5">
               <div className="flex gap-1.5 text-amber-700 dark:text-amber-300">
@@ -95,7 +124,7 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
                 <span className={AMBER}>›</span>
                 <span>{sceneTitle}</span>
               </div>
-              <div className={`${AMBER} italic pl-2 truncate`} title={text}>&ldquo;{text}&rdquo;</div>
+              <div className={`${AMBER} italic pl-2`}>&ldquo;{text}&rdquo;</div>
             </div>
           ))}
         </div>
@@ -105,25 +134,19 @@ function CharacterCard({ character, isOpen, onToggle, onUnmark, ref }: {
 }
 
 /** Characters marked for removal or fully cut, and what is still left of them. */
-export default function RemovedCharacters({ characters, openCharacter, onToggleMarked }: {
+export default function RemovedCharacters({ characters, projectId, openCharacter, onToggleMarked, onRemove }: {
   /** The marked ones first */
   characters: RemovedCharacter[];
+  projectId: string;
   /** Shown open when the page is reached by a link about this character */
   openCharacter?: string;
-  onToggleMarked?: (characterId: string) => void;
+  onToggleMarked: (characterId: string) => void;
+  onRemove: (characterId: string) => void;
 }) {
   const [openIds, setOpenIds] = useState(new Set(openCharacter === undefined ? [] : [openCharacter]));
   const openedCard = useRef<HTMLDivElement>(null);
   // In braces, so that nothing is returned: scrollIntoView() gives a promise in newer browsers, and React would call it
   useEffect(() => { openedCard.current?.scrollIntoView(); }, []);
-
-  function toggle(id: string) {
-    setOpenIds((before) => {
-      const after = new Set(before);
-      if (!after.delete(id)) after.add(id);
-      return after;
-    });
-  }
 
   const count = countOf(characters.length, "character");
   const note = characters.length === 0 ? ALL_FINE
@@ -137,16 +160,18 @@ export default function RemovedCharacters({ characters, openCharacter, onToggleM
       ) : (
         <div className="space-y-2">
           <p className="text-xs text-muted mb-3">
-            Characters marked for removal or fully cut. Check for remaining SD mentions that may need attention.
+            Characters marked for removal or fully cut, and the stage directions that still list them or have their name in the text.
           </p>
           {characters.map((character) => (
             <CharacterCard
               key={character.id}
               ref={character.id === openCharacter ? openedCard : undefined}
               character={character}
+              projectId={projectId}
               isOpen={openIds.has(character.id)}
-              onToggle={() => toggle(character.id)}
-              onUnmark={onToggleMarked && (() => onToggleMarked(character.id))}
+              onToggle={() => setOpenIds((ids) => toggled(ids, character.id))}
+              onUnmark={() => onToggleMarked(character.id)}
+              onRemove={() => onRemove(character.id)}
             />
           ))}
         </div>

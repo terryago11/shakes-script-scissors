@@ -6,19 +6,22 @@ import { useParams } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { usePlay } from "@/lib/ui/usePlay";
-import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
+import { computeQuickChanges, labelScenes } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
-import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, type DoublingLimit } from "@/lib/cuts/CastingUtils";
-import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
-import { chosenOption, toggleLink } from "@/lib/project/castOptions";
+import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, needNoActor, type DoublingLimit } from "@/lib/cuts/CastingUtils";
+import { firstScenes, namesakeScenes } from "@/lib/cuts/namesakes";
+import { chosenOption, followingOption, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
 import type { Actor, ActorAssignment } from "@/types/project";
 import { MissingDirectionsNotice } from "@/components/MissingDirections";
+import RemoveCharacterDialog from "@/components/RemoveCharacterDialog";
 import AuditionBar from "./AuditionBar";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
+import NotInDraft from "./NotInDraft";
 import SuggestPanel from "./SuggestPanel";
 
 interface Props {
@@ -43,8 +46,10 @@ export default function CastingManager({ playId }: Props) {
   const [actorSort, setActorSort] = useState<ActorSort>("az");
   const [fullCastBannerDismissed, setFullCastBannerDismissed] = useState(false);
   const [showUnassignConfirm, setShowUnassignConfirm] = useState(false);
-  const [localDesiredCount, setLocalDesiredCount] = useState<number | null>(null);
+  /** The number typed in Suggest, for the option on trial or for the cast. An option gets it with Apply. */
+  const [typedCount, setTypedCount] = useState<{ optionId?: string; count: number | null } | null>(null);
   const [suggestOpen, setSuggestOpen] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   // Auditions end when leaving the casting page
   const { leave: leaveAuditions } = audition;
@@ -74,7 +79,9 @@ export default function CastingManager({ playId }: Props) {
   const assignments = draft ? draft.assignments : project.assignments;
   const castOptions = project.castOptions ?? [];
   const chosen = chosenOption(project);
+  const following = followingOption(project);
   const characterLinks = draft?.characterLinks ?? activeCut.characterLinks ?? NO_LINKS;
+  const desiredCount = typedCount && typedCount.optionId === draft?.id ? typedCount.count : draft?.desiredActorCount ?? null;
 
   function applyToggleLink(charIdA: string, charIdB: string) {
     if (draft) audition.change({ characterLinks: toggleLink(characterLinks, charIdA, charIdB) });
@@ -104,11 +111,12 @@ export default function CastingManager({ playId }: Props) {
     if (draft) {
       // Actors are shared by all options, so new ones are added at once
       dispatch({ type: "BULK_SET_CAST", actors: nextActors, assignments: project!.assignments });
-      audition.change({ assignments: nextAssignments });
+      audition.change({ assignments: nextAssignments, desiredActorCount: desiredCount ?? undefined });
+      setTypedCount(null); // it is in the draft now, and is saved or dropped with it
     } else if (mode === "extend") {
       dispatch({ type: "BULK_SET_CAST", actors: nextActors, assignments: nextAssignments });
     } else {
-      const count = new Set(nextAssignments.map((a) => a.actorId)).size;
+      const count = new Set(nextAssignments.filter((a) => toCast.has(a.characterId)).map((a) => a.actorId)).size;
       dispatch({ type: "REPLACE_CAST", actors: nextActors, assignments: nextAssignments, name: `Suggested, ${countOf(count, "actor")}` });
     }
   }
@@ -121,43 +129,29 @@ export default function CastingManager({ playId }: Props) {
   }
 
   const nameOf = (charId: string) => resolveCharacterName(charId, activeCut.characterAliases, play.castList);
-  const sceneLabels = new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, sceneLabel(act, s)])));
+  const sceneLabels = labelScenes(play);
 
-  const { lineCounts } = computeCuts(play, activeCut, assignments, actors);
   const stageTime = computeStageTime(play, activeCut, settings);
 
-  const speakingChars = play.castList.filter((c) => hasLines(lineCounts.byCharacter[c.id]));
-  const fullyCutCharIds = fullyCutCharacters(play, activeCut, lineCounts.byCharacter);
-  const markedSet = new Set(activeCut.markedForRemoval ?? []);
-  const effectivelyExcludedIds = new Set([...fullyCutCharIds, ...markedSet]);
-  const toCast = charactersToCast(play, activeCut, lineCounts.byCharacter);
-  const activeChars = speakingChars
-    .filter((c) => toCast.has(c.id))
-    .map((c) => ({ id: c.id, name: nameOf(c.id) }));
-
+  const fullyCutCharIds = fullyCutCharacters(play, activeCut);
+  const effectivelyExcludedIds = needNoActor(play, activeCut);
   // A removed character needs no actor, so whoever is down for the part has no clash with it
   const withoutExcluded = (list: ActorAssignment[]) => list.filter((a) => !effectivelyExcludedIds.has(a.characterId));
   const activeAssignments = withoutExcluded(assignments);
+  const { lineCounts } = computeCuts(play, activeCut, activeAssignments, actors);
+  const toCast = charactersToCast(play, activeCut, lineCounts.byCharacter);
+  const shownChars = play.castList.filter((c) => toCast.has(c.id));
+  const activeChars = shownChars.map((c) => ({ id: c.id, name: nameOf(c.id) }));
+  const absent = play.castList.filter((c) => effectivelyExcludedIds.has(c.id) && hasLines(lineCounts.byCharacter[c.id]))
+    .map((c) => ({ id: c.id, name: nameOf(c.id) }));
+  // Characters of one name are told apart by where they first speak
+  const sceneOf = namesakeScenes(play, activeCut, [...activeChars, ...absent]);
+  const labelled = ({ id, name }: { id: string; name: string }) => ({ id, name: sceneOf.has(id) ? `${name} (${sceneOf.get(id)})` : name });
+  const labelledChars = activeChars.map(labelled);
+
   const charToActor: Record<string, string> = Object.fromEntries(activeAssignments.map((a) => [a.characterId, a.actorId]));
   const quickChangesOf = (list: ActorAssignment[]) => computeQuickChanges(play, activeCut, withoutExcluded(list), settings).warnings;
   const quickChanges = quickChangesOf(assignments);
-
-  // How many kept directions name each character, and in what order the actors first speak
-  const directionCounts = new Map<string, number>();
-  const actorsByFirstLine: string[] = [];
-  for (const scene of play.acts.flatMap((act) => act.scenes)) {
-    for (const resolved of resolveScene(scene, activeCut, play.castList)) {
-      if (resolved.status === "cut") continue;
-      if (isResolvedSpeech(resolved)) {
-        for (const charId of resolved.speakers) {
-          const actorId = charToActor[charId];
-          if (actorId && !actorsByFirstLine.includes(actorId)) actorsByFirstLine.push(actorId);
-        }
-      } else {
-        for (const charId of resolved.characters) directionCounts.set(charId, (directionCounts.get(charId) ?? 0) + 1);
-      }
-    }
-  }
 
   const missingDirections = findMissingDirections(play, activeCut);
 
@@ -187,7 +181,7 @@ export default function CastingManager({ playId }: Props) {
     const actorId = charToActor[char.id];
     if (!actorId) continue;
     const actorCharIds = activeAssignments.filter((a) => a.actorId === actorId).map((a) => a.characterId);
-    compatibilityMap.set(char.id, activeChars.filter((other) => other.id !== char.id).map((other) => {
+    compatibilityMap.set(char.id, labelledChars.filter((other) => other.id !== char.id).map((other) => {
       const entry = { charId: other.id, charName: other.name };
       if (charToActor[other.id] === actorId) return { ...entry, status: "ok", assigned: true };
       for (const actorCharId of actorCharIds) {
@@ -214,7 +208,7 @@ export default function CastingManager({ playId }: Props) {
 
   // Link violation: any "must double" linked character is assigned to a different actor
   const hasLinkViolationMap = new Map<string, boolean>();
-  for (const char of speakingChars) {
+  for (const char of shownChars) {
     const myActor = charToActor[char.id];
     const linkedIds = linkedCharIdsMap.get(char.id);
     if (!myActor || !linkedIds) continue;
@@ -227,7 +221,7 @@ export default function CastingManager({ playId }: Props) {
 
   // #17 Per-actor stats (from effective casting)
   const actorStatsMap = new Map<string, { lines: number; words: number; time: number }>();
-  const actorTime = computeActorTime(stageTime, assignments);
+  const actorTime = computeActorTime(stageTime, activeAssignments);
   for (const actor of actors) {
     actorStatsMap.set(actor.id, {
       lines: lineCounts.byActor[actor.id].afterCut,
@@ -237,8 +231,9 @@ export default function CastingManager({ playId }: Props) {
   }
 
   // #18 Sort actors
+  const actorsBySpeech = [...firstScenes(play, activeCut).keys()].map((charId) => charToActor[charId]);
   const firstLine = (actorId: string) => {
-    const index = actorsByFirstLine.indexOf(actorId);
+    const index = actorsBySpeech.indexOf(actorId);
     return index === -1 ? Infinity : index;
   };
   const sortedActors = [...actors].sort((a, b) => {
@@ -264,16 +259,18 @@ export default function CastingManager({ playId }: Props) {
       {/* Casting header */}
       <div className="flex items-center gap-3 mb-2">
         <h1 className="text-2xl font-bold text-stone-800 dark:text-stone-100">Casting</h1>
-        <span className="text-xs text-muted mt-1">
-          {chosen
-            ? chosen.aheadOfCast
-              ? `${chosen.order} · ${chosen.name} was changed in Auditions. Choose it there to use the changes.`
-              : `${chosen.order} · ${chosen.name} | ${compareHint}`
-            : castOptions.length > 0
-              ? compareHint
-              : <span className="italic">Toggle Auditions to manage cast options</span>
-          }
-        </span>
+        {!draft && (
+          <span className="text-xs text-muted mt-1">
+            {chosen
+              ? chosen.aheadOfCast
+                ? `${chosen.order} · ${chosen.name} was changed in Auditions. Choose it there to use the changes.`
+                : `${chosen.order} · ${chosen.name} | ${compareHint}`
+              : castOptions.length > 0
+                ? compareHint
+                : <span className="italic">Toggle Auditions to manage cast options</span>
+            }
+          </span>
+        )}
       </div>
       <p className="text-muted text-sm mb-6">
         Assign actors to characters. One actor can play multiple characters (double-casting).
@@ -370,7 +367,7 @@ export default function CastingManager({ playId }: Props) {
             <span className="flex-1">
               {draft
                 ? `Remove all character assignments from this draft of "${draft.name}"?`
-                : "Remove all character assignments? This cannot be undone."}
+                : `Remove all character assignments${following ? `, also from the saved option "${following.order} · ${following.name}"` : ""}? This cannot be undone.`}
             </span>
             <button
               onClick={() => {
@@ -400,7 +397,7 @@ export default function CastingManager({ playId }: Props) {
               therefore <em>cannot</em> be doubled — if they are ever on stage simultaneously,
               if both speak in a scene and one of them does so while off stage, or if the gap
               between one&apos;s exit and the other&apos;s entrance is below the quick-change threshold (currently <strong className="text-stone-700 dark:text-stone-200">{threshold} min</strong>).
-              The part with the fewest actors left to choose from is always cast next, with the actor
+              The parts that are hardest to place are cast first, each with the actor
               who has the fewest lines among them, or with a new actor if there is none. Then the
               app looks for a way with one actor fewer, until it finds none. Very rarely a smaller
               cast exists that it does not find.
@@ -410,16 +407,16 @@ export default function CastingManager({ playId }: Props) {
               <strong className="text-stone-600 dark:text-stone-300">Must-double links</strong> (the{" "}
               <span className="font-mono text-stone-600 dark:text-stone-300">+ must double</span> button on each
               character card) let you pin two characters to always share the same actor,
-              regardless of quick-change constraints. Use them to encode dramaturgical
-              choices — e.g. Theseus/Oberon or Hippolyta/Titania — <em>before</em> running
-              Suggest. The pairs belong to the cast, so they are the same in every draft.
+              even when they are on stage together or have too little time to change. The preview then
+              tells you. Use them to encode dramaturgical choices — e.g. Theseus/Oberon or
+              Hippolyta/Titania — <em>before</em> running Suggest. The pairs belong to the cast, so they are the same in every draft.
             </p>
 
             {/* About doubling */}
             <div className="pt-2 border-t border-stone-200 dark:border-stone-700 space-y-2">
               <p>
                 <strong className="text-stone-600 dark:text-stone-300">About doubling.</strong>{" "}
-                Scholars distinguish three kinds: <em>deficiency</em> doubling (economic necessity — not
+                Arthur Colby Sprague distinguished three kinds: <em>deficiency</em> doubling (economic necessity — not
                 enough actors), <em>emergency</em> doubling (last-minute substitution), and{" "}
                 <em>virtuoso</em> doubling (an artistic choice made to generate theatrical or thematic
                 resonance). The Suggest algorithm handles deficiency; you shape the rest.
@@ -430,19 +427,22 @@ export default function CastingManager({ playId }: Props) {
                 into the second — creating an implicit comparison, contrast, or commentary. Classic
                 Shakespeare pairings: Ghost/Claudius (<em>Hamlet</em>), Theseus–Oberon / Hippolyta–Titania
                 (<em>A Midsummer Night&apos;s Dream</em>), Cordelia/Fool (<em>King Lear</em>),
-                Angelo/Claudio (<em>Measure for Measure</em>). Use <strong>+ must double</strong> to encode these
-                choices before running Suggest.
+                Angelo/Claudio (<em>Measure for Measure</em>, with a stand-in for Claudio, who is silent
+                in the last scene). Use <strong>+ must double</strong> to encode these choices before
+                running Suggest.
               </p>
               <p>
                 <strong className="text-stone-600 dark:text-stone-300">Practical constraints.</strong>{" "}
                 Characters who are ever on stage simultaneously cannot share an actor
-                (the Matrix tab shows overlap). Quick-change time — the gap between an exit and a
-                re-entrance — is the other hard limit; the tool flags gaps below your threshold.
-                Shakespeare designed his plays for 9–12 actors; doubling was built into the
-                dramaturgy, not bolted on after the fact.
+                (once a part has an actor, <strong>can also play</strong> on its card shows with whom it
+                clashes). Quick-change time — the gap between an exit and a re-entrance — is the other
+                hard limit; the tool flags gaps below your threshold.
+                Gamboa argues that Shakespeare&apos;s plays were designed to work better with ten or twelve
+                actors than with twenty, so that doubling is part of the dramaturgy.
               </p>
               <p className="text-muted italic">
-                — adapted from Brett Gamboa, <em>Shakespeare&apos;s Double Plays</em> (Cambridge UP, 2018)
+                Brett Gamboa, <em>Shakespeare&apos;s Double Plays</em> (Cambridge UP, 2018); A. C. Sprague,{" "}
+                <em>The Doubling of Parts in Shakespeare&apos;s Plays</em> (Society for Theatre Research, 1966)
               </p>
             </div>
           </div>
@@ -456,10 +456,8 @@ export default function CastingManager({ playId }: Props) {
             limits={limits}
             lineCounts={Object.fromEntries(activeChars.map((c) => [c.id, lineCounts.byCharacter[c.id].afterCut]))}
             links={characterLinks}
-            desiredCount={draft ? draft.desiredActorCount ?? null : localDesiredCount}
-            onDesiredCountChange={(count) =>
-              draft ? audition.change({ desiredActorCount: count ?? undefined }) : setLocalDesiredCount(count)
-            }
+            desiredCount={desiredCount}
+            onDesiredCountChange={(count) => setTypedCount({ optionId: draft?.id, count })}
             quickChangesOf={quickChangesOf}
             replaceHint={draft
               ? "Cast every part again in this draft"
@@ -477,7 +475,7 @@ export default function CastingManager({ playId }: Props) {
             {sortedActors.map((actor) => {
               const isEditing = editingActorId === actor.id;
               const isConfirmingDelete = confirmDeleteActorId === actor.id;
-              const assignedCharIds = assignments
+              const assignedCharIds = activeAssignments
                 .filter((a) => a.actorId === actor.id)
                 .map((a) => a.characterId);
               const assignedCount = assignedCharIds.length;
@@ -574,7 +572,8 @@ export default function CastingManager({ playId }: Props) {
                           }}
                         >
                           <span className="text-stone-700 dark:text-stone-200 hover:text-stone-900 dark:hover:text-stone-100">{actor.name}</span>
-                          <span className="text-muted opacity-0 group-hover/name:opacity-100 transition-opacity text-xs select-none" aria-hidden>✎</span>
+                          {/* For the keyboard. A click goes on to the name around it. */}
+                          <button aria-label={`Rename ${actor.name}`} className="text-muted opacity-0 group-hover/name:opacity-100 focus-visible:opacity-100 transition-opacity text-xs">✎</button>
                         </span>
                       )}
                       {isLowTime && (
@@ -587,13 +586,13 @@ export default function CastingManager({ playId }: Props) {
                         <span className="text-amber-700 dark:text-amber-400 text-xs ml-0.5" title={`${actorQuickChangeCount} quick change${actorQuickChangeCount > 1 ? "s" : ""}`}>⚡ {actorQuickChangeCount}</span>
                       )}
                       <button
-                        onClick={() => {
+                        onClick={onFirstClick(() => {
                           if (placesWithParts(actor.id).length > 0) {
                             setConfirmDeleteActorId(actor.id);
                           } else {
                             dispatch({ type: "DELETE_ACTOR", actorId: actor.id });
                           }
-                        }}
+                        })}
                         className="ml-1 text-xs text-muted hover:text-red-600 dark:hover:text-red-400"
                         title="Remove actor"
                         aria-label={`Remove ${actor.name}`}
@@ -688,7 +687,7 @@ export default function CastingManager({ playId }: Props) {
             Quick-change Warnings
           </h2>
           <div className="text-xs text-muted ml-auto">
-            Threshold: {threshold} min <span className="text-muted">(change in Settings ⚙)</span>
+            Threshold: {threshold} min <span className="text-muted">({draft ? "to change it, exit Auditions and open Settings ⚙" : "change in Settings ⚙"})</span>
           </div>
         </div>
 
@@ -771,7 +770,7 @@ export default function CastingManager({ playId }: Props) {
           const quickChangeCharIds = new Set<string>(
             quickChanges.flatMap((w) => [w.exitCharacterId, w.enterCharacterId])
           );
-          return speakingChars.map((char) => (
+          return shownChars.map((char) => (
             <CharacterCard
               key={char.id}
               character={char}
@@ -780,30 +779,39 @@ export default function CastingManager({ playId }: Props) {
               onAssign={(actorId) => applyAssignCharacter(char.id, actorId)}
               conflictCount={conflictsPerChar.get(char.id) ?? 0}
               conflictingActorIds={getConflictingActorIds(char.id)}
-              isFullyCut={fullyCutCharIds.has(char.id)}
-              isMarkedForRemoval={markedSet.has(char.id)}
-              onToggleMarkedForRemoval={() =>
-                dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId: char.id })
-              }
+              onMarkForRemoval={() => dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId: char.id })}
+              onRemove={() => setRemovingId(char.id)}
               lineCounts={lineCounts.byCharacter[char.id]}
               wordCounts={lineCounts.words.byCharacter[char.id]}
               stageMinutes={stageTime.byCharacter[char.id]?.minutes}
+              firstScene={sceneOf.get(char.id)}
               alias={activeCut.characterAliases?.[char.id]}
               onSetAlias={(alias) =>
                 dispatch({ type: "SET_CHARACTER_ALIAS", characterId: char.id, alias })
               }
-              linkedChars={[...linkedCharIdsMap.get(char.id) ?? []].map((id) => ({ id, name: nameOf(id) }))}
-              allActiveChars={activeChars}
+              linkedChars={labelledChars.filter(({ id }) => linkedCharIdsMap.get(char.id)?.has(id))}
+              allActiveChars={labelledChars}
               onToggleLink={(otherId) => applyToggleLink(char.id, otherId)}
               compatibilityList={compatibilityMap.get(char.id)}
               hasLinkViolation={hasLinkViolationMap.get(char.id) ?? false}
-              sdRemnantCount={directionCounts.get(char.id)}
-              projectId={projectId}
               hasQuickChange={quickChangeCharIds.has(char.id)}
             />
           ));
         })()}
       </div>
+      <NotInDraft
+        play={play}
+        activeCut={activeCut}
+        characters={absent.map((c) => ({ ...labelled(c), isGone: fullyCutCharIds.has(c.id) }))}
+        nameOf={nameOf}
+        projectId={projectId}
+        onBringBack={(characterId) => dispatch({ type: "BRING_BACK_CHARACTER", play, characterId })}
+        onRemove={setRemovingId}
+        onUnmark={(characterId) => dispatch({ type: "TOGGLE_MARK_FOR_REMOVAL", characterId })}
+      />
+      {removingId && (
+        <RemoveCharacterDialog play={play} activeCut={activeCut} characterId={removingId} onClose={() => setRemovingId(null)} />
+      )}
 
     </div>
     </div>

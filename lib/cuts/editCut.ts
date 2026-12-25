@@ -118,6 +118,10 @@ export function applyCuts(
     ...cut,
     cutMap: setStatuses(cut, sceneUnits, new Map(unitIds.map((id) => [id, "cut"]))),
     speechEdits: ops.length > 0 ? speechEdits : cut.speechEdits,
+    // What the removal of a character had cut is now cut by hand too, and stays so when they come back
+    removals: cut.removals?.map((removal) => ({
+      ...removal, changes: Object.fromEntries(Object.entries(removal.changes).filter(([id, { to }]) => to.length > 0 || !unitIds.includes(id))),
+    })),
   };
 }
 
@@ -159,6 +163,12 @@ export function restoreUnits(cut: Cut, sceneUnits: ScriptUnit[], unitIds: string
       return [id, kept.length > 0 ? { unitId: id, ops: kept } : undefined];
     }))),
   };
+}
+
+/** Take back that some units were cut as a whole. Lines and words that were cut in them stay cut. */
+export function uncutUnits(cut: Cut, sceneUnits: ScriptUnit[], unitIds: string[]): Cut {
+  if (unitIds.length === 0) return cut;
+  return { ...cut, cutMap: setStatuses(cut, sceneUnits, new Map(unitIds.map((id) => [id, "kept"]))) };
 }
 
 /**
@@ -475,11 +485,12 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
   }
 
   // --- Values saved per unit, line, or direction ---
-  /** Give each new part the value of the old part its first words came from. */
+  /** Give each new part the value of the old part its first words came from, or of the first that is not cut. */
   const perUnit = <T,>(record: Record<string, T> | undefined) => patch(record, {
     ...Object.fromEntries(before.speeches.map((u) => [u.id, undefined])),
     ...Object.fromEntries(after.speeches.map((u) => {
-      const old = oldPieceAt(firstPlace(after.pieces.find((p) => p.unit === u)!));
+      const sources = after.pieces.filter((p) => p.unit === u).flatMap(sourcesOf);
+      const old = sources.find((p) => savedStatus(cut, p.unit.id) === "kept") ?? sources[0];
       return [u.id, old && record?.[old.unit.id]];
     })),
   });
@@ -565,6 +576,7 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
     partIndentOverrides: perLine(cut.partIndentOverrides),
     stageDirectionEdits: perDirection(cut.stageDirectionEdits),
     sdTextEdits: perDirection(cut.sdTextEdits),
+    removals: cut.removals?.map((removal) => ({ ...removal, changes: perDirection(perUnit(removal.changes)) ?? {} })),
   }, [...order], (unitId) => lastUpTo.get(unitId) ?? unitId);
 }
 

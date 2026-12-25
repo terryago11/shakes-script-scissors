@@ -39,7 +39,7 @@ Click **✎ Edit** in the script to see these tools.
 | **Insert a speech** | **+ Insert here** between any two speeches, for any character. Marked "inserted" |
 | **Restore** | Bring back a speech, a stage direction or its printed words, or every cut in a scene |
 | **Edit SDs** | Cut, reword or add stage directions, and change the note beside a speaker's name |
-| **Who enters and exits** | Add or remove names on any entrance or exit. **⟳ sync exits** adds everyone who is on stage; **⟳ sync entrances** adds those for whom the scene has no entrance |
+| **Who enters and exits** | Add or remove names on any entrance or exit. **⟳ sync exits** lists everyone who is on stage, and nobody else; **⟳ sync entrances** adds those for whom the scene has no entrance |
 | **Reassign** | Give a speech to another character, to several, or to everyone on stage. The original count stays with the printed speaker |
 | **Split/Indent** | Divide a speech at any word, also one you added, or between two lines. Then give either part to someone else with Reassign. Indent a shared line of verse, or take the indent away |
 | **Song/Dance** | Mark a stage direction as ♪ song or ⊛ dance, and a line as sung |
@@ -98,13 +98,14 @@ Choose one from the **Script** menu, on any page. The exported HTML file has the
 | **Can also play** | On a card: the other parts that fit this actor, and those that would clash |
 | **Must double** | Keep two characters with the same actor |
 | **Names** | Call a character something else in this draft. The new name appears everywhere |
-| **Mark for removal** | Set a character aside with ⚑. They cause no conflicts, and Dashboard → Integrity lists what is left of them |
+| **Remove a character** | One step cuts their speeches or gives them to somebody else, and takes them out of every stage direction. The app says when a character is gone, and lists the directions that still have the name. **Bring back** takes it back at any time |
+| **Mark for removal** | Set a character aside with ⚑ without cutting anything. They cause no conflicts, and Dashboard → Integrity lists what is left of them |
 | **Suggest** | Finds the smallest cast, or a cast of the size you ask for. **Replace** casts every part again; **Extend** keeps your cast and fills the rest. Below the smallest number, it lists the clashes and quick changes that come with it |
 | **Unassign all** | Takes all parts away at once |
 | **Low stage time** | ⚠ beside actors with less time on stage than the minimum in Settings |
 | **Auditions** | Try out casts without changing the one you have. Keep each as a cast option, and choose one for the project. Asks before you lose unsaved changes |
 | **Compare** | Up to three cast options side by side, by words, lines or time |
-| **Download Casting Sheet** | A PDF to write on, with a card for each character and each actor. It never shows who is cast as whom |
+| **Download Casting Sheet** | In Auditions: a PDF to write on, with a card for each character and each actor. It never shows who is cast as whom |
 
 ---
 
@@ -119,9 +120,9 @@ Click your project's name in the bar. **Lines**, **Words** and **Time** at the t
 | **Notes** | On any act or scene. They are not exported |
 | **Matrix** | Scenes and characters in a table. Click characters, actors and scenes to filter |
 | **Charts** | **Bar**: the size of each part. **Presence**: when each character speaks, by line number and by scene, with cut text in a paler colour |
-| **Rehearsal** | Each actor's scenes, and suggested blocks of scenes that need the same people |
+| **Rehearsal** | Each actor's scenes, suggested blocks of scenes that need the same people, and the scenes that fit in no block |
 | **Props** | A first list of props from stage directions and speeches |
-| **Integrity** | Missing exits and entrances, characters with little or nothing left to say, and what is left of characters you removed |
+| **Integrity** | Missing entrances and exits, characters with little or nothing left to say and where they are, and what is left of characters you removed |
 
 ---
 
@@ -149,7 +150,7 @@ Click your project's name in the bar. **Lines**, **Words** and **Time** at the t
 | **Theme** | Auto | **Light**, **Dark**, **Auto** (as your computer is set) or **1602** (like an old printed book). Also on the home page and the login page |
 | **Words per minute** | 135 | How fast your company speaks. Slow 100, Amateur 130, Default 135, Experienced 150, Professional 180, or anything from 80 to 220 |
 | **Quick-change threshold (minutes)** | 2 | Shorter changes are listed in Casting |
-| **Rehearsal block duration (minutes)** | 5 to 60 | The shortest and longest block that the Rehearsal tab suggests |
+| **Rehearsal block duration (minutes)** | 5 to 60 | The shortest and longest block of several scenes that the Rehearsal tab suggests |
 | **Min actor stage time (minutes)** | 10 | Actors with less get a ⚠ in Casting. 0 for no warnings |
 
 ---
@@ -158,7 +159,7 @@ Click your project's name in the bar. **Lines**, **Words** and **Time** at the t
 
 | Feature | Details |
 |---------|---------|
-| **Info** | Lines, words and time for each actor and character. Under Lines or Words, click one to see only their part |
+| **Info** | Lines, words and time for each actor and character. Click one to see only their part |
 | **On Stage** | Who is on stage in the scene you are reading, and who plays them |
 
 On a small screen, tap **≡ Info** at the bottom left to open the panel.
@@ -184,8 +185,8 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 | **Esc** | Find, edit mode, any dialog | Close, or leave edit mode. In edit mode the first press closes Find |
 | **Shift**+click | Cut tool | Cut from the last click to here |
 | Double click, triple click | Cut tool | Cut the word, cut the line |
-| **Cmd/Ctrl+Z** | Edit mode | Undo |
-| **Cmd/Ctrl+Shift+Z**, **Ctrl+Y** | Edit mode | Redo |
+| **Cmd/Ctrl+Z** | Script, in the Standard view | Undo |
+| **Cmd/Ctrl+Shift+Z**, **Ctrl+Y** | Script, in the Standard view | Redo |
 | **Space**, **→** | Line Buddy | Reveal the next speech |
 | **←** | Line Buddy | One step back |
 | **[**, **]** | Line Buddy | Previous scene, next scene |
