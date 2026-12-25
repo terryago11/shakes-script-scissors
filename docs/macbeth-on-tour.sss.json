@@ -1,0 +1,1648 @@
+{
+  "version": 4,
+  "id": "scottish",
+  "playId": "Mac",
+  "playTitle": "Macbeth",
+  "name": "Macbeth on tour",
+  "actors": [
+    {
+      "id": "actor1",
+      "name": "Ben Jones",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "actor2",
+      "name": "Ana Ruiz",
+      "color": "#f59e0b"
+    },
+    {
+      "id": "actor3",
+      "name": "Finn Gray",
+      "color": "#8b5cf6"
+    },
+    {
+      "id": "actor4",
+      "name": "Jon Webb",
+      "color": "#0d9488"
+    },
+    {
+      "id": "actor5",
+      "name": "Dev Shah",
+      "color": "#db2777"
+    },
+    {
+      "id": "actor6",
+      "name": "Hugo Lane",
+      "color": "#64748b"
+    },
+    {
+      "id": "actor7",
+      "name": "Kit Doyle",
+      "color": "#ea580c"
+    },
+    {
+      "id": "actor8",
+      "name": "Cleo Park",
+      "color": "#06b6d4"
+    },
+    {
+      "id": "actor9",
+      "name": "Ivy Chen",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "actor10",
+      "name": "Milo Hart",
+      "color": "#f59e0b"
+    },
+    {
+      "id": "actor11",
+      "name": "Gia Costa",
+      "color": "#8b5cf6"
+    },
+    {
+      "id": "actor12",
+      "name": "Lena Voss",
+      "color": "#0d9488"
+    }
+  ],
+  "assignments": [
+    {
+      "characterId": "#Macbeth_Mac",
+      "actorId": "actor1"
+    },
+    {
+      "characterId": "#LadyMacbeth_Mac",
+      "actorId": "actor2"
+    },
+    {
+      "characterId": "#LadyMacduff_Mac",
+      "actorId": "actor2"
+    },
+    {
+      "characterId": "#Macduff_Mac",
+      "actorId": "actor3"
+    },
+    {
+      "characterId": "#SOLDIERS.Captain_Mac",
+      "actorId": "actor3"
+    },
+    {
+      "characterId": "#Malcolm_Mac",
+      "actorId": "actor4"
+    },
+    {
+      "characterId": "#Banquo_Mac",
+      "actorId": "actor5"
+    },
+    {
+      "characterId": "#Siward_Mac",
+      "actorId": "actor5"
+    },
+    {
+      "characterId": "#Duncan_Mac",
+      "actorId": "actor6"
+    },
+    {
+      "characterId": "#Porter_Mac",
+      "actorId": "actor6"
+    },
+    {
+      "characterId": "#Doctor2_Mac",
+      "actorId": "actor6"
+    },
+    {
+      "characterId": "#Ross_Mac",
+      "actorId": "actor7"
+    },
+    {
+      "characterId": "#WITCHES.1_Mac",
+      "actorId": "actor8"
+    },
+    {
+      "characterId": "#Seyton_Mac",
+      "actorId": "actor8"
+    },
+    {
+      "characterId": "#WITCHES.3_Mac",
+      "actorId": "actor9"
+    },
+    {
+      "characterId": "#MURDERERS.2_Mac",
+      "actorId": "actor9"
+    },
+    {
+      "characterId": "#Lennox_Mac",
+      "actorId": "actor10"
+    },
+    {
+      "characterId": "#SERVANTS.X.4_Mac",
+      "actorId": "actor10"
+    },
+    {
+      "characterId": "#WITCHES.2_Mac",
+      "actorId": "actor11"
+    },
+    {
+      "characterId": "#MURDERERS.1_Mac",
+      "actorId": "actor11"
+    },
+    {
+      "characterId": "#Gentlewoman_Mac",
+      "actorId": "actor11"
+    },
+    {
+      "characterId": "#Donalbain_Mac",
+      "actorId": "actor12"
+    },
+    {
+      "characterId": "#Fleance_Mac",
+      "actorId": "actor12"
+    },
+    {
+      "characterId": "#MacduffsSon_Mac",
+      "actorId": "actor12"
+    },
+    {
+      "characterId": "#YoungSiward_Mac",
+      "actorId": "actor12"
+    }
+  ],
+  "castOptions": [
+    {
+      "id": "opt1",
+      "name": "Twelve actors",
+      "order": 1,
+      "assignments": [
+        {
+          "characterId": "#Macbeth_Mac",
+          "actorId": "actor1"
+        },
+        {
+          "characterId": "#LadyMacbeth_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#LadyMacduff_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#Macduff_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#SOLDIERS.Captain_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#Malcolm_Mac",
+          "actorId": "actor4"
+        },
+        {
+          "characterId": "#Banquo_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#Siward_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#Duncan_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Porter_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Doctor2_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Ross_Mac",
+          "actorId": "actor7"
+        },
+        {
+          "characterId": "#WITCHES.1_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#Seyton_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#WITCHES.3_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#MURDERERS.2_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#Lennox_Mac",
+          "actorId": "actor10"
+        },
+        {
+          "characterId": "#SERVANTS.X.4_Mac",
+          "actorId": "actor10"
+        },
+        {
+          "characterId": "#WITCHES.2_Mac",
+          "actorId": "actor11"
+        },
+        {
+          "characterId": "#MURDERERS.1_Mac",
+          "actorId": "actor11"
+        },
+        {
+          "characterId": "#Gentlewoman_Mac",
+          "actorId": "actor11"
+        },
+        {
+          "characterId": "#Donalbain_Mac",
+          "actorId": "actor12"
+        },
+        {
+          "characterId": "#Fleance_Mac",
+          "actorId": "actor12"
+        },
+        {
+          "characterId": "#MacduffsSon_Mac",
+          "actorId": "actor12"
+        },
+        {
+          "characterId": "#YoungSiward_Mac",
+          "actorId": "actor12"
+        }
+      ],
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "opt2",
+      "name": "Eight actors",
+      "order": 2,
+      "assignments": [
+        {
+          "characterId": "#Macbeth_Mac",
+          "actorId": "actor1"
+        },
+        {
+          "characterId": "#LadyMacbeth_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#Siward_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#MacduffsSon_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#Malcolm_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#WITCHES.1_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#Porter_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#Seyton_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#Fleance_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#Macduff_Mac",
+          "actorId": "actor4"
+        },
+        {
+          "characterId": "#WITCHES.2_Mac",
+          "actorId": "actor4"
+        },
+        {
+          "characterId": "#MURDERERS.2_Mac",
+          "actorId": "actor4"
+        },
+        {
+          "characterId": "#Duncan_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#WITCHES.3_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#Doctor2_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#MURDERERS.1_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#Donalbain_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#Banquo_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#SOLDIERS.Captain_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#SERVANTS.X.4_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Ross_Mac",
+          "actorId": "actor7"
+        },
+        {
+          "characterId": "#LadyMacduff_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#Lennox_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#Gentlewoman_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#YoungSiward_Mac",
+          "actorId": "actor8"
+        }
+      ],
+      "desiredActorCount": 8,
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "opt3",
+      "name": "Ten actors",
+      "order": 3,
+      "assignments": [
+        {
+          "characterId": "#Macbeth_Mac",
+          "actorId": "actor1"
+        },
+        {
+          "characterId": "#LadyMacbeth_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#MacduffsSon_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#Macduff_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#WITCHES.2_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#Malcolm_Mac",
+          "actorId": "actor4"
+        },
+        {
+          "characterId": "#MURDERERS.2_Mac",
+          "actorId": "actor4"
+        },
+        {
+          "characterId": "#Banquo_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#SOLDIERS.Captain_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#SERVANTS.X.4_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#Duncan_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Doctor2_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#LadyMacduff_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Ross_Mac",
+          "actorId": "actor7"
+        },
+        {
+          "characterId": "#WITCHES.1_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#Porter_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Seyton_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#Fleance_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#WITCHES.3_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#MURDERERS.1_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#Siward_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#Donalbain_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#Lennox_Mac",
+          "actorId": "actor10"
+        },
+        {
+          "characterId": "#Gentlewoman_Mac",
+          "actorId": "actor10"
+        },
+        {
+          "characterId": "#YoungSiward_Mac",
+          "actorId": "actor10"
+        }
+      ],
+      "desiredActorCount": 10,
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "activeCastOptionId": "opt1",
+  "cuts": [
+    {
+      "id": "cut1",
+      "name": "Touring cut",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "cutMap": {
+        "Mac-stg-63": "cut",
+        "sp-1387": "cut",
+        "sp-1388-p0": "cut",
+        "sp-1388-emb-stg-0": "cut",
+        "sp-1388-p1": "cut",
+        "Mac-stg-64": "cut",
+        "Mac-stg-65": "cut",
+        "sp-1422": "cut",
+        "Mac-stg-66": "cut",
+        "Mac-stg-67": "cut",
+        "sp-1423": "cut",
+        "sp-1450": "cut",
+        "sp-1466": "cut",
+        "sp-1467": "cut",
+        "sp-1471": "cut",
+        "sp-1478": "cut",
+        "Mac-stg-68": "cut",
+        "Mac-stg-97": "cut",
+        "sp-2120": "cut",
+        "sp-2125": "cut",
+        "sp-2127": "cut",
+        "sp-2128": "cut",
+        "sp-2132": "cut",
+        "sp-2133": "cut",
+        "sp-2138": "cut",
+        "sp-2145": "cut",
+        "sp-2149": "cut",
+        "sp-2154": "cut",
+        "Mac-stg-98": "cut",
+        "sp-1517": "cut",
+        "Mac-stg-71": "cut",
+        "Mac-stg-72": "cut",
+        "Mac-stg-73": "cut",
+        "sp-0897": "cut",
+        "sp-0902": "cut",
+        "sp-0909": "cut",
+        "sp-0913": "cut",
+        "sp-0919": "cut",
+        "sp-0950": "cut",
+        "sp-0951": "cut",
+        "Mac-stg-90": "cut",
+        "sp-1912": "cut",
+        "sp-1914": "cut",
+        "sp-1919": "cut",
+        "Mac-stg-91": "cut",
+        "sp-1920": "cut",
+        "sp-1921": "cut",
+        "sp-1784": "cut",
+        "sp-1785": "cut",
+        "sp-1792": "cut",
+        "sp-1844": "cut",
+        "sp-1853": "cut",
+        "sp-0763": "cut",
+        "sp-0764": "cut",
+        "sp-2246": "cut",
+        "sp-2251": "cut",
+        "sp-1178": "cut",
+        "sp-1179": "cut",
+        "sp-1180": "cut",
+        "sp-1193": "cut",
+        "sp-1194": "cut",
+        "sp-0665": "cut",
+        "sp-0666": "cut",
+        "sp-0670": "cut"
+      },
+      "speechEdits": {
+        "sp-1886": {
+          "unitId": "sp-1886",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-1895",
+              "start": 0,
+              "end": 40
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1896",
+              "start": 0,
+              "end": 40
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1897",
+              "start": 0,
+              "end": 36
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1898",
+              "start": 0,
+              "end": 37
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1899",
+              "start": 0,
+              "end": 40
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1900",
+              "start": 0,
+              "end": 43
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1901",
+              "start": 0,
+              "end": 36
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1902",
+              "start": 0,
+              "end": 51
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1894",
+              "start": 29,
+              "end": 33
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1903",
+              "start": 0,
+              "end": 22
+            }
+          ]
+        },
+        "sp-1763": {
+          "unitId": "sp-1763",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-1763",
+              "start": 0,
+              "end": 26
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1764",
+              "start": 0,
+              "end": 43
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1765",
+              "start": 0,
+              "end": 43
+            }
+          ]
+        },
+        "sp-2437": {
+          "unitId": "sp-2437",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-2443",
+              "start": 0,
+              "end": 43
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2444",
+              "start": 0,
+              "end": 41
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2445",
+              "start": 0,
+              "end": 41
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2446",
+              "start": 0,
+              "end": 35
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2447",
+              "start": 0,
+              "end": 45
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2448",
+              "start": 0,
+              "end": 50
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2449",
+              "start": 0,
+              "end": 47
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2450",
+              "start": 0,
+              "end": 42
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2451",
+              "start": 0,
+              "end": 44
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2442",
+              "start": 23,
+              "end": 42
+            }
+          ]
+        },
+        "sp-0687": {
+          "unitId": "sp-0687",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-0688",
+              "start": 0,
+              "end": 42
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-0689",
+              "start": 0,
+              "end": 25
+            }
+          ]
+        },
+        "sp-0676": {
+          "unitId": "sp-0676",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-0678",
+              "start": 24,
+              "end": 38
+            },
+            {
+              "type": "insert",
+              "lineId": "ftln-0678",
+              "offset": 37.5,
+              "text": "tangled threads"
+            }
+          ]
+        }
+      },
+      "stageDirectionEdits": {
+        "Mac-stg-2": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Lennox_Mac",
+          "#SOLDIERS.Captain_Mac"
+        ],
+        "sp-0060-emb-stg-0": [
+          "#SOLDIERS.Captain_Mac"
+        ],
+        "sp-0060-emb-stg-1": [
+          "#Ross_Mac"
+        ],
+        "Mac-stg-3": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Lennox_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-8": [
+          "#Ross_Mac"
+        ],
+        "sp-0223-emb-stg-0": [
+          "#Banquo_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-9": [
+          "#Macbeth_Mac",
+          "#Banquo_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-10": [
+          "#Duncan_Mac",
+          "#Lennox_Mac",
+          "#Malcolm_Mac"
+        ],
+        "sp-0279-emb-stg-0": [
+          "#Macbeth_Mac",
+          "#Banquo_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-12": [
+          "#Duncan_Mac",
+          "#Lennox_Mac",
+          "#Malcolm_Mac",
+          "#Ross_Mac",
+          "#Banquo_Mac"
+        ],
+        "Mac-stg-15": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Banquo_Mac",
+          "#Lennox_Mac",
+          "#Macduff_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-17": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Banquo_Mac",
+          "#Lennox_Mac",
+          "#Macduff_Mac",
+          "#Ross_Mac",
+          "#LadyMacbeth_Mac"
+        ],
+        "Mac-stg-44": [
+          "#Macbeth_Mac",
+          "#LadyMacbeth_Mac",
+          "#Lennox_Mac",
+          "#Ross_Mac",
+          "#Seyton_Mac"
+        ],
+        "sp-0993-emb-stg-1": [
+          "#LadyMacbeth_Mac",
+          "#Lennox_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-54": [
+          "#Macbeth_Mac",
+          "#LadyMacbeth_Mac",
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-55": [
+          "#Macbeth_Mac",
+          "#LadyMacbeth_Mac",
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-60": [
+          "#Ross_Mac",
+          "#Lennox_Mac",
+          "#LadyMacbeth_Mac"
+        ],
+        "Mac-stg-61": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-97": [
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-98": [
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-99": [
+          "#Macbeth_Mac",
+          "#Doctor2_Mac"
+        ],
+        "sp-2214-emb-stg-0": [
+          "#Macbeth_Mac"
+        ],
+        "Mac-stg-101": [
+          "#Doctor2_Mac",
+          "#Macbeth_Mac",
+          "#Seyton_Mac"
+        ],
+        "Mac-stg-102": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-103": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-107": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-108": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-121": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-124": [
+          "#Macduff_Mac",
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-41": [
+          "#Ross_Mac"
+        ],
+        "Mac-stg-42": [
+          "#Ross_Mac",
+          "#Macduff_Mac"
+        ],
+        "sp-0332-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-0374-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-1003-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-1003-emb-stg-1": [
+          "#Seyton_Mac",
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac"
+        ],
+        "sp-1003-emb-stg-2": [
+          "#Seyton_Mac"
+        ],
+        "Mac-stg-46": [
+          "#LadyMacbeth_Mac",
+          "#Seyton_Mac"
+        ],
+        "sp-1119-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-2279-emb-stg-0": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-106": [
+          "#Macbeth_Mac",
+          "#Seyton_Mac",
+          "#SOLDIERS.MACBETH_Mac",
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-86": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-87": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-48": [
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac"
+        ],
+        "Mac-stg-50": [
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac",
+          "#Banquo_Mac"
+        ],
+        "Mac-stg-53": [
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac",
+          "#Banquo_Mac"
+        ],
+        "ftln-1750:sd": [
+          "#MURDERERS.1_Mac",
+          "#MacduffsSon_Mac"
+        ],
+        "Mac-stg-75": [],
+        "Mac-stg-76": [],
+        "Mac-stg-77": [],
+        "Mac-stg-78": [],
+        "sp-1571-emb-stg-0": [],
+        "Mac-stg-79": []
+      },
+      "speechReassignments": {
+        "sp-0196": [
+          "#Ross_Mac"
+        ],
+        "sp-0207": [
+          "#Ross_Mac"
+        ],
+        "sp-2235": [
+          "#Macduff_Mac"
+        ],
+        "sp-2237": [
+          "#Macduff_Mac"
+        ],
+        "sp-2242": [
+          "#Macduff_Mac"
+        ],
+        "sp-1213": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "sp-1270": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "sp-1322": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "sp-0366": [
+          "#Seyton_Mac"
+        ],
+        "sp-0370": [
+          "#Seyton_Mac"
+        ],
+        "sp-1002": [
+          "#Seyton_Mac"
+        ],
+        "sp-1116": [
+          "#Seyton_Mac"
+        ],
+        "sp-1119-p0": [
+          "#Seyton_Mac"
+        ],
+        "sp-2292": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-2296": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-2300": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-1726": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-1188": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1198": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1204": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1744": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1747": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1749": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1749:sn1": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1206": [
+          "#MURDERERS.2_Mac"
+        ],
+        "sp-1559": [
+          "#WITCHES.1_Mac"
+        ],
+        "sp-1566": [
+          "#WITCHES.2_Mac"
+        ],
+        "sp-1568": [
+          "#WITCHES.2_Mac"
+        ],
+        "sp-1581": [
+          "#WITCHES.3_Mac"
+        ],
+        "sp-2436": [
+          "#Macduff_Mac",
+          "#Siward_Mac",
+          "#Ross_Mac"
+        ]
+      },
+      "characterAliases": {
+        "#SERVANTS.X.4_Mac": "Messenger",
+        "#Doctor2_Mac": "The Doctor",
+        "#SOLDIERS.Captain_Mac": "The Captain",
+        "#MURDERERS.0.1_Mac": "Murderer at Macduff’s castle"
+      },
+      "pauses": {
+        "after:Mac-a3-s4": {
+          "name": "Interval",
+          "minutes": 15
+        }
+      }
+    },
+    {
+      "id": "draft-matinee",
+      "name": "School matinee",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "cutMap": {
+        "Mac-stg-63": "cut",
+        "sp-1387": "cut",
+        "sp-1388-p0": "cut",
+        "sp-1388-emb-stg-0": "cut",
+        "sp-1388-p1": "cut",
+        "Mac-stg-64": "cut",
+        "Mac-stg-65": "cut",
+        "sp-1422": "cut",
+        "Mac-stg-66": "cut",
+        "Mac-stg-67": "cut",
+        "sp-1423": "cut",
+        "sp-1450": "cut",
+        "sp-1466": "cut",
+        "sp-1467": "cut",
+        "sp-1471": "cut",
+        "sp-1478": "cut",
+        "Mac-stg-68": "cut",
+        "Mac-stg-97": "cut",
+        "sp-2120": "cut",
+        "sp-2125": "cut",
+        "sp-2127": "cut",
+        "sp-2128": "cut",
+        "sp-2132": "cut",
+        "sp-2133": "cut",
+        "sp-2138": "cut",
+        "sp-2145": "cut",
+        "sp-2149": "cut",
+        "sp-2154": "cut",
+        "Mac-stg-98": "cut",
+        "sp-1517": "cut",
+        "Mac-stg-71": "cut",
+        "Mac-stg-72": "cut",
+        "Mac-stg-73": "cut",
+        "sp-0897": "cut",
+        "sp-0902": "cut",
+        "sp-0909": "cut",
+        "sp-0913": "cut",
+        "sp-0919": "cut",
+        "sp-0950": "cut",
+        "sp-0951": "cut",
+        "Mac-stg-90": "cut",
+        "sp-1912": "cut",
+        "sp-1914": "cut",
+        "sp-1919": "cut",
+        "Mac-stg-91": "cut",
+        "sp-1920": "cut",
+        "sp-1921": "cut",
+        "sp-1784": "cut",
+        "sp-1785": "cut",
+        "sp-1792": "cut",
+        "sp-1844": "cut",
+        "sp-1853": "cut",
+        "sp-0763": "cut",
+        "sp-0764": "cut",
+        "sp-2246": "cut",
+        "sp-2251": "cut",
+        "sp-1178": "cut",
+        "sp-1179": "cut",
+        "sp-1180": "cut",
+        "sp-1193": "cut",
+        "sp-1194": "cut"
+      },
+      "speechEdits": {
+        "sp-1886": {
+          "unitId": "sp-1886",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-1895",
+              "start": 0,
+              "end": 40
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1896",
+              "start": 0,
+              "end": 40
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1897",
+              "start": 0,
+              "end": 36
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1898",
+              "start": 0,
+              "end": 37
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1899",
+              "start": 0,
+              "end": 40
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1900",
+              "start": 0,
+              "end": 43
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1901",
+              "start": 0,
+              "end": 36
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1902",
+              "start": 0,
+              "end": 51
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1894",
+              "start": 29,
+              "end": 33
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1903",
+              "start": 0,
+              "end": 22
+            }
+          ]
+        },
+        "sp-1763": {
+          "unitId": "sp-1763",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-1763",
+              "start": 0,
+              "end": 26
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1764",
+              "start": 0,
+              "end": 43
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-1765",
+              "start": 0,
+              "end": 43
+            }
+          ]
+        },
+        "sp-2437": {
+          "unitId": "sp-2437",
+          "ops": [
+            {
+              "type": "cut",
+              "lineId": "ftln-2443",
+              "start": 0,
+              "end": 43
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2444",
+              "start": 0,
+              "end": 41
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2445",
+              "start": 0,
+              "end": 41
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2446",
+              "start": 0,
+              "end": 35
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2447",
+              "start": 0,
+              "end": 45
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2448",
+              "start": 0,
+              "end": 50
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2449",
+              "start": 0,
+              "end": 47
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2450",
+              "start": 0,
+              "end": 42
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2451",
+              "start": 0,
+              "end": 44
+            },
+            {
+              "type": "cut",
+              "lineId": "ftln-2442",
+              "start": 23,
+              "end": 42
+            }
+          ]
+        }
+      },
+      "stageDirectionEdits": {
+        "Mac-stg-2": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Lennox_Mac",
+          "#SOLDIERS.Captain_Mac"
+        ],
+        "sp-0060-emb-stg-0": [
+          "#SOLDIERS.Captain_Mac"
+        ],
+        "sp-0060-emb-stg-1": [
+          "#Ross_Mac"
+        ],
+        "Mac-stg-3": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Lennox_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-8": [
+          "#Ross_Mac"
+        ],
+        "sp-0223-emb-stg-0": [
+          "#Banquo_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-9": [
+          "#Macbeth_Mac",
+          "#Banquo_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-10": [
+          "#Duncan_Mac",
+          "#Lennox_Mac",
+          "#Malcolm_Mac"
+        ],
+        "sp-0279-emb-stg-0": [
+          "#Macbeth_Mac",
+          "#Banquo_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-12": [
+          "#Duncan_Mac",
+          "#Lennox_Mac",
+          "#Malcolm_Mac",
+          "#Ross_Mac",
+          "#Banquo_Mac"
+        ],
+        "Mac-stg-15": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Banquo_Mac",
+          "#Lennox_Mac",
+          "#Macduff_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-17": [
+          "#Duncan_Mac",
+          "#Malcolm_Mac",
+          "#Banquo_Mac",
+          "#Lennox_Mac",
+          "#Macduff_Mac",
+          "#Ross_Mac",
+          "#LadyMacbeth_Mac"
+        ],
+        "Mac-stg-44": [
+          "#Macbeth_Mac",
+          "#LadyMacbeth_Mac",
+          "#Lennox_Mac",
+          "#Ross_Mac",
+          "#Seyton_Mac"
+        ],
+        "sp-0993-emb-stg-1": [
+          "#LadyMacbeth_Mac",
+          "#Lennox_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-54": [
+          "#Macbeth_Mac",
+          "#LadyMacbeth_Mac",
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-55": [
+          "#Macbeth_Mac",
+          "#LadyMacbeth_Mac",
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-60": [
+          "#Ross_Mac",
+          "#Lennox_Mac",
+          "#LadyMacbeth_Mac"
+        ],
+        "Mac-stg-61": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-97": [
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-98": [
+          "#Lennox_Mac"
+        ],
+        "Mac-stg-99": [
+          "#Macbeth_Mac",
+          "#Doctor2_Mac"
+        ],
+        "sp-2214-emb-stg-0": [
+          "#Macbeth_Mac"
+        ],
+        "Mac-stg-101": [
+          "#Doctor2_Mac",
+          "#Macbeth_Mac",
+          "#Seyton_Mac"
+        ],
+        "Mac-stg-102": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-103": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-107": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-108": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Macduff_Mac",
+          "#YoungSiward_Mac"
+        ],
+        "Mac-stg-121": [
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-124": [
+          "#Macduff_Mac",
+          "#Malcolm_Mac",
+          "#Siward_Mac",
+          "#Ross_Mac"
+        ],
+        "Mac-stg-41": [
+          "#Ross_Mac"
+        ],
+        "Mac-stg-42": [
+          "#Ross_Mac",
+          "#Macduff_Mac"
+        ],
+        "sp-0332-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-0374-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-1003-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-1003-emb-stg-1": [
+          "#Seyton_Mac",
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac"
+        ],
+        "sp-1003-emb-stg-2": [
+          "#Seyton_Mac"
+        ],
+        "Mac-stg-46": [
+          "#LadyMacbeth_Mac",
+          "#Seyton_Mac"
+        ],
+        "sp-1119-emb-stg-0": [
+          "#Seyton_Mac"
+        ],
+        "sp-2279-emb-stg-0": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-106": [
+          "#Macbeth_Mac",
+          "#Seyton_Mac",
+          "#SOLDIERS.MACBETH_Mac",
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-86": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-87": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "Mac-stg-48": [
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac"
+        ],
+        "Mac-stg-50": [
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac",
+          "#Banquo_Mac"
+        ],
+        "Mac-stg-53": [
+          "#MURDERERS.1_Mac",
+          "#MURDERERS.2_Mac",
+          "#Banquo_Mac"
+        ],
+        "ftln-1750:sd": [
+          "#MURDERERS.1_Mac",
+          "#MacduffsSon_Mac"
+        ],
+        "Mac-stg-75": [],
+        "Mac-stg-76": [],
+        "Mac-stg-77": [],
+        "Mac-stg-78": [],
+        "sp-1571-emb-stg-0": [],
+        "Mac-stg-79": []
+      },
+      "speechReassignments": {
+        "sp-0196": [
+          "#Ross_Mac"
+        ],
+        "sp-0207": [
+          "#Ross_Mac"
+        ],
+        "sp-2235": [
+          "#Macduff_Mac"
+        ],
+        "sp-2237": [
+          "#Macduff_Mac"
+        ],
+        "sp-2242": [
+          "#Macduff_Mac"
+        ],
+        "sp-1213": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "sp-1270": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "sp-1322": [
+          "#Ross_Mac",
+          "#Lennox_Mac"
+        ],
+        "sp-0366": [
+          "#Seyton_Mac"
+        ],
+        "sp-0370": [
+          "#Seyton_Mac"
+        ],
+        "sp-1002": [
+          "#Seyton_Mac"
+        ],
+        "sp-1116": [
+          "#Seyton_Mac"
+        ],
+        "sp-1119-p0": [
+          "#Seyton_Mac"
+        ],
+        "sp-2292": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-2296": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-2300": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-1726": [
+          "#SERVANTS.X.4_Mac"
+        ],
+        "sp-1188": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1198": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1204": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1744": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1747": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1749": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1749:sn1": [
+          "#MURDERERS.1_Mac"
+        ],
+        "sp-1206": [
+          "#MURDERERS.2_Mac"
+        ],
+        "sp-1559": [
+          "#WITCHES.1_Mac"
+        ],
+        "sp-1566": [
+          "#WITCHES.2_Mac"
+        ],
+        "sp-1568": [
+          "#WITCHES.2_Mac"
+        ],
+        "sp-1581": [
+          "#WITCHES.3_Mac"
+        ],
+        "sp-2436": [
+          "#Macduff_Mac",
+          "#Siward_Mac",
+          "#Ross_Mac"
+        ]
+      },
+      "characterAliases": {
+        "#SERVANTS.X.4_Mac": "Messenger",
+        "#Doctor2_Mac": "The Doctor",
+        "#SOLDIERS.Captain_Mac": "The Captain",
+        "#MURDERERS.0.1_Mac": "Murderer at Macduff’s castle"
+      }
+    }
+  ],
+  "activeCutId": "cut1",
+  "createdAt": "2026-12-01T10:00:00.000Z",
+  "updatedAt": "2026-12-25T12:00:00.000Z",
+  "sceneDescriptions": {
+    "Mac-a2-s2": "Blood on both of them from here on: hands only.",
+    "Mac-a3-s4": "Banquet. Banquo comes in behind the guests."
+  }
+}

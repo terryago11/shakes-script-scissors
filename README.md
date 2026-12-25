@@ -5,7 +5,7 @@
 # ShakesScriptScissors ✂
 
 [![CI](https://github.com/terryago11/shakes-script-scissors/actions/workflows/ci.yml/badge.svg)](https://github.com/terryago11/shakes-script-scissors/actions/workflows/ci.yml)
-[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+[![License: CC BY-NC 3.0](https://img.shields.io/badge/License-CC_BY--NC_3.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc/3.0/)
 [![Vibe coded with Claude Code](https://img.shields.io/badge/vibe_coded_with-Claude_Code-blueviolet)](https://claude.ai/code)
 [![Latest Release](https://img.shields.io/github/v/release/terryago11/shakes-script-scissors?label=download&color=blue)](https://github.com/terryago11/shakes-script-scissors/releases/latest)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20(untested)-lightgrey)](https://github.com/terryago11/shakes-script-scissors/releases/latest)
@@ -15,6 +15,17 @@ A tool for directors and dramaturgs to cut Shakespeare scripts for production. L
 <p align="center">
   <img src="docs/demo.gif" width="800" alt="A 24-second clip: open Hamlet, cut lines and a whole speech, watch the line count and running time fall, find the smallest cast, and read a cue script" />
 </p>
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/USER_GUIDE.md#1-the-script-editor"><img src="docs/images/script.webp" alt="The Script page of Macbeth, Act 2, Scene 2, with cut speeches struck through and the counts beside them" /></a><br />Cut, and see what is left</td>
+    <td width="50%"><a href="docs/USER_GUIDE.md#7-casting-and-doubling"><img src="docs/images/casting.webp" alt="The Casting page: a card for each character with the actor who plays the part and what else that actor could play" /></a><br />Cast the play, with actors who double</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/USER_GUIDE.md#tab-3--charts"><img src="docs/images/presence.webp" alt="The Presence chart: a row for each character, with a mark wherever in the play they speak" /></a><br />See who speaks when</td>
+    <td width="50%"><a href="docs/USER_GUIDE.md#cue-scripts"><img src="docs/images/cue-script.webp" alt="The cue script of the actor who plays Lady Macbeth and Lady Macduff" /></a><br />Give each actor a cue script</td>
+  </tr>
+</table>
 
 > **Entirely vibe-coded with [Claude Code](https://claude.ai/code).** Every line of code in this project was written by Claude — no manual coding, just conversation and iteration.
 
@@ -35,7 +46,7 @@ The easiest way to use ShakesScriptScissors is to install the native desktop app
 
 ### macOS
 1. Open the `.dmg` file and drag **ShakesScriptScissors** to your Applications folder.
-2. **First launch only**: macOS will block the app because it is not code-signed. On macOS 15 or later, try to open it once and close the message. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 13 or 14, right-click (or Control-click) the app in Finder → **Open** → **Open**. You only need to do this once.
+2. **First launch of each version**: macOS will block the app because it is not code-signed. On macOS 15 or later, try to open it once and close the message. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 13 or 14, right-click (or Control-click) the app in Finder → **Open** → **Open**. You need to do this once for each version you install.
 
 ### Windows
 1. Run the `.exe` installer. An install wizard will guide you through the setup and create desktop and Start Menu shortcuts.
@@ -171,6 +182,8 @@ This bypasses the login gate and is safe when only running on `localhost`. Do **
 
 See [`CLAUDE.md`](./CLAUDE.md) for architecture overview, data flow, type system, and development conventions.
 
-All play texts are licensed under [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/): 37 plays from DraCor, based on the Folger editions, and *The Two Noble Kinsmen* from the Folger Digital Texts.
+The app is licensed under [CC BY-NC 3.0](./LICENSE): free for non-commercial use with attribution.
+
+So are all play texts, under the same [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/): 37 plays from DraCor, based on the Folger editions, and *The Two Noble Kinsmen* from the Folger Digital Texts.
 
 The 1602 theme uses the fonts IM Fell English and IM Fell English SC (Igino Marini) and UnifrakturMaguntia (j. 'mach' wust and Peter Wiegel). They come with the app under the [SIL Open Font License 1.1](https://openfontlicense.org/).

@@ -323,13 +323,18 @@ def main(input_path, output_path):
     root = ET.parse(input_path).getroot()
     find = lambda tag: next(el for el in root.iter() if tag_of(el) == tag)
     title = tidy(find("title").text)
+    licence = find("licence")
     play_id = next(el.get("who") for el in find("body").iter() if tag_of(el) == "sp").rsplit("_", 1)[1]
     body = write_body(find("body"), play_id)
     check_nothing_is_lost(find("body"), body)
     out = [
         '<?xml version="1.0" encoding="utf-8"?>',
         '<TEI xmlns="http://www.tei-c.org/ns/1.0">',
-        "<teiHeader>", "<fileDesc>", "<titleStmt>", f"<title>{escape(title)}</title>", "</titleStmt>", "</fileDesc>", "</teiHeader>",
+        "<teiHeader>", "<fileDesc>", "<titleStmt>", f"<title>{escape(title)}</title>", "</titleStmt>",
+        "<publicationStmt>", f"<publisher>{escape(tidy(find('publisher').text))}</publisher>", # the licence asks for both
+        f"<availability><licence target={quoteattr(licence.get('target'))}>{escape(tidy(licence.text))}</licence></availability>", "</publicationStmt>",
+        "<notesStmt><note>Converted for ShakesScriptScissors with scripts/normalize-folger-tei.py</note></notesStmt>",
+        "</fileDesc>", "</teiHeader>",
         "<text>", "<front>", "<castList>", *write_cast(root), "</castList>", "</front>",
         "<body>", *body, "</body>", "</text>", "</TEI>",
     ]

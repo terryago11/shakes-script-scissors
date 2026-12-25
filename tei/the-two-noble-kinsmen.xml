@@ -5,6 +5,11 @@
 <titleStmt>
 <title>The Two Noble Kinsmen</title>
 </titleStmt>
+<publicationStmt>
+<publisher>Folger Shakespeare Library</publisher>
+<availability><licence target="http://creativecommons.org/licenses/by-nc/3.0/deed.en_US">Distributed under a Creative Commons Attribution-NonCommercial 3.0 Unported License</licence></availability>
+</publicationStmt>
+<notesStmt><note>Converted for ShakesScriptScissors with scripts/normalize-folger-tei.py</note></notesStmt>
 </fileDesc>
 </teiHeader>
 <text>

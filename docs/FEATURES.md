@@ -133,7 +133,7 @@ Click your project's name in the bar. **Lines**, **Words** and **Time** at the t
 | **Project file** | **Save Project** saves everything as an `.sss.json` file. If you open a file for a project that is already in the app, you can keep both or replace it |
 | **HTML** | One file that opens in any browser: three views, one character's part, scene list and print |
 | **Word** | Clean, or Standard with cuts struck through in red and additions in green. Line numbers if you want them |
-| **Import cuts from Word** *(experimental)* | Turns the highlighted text of a `.docx` into a new draft. Works in any layout, and lists what it could not find in the play |
+| **Import cuts from Word** *(experimental)* | Makes a new draft in which the text you highlighted in a `.docx` is cut. Works in any layout, and lists what it could not find in the play |
 | **Cue scripts** | One actor's lines with cues and stage directions. Print one, or download a PDF for every actor in a ZIP file |
 | **Line Buddy** | A page for learning lines, for one actor or for all. It shows the cues and reveals the lines one speech at a time |
 | **Casting sheet** | See [Casting and Doubling](#casting-and-doubling) |

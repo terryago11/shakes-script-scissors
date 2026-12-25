@@ -351,9 +351,9 @@ export default function HomePage() {
             rel="noopener noreferrer"
             className="underline hover:text-stone-800 dark:hover:text-stone-200"
           >
-            CC BY-NC-SA 4.0
+            CC BY-NC 3.0
           </a>
-          {" "}— free for non-commercial use with attribution; share-alike.
+          {" "}— free for non-commercial use with attribution.
           {process.env.NEXT_PUBLIC_COMMIT_DATE ? (
             <> · v{process.env.NEXT_PUBLIC_APP_VERSION} · updated {process.env.NEXT_PUBLIC_COMMIT_DATE}</>
           ) : null}

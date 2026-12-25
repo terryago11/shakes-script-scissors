@@ -20,6 +20,8 @@ ShakesScriptScissors is a tool for directors and dramaturgs to cut Shakespeare s
 
 ## Opening a play
 
+<img src="images/home.webp" width="800" alt="The home page: the button Open Project, a search box and the list of plays" />
+
 1. Open **ShakesScriptScissors**. (If you run it from source, go to `http://localhost:3000`.)
 2. Under **Start a new project — choose a play**, click a play. To find one quickly, type in **Search plays…**.
 3. Give your project a name, such as "Summer Macbeth", and click **Create project**.
@@ -36,6 +38,8 @@ The script opens. Your project has one version of it, called "Draft 1", with not
 4. To bring something back, choose **↺ Restore** in the red bar and click **↩ restore** beside the speaker's name. For your last step only, **⟲ Undo** is quicker.
 5. Click **✕ Done** when you have finished.
 
+<img src="images/cutting.webp" width="800" alt="The Script page in edit mode: the red bar with all the tools, cut speeches struck through, and the button ✂ cut beside the speech under the mouse" />
+
 To read your version without the cut text, open the **Script** menu and choose **Clean**. **Standard** in the same menu shows the cuts again.
 
 **?** in the red bar explains the tool you are using. With **✂ Cut** chosen, it also has advice on how to cut a play.
@@ -51,6 +55,8 @@ The panel on the right shows what is left. On a small screen, tap **≡ Info** a
 - **Time** — how long the show runs, and how long each character is on stage
 
 Red means less than in the full text, and green means more.
+
+<img src="images/panel.webp" width="288" alt="The panel with Time chosen: a running time of 2h 3m with the interval, and the time each actor is on stage" />
 
 The running time depends on how fast your company speaks. You set that under **Words per minute** in **⚙** Settings.
 
@@ -98,6 +104,8 @@ Click **⚙** and, under **Export**, choose:
 2. Type a name in the **Actor name…** box, such as "Jane Smith", and click **Add Actor**.
 3. Find a character's card further down the page. Open the list that says **Unassigned** and pick Jane.
 
+<img src="images/casting.webp" width="800" alt="The Casting page: a card for each character with lines, words, time on stage, the actor who plays the part, and what else that actor could play" />
+
 Add the rest of your company in the same way. If one actor has to be two people on stage at the same time, the page says so under **Doubling Conflicts**.
 
 Want to know how few actors you need? Click **Suggest**.
@@ -111,6 +119,8 @@ A cue script has one actor's lines, each with the last few words of the speech b
 1. Click **Cue Scripts** in the bar.
 2. Choose the actor from the list. Their script appears below.
 3. Click **Print / Save PDF**, or **Download All as ZIP** to get a PDF for every actor.
+
+<img src="images/cue-script.webp" width="800" alt="The Cue Scripts page with the script of one actor, who plays Lady Macbeth and Lady Macduff" />
 
 **Export Line Buddy** gives you a page for learning lines: it shows the cues and hides the lines until the actor asks for them.
 
