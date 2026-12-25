@@ -10,7 +10,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
-  const body = await req.json().catch(() => null);
+  // Nobody is logged in yet, so a long text is not even parsed: a few of them would fill the memory.
+  const body = await req.text().then((text) => (text.length > 1000 ? null : JSON.parse(text))).catch(() => null);
   if (!body || typeof body.password !== "string") {
     return NextResponse.json({ error: "Missing password" }, { status: 400 });
   }

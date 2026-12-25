@@ -13,8 +13,8 @@ function getGitCommitDate(): string {
   }
 }
 
-// Keep this an object. Hostinger builds the live site with a file of its own that says { ...nextConfig, output: "standalone" },
-// and of a function that copies nothing.
+// Keep this an object. When Hostinger builds the app (docs/live-site.md), it does so with a file of its own that says
+// { ...nextConfig, output: "standalone" }, and of a function that copies nothing.
 const nextConfig: NextConfig = {
   // Standalone output bundles a self-contained server for Electron packaging.
   // "npm start" uses the ordinary build beside it, and would warn about this setting.
@@ -24,8 +24,11 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: false,
     // By default the styles are built in processes of their own, which are reached over a local network
-    // connection. Hostinger, where the live site is built, refuses those, and every build failed.
+    // connection. Hostinger refuses those, and every build there failed.
     turbopackPluginRuntimeStrategy: "workerThreads",
+    // Next.js keeps this much of every request in memory before middleware.ts can refuse it. By default it is 10 MB.
+    // The largest export we could make, Hamlet with every third word replaced and all else changed too, sends 2.1 MB.
+    proxyClientMaxBodySize: "4mb",
   },
   env: {
     NEXT_PUBLIC_COMMIT_DATE: getGitCommitDate(),
@@ -45,8 +48,9 @@ const nextConfig: NextConfig = {
     "/login": ["./node_modules/@fontsource/*/LICENSE"],
   },
   // Only next/image needs these, and the app does not use it. They are half of the standalone build on Linux.
-  // Take this out if a page ever uses next/image. "**" and not "/*", because the server itself brings them along.
-  outputFileTracingExcludes: { "**": ["./node_modules/sharp/**", "./node_modules/@img/**"] },
+  // Take these two out if a page ever uses next/image. "**" and not "/*", because the server itself brings them along.
+  // "out" may hold a packed copy (scripts/live-copy.mjs), whose plays would come along.
+  outputFileTracingExcludes: { "**": ["./node_modules/sharp/**", "./node_modules/@img/**", "./out/**"] },
   async headers() {
     return [
       {

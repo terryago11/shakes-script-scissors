@@ -80,6 +80,7 @@ The desktop app runs the same Next.js server locally — no internet connection 
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | History of completed feature groups |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Planned and deferred features |
 | [`docs/electron.md`](docs/electron.md) | Building, testing and releasing the desktop app (for contributors) |
+| [`docs/live-site.md`](docs/live-site.md) | How a new version of the web app gets online (for whoever looks after the site) |
 | [`CLAUDE.md`](CLAUDE.md) | Architecture overview, data models, conventions (for contributors) |
 
 ---

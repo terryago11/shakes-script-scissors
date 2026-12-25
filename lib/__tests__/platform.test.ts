@@ -98,9 +98,10 @@ test("without a good secret everybody is sent to the login page, whatever cookie
     delete process.env.AUTH_PASSWORD_HASH;
   });
   const good = "0123456789".repeat(4);
-  process.env.AUTH_PASSWORD_HASH = bcrypt.hashSync("yourpassword", 4);
+  const hash = bcrypt.hashSync("yourpassword", 4);
+  process.env.AUTH_PASSWORD_HASH = hash;
   const visit = async (path: string) => {
-    const seal = await sealData({ isLoggedIn: true }, { password: good });
+    const seal = await sealData({ isLoggedIn: true }, { password: `${good}:${hash}` });
     return middleware(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie: `sss_session=${seal}` } }));
   };
   for (const secret of ["", "too short", good.slice(0, 31)]) {
@@ -114,6 +115,8 @@ test("without a good secret everybody is sent to the login page, whatever cookie
   assert.ok(getPasswordHash());
   process.env.AUTH_PASSWORD_HASH = "changeme";
   assert.equal(getPasswordHash(), null);
+  process.env.AUTH_PASSWORD_HASH = bcrypt.hashSync("another password", 4);
+  assert.equal((await visit("/api/plays")).status, 401, "a new password ends every login");
 });
 
 test("the password hash made by the setup guide's command survives the .env file", () => {

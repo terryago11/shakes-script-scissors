@@ -40,13 +40,21 @@ If you ever see all routes returning 404 with a redirect loop to `/login`, check
 
 ## The Live Site
 
-Hostinger builds `main` after every push and puts the result online by itself. A merge is therefore a release of the web version, and the version before it stays online when the build fails. Nothing on GitHub shows that: look at the build in Hostinger after a merge, and at the version at the foot of the home page.
+Hostinger puts every push to one branch online by itself, and the version before it stays online when that fails. Which branch is a setting there, see [docs/live-site.md](docs/live-site.md). A merge to `main` is a release of the web version either way. Look at the deployment in Hostinger after a merge, and at the version at the foot of the home page.
+
+**Branch `live`**: CI builds and packs the app (`scripts/live-copy.mjs`), tries it (`scripts/check-live-copy.mjs`), and after a merge puts it on that branch. Hostinger only runs `npm install` and starts `server.js`. Never push to `live` by hand.
+
+- A new file or folder that the app reads by its path has to be in the list `parts` of `live-copy.mjs`, even when the standalone build has it. Only the files of npm packages come by themselves, through `npm install`.
+- The branch is public. Next.js puts keys into every build that lead past `middleware.ts`, the only login check. `live-copy.mjs` makes them useless and stops when something else looks like a key, and `check-live-copy.mjs` tries the one that opens the site. Never publish a build any other way.
+- In `ci.yml`, the job `pack` installs without `devDependencies` and without the `cache` of `setup-node`, which the job `check` can write, and the job `publish`, which may write to the repository, runs nothing out of the packed app (no `node`, no git hooks). Keep it so: bad code in one of 500 development packages could otherwise reach the site or the repository.
+
+**Branch `main`**: Hostinger builds the app itself. Keep this possible, as the way back:
 
 - It runs `npm install` without `devDependencies`, then `npm run build`. Whatever the build needs, types included, belongs in `dependencies`.
 - It starts `server.js` of the standalone build, not `app.js`.
 - It renames `next.config.ts` and puts a file of its own in front, which exports `{ ...ours, output: "standalone" }`. Ours has to stay an object: of a function, that copies nothing.
 - The build cannot open network connections to its own computer (`127.0.0.1`). To try a build here, make the same wrapper in a copy of the project and run `unshare -rn npm run build`.
-- It does not fetch the submodule, so the live site reads 37 plays from dracor.org while people use it.
+- It does not fetch the submodule, so the site then reads 37 plays from dracor.org while people use it.
 
 ## Gotchas
 
@@ -152,7 +160,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/ui/useClickOutside.ts` | `useClickOutside(ref, isOpen, onOutside)` — closes menus and boxes on a click elsewhere |
 | `lib/ui/ThemeContext.tsx` | The three themes. A script in `app/layout.tsx` sets the saved one before the first picture; keep its rule the same |
 | `app.js` | Start file for web hosts that ask for one, such as Passenger. Nothing in the repository uses it; keep it and `dotenv` for whoever hosts the app that way. The live site does not need it, see "The Live Site" |
-| `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
+| `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https; its key has the password hash in it, so a new password ends every login), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between the Find button of the bar (`ProjectNav.tsx`) and `ScriptEditor` |
 | `lib/ui/EditNavContext.tsx` | React context for moving between edits: the units the active tool has changed (from `buildEditIndex`), the current position, and `moves` (goes up on each step so the script scrolls). `updateEdits` keeps the user's place when the list changes |

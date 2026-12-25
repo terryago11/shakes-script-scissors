@@ -6,12 +6,65 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+# docs/live-site.md says what each job is for
 jobs:
+  # A job of its own, without the packages that only check code or build the desktop app:
+  # one of them with bad code in it could change what goes online.
+  pack:
+    name: Build the live site and try it
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.keep.outputs.artifact-id }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive # the plays go online with the app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # No "cache": the job below fills it, and it is unpacked over this folder without a check
+
+      - run: npm ci --omit=dev
+
+      - name: Build
+        run: npm run build
+        env:
+          # Dummy values — iron-session reads these at request time, not build time,
+          # but Next.js may warn if they're absent during static analysis.
+          SESSION_SECRET: ci-placeholder-not-a-real-secret-at-least-32chars
+          AUTH_PASSWORD_HASH: $2b$10$placeholder.placeholder.placeholder.plac
+          NODE_ENV: production
+
+      - name: Pack the app and try it
+        run: |
+          node scripts/live-copy.mjs
+          tar -czf live.tgz -C out/live .
+          node scripts/check-live-copy.mjs
+
+      - name: Keep the packed app
+        id: keep
+        uses: actions/upload-artifact@v6
+        with:
+          name: live
+          path: live.tgz
+          retention-days: 7
+
   check:
-    name: Lint & type-check & build
+    name: Lint & type-check & build # the rule for the branch main asks for this name
+    needs: pack
+    if: always() # GitHub counts a skipped check as passed
     runs-on: ubuntu-latest
 
     steps:
+      - name: Stop if the build or the copy failed
+        if: needs.pack.result != 'success'
+        run: exit 1
+
       - uses: actions/checkout@v4
         with:
           submodules: recursive # the tests read the play texts
@@ -38,11 +91,40 @@ jobs:
       - name: Play texts
         run: npm run validate
 
-      - name: Build
-        run: npm run build
+  publish:
+    name: Put it on the branch "live"
+    needs: [pack, check]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: live
+
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          # By its number, because another job could put a different file under the same name
+          artifact-ids: ${{ needs.pack.outputs.artifact }}
+
+      # This step may write to the repository. It must not run anything out of the packed app: no hooks, no "node".
+      - name: Publish
         env:
-          # Dummy values — iron-session reads these at request time, not build time,
-          # but Next.js may warn if they're absent during static analysis.
-          SESSION_SECRET: ci-placeholder-not-a-real-secret-at-least-32chars
-          AUTH_PASSWORD_HASH: $2b$10$placeholder.placeholder.placeholder.plac
-          NODE_ENV: production
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # After two merges in a row, or when an old run is started again, only the newest version may go live
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::notice::Not published, because main has a newer version"
+            exit 0
+          fi
+          mkdir live
+          tar -xzf live.tgz -C live --exclude=.git
+          cd live
+          version=$(jq -er '.version | strings' package.json)
+          # One commit without a past, so that the repository does not grow by a whole app with every merge
+          git init --quiet --initial-branch=live
+          git add --all --force
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "Version $version, made from main at ${GITHUB_SHA::7}"
+          gh auth setup-git
+          git push --force "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" live

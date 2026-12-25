@@ -1,5 +1,6 @@
 import type { CueScript, CueEntry } from "@/types/cut";
 import { cueLines, directionMark } from "@/lib/cuts/cueLines";
+import { escapeCss } from "@/lib/cuts/HtmlExporter";
 import { splitAtMatches } from "@/lib/cuts/scriptIndex";
 
 interface Props {
@@ -11,11 +12,6 @@ interface Props {
 interface Find {
   query: string;
   currentId?: string;
-}
-
-/** Escape a string value for embedding in a CSS content: "..." property */
-function escapeCssString(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 /** A text with the words that Find looks for marked, darker where Find is now. `id` is that of `cueTexts`. */
@@ -45,9 +41,9 @@ export default function CueScriptDocument({ cueScript, find }: Props) {
 @page {
   margin-top: 15mm;
   margin-bottom: 18mm;
-  @top-left   { content: "${escapeCssString(playTitle)}  ·  ${escapeCssString(cutName)}"; font-family: Georgia, serif; font-size: 8pt; color: #666; }
-  @top-right  { content: "${escapeCssString(actorName)}${charDisplay ? `  ·  ${escapeCssString(charDisplay)}` : ""}"; font-family: Georgia, serif; font-size: 8pt; color: #666; }
-  @bottom-center { content: "Page " counter(page) "  ·  ${escapeCssString(printDate)}  ·  Generated with the Shakespeare Script Scissors tool"; font-family: Georgia, serif; font-size: 8pt; color: #999; }
+  @top-left   { content: "${escapeCss(playTitle)}  ·  ${escapeCss(cutName)}"; font-family: Georgia, serif; font-size: 8pt; color: #666; }
+  @top-right  { content: "${escapeCss(actorName)}${charDisplay ? `  ·  ${escapeCss(charDisplay)}` : ""}"; font-family: Georgia, serif; font-size: 8pt; color: #666; }
+  @bottom-center { content: "Page " counter(page) "  ·  ${escapeCss(printDate)}  ·  Generated with the Shakespeare Script Scissors tool"; font-family: Georgia, serif; font-size: 8pt; color: #999; }
 }
 @page :first {
   margin-top: 5mm;

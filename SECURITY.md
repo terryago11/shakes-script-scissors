@@ -60,9 +60,17 @@ The web version asks for a team password (`iron-session` + `bcryptjs`), and ever
 - After 10 wrong passwords, a browser or address has to wait 15 minutes.
 - Someone who guesses can invent an address for every request. So passwords from browsers that have never logged in are checked one at a time, with a pause of one second after each wrong one, and when 20 are waiting the app asks the others to try again later.
 
-A browser that has logged in before (it keeps the cookie `sss_browser` for a year) does not wait for the others, so guessing cannot keep a team out. While someone keeps sending guesses, though, a new browser may not get its turn. Without a proxy in front of the app, a guesser can also pretend to have a particular address and use up its ten attempts, which stops new browsers at that address for 15 minutes. Behind a proxy, make sure that it passes on `X-Forwarded-For`; otherwise all visitors share one address. A pause is no help for a password that can be guessed in a few thousand tries, such as a play and a year: choose one as the setup guide describes.
+A browser that has logged in before (it keeps the cookie `sss_browser` for a year) does not wait for the others, so guessing cannot keep a team out. A new password makes every browser new once. While someone keeps sending guesses, though, a new browser may not get its turn. Without a proxy in front of the app, a guesser can also pretend to have a particular address and use up its ten attempts, which stops new browsers at that address for 15 minutes. Behind a proxy, make sure that it passes on `X-Forwarded-For`; otherwise all visitors share one address. A pause is no help for a password that can be guessed in a few thousand tries, such as a play and a year: choose one as the setup guide describes.
+
+A login lasts 7 days and ends when the team password changes. There is no button to log out: to end the login on one computer, delete the cookies of the site there.
+
+A flood of long requests can still use up the memory of the server, because Next.js keeps up to 4 MB of each one before the login is checked (`proxyClientMaxBodySize` in `next.config.ts`). The host then starts the app again. No project is lost, because the server has none.
 
 The desktop app has no password, and its server answers only to the computer it runs on.
+
+### The Live Site
+
+GitHub builds the web version and puts it on a public branch, from which the web host takes it. [docs/live-site.md](docs/live-site.md) says what keeps that safe.
 
 ### Dependencies
 
