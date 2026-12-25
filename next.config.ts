@@ -20,7 +20,12 @@ const nextConfig = (phase: string): NextConfig => ({
   output: phase === PHASE_PRODUCTION_BUILD ? "standalone" : undefined,
   // Otherwise "next dev" writes its own instructions into CLAUDE.md or AGENTS.md on every start.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: {
+    agentUpgrade: false,
+    // By default the styles are built in processes of their own, which are reached over a local network
+    // connection. Hostinger, where the live site is built, refuses those, and every build failed.
+    turbopackPluginRuntimeStrategy: "workerThreads",
+  },
   env: {
     NEXT_PUBLIC_COMMIT_DATE: getGitCommitDate(),
     NEXT_PUBLIC_APP_VERSION: pkg.version,

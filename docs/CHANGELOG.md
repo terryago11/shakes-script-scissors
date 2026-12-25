@@ -4,7 +4,7 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
-- **Version 1.3.1**
+- **Version 1.4.0** (called 1.3.1 while it was being made)
   - **Remove a character in one step.** Click a character on the Script page, then **Remove…**. Their speeches are cut or given to somebody else, they are taken out of every stage direction, and one Undo takes it all back. Before, this meant finding every speech and direction by hand.
   - **You can see that a character is gone.** The bar above the script says how much is left of the character, and "is no longer in this draft" once nothing is. The Casting page lists them under **Not in this draft**, without a card. The Dashboard, Suggest, the comparison of cast options, and the list of characters in the cue scripts and Clean exports leave them out. **Bring back** takes the removal back and leaves everything else as it is. Characters you cut by hand get everything that the play has for them.
   - **Double clicks** on ✕ beside an actor or on "Unmark" no longer change the next one in the list as well, and a double click on a button such as ⚙ no longer opens a window and closes it again.
@@ -73,6 +73,7 @@ Completed feature groups for shakes-script-scissors.
   - **Pictures in the guides**: Getting Started, the User Guide and the README show the app. The pictures come from one example project, `docs/macbeth-on-tour.sss.json`, which readers can open too, and `scripts/screenshots.mjs` takes them again after a change.
   - All the documentation was compared with the app, statement by statement. The setup guide has the present way to open the app on macOS 15, and the commands for Node work whatever version 22 is installed.
   - **Simpler code**: four large components (the project bar, the display of a speech, the Integrity tab and the Dashboard's scenes, Matrix and charts) are divided into files of one job each. The counts panel, the display of stage directions and the project store no longer repeat themselves.
+  - **Web hosts that allow no network connections during a build**, such as Hostinger, can build the app again. The build stopped with "Node.js worker processes could not connect to Turbopack".
   - **Web hosts**: `app.js` always serves the build, so run `npm run build` on the host before you restart it, and after every update. Without a build it does not start. With a `.env` made from the old template it started the development server, which is slower and needs no build. The type definitions the build needs are now installed by `npm ci --omit=dev` too.
   - The desktop app is smaller, by about 46 MB on Linux and 20 MB on Mac and Windows: an image library that it never used is no longer in it.
   - Unused files, packages and code are gone, and the type check now reports unused names.
