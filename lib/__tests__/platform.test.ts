@@ -101,7 +101,7 @@ test("without a good secret everybody is sent to the login page, whatever cookie
   const hash = bcrypt.hashSync("yourpassword", 4);
   process.env.AUTH_PASSWORD_HASH = hash;
   const visit = async (path: string) => {
-    const seal = await sealData({ isLoggedIn: true }, { password: good + hash });
+    const seal = await sealData({ isLoggedIn: true }, { password: `${good}:${hash}` });
     return middleware(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie: `sss_session=${seal}` } }));
   };
   for (const secret of ["", "too short", good.slice(0, 31)]) {

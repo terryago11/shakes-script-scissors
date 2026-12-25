@@ -35,7 +35,7 @@ for (const [from, to] of parts) {
   cpSync(path.join(root, from), path.join(out, to), { recursive: true, verbatimSymlinks: true });
 }
 
-// Next.js puts keys into every build. A request that carries one of the first three gets past middleware.ts, and so past
+// Next.js puts keys into every build. A request that carries "previewModeId" gets past middleware.ts, and so past
 // the login. The last one protects what "use server" functions hold. None of them may be public, and the app uses none.
 // In their place goes half a letter, which no header and no cookie can contain, so that nothing fits any more.
 const keys = [
@@ -51,8 +51,9 @@ for (const entry of readdirSync(out, { recursive: true, withFileTypes: true })) 
   const text = readFileSync(file, "latin1");
   const clean = keys.reduce((rest, key) => rest.replaceAll(key, "\\ud800"), text);
   if (clean !== text) writeFileSync(file, clean, "latin1");
-  const unknown = file.endsWith(".json") && clean.match(/"(\w+key|\w*(?:secret|token)\w*)":\s*"[^"]{20,}"/i);
-  if (unknown) throw new Error(`${file} has a "${unknown[1]}". Find out what it opens before this copy goes public.`);
+  // What else looks like a key: 32 or more hexadecimal digits, or 256 bits in base64 ("entryHash" is a checksum)
+  const unknown = /\.(js|json)$/.test(file) && clean.match(/"(?!entryHash)(\w+)\\?":\s*\\?"(?:[0-9a-f]{32,}|[\w+/]{43}=)\\?"/i);
+  if (unknown) throw new Error(`${file} has a "${unknown[1]}" that looks like a key. Find out what it opens first.`);
 }
 
 // The same packages in the same versions, without those that only build and test the app

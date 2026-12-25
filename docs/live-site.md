@@ -23,8 +23,8 @@ Never change the branch `live` by hand: the next merge replaces it. The branch h
 
 What keeps this safe:
 
-- **The branch is public.** Only what `live-copy.mjs` lists goes in, so no `.env` file can. The script makes the keys useless that Next.js puts into every build, because some of them lead past the login, and it stops when it finds one that it does not know. If a secret ever gets onto the branch, change the secret: what was public once may have been copied.
-- **The first job installs only the packages that the site needs.** Some 500 others check the code or build the desktop app. If one of them had bad code in it, that code could change what goes online.
+- **The branch is public.** Only what `live-copy.mjs` lists goes in, so no `.env` file can. The script makes the keys useless that Next.js puts into every build, because one of them leads past the login, and it stops when something else looks like a key. If a secret ever gets onto the branch, change the secret: what was public once may have been copied.
+- **The first job does without the packages that check the code or build the desktop app**, some 500. If one of them had bad code in it, that code could change what goes online. For the same reason this job does not use the store of packages that GitHub keeps between runs.
 - **Only the last job may write to the repository**, and it runs nothing out of the packed copy.
 
 To try the copy on your own computer:
@@ -62,7 +62,7 @@ After you change these settings:
 
 ## Changing the team password
 
-Make a new hash as in [SETUP.md](SETUP.md), Step 8, put it into the variable `AUTH_PASSWORD_HASH` at Hostinger, and restart the app. That also ends every login. If the old password was seen by somebody who should not have it, make a new `SESSION_SECRET` as well.
+Make a new hash as in [SETUP.md](SETUP.md), Step 8, put it into the variable `AUTH_PASSWORD_HASH` at Hostinger, and restart the app. That also ends every login. `SESSION_SECRET` needs a new value only when somebody may have seen that one.
 
 ## Taking back a version that has a fault
 

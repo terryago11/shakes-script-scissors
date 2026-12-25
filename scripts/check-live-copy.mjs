@@ -78,6 +78,7 @@ try {
     assert.equal((await logIn("wrong")).status, 401);
     // Next.js lets a request with the key of the build past the login. This copy is public, so the key must not fit.
     const keys = JSON.parse(readFileSync(path.join(root, ".next/standalone/.next/server/preview-props.json"), "utf8"));
+    assert.ok(constants.PRERENDER_REVALIDATE_HEADER);
     assert.equal((await get("/api/play/TNK", { [constants.PRERENDER_REVALIDATE_HEADER]: keys.previewModeId })).status, 401);
   });
 

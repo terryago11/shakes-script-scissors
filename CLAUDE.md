@@ -45,8 +45,8 @@ Hostinger puts every push to one branch online by itself, and the version before
 **Branch `live`**: CI builds and packs the app (`scripts/live-copy.mjs`), tries it (`scripts/check-live-copy.mjs`), and after a merge puts it on that branch. Hostinger only runs `npm install` and starts `server.js`. Never push to `live` by hand.
 
 - A new file or folder that the app reads by its path has to be in the list `parts` of `live-copy.mjs`, even when the standalone build has it. Only the files of npm packages come by themselves, through `npm install`.
-- The branch is public. Next.js puts keys into every build that lead past `middleware.ts`, the only login check. `live-copy.mjs` makes them useless and stops at one it does not know, and `check-live-copy.mjs` tries them. Never publish a build any other way.
-- In `ci.yml`, the job `pack` installs without `devDependencies`, and the job `publish`, which may write to the repository, runs nothing out of the packed app (no `node`, no git hooks). Keep it so: bad code in one of 500 development packages could otherwise reach the site or the repository.
+- The branch is public. Next.js puts keys into every build that lead past `middleware.ts`, the only login check. `live-copy.mjs` makes them useless and stops when something else looks like a key, and `check-live-copy.mjs` tries the one that opens the site. Never publish a build any other way.
+- In `ci.yml`, the job `pack` installs without `devDependencies` and without the `cache` of `setup-node`, which the job `check` can write, and the job `publish`, which may write to the repository, runs nothing out of the packed app (no `node`, no git hooks). Keep it so: bad code in one of 500 development packages could otherwise reach the site or the repository.
 
 **Branch `main`**: Hostinger builds the app itself. Keep this possible, as the way back:
 
