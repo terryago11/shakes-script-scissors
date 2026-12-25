@@ -403,8 +403,8 @@ function updateCut(state: ProjectState, updater: (cut: Cut) => Cut): ProjectStat
 }
 
 /**
- * What Undo and Redo leave as it is. They are on the Script page, which shows neither the
- * must-double pairs nor the removal flags, so nobody would see them change.
+ * What Undo and Redo leave as it is. They are on the Script page, which never shows the must-double pairs,
+ * and shows a removal flag only while the script is filtered to that character: a change would be easy to miss.
  */
 function notUndone({ name, characterLinks, markedForRemoval }: Cut): Partial<Cut> {
   return { name, characterLinks, markedForRemoval };

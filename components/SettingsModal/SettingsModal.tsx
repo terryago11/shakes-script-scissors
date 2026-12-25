@@ -456,8 +456,8 @@ export default function SettingsModal({
             <p>
               ShakesScriptScissors © Natan Skop.
               Licensed{" "}
-              <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY-NC-SA 4.0</a>.
-              Non-commercial use only. Share-alike required.
+              <a href="https://creativecommons.org/licenses/by-nc/3.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY-NC 3.0</a>, like the texts.
+              Non-commercial use only.
               {process.env.NEXT_PUBLIC_APP_VERSION ? ` · v${process.env.NEXT_PUBLIC_APP_VERSION}` : ""}
               {process.env.NEXT_PUBLIC_COMMIT_DATE ? ` · updated ${process.env.NEXT_PUBLIC_COMMIT_DATE}` : ""}
             </p>

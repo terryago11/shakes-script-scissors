@@ -6,6 +6,8 @@ A walk through the whole app for directors and dramaturgs.
 >
 > **First time here?** Start with [Getting Started](GETTING_STARTED.md). It takes you from an empty app to your first cue script.
 
+The pictures show one example, a *Macbeth* cut for a tour with twelve actors. To look around in it, download [macbeth-on-tour.sss.json](macbeth-on-tour.sss.json) (the button **Download raw file** on that page) and open it with **Open Project** on the home page.
+
 Two words to know:
 
 - A **project** is your production: the play, your actors, who plays whom, and one or more drafts.
@@ -47,6 +49,8 @@ Two words to know:
 ## 1. The Script Editor
 
 The Script page shows the whole play, by act and scene. It opens when you create or open a project.
+
+<img src="images/script.webp" width="800" alt="The Script page of Macbeth, Act 2, Scene 2. Cut speeches are red and struck through, and the panel on the right shows 2,108 of 2,366 lines left, with a bar for each actor" />
 
 **The bar at the top**, from left to right:
 
@@ -106,6 +110,8 @@ Plain quotes and letters without accents are enough: 'tis finds ’Tis, and unim
 
 Click **✎ Edit**. The bar turns red, and the **✂ Cut** tool is ready. The red bar covers the other buttons at the top. Click **✕ Done** to get back to them. **Cmd/Ctrl+F** still works.
 
+<img src="images/cutting.webp" width="800" alt="The Script page in edit mode: the red bar with all the tools, cut speeches struck through, and the button ✂ cut beside the speech under the mouse" />
+
 ### The edit toolbar (red bar)
 
 | Tool | What it does |
@@ -129,7 +135,7 @@ Click **✎ Edit**. The bar turns red, and the **✂ Cut** tool is ready. The re
 
 **A long passage**: click where it begins, scroll to where it ends, then hold **Shift** and click there. **One word**: double-click it. Three clicks cut the line.
 
-When all its speeches are cut, a scene is marked "fully cut". Its stage directions stay in the script, also in the Clean view, until you cut them too.
+When all its speeches are cut, a scene is marked "fully cut". Its entrances and exits, and most other stage directions, stay in the script, also in the Clean view, until you cut them too. Some go with the words around them, and come back with them: the heading of a song, and many short directions in the middle of a speech, such as *Aside.*
 
 **A whole speech**: point at the speech and click **✂ cut** beside the speaker's name. If a stage direction interrupts the speech, each part has its own button.
 
@@ -147,6 +153,8 @@ Beside each name you see how many lines the speech has, such as "(8L)". After a 
 **↩ restore all**, in the heading of a scene, restores every cut in that scene. What you added there stays. While the script shows only one character, it restores only what you see.
 
 ### Stage directions
+
+<img src="images/directions.webp" width="800" alt="With ⊕ Edit SDs chosen, each stage direction has a pencil, the names of the people it moves, a list to add more, and a ✂ cut button" />
 
 Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 
@@ -209,6 +217,8 @@ To say how long a song or a dance lasts, see [Running time](#running-time).
 - **Remove words you added**: with **+ Insert** chosen, point at them and click the small **×**.
 - **Replace words**: cut them, choose **+ Insert**, and click on what you cut. What you type goes in its place. This also works on a whole line or a whole speech that is cut: then only the words you type are spoken.
 
+<img src="images/words.webp" width="640" alt="Two speeches with changed words: “raveled sleave” is struck through, “tangled threads” stands behind it in green, and in the second speech a line and a half is cut" />
+
 The Standard view shows cut and added words. The Clean view shows the finished text.
 
 ---
@@ -216,6 +226,8 @@ The Standard view shows cut and added words. The Clean view shows the finished t
 ## 4. Line Counts and Running Time
 
 The panel on the right of the script shows what is left after your cuts. On a small screen, tap **≡ Info** at the bottom left to open it.
+
+<img src="images/panel.webp" width="288" alt="The panel with Time chosen: a running time of 2h 3m with the interval, and the time each actor is on stage" />
 
 ### Tabs
 
@@ -275,6 +287,8 @@ To hide them, open the **Script** menu and click **Line numbers**. The same choi
 
 A project can hold several drafts of the script, such as "First pass", "Matinee" and "Touring". A new project has one, called "Draft 1". The bar shows the draft you are in, in brackets under your project's name.
 
+<img src="images/drafts.webp" width="384" alt="Settings: under Draft are the list of drafts and the buttons Rename, Delete and + New" />
+
 Open **⚙** Settings and look under **Draft**:
 
 - **Change to another draft**: pick it from the list. The page behind Settings changes at once.
@@ -305,6 +319,8 @@ Open the **Script** menu and choose:
 - **Clean** — only what is left. Use it to read your version through.
 - **Side by side** — your version on the left, the original text on the right. The **Left** and **Right** lists at the top change what each side shows, so you can also compare two drafts. Pauses stand in the column of the draft that has them. The two lists and the list of scenes stay in sight while you scroll. The panel on the right is hidden here.
 
+<img src="images/side-by-side.webp" width="800" alt="Side by side: the touring cut on the left with its changes marked, the original text on the right" />
+
 **Line numbers**, in the same menu, turns the numbers on and off.
 
 Clean and Side by side are for reading. If you click **✎ Edit** there, the app changes to Standard. You then edit the draft that is chosen in **⚙** Settings, whatever the two lists show. It has a ● in the lists.
@@ -314,6 +330,8 @@ Clean and Side by side are for reading. If you click **✎ Edit** there, the app
 ## 7. Casting and Doubling
 
 Click **Casting** in the bar. Your actors are at the top, warnings come next, and then there is a card for each character who speaks. Characters who only appear, such as attendants, have no card, and **Suggest** does not count them.
+
+<img src="images/casting.webp" width="800" alt="The Casting page: a card for each character with lines, words, time on stage, the actor who plays the part, and what else that actor could play" />
 
 The cast belongs to the project: all drafts share it. To keep more than one, see [Auditions](#auditions--comparing-cast-options).
 
@@ -350,11 +368,15 @@ To call a character something else in your production, click the name on the car
 3. The window lists what else changes. Speeches they share with others are left to the others, or, if somebody takes the part, that person says them too. They are taken out of every stage direction, and a direction that is then about nobody is cut.
 4. Click **Remove**. One Undo on the Script page takes it all back.
 
+<img src="images/remove.webp" width="420" alt="The window Remove Ross from this draft: cut the 39 speeches or give them to somebody else, what else changes, and the stage directions that will still have the name" />
+
 **Their name in other directions**: "Enter Dogberry and his compartner Verges with the Watch" still says Verges, because the app does not rewrite Shakespeare's sentences. The window lists these directions beforehand. Afterwards, the script filtered to the character shows them with a **✎ Reword** button, and so it does with a note beside a name, such as *[aside to Donalbain]* in *Macbeth*. The bar counts how many are left.
 
 **A whole group**, such as the Citizens: removing it leaves its members alone. A First Citizen who still speaks comes on and leaves by name.
 
-**How to see that a character is gone**: the bar above the script says "is no longer in this draft" and what became of the speeches. On the Casting page the character has no card, and stands crossed out under **Not in this draft**. The Dashboard, Suggest, and the list of characters in the cue scripts and the Clean exports leave them out. Only the **Integrity** tab of the Dashboard still lists them. It makes no difference whether you used **Remove…** or cut everything by hand. If you did it by hand and a stage direction still has them, the bar offers **Remove the rest…**.
+**How to see that a character is gone**: the bar above the script says "is no longer in this draft" and what became of the speeches. On the Casting page the character has no card, and stands crossed out under **Not in this draft**. The Dashboard, Suggest, and the list of characters in the cue scripts and the Clean exports leave them out. The panel on the right of the Script page still has the name, crossed out, and the **Integrity** tab of the Dashboard still lists them. It makes no difference whether you used **Remove…** or cut everything by hand. If you did it by hand and a stage direction still has them, the bar offers **Remove the rest…**.
+
+<img src="images/not-in-draft.webp" width="800" alt="The list Not in this draft: each character is crossed out, with what became of the speeches and the links Show in script and Bring back" />
 
 **To bring a character back**, click **Bring back** in the bar or in the list. This takes back what **Remove…** did, also weeks later, and leaves everything else you have done since. A speech that you had cut before, or that you cut or gave to somebody else later, stays so. Speeches you had added for them yourself are deleted if you chose **Cut them**, and only Undo restores those. If you gave them to somebody, they come back too. If you have restored a few speeches by hand, the button on the Script page is called **Bring back the rest**. If you cut the character by hand, they get everything that the play has for them. If they had an actor, that actor has the part again.
 
@@ -376,6 +398,8 @@ In Auditions, the pairs you change belong to the cast option you are working on.
    - **Replace** — cast every part again. Your actors are used first, and more are added if needed. The cast you had stays available in Auditions, as an option beside the new one; if the suggestion is the cast you have, no option is added. Characters who are not in this draft keep their actor, because another draft may need them. If you are in Auditions already, click **+ New Option** after **Apply** to keep both.
    - **Extend** — keep the cast. The parts nobody plays yet go to your actors where they fit, and then to new ones.
 4. Read the preview, and click **Apply** or **Dismiss**.
+
+<img src="images/suggest.webp" width="800" alt="The preview of Suggest for nine actors: who plays what, and which costume changes would be too quick" />
 
 Suggest never gives one actor two characters who are on stage together, who leave too little time to change, or who both speak in a scene where one of them is off stage (then nobody can tell whether they meet). Must-double pairs always go together, even when they clash; the preview then says so. The only exception is Extend, when the two are already cast with different actors. Characters with the same name, such as a messenger in two acts, share an actor where that causes no clash and costs no extra actor. If you ask for as many actors as there are characters, they go to different actors.
 
@@ -401,6 +425,8 @@ In **Auditions** you try out casts without changing the one you have. Each cast 
 If you have unsaved changes, the app asks before it drops them. The browser also asks when you reload or close the page.
 
 **Compare** puts up to three options side by side, by **Words**, **Lines** or **Time**. It shows the options as you last saved them, so click **Update Option** first. Click a heading to sort.
+
+<img src="images/compare.webp" width="720" alt="Compare Cast Options: twelve actors and eight actors side by side, with the parts and the words of each actor" />
 
 Changes you make on the Casting page outside Auditions are saved in the option with the ✓ too.
 
@@ -433,6 +459,8 @@ Click your project's name in the bar. At the top, choose **Lines**, **Words** or
 
 All scenes in playing order, with their length and the actors who are in them. Point at an actor to see how long they are on stage. ⚠ beside a name means that an entrance or exit is missing there, so that time is not certain.
 
+<img src="images/dashboard.webp" width="800" alt="Scenes & Pauses: scenes with their lines left and their actors, a note, and an interval of 15 minutes after Act 3, Scene 4" />
+
 - **Add an interval**: click **+ Add pause** below a scene. Give it a name and a length in minutes, and click **Save**. Pauses count in the running time. A pause stays with the scene above it: if you move that scene, the pause moves too.
 - **Change the order of scenes**: point at a scene and drag it by the **⠿** that appears. Let go on another scene or between two scenes: an amber line shows where it will go. The script, the counts and the exports follow the new order.
 - **Add a note**: point at an act or a scene and click **+ add note**. Notes are for you: they also appear in the Matrix and Rehearsal tabs, but in no export.
@@ -454,6 +482,8 @@ You can take away what you added here: click **✕** on a pause (**✎** changes
 
 A table of scenes and characters, with the lines, words or time of each character in each scene. Characters with an actor stand under the actor's name.
 
+<img src="images/matrix.webp" width="800" alt="The Matrix: a row for each scene and a column for each character, grouped by actor, with the lines in each scene" />
+
 - Click a character or an actor to see only their scenes.
 - Click a scene to see only the characters in it.
 - You can choose several of each. Click one again, or **Clear**, to go back.
@@ -469,6 +499,8 @@ A dot means that the character has no lines, words or time there. Choose **Time*
   - Solid colour is what is left, and pale is what you cut. Point at a piece for details.
   - Click characters and scenes to pick them out. You can pick several of each. **Clear filters** undoes it.
 
+<img src="images/presence.webp" width="800" alt="The Presence chart: a row for each character, with a mark wherever in the five acts they speak" />
+
 ### Tab 4 — Rehearsal
 
 - **By Actor** — each actor's scenes after your cuts, for planning calls. Scenes where they are on stage without speaking are listed too, with "no lines". Type in **Filter actors/characters…** to find one.
@@ -476,6 +508,8 @@ A dot means that the character has no lines, words or time there. Choose **Time*
   - **By character** or **By actor**: choose **By actor** once the play is cast, so that doubling is taken into account.
   - **Divided at entrances** or **Whole scenes**: with the first, the app itself divides a scene wherever several people come on together, so "Part B" in a block need not be your Part B. Below a part that begins in the middle of a scene it says where, such as "After line 69: Enter Sir Toby and Andrew." Once you have divided a scene, the second choice is called **Your parts** and plans with your parts.
   - Set the shortest and longest block in ⚙ Settings, under **Rehearsal block duration (minutes)**. The long scenes with the most speakers are always blocks of their own: of the scenes of 10 minutes or more, the one with the most speakers, and those with at least four fifths as many. The app does not divide them, also when they are longer than your longest block. If you divide one and choose **Your parts**, each part is a block.
+
+<img src="images/rehearsal.webp" width="800" alt="The Rehearsal tab: the scenes of each actor on the left, suggested blocks with the actors to call on the right" />
 
 ### Tab 5 — Props
 
@@ -558,6 +592,8 @@ A cue script has one actor's lines, each with the last few words of the speech b
 1. Choose the actor from the list. Their script appears below.
 2. Click **Print / Save PDF** to print it, or to save it from the print window.
 
+<img src="images/cue-script.webp" width="800" alt="The Cue Scripts page with the script of one actor, who plays Lady Macbeth and Lady Macduff" />
+
 For everyone at once, click **Download All as ZIP**. You get a PDF for each actor.
 
 To find words in the cue script on the page, press **Cmd+F** or **Ctrl+F**, or click the magnifying glass. It works as [on the Script page](#1-the-script-editor): **Enter** goes to the next match, **Shift+Enter** to the one before, and **Esc** closes it. It also finds names, such as one of your parts.
@@ -569,6 +605,8 @@ To find words in the cue script on the page, press **Cmd+F** or **Ctrl+F**, or c
 Line Buddy is a page for learning lines. It shows the cues and hides the actor's lines until they ask for them. It opens in any browser, also on a phone, and needs no internet connection.
 
 On the Cue Scripts page, click **Export Line Buddy** for the actor you have chosen, or **All Line Buddies (ZIP)** for everyone, and send each actor their file.
+
+<img src="images/line-buddy.webp" width="560" alt="Line Buddy: cues, the actor’s lines revealed so far, and the button Reveal" />
 
 How the actor uses it:
 

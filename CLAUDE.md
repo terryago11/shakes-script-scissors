@@ -13,6 +13,7 @@ npx tsc --noEmit # TypeScript check (no build output)
 npm test                    # Unit tests (SEEDS=2000 npm test tries many more random edits)
 npm run validate            # Checks the text of all 38 plays
 npm run electron:typecheck  # TypeScript check of the desktop app
+node scripts/screenshots.mjs # Takes the pictures in docs/images again (see the top of the file)
 ```
 
 CI runs these checks on every push to `main` and on pull requests to it.
@@ -61,6 +62,10 @@ git add tei/the-two-noble-kinsmen.xml && git commit -m "chore: update TNK from F
 ```
 Both updates should be done together. The normalizer stops if any letter of the play would be lost. A changed text needs new entries in `CHANGED_SPEECHES`, like a parser change.
 
+## Pictures in the Documentation
+
+`scripts/screenshots.mjs` takes every picture in `docs/images` from the running app, with the example project `docs/macbeth-on-tour.sss.json`. After a change to what a page looks like, take its picture again, look at it, and check that the words in its `alt` text (numbers too) still fit. A new picture gets an entry in `shots` there; do not make pictures by hand.
+
 ## Architecture
 
 **Stack**: Next.js 16 App Router · TypeScript · Tailwind v4 · fast-xml-parser  
@@ -79,7 +84,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/cuts/scriptView.ts` | `buildSceneView(scene, cut, castList)` — a scene as people read it: names ("ALL" when a speech was given to everyone on stage), "cont.", line numbers, songs, dividers; `marked` has the names where changes are shown (old one struck, new one added). Used by the editor and every script export. `pairViews` lines up two cuts for side by side |
 | `lib/cuts/applyEdits.ts` | `applyEditsToLine` — what the word edits of a line leave of it. **The only place that works out the spaces around added words**: they are saved trimmed, and words saved with a space at either end come from older versions. It also gives their order, and `nearestGap` the place where a click adds words. Change them only with `setWords` and `removeWords` in `editCut.ts`, which identify them by the saved object itself |
 | `lib/cuts/presence.ts` | `buildPresence` — where each speech, act line and act heading of the Presence chart stands, in the order the cut plays the scenes. `Line.ftln` is no use for places: the numbers in the source are not in order everywhere |
-| `components/LineCounts/CountChange.tsx` | Every before/after count on the script page ("11 / 13 −15%"): red for less, green for more |
+| `components/LineCounts/CountChange.tsx` | The before/after count ("11 / 13 −15%") of each actor and character in the counts panel, and of the act and scene headings on the script page: red for less, green for more. The total at the top of the panel (`LineCountPanel.tsx`) and the count beside a speaker's name (`SpeechBlock.tsx`) do not use it |
 | `lib/cuts/editCut.ts` | Every edit to a cut as a pure `(cut, …) => cut` function. Returns the same object when nothing changes, so the store adds no undo step. An override that equals the play is deleted, not stored. `insertItem` and `removeInserted` take the scene's expanded units, because each inserted item is saved as following the one right before it on screen, or `sceneTop()` |
 | `lib/cuts/scriptIndex.ts` | `buildSearchIndex` and `findInScript` (Find), `splitAtMatches` (the words to mark), and `buildEditIndex` (edit navigation; what equals the play is not an edit), built from the scene view |
 | `lib/cuts/onStage.ts` | `StageTracker` and `stageMovements` — who is on stage: entrances and exits decide; no entrance in a scene means on from its start, no exit means on until its end (rules in `docs/architecture.md`, "Stage Time Engine"). `speakersOffStage` lists people who speak from off stage |

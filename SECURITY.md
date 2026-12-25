@@ -31,8 +31,8 @@ You should receive a response within **7 days**.
 ShakesScriptScissors is a **client-side-first** application with a minimal Next.js API layer:
 
 - **No database** — all project data is stored in `localStorage` as JSON.
-- **No user accounts** — no registration, no password hashing of user data, no PII stored server-side.
-- **No server-side persistence** — the server only holds an in-memory LRU cache of parsed play data (lost on restart).
+- **No user accounts** — no registration, no password hashing of user data, no personal data written to the server's disk.
+- **No server-side persistence** — in memory, until it restarts, the server holds the parsed play texts and, for each network address or browser that sent a wrong password, how many there were (a count applies for 15 minutes). Nothing from a project is kept.
 
 ### API Routes
 
@@ -71,14 +71,14 @@ Dependencies are audited with `npm audit`. Run `npm audit fix` to apply availabl
 ### Known Limitations
 
 - `localStorage` data is app-scoped; clearing app data removes all projects. **Always export your projects to `.sss.json` as a backup.**
-- The app does not use HTTPS by default in development. For any shared deployment, run behind a TLS-terminating reverse proxy (e.g. nginx, Caddy, Vercel).
+- The app itself serves only plain HTTP, with `npm start` as well as in development. On your own network, the team password, the login cookie and the cuts and cast sent for an export therefore travel unencrypted. On the internet, always run the app behind a TLS-terminating reverse proxy (e.g. nginx, Caddy, Vercel).
 
 ---
 
 ## License
 
-ShakesScriptScissors is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) — non-commercial use only, share-alike required.
+ShakesScriptScissors is licensed under [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) — non-commercial use only, with attribution.
 
 ## Dependency Review
 
-This project uses GitHub Dependabot for automated dependency alerts. See the [Dependabot alerts tab](../../security/dependabot) for the current status.
+This project uses GitHub Dependabot for automated dependency alerts. Only the maintainers can open the [list of alerts](../../security/dependabot); everyone else can run `npm audit` to see the current status.

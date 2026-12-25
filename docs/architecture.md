@@ -105,7 +105,7 @@ The DraCor TEI format uses:
 
 **Known DraCor data gaps**: Some exit SDs omit characters (e.g. "All but Hamlet exit"). Fix per-production via SD character editor.
 
-**FDT → DraCor normalization**: Raw Folger TEI uses `<div1>`/`<div2>`, `<milestone unit="ftln">`, word-level `<w>`/`<c>`/`<pc>`. DraCor normalizes to TEI P5. Elements absent from DraCor corpus: `<sound>`, `<foreign>`, `<hi>`, `<app>`, `<fw>`, `<stage type="modifier">`.
+**FDT → DraCor normalization**: Raw Folger TEI uses `<div1>`/`<div2>`, `<milestone unit="ftln">`, word-level `<w>`/`<c>`/`<pc>`. DraCor normalizes to TEI P5. Elements absent from DraCor corpus: `<sound>`, `<foreign>`, `<hi>`, `<app>`, `<fw>`.
 
 **The Two Noble Kinsmen** is not in DraCor. `scripts/normalize-folger-tei.py` converts the Folger's file to `tei/the-two-noble-kinsmen.xml`, and stops with an error if a letter of the play would be lost or if it meets a tag it does not know. As in the other plays, a dash gets a space after it ("farewell all.— Once more"), because the app divides words at spaces. What it writes differs from DraCor in a few ways:
 - A whole song or poem is one `<seg>` (`type="song"` when it is sung), as the Folger marks it. The parser takes what is sung from that alone.
@@ -194,7 +194,7 @@ Per-cut display-name overrides (`Record<characterId, string>`). Never alters `Pl
 
 ## Character Links
 
-Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). The pairs belong to the cast, so `TOGGLE_CHARACTER_LINK` changes the pair in every cut, and a new or imported cut starts with the pairs of the active one. Links feed into `suggestMinimumCast` as `links` and override every doubling limit (encodes dramaturgical decision). Links and `markedForRemoval` are part of the cut, but Undo and Redo leave them alone (`notUndone` in `ProjectStore.tsx`): those are on the Script page, which shows neither.
+Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable equality). The pairs belong to the cast, so `TOGGLE_CHARACTER_LINK` changes the pair in every cut, and a new or imported cut starts with the pairs of the active one. Links feed into `suggestMinimumCast` as `links` and override every doubling limit (encodes dramaturgical decision). Links and `markedForRemoval` are part of the cut, but Undo and Redo leave them alone (`notUndone` in `ProjectStore.tsx`): those are on the Script page, which never shows the pairs, and shows a mark only in the bar above a script filtered to that character, so a change would be easy to miss.
 
 ## Scene Dashboard Tabs
 
@@ -221,7 +221,7 @@ The open tab is in the address (`?tab=`), so the browser's Back button returns t
 - When a group is removed, its members who are still in the draft get into the lists by name, or nobody would bring them on
 - A direction from which the director took everybody by hand is cut too when it was about this character
 - Speeches the director added are deleted when nobody is left to say them
-- What it changed is stored in `Cut.removals`, in the order the removals were made: who was removed, who the heir is, and for each unit who had it before and after. Who comes on and leaves for whom depends on the removals before, so `bringBackCharacter` takes this one and all later ones back and makes the later ones again (`withoutRemoval`). The result is the draft as if this character had never been removed
+- What it changed is stored in `Cut.removals`, in the order the removals were made: who was removed, who the heir is, and for each unit who had it before and after. Who comes on and leaves for whom depends on the removals before, so `bringBackCharacter` takes this one and all later ones back and makes the later ones again (`withoutRemoval`). The result is the draft as if this character had never been removed, except that added speeches which the removal deleted do not come back: they are not in the record, and only Undo restores them
 - Where a unit is not as the removals left it, the director has changed it, and the change stays. A speech that somebody else says by now stays theirs, and what one of the others was given after their own removal is left alone when that removal is made again. Where the director had taken one of the others out before that removal, nobody stands in for them. Heirs, and members of a removed group, who have nothing to do with the one who comes back enter and leave where they did (`involved`). `applyCuts` takes what is cut by hand out of the record, so it stays cut; the Cut tool also passes on speeches in the selection that are cut already, and dividing a speech divides its record (`redivide`)
 - Only for someone cut by hand, who has no record or is still gone afterwards, does it put in what the play has. Characters who are gone and would come back with it, such as in an exit of the two together, are taken out again
 - The words of a direction are never changed. `characterParts(…).namedOnly` finds the ones that still have the name. `characterNames` and `namedInText` in `directionText.ts` have the rules: a name that several characters have, or that only stands above speeches ("KING"), means whoever speaks in the scene or is listed; "Tranio as Lucentio", "Siward's son" and "Sir John Falstaff" are not about Lucentio, Siward and a servant called John

@@ -15,7 +15,7 @@ No terminal required. Download the installer for your operating system from:
 | Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux | `ShakesScriptScissors-<version>.AppImage` |
 
-**macOS:** Open the `.dmg`, drag the app to your Applications folder and open it. macOS blocks it the first time, because it is not code-signed. On macOS 15 or later, close the message, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 13 or 14, right-click the app and choose **Open**. You only need to do this once.
+**macOS:** Open the `.dmg`, drag the app to your Applications folder and open it. macOS blocks it the first time, because it is not code-signed. On macOS 15 or later, close the message, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 13 or 14, right-click the app and choose **Open**. You need to do this once for each version you install.
 
 **Windows:** Run the `.exe` installer. If SmartScreen appears, click **More info → Run anyway** (one-time only).
 
