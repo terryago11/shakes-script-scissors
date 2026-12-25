@@ -10,6 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import constants from "next/dist/lib/constants.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import bcrypt from "bcryptjs";
 
@@ -77,7 +78,7 @@ try {
     assert.equal((await logIn("wrong")).status, 401);
     // Next.js lets a request with the key of the build past the login. This copy is public, so the key must not fit.
     const keys = JSON.parse(readFileSync(path.join(root, ".next/standalone/.next/server/preview-props.json"), "utf8"));
-    assert.equal((await get("/api/play/TNK", { "x-prerender-revalidate": keys.previewModeId })).status, 401);
+    assert.equal((await get("/api/play/TNK", { [constants.PRERENDER_REVALIDATE_HEADER]: keys.previewModeId })).status, 401);
   });
 
   await check("The password opens the home page, with its styles and scripts", async () => {

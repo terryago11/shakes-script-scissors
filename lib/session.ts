@@ -35,8 +35,10 @@ export function getPasswordHash(): string | null {
 export function sessionOptions(request?: Request): SessionOptions {
   const origin = request?.headers.get("origin") ?? request?.headers.get("x-forwarded-proto");
   return {
-    password:    process.env.SESSION_SECRET!,
+    // With the hash in it, a new team password ends every login. An empty one makes iron-session refuse.
+    password:    hasSessionSecret() ? `${process.env.SESSION_SECRET}${process.env.AUTH_PASSWORD_HASH}` : "",
     cookieName:  "sss_session",
+    ttl:         7 * DAY, // a copy of the cookie ends with it, too
     cookieOptions: {
       httpOnly: true,
       secure:   origin?.startsWith("https") ?? false,

@@ -227,9 +227,9 @@ function buildScriptData(
 // ---------------------------------------------------------------------------
 
 /** Escape a string value for embedding in a CSS content: "..." property */
-function escapeCss(s: string): string {
+export function escapeCss(s: string): string {
   // "<" is written as a CSS escape so that a name cannot close the <style> tag
-  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/</g, "\\3c ").replace(/[\r\n]+/g, " ");
+  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/</g, "\\3c ").replace(/[\r\n\f]+/g, " ");
 }
 
 /**

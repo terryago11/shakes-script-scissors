@@ -239,7 +239,7 @@ AUTH_PASSWORD_HASH=paste_your_hash_here
 
 When you're done typing, press **Ctrl + X** (not ⌘ Cmd), then **Y**, then **Enter** to save and exit.
 
-**To change the password later**, make a new hash *and* a new secret key with the two commands above, put both in `.env`, and start the app again. The new hash changes the password. The new key logs everyone out; without it, whoever is logged in stays so for up to 7 days.
+**To change the password later**, make a new hash with the second command above, put it in `.env`, and start the app again. Everyone then has to log in with the new password.
 
 ---
 

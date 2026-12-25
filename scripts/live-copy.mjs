@@ -35,19 +35,24 @@ for (const [from, to] of parts) {
   cpSync(path.join(root, from), path.join(out, to), { recursive: true, verbatimSymlinks: true });
 }
 
-// Next.js puts keys into every build. A request that carries one of them gets past middleware.ts, and so past the login:
-// they must not be public. The app does not use what they are for (previews of pages, and making pages anew on demand).
+// Next.js puts keys into every build. A request that carries one of the first three gets past middleware.ts, and so past
+// the login. The last one protects what "use server" functions hold. None of them may be public, and the app uses none.
 // In their place goes half a letter, which no header and no cookie can contain, so that nothing fits any more.
-const keys = Object.values(json(".next/standalone/.next/server/preview-props.json"));
-if (keys.length === 0 || keys.some((key) => typeof key !== "string" || key.length < 32)) {
-  throw new Error("Next.js keeps its preview keys in another way now. Find out where before this copy goes public.");
+const keys = [
+  ...Object.values(json(".next/standalone/.next/server/preview-props.json")),
+  json(".next/standalone/.next/server/server-reference-manifest.json").encryptionKey,
+];
+if (keys.length < 4 || keys.some((key) => typeof key !== "string" || key.length < 32)) {
+  throw new Error("Next.js keeps its keys in another way now. Find out how before this copy goes public.");
 }
-for (const entry of readdirSync(path.join(out, ".next"), { recursive: true, withFileTypes: true })) {
+for (const entry of readdirSync(out, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile()) continue;
   const file = path.join(entry.parentPath, entry.name);
   const text = readFileSync(file, "latin1");
   const clean = keys.reduce((rest, key) => rest.replaceAll(key, "\\ud800"), text);
   if (clean !== text) writeFileSync(file, clean, "latin1");
+  const unknown = file.endsWith(".json") && clean.match(/"(\w+key|\w*(?:secret|token)\w*)":\s*"[^"]{20,}"/i);
+  if (unknown) throw new Error(`${file} has a "${unknown[1]}". Find out what it opens before this copy goes public.`);
 }
 
 // The same packages in the same versions, without those that only build and test the app

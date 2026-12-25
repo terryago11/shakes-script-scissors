@@ -14,11 +14,18 @@ The site is hosted at Hostinger. Hostinger watches one branch of this repository
 
 Every pull request and every merge runs `.github/workflows/ci.yml`:
 
-1. After the checks and the build, `scripts/live-copy.mjs` packs the finished app into `out/live`: the server, the pages, the 38 plays, and a `package.json` without a build script. Only what the script lists goes in, so no `.env` file can. The branch is public, so the script also makes the keys useless that Next.js puts into every build, because they would lead past the login.
-2. `scripts/check-live-copy.mjs` starts that copy with `npm ci` and `node server.js`, as a web host does. It logs in, opens every play and makes PDFs. If one of these fails, the pull request cannot be merged.
-3. After a merge, the job **Put it on the branch "live"** replaces that branch with the same copy.
+1. The job **Build the live site and try it** builds the app and packs it into `out/live` with `scripts/live-copy.mjs`: the server, the pages, the 38 plays, and a `package.json` without a build script.
+2. `scripts/check-live-copy.mjs` starts that copy with `npm ci` and `node server.js`, as a web host does. It logs in, opens every play and makes PDFs.
+3. The job **Lint & type-check & build** checks the code and runs the tests. It fails when step 1 or 2 failed, and then the pull request cannot be merged.
+4. After a merge, the job **Put it on the branch "live"** replaces that branch with the copy from step 1.
 
 Never change the branch `live` by hand: the next merge replaces it. The branch has one commit, which names the version and the commit of `main` it was made from.
+
+What keeps this safe:
+
+- **The branch is public.** Only what `live-copy.mjs` lists goes in, so no `.env` file can. The script makes the keys useless that Next.js puts into every build, because some of them lead past the login, and it stops when it finds one that it does not know. If a secret ever gets onto the branch, change the secret: what was public once may have been copied.
+- **The first job installs only the packages that the site needs.** Some 500 others check the code or build the desktop app. If one of them had bad code in it, that code could change what goes online.
+- **Only the last job may write to the repository**, and it runs nothing out of the packed copy.
 
 To try the copy on your own computer:
 
@@ -39,14 +46,23 @@ npm run build && node scripts/live-copy.mjs && node scripts/check-live-copy.mjs
 
 The environment variables (`AUTH_PASSWORD_HASH`, `SESSION_SECRET`) are the same both ways. They stay at Hostinger and are never part of a build.
 
+**Pull request previews: off.** Hostinger can also build every pull request and put it on an address of its own. Such a preview runs in the same hosting account as the site and gets the same environment variables, so the code of a pull request can read the password hash and the secret before anybody has merged it. The repository is public, and anyone can open a pull request. GitHub tries every pull request already. The switch is in the dashboard of the website, in the menu ⋮ beside **Redeploy**: **Turn off pull request previews**.
+
+**The hosting account** may hold other websites. Code that runs in this app can then read their files, and the other way round. That is a reason to look at every update of a package before you merge it.
+
 After you change these settings:
 
 1. Start a deployment, and wait until Hostinger calls it completed.
 2. Log in. The version is at the foot of the home page.
 3. Open a play, and save a cue script as a PDF. The PDFs need packages in a folder that some hosts leave out (`.next/node_modules`).
-4. After the next merge, look whether Hostinger has started a deployment by itself.
+4. Open `/server.js` and `/.env` at the address of the site in a private window. The login page or an error has to come, not the file.
+5. After the next merge, look whether Hostinger has started a deployment by itself.
 
 **To let Hostinger build again**, enter the settings of the other column and start a deployment. Projects are not affected: they are in the browsers of the people who use the site.
+
+## Changing the team password
+
+Make a new hash as in [SETUP.md](SETUP.md), Step 8, put it into the variable `AUTH_PASSWORD_HASH` at Hostinger, and restart the app. That also ends every login. If the old password was seen by somebody who should not have it, make a new `SESSION_SECRET` as well.
 
 ## Taking back a version that has a fault
 

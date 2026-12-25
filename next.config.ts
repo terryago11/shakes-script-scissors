@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
     // By default the styles are built in processes of their own, which are reached over a local network
     // connection. Hostinger refuses those, and every build there failed.
     turbopackPluginRuntimeStrategy: "workerThreads",
+    // Next.js keeps this much of every request in memory before middleware.ts can refuse it. By default it is 10 MB.
+    // The largest export, Hamlet with an edit on every line, sends 0.6 MB.
+    proxyClientMaxBodySize: "2mb",
   },
   env: {
     NEXT_PUBLIC_COMMIT_DATE: getGitCommitDate(),

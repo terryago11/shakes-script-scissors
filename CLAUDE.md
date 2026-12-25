@@ -42,10 +42,11 @@ If you ever see all routes returning 404 with a redirect loop to `/login`, check
 
 Hostinger puts every push to one branch online by itself, and the version before it stays online when that fails. Which branch is a setting there, see [docs/live-site.md](docs/live-site.md). A merge to `main` is a release of the web version either way. Look at the deployment in Hostinger after a merge, and at the version at the foot of the home page.
 
-**Branch `live`**: CI packs the finished app (`scripts/live-copy.mjs`), tries it (`scripts/check-live-copy.mjs`), and after a merge puts it on that branch. Hostinger only runs `npm install` and starts `server.js`. Never push to `live` by hand.
+**Branch `live`**: CI builds and packs the app (`scripts/live-copy.mjs`), tries it (`scripts/check-live-copy.mjs`), and after a merge puts it on that branch. Hostinger only runs `npm install` and starts `server.js`. Never push to `live` by hand.
 
 - A new file or folder that the app reads by its path has to be in the list `parts` of `live-copy.mjs`, even when the standalone build has it. Only the files of npm packages come by themselves, through `npm install`.
-- The branch is public. Next.js puts keys into every build that lead past `middleware.ts`, the only login check. `live-copy.mjs` makes them useless, and `check-live-copy.mjs` tries them. Never publish a build any other way.
+- The branch is public. Next.js puts keys into every build that lead past `middleware.ts`, the only login check. `live-copy.mjs` makes them useless and stops at one it does not know, and `check-live-copy.mjs` tries them. Never publish a build any other way.
+- In `ci.yml`, the job `pack` installs without `devDependencies`, and the job `publish`, which may write to the repository, runs nothing out of the packed app (no `node`, no git hooks). Keep it so: bad code in one of 500 development packages could otherwise reach the site or the repository.
 
 **Branch `main`**: Hostinger builds the app itself. Keep this possible, as the way back:
 
@@ -159,7 +160,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/ui/useClickOutside.ts` | `useClickOutside(ref, isOpen, onOutside)` — closes menus and boxes on a click elsewhere |
 | `lib/ui/ThemeContext.tsx` | The three themes. A script in `app/layout.tsx` sets the saved one before the first picture; keep its rule the same |
 | `app.js` | Start file for web hosts that ask for one, such as Passenger. Nothing in the repository uses it; keep it and `dotenv` for whoever hosts the app that way. The live site does not need it, see "The Live Site" |
-| `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
+| `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https; its key has the password hash in it, so a new password ends every login), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between the Find button of the bar (`ProjectNav.tsx`) and `ScriptEditor` |
 | `lib/ui/EditNavContext.tsx` | React context for moving between edits: the units the active tool has changed (from `buildEditIndex`), the current position, and `moves` (goes up on each step so the script scrolls). `updateEdits` keeps the user's place when the list changes |

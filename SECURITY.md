@@ -62,7 +62,13 @@ The web version asks for a team password (`iron-session` + `bcryptjs`), and ever
 
 A browser that has logged in before (it keeps the cookie `sss_browser` for a year) does not wait for the others, so guessing cannot keep a team out. While someone keeps sending guesses, though, a new browser may not get its turn. Without a proxy in front of the app, a guesser can also pretend to have a particular address and use up its ten attempts, which stops new browsers at that address for 15 minutes. Behind a proxy, make sure that it passes on `X-Forwarded-For`; otherwise all visitors share one address. A pause is no help for a password that can be guessed in a few thousand tries, such as a play and a year: choose one as the setup guide describes.
 
+A login lasts 7 days and ends when the team password changes. **Log out** removes it from the browser; a copy of the cookie made before would still work until then.
+
 The desktop app has no password, and its server answers only to the computer it runs on.
+
+### The Live Site
+
+GitHub builds the web version and puts it on a public branch, from which the web host takes it. [docs/live-site.md](docs/live-site.md) says what keeps that safe.
 
 ### Dependencies
 
