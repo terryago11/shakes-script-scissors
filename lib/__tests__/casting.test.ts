@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import CompareCastOptions from "@/components/CastingManager/CompareCastOptions";
-import { firstScenes, namesakes } from "@/components/CastingManager/namesakes";
+import { firstScenes, namesakeScenes } from "@/lib/cuts/namesakes";
 import { computeDoublingLimits, fullyCutCharacters, suggestMinimumCast, type DoublingLimit, type DoublingLimits, type SuggestOptions } from "@/lib/cuts/CastingUtils";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeQuickChanges } from "@/lib/cuts/QuickChangeEngine";
@@ -283,9 +283,12 @@ test("a character with lines given to them is not fully cut", () => {
 
 test("characters of one name are told apart by where they first speak in the cut", { skip: skipWithoutTexts }, async () => {
   const play = await loadPlay("Mac");
-  const shared = namesakes(play.castList.filter((c) => c.name.endsWith("Murderer")));
-  assert.deepEqual([...shared].map((id) => firstScenes(play, makeCut()).get(id)).sort(), ["Mac-a3-s1", "Mac-a4-s2"]);
-  assert.deepEqual([...namesakes(named("A", "B"))], []);
+  const murderers = play.castList.filter((c) => c.name.endsWith("Murderer"));
+  const scenes = (cut: Partial<Cut> = {}) => [...namesakeScenes(play, makeCut(cut), murderers).values()].sort();
+  assert.deepEqual(scenes(), ["Act 3, scene 1", "Act 4, scene 2"]);
+  const order = play.acts.flatMap((act) => act.scenes.map((scene) => scene.id));
+  assert.deepEqual(scenes({ sceneOrder: ["Mac-a3-s4", ...order.filter((id) => id !== "Mac-a3-s4")] }), ["Act 3, scene 4", "Act 4, scene 2"]);
+  assert.equal(namesakeScenes(play, makeCut(), named("A", "B")).size, 0);
   const twice = makePlay([[[makeSpeech("s1", "A", 5)], [makeSpeech("s2", "B", 5), makeSpeech("s3", "A", 5)]]]);
   assert.deepEqual([...firstScenes(twice, makeCut({ cutMap: { s1: "cut" } }))], [["B", "1.2"], ["A", "1.2"]]);
 });
@@ -366,6 +369,9 @@ test("Suggest > Replace adds no option when the cast stays the same", () => {
 });
 
 test("a suggestion leaves the parts alone that it is not about, because another draft may have them", () => {
+  const paired = recast(cast({ Romeo: "ann", Hecate: "ann", Ghost: "ann", Nurse: "eve" }), cast({ Romeo: "cal" }),
+    [["Hecate", "Romeo"], ["Ghost", "Hecate"], ["Romeo", "Nurse"]], new Set(["Romeo", "Nurse"]));
+  assert.deepEqual(partsOf(paired), partsOf(cast({ Romeo: "cal", Hecate: "cal", Ghost: "cal", Nurse: "eve" })), "pairs stay together in the other drafts");
   assert.deepEqual(partsOf(recast(cast({ Romeo: "ann", Hecate: "bob" }), cast({ Romeo: "cal", Juliet: "bob" }))),
     { Romeo: "cal", Juliet: "bob", Hecate: "bob" });
 });

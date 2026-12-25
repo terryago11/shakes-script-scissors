@@ -76,6 +76,15 @@ test("whoever is taken out of an entrance or exit does not move with their group
   assert.deepEqual(read({ stageDirectionEdits: notIn, cutMap: { s2: "cut" } }), [1, first, ""], "whoever leaves was there");
   assert.deepEqual(read({ stageDirectionEdits: { ...notIn, ...notOut }, cutMap: { s2: "cut" } }), [0, "", ""], "nothing is left of them");
   assert.deepEqual(read({ stageDirectionEdits: notOut }), [3, "", first], "there until the end, and the exit is missing");
+
+  // King Lear 5.3: the group leaves before the entrance that he is taken out of
+  const later = makePlay([[[
+    makeDirection("in", "entrance", ["A", group]), makeSpeech("s1", "A", 100), makeDirection("out", "exit", [group]),
+    makeDirection("in2", "entrance", [first]), makeSpeech("s2", first, 100), makeDirection("end", "exit", ["A", first]),
+  ]]]);
+  const inLater = (cut: Partial<Cut>) => [minutes(later, makeCut(cut))[first], findMissingDirections(later, makeCut(cut)).get("1.1")?.entrance?.join()];
+  assert.deepEqual(inLater({}), [1, undefined]);
+  assert.deepEqual(inLater({ stageDirectionEdits: { in2: [] } }), [2, first], "there all the time, and the entrance is missing");
 });
 
 test("when a group is sent off, whoever still has something to do stays", () => {

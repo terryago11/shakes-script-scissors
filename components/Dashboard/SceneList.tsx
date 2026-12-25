@@ -95,8 +95,8 @@ export default function SceneList({
   }
 
   function handleDragStart(e: React.DragEvent, sceneId: string) {
-    // Words marked in its note can be dragged too
-    if (e.target !== e.currentTarget) return;
+    // Words marked in a field can be dragged too. Marked words of the row itself are the target of a drag that moves the scene.
+    if (e.target instanceof HTMLInputElement) return;
     e.dataTransfer.setData(SCENE_ID, sceneId);
     e.dataTransfer.effectAllowed = "move";
   }

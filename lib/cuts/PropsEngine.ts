@@ -113,12 +113,10 @@ function hasDemonstrativeContext(line: string, matchIndex: number): boolean {
 
 /** The words around the part of a text from `start` to `end` */
 function wordsAround(text: string, start: number, end: number): Pick<FoundProp, "before" | "after"> {
-  const [before] = /(\S+\s+){0,5}\S*$/.exec(text.slice(0, start))!;
-  const [after] = /^\S*(\s+\S+){0,5}/.exec(text.slice(end))!;
-  return {
-    before: before.length < start ? `…${before}` : before,
-    after: end + after.length < text.length ? `${after}…` : after,
-  };
+  const [left, right] = [text.slice(0, start).trimStart(), text.slice(end).trimEnd()];
+  const [before] = /(\S+\s+){0,5}\S*$/.exec(left)!;
+  const [after] = /^\S*(\s+\S+){0,5}/.exec(right)!;
+  return { before: before === left ? before : `…${before}`, after: after === right ? after : `${after}…` };
 }
 
 /** The props a text names, each where it first does, leaving out places that `accept` turns down. */

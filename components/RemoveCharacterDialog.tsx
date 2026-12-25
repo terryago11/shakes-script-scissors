@@ -2,7 +2,9 @@
 
 import { useId, useMemo, useState } from "react";
 import Dialog from "@/components/Dialog";
+import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { characterParts, NO_PART } from "@/lib/cuts/characterPart";
+import { namesakeScenes } from "@/lib/cuts/namesakes";
 import { removeCharacter } from "@/lib/cuts/removeCharacter";
 import { useProject } from "@/lib/project/ProjectStore";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
@@ -17,6 +19,9 @@ interface Props {
   onClose: () => void;
 }
 
+/** For every "Bring back" button */
+export const BRING_BACK_HINT = "Takes the removal back and leaves your other edits as they are. If you cut them by hand, they get everything the play has for them.";
+
 /** Takes a character out of the draft in one step, and says beforehand what that does. */
 export default function RemoveCharacterDialog({ play, activeCut, characterId, onClose }: Props) {
   const { dispatch } = useProject();
@@ -26,10 +31,18 @@ export default function RemoveCharacterDialog({ play, activeCut, characterId, on
   const part = useMemo(() => characterParts(play, activeCut).get(characterId) ?? NO_PART, [play, activeCut, characterId]);
   const alone = part.speeches - part.shared;
   // Whoever has most of their speeches already takes their place on stage too
-  const [mainHeir] = [...part.given].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const mainHeir = [...part.given.values()].sort((a, b) => b.count - a.count).find(({ to }) => to.length === 1)?.to[0];
   const [isGiving, setIsGiving] = useState(alone === 0 && mainHeir !== undefined);
   const [chosenId, setChosenId] = useState(mainHeir ?? "");
   const heirId = isGiving && chosenId ? chosenId : null;
+  const heirs = useMemo(() => {
+    const others = play.castList.filter((c) => c.id !== characterId)
+      .map((c) => ({ id: c.id, name: resolveCharacterName(c.id, activeCut.characterAliases, play.castList) }));
+    const scenes = namesakeScenes(play, activeCut, others);
+    const absent = new Set([...fullyCutCharacters(play, activeCut), ...activeCut.markedForRemoval ?? []]);
+    const labelled = others.map(({ id, name }) => ({ id, name: scenes.has(id) ? `${name} (${scenes.get(id)})` : name }));
+    return { present: labelled.filter((c) => !absent.has(c.id)), absent: labelled.filter((c) => absent.has(c.id)) };
+  }, [play, activeCut, characterId]);
   const stillNamed = useMemo(
     () => characterParts(play, removeCharacter(play, activeCut, characterId, heirId)).get(characterId)?.namedOnly ?? [],
     [play, activeCut, characterId, heirId]
@@ -43,9 +56,8 @@ export default function RemoveCharacterDialog({ play, activeCut, characterId, on
     ...(part.shared > 0 ? [`${countOf(part.shared, "speech", "speeches")} shared with others: left to the others.`] : []),
     ...(part.added > 0 && !isGiving ? [`${countOf(part.added, "speech", "speeches")} you added: deleted, not only cut.`] : []),
     ...(part.directions.length > 0 ? [
-      `${countOf(part.directions.length, "stage direction")}: ${name} is taken out of ${part.directions.length === 1 ? "it" : "them"}.` + (heirId
-        ? ` ${nameOf(heirId)} comes on and leaves instead, except where already on stage.`
-        : " One that is about nobody else is cut."),
+      `${countOf(part.directions.length, "stage direction")}: ${name} is taken out, and what is then about nobody is cut.`
+        + (heirId ? ` ${nameOf(heirId)} is on stage whenever one of the two would have been.` : ""),
     ] : []),
     "Casting: no actor is needed for this part any more.",
   ];
@@ -81,9 +93,12 @@ export default function RemoveCharacterDialog({ play, activeCut, characterId, on
                 className="min-w-0 flex-1 border border-stone-300 dark:border-stone-600 rounded px-2 py-1 bg-white dark:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
               >
                 <option value="">Choose…</option>
-                {play.castList.filter((c) => c.id !== characterId).map((c) => (
-                  <option key={c.id} value={c.id}>{nameOf(c.id)}</option>
-                ))}
+                {heirs.present.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                {heirs.absent.length > 0 && (
+                  <optgroup label="Not in this draft">
+                    {heirs.absent.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </optgroup>
+                )}
               </select>
             </div>
           </fieldset>

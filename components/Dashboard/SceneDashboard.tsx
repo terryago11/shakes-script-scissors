@@ -387,6 +387,7 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
               sceneEntries={sceneEntries}
               actors={project.actors}
               assignments={project.assignments}
+              gone={gone}
               nameOf={nameOf}
             />
           )}

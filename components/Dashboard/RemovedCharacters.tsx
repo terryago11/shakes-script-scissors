@@ -13,8 +13,10 @@ export interface RemovedCharacter {
   isFullyCut: boolean;
   /** What is left of them in the draft */
   speeches: number;
-  /** For someone fully cut, also the directions that only name them in their words */
+  /** Those that list them, and those that only name them in their words */
   directions: DirectionPlace[];
+  /** Whether one of them still lists them, which "Remove…" changes */
+  isListed: boolean;
 }
 
 const AMBER = "text-amber-700 dark:text-amber-400";
@@ -39,7 +41,7 @@ function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRem
   onRemove?: () => void;
   ref?: React.Ref<HTMLDivElement>;
 }) {
-  const { id, name, isMarked, isFullyCut, speeches, directions } = character;
+  const { id, name, isMarked, isFullyCut, speeches, directions, isListed } = character;
   const hasMentions = directions.length > 0;
   const arrow = isOpen ? "▲" : "▼";
   const showInScript = (
@@ -51,6 +53,12 @@ function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRem
     >
       Show in script
     </Link>
+  );
+
+  const remove = onRemove && (!isFullyCut || isListed) && (
+    <button onClick={onRemove} className="shrink-0 text-red-700 dark:text-red-400 hover:underline" title="Take them out of the script in one step">
+      {isFullyCut ? "Remove the rest…" : "Remove…"}
+    </button>
   );
 
   if (!isMarked && !hasMentions) {
@@ -72,11 +80,7 @@ function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRem
           <span className={`text-[10px] px-1.5 py-0.5 rounded font-normal shrink-0 ${isFullyCut ? `bg-green-100 dark:bg-green-900/40 ${GREEN}` : `bg-amber-100 dark:bg-amber-900/40 ${AMBER}`}`}>
             {isFullyCut ? "⚑ Marked · ✓ Fully cut" : "⚑ Marked"}
           </span>
-          {onRemove && !isFullyCut && (
-            <button onClick={onRemove} className="text-red-700 dark:text-red-400 hover:underline text-[10px] shrink-0 ml-1" title="Take them out of the script in one step">
-              Remove…
-            </button>
-          )}
+          {remove && <span className="text-[10px] shrink-0 ml-1">{remove}</span>}
           {onUnmark && (
             <button onClick={onUnmark} className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-[10px] shrink-0 ml-1" title="Unmark for removal">
               × Unmark
@@ -111,7 +115,7 @@ function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRem
         <div className={`${DIVIDER} space-y-1.5`}>
           <div className="flex justify-between gap-2 mb-1">
             <span className={`${AMBER} font-medium`}>Still mentioned in stage directions</span>
-            {!isMarked && showInScript}
+            {!isMarked && <span className="flex gap-3">{remove}{showInScript}</span>}
           </div>
           {directions.map(({ text, actTitle, sceneTitle }, i) => (
             <div key={i} className="space-y-0.5">

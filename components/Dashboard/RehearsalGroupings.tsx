@@ -257,7 +257,9 @@ export default function RehearsalGroupings({
           <p className="text-sm text-muted">No actors assigned yet.</p>
         ) : filteredActors.length === 0 ? (
           <p className="text-sm text-muted">
-            {actorSearch ? <>No actors match &ldquo;{actorSearch}&rdquo;.</> : "Nobody has a part yet. Assign actors to characters on the Casting page."}
+            {actorSearch ? <>No actors match &ldquo;{actorSearch}&rdquo;.</>
+              : hasActors ? "Nobody has anything to play in this draft."
+              : "Nobody has a part yet. Assign actors to characters on the Casting page."}
           </p>
         ) : (
           <div className="space-y-4">
@@ -403,7 +405,8 @@ export default function RehearsalGroupings({
               Blocks must contain at least two distinct scenes and fall within the min/max duration
               you set in <strong className="text-stone-600 dark:text-stone-300">Settings</strong> (default 5–60 min).
               Among the scenes of 10 minutes or more, those with at least 80% of the largest speaking cast are a
-              block of their own, whatever their length. What fits in no block is listed below the blocks. A block
+              block of their own, whatever their length. If you divided such a scene and chose Your parts, each part
+              is a block. What fits in no block is listed below the blocks. A block
               that needs every actor who has a part, and has no part that is not cast, is labelled{" "}
               <strong className="text-stone-600 dark:text-stone-300">★ Full company</strong>.
             </p>
@@ -444,8 +447,9 @@ export default function RehearsalGroupings({
                         )}
                         {block.totalMinutes > maxBlockMinutes && (
                           <p className="text-xs font-normal text-muted mt-1">
-                            Longer than your longest block. You can divide a scene into up to three parts under
-                            Scenes &amp; Pauses, and then choose Your parts here.
+                            Longer than your longest block.
+                            {(divideAt === "entrances" || block.subScenes[0].totalParts < 3) &&
+                              " You can divide a scene into up to three parts under Scenes & Pauses, and then choose Your parts here."}
                           </p>
                         )}
                       </div>

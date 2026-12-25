@@ -106,6 +106,8 @@ export default function DashboardMatrix({
   }
 
   const hasFilter = filterCharIds.size > 0 || filterSceneIds.size > 0;
+  const filteredNames = [...filterCharIds].map(nameOf).join(", ");
+  const about = filteredNames && ` for ${filteredNames}`;
 
   return (
     <div>
@@ -117,7 +119,7 @@ export default function DashboardMatrix({
               {filterCharIds.size > 0 && (
                 <span className="text-muted">
                   Scenes with{" "}
-                  <span className="font-medium">{[...filterCharIds].map(nameOf).join(", ")}</span>
+                  <span className="font-medium">{filteredNames}</span>
                 </span>
               )}
               {filterSceneIds.size > 0 && (
@@ -395,8 +397,8 @@ export default function DashboardMatrix({
       {rows.length === 0 && (
         <p className="mt-3 text-sm text-muted">
           {metric === "time"
-            ? "No time on stage in this draft."
-            : `No ${metric} in this draft. Choose Time to see the scenes where someone is on stage without speaking.`}
+            ? `No time on stage${about} in this draft.`
+            : `No ${metric}${about} in this draft. Choose Time to see the scenes where someone is on stage without speaking.`}
         </p>
       )}
     </div>

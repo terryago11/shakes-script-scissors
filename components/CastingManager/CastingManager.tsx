@@ -10,7 +10,7 @@ import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
 import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, type DoublingLimit } from "@/lib/cuts/CastingUtils";
-import { characterParts } from "@/lib/cuts/characterPart";
+import { firstScenes, namesakeScenes } from "@/lib/cuts/namesakes";
 import { chosenOption, followingOption, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
@@ -20,7 +20,6 @@ import { MissingDirectionsNotice } from "@/components/MissingDirections";
 import RemoveCharacterDialog from "@/components/RemoveCharacterDialog";
 import AuditionBar from "./AuditionBar";
 import CharacterCard, { type CompatEntry } from "./CharacterCard";
-import { firstScenes, namesakes } from "./namesakes";
 import NotInDraft from "./NotInDraft";
 import SuggestPanel from "./SuggestPanel";
 
@@ -112,6 +111,7 @@ export default function CastingManager({ playId }: Props) {
       // Actors are shared by all options, so new ones are added at once
       dispatch({ type: "BULK_SET_CAST", actors: nextActors, assignments: project!.assignments });
       audition.change({ assignments: nextAssignments, desiredActorCount: desiredCount ?? undefined });
+      setTypedCount(null); // it is in the draft now, and is saved or dropped with it
     } else if (mode === "extend") {
       dispatch({ type: "BULK_SET_CAST", actors: nextActors, assignments: nextAssignments });
     } else {
@@ -141,13 +141,12 @@ export default function CastingManager({ playId }: Props) {
   const toCast = charactersToCast(play, activeCut, lineCounts.byCharacter);
   const shownChars = play.castList.filter((c) => toCast.has(c.id));
   const activeChars = shownChars.map((c) => ({ id: c.id, name: nameOf(c.id) }));
-  const firstScene = firstScenes(play, activeCut);
+  const absent = play.castList.filter((c) => effectivelyExcludedIds.has(c.id) && hasLines(lineCounts.byCharacter[c.id]))
+    .map((c) => ({ id: c.id, name: nameOf(c.id) }));
   // Characters of one name are told apart by where they first speak
-  const sharesName = namesakes(activeChars);
-  const sceneOf = (charId: string) => (sharesName.has(charId) ? sceneLabels.get(firstScene.get(charId) ?? "") : undefined);
-  const labelledChars = activeChars.map(({ id, name }) => ({ id, name: sceneOf(id) ? `${name} (${sceneOf(id)})` : name }));
-  const absent = play.castList.filter((c) => effectivelyExcludedIds.has(c.id) && hasLines(lineCounts.byCharacter[c.id]));
-  const parts = absent.length > 0 ? characterParts(play, activeCut) : null;
+  const sceneOf = namesakeScenes(play, activeCut, [...activeChars, ...absent]);
+  const labelled = ({ id, name }: { id: string; name: string }) => ({ id, name: sceneOf.has(id) ? `${name} (${sceneOf.get(id)})` : name });
+  const labelledChars = activeChars.map(labelled);
 
   const charToActor: Record<string, string> = Object.fromEntries(activeAssignments.map((a) => [a.characterId, a.actorId]));
   const quickChangesOf = (list: ActorAssignment[]) => computeQuickChanges(play, activeCut, withoutExcluded(list), settings).warnings;
@@ -231,7 +230,7 @@ export default function CastingManager({ playId }: Props) {
   }
 
   // #18 Sort actors
-  const actorsBySpeech = [...firstScene.keys()].map((charId) => charToActor[charId]);
+  const actorsBySpeech = [...firstScenes(play, activeCut).keys()].map((charId) => charToActor[charId]);
   const firstLine = (actorId: string) => {
     const index = actorsBySpeech.indexOf(actorId);
     return index === -1 ? Infinity : index;
@@ -781,7 +780,7 @@ export default function CastingManager({ playId }: Props) {
               lineCounts={lineCounts.byCharacter[char.id]}
               wordCounts={lineCounts.words.byCharacter[char.id]}
               stageMinutes={stageTime.byCharacter[char.id]?.minutes}
-              firstScene={sceneOf(char.id)}
+              firstScene={sceneOf.get(char.id)}
               alias={activeCut.characterAliases?.[char.id]}
               onSetAlias={(alias) =>
                 dispatch({ type: "SET_CHARACTER_ALIAS", characterId: char.id, alias })
@@ -797,7 +796,9 @@ export default function CastingManager({ playId }: Props) {
         })()}
       </div>
       <NotInDraft
-        characters={absent.map(({ id }) => ({ id, name: nameOf(id), part: parts!.get(id)!, isGone: fullyCutCharIds.has(id) }))}
+        play={play}
+        activeCut={activeCut}
+        characters={absent.map((c) => ({ ...labelled(c), isGone: fullyCutCharIds.has(c.id) }))}
         nameOf={nameOf}
         projectId={projectId}
         onBringBack={(characterId) => dispatch({ type: "BRING_BACK_CHARACTER", play, characterId })}

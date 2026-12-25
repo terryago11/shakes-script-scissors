@@ -83,16 +83,21 @@ export function AuditionModeProvider({ children }: { children: React.ReactNode }
     after?.();
   }
 
-  const leaveQuestion = draft && asking && {
+  // Only while something is unsaved: a change can be taken back while the question is open
+  const leaveQuestion = draft && dirty && asking ? {
     confirm: () => { leave(); asking.after?.(); },
     cancel: () => setAsking(null),
-  };
+  } : null;
+
+  function change(next: CastOptionChanges) {
+    setChanges((before) => ({ ...before, ...next }));
+    setAsking(null);
+  }
 
   return (
     <AuditionModeContext.Provider
       value={{
-        draft, dirty, enter, open, save, choose, leave, requestLeave, leaveQuestion,
-        change: (next) => setChanges((before) => ({ ...before, ...next })),
+        draft, dirty, enter, open, change, save, choose, leave, requestLeave, leaveQuestion,
       }}
     >
       {children}

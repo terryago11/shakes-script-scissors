@@ -284,6 +284,7 @@ test("saving and opening a project keeps everything in it", () => {
     speechEdits: { s2: { unitId: "s2", ops: [{ type: "cut", lineId: "l2", start: 0, end: 1 }] } },
     sceneOrder: ["1.1"], stageDirectionEdits: { in: ["A"] }, pauses: { "after:1.1": { name: "Interval", minutes: 15 } },
     speechReassignments: { s2: ["A"] }, characterAliases: { A: "Al" }, characterLinks: [["A", "B"]], markedForRemoval: ["A"],
+    removals: { A: { s1: { from: ["A"], to: [] } } },
     speechSplits: { s1: { splitAtLineIndex: 0, splitAtWordOffset: 2, splitInStageNotePre: true, newCharacterId: "B" } },
     insertions: { i: { id: "i", afterUnitId: "s1", characterId: "A", lines: [{ id: "l", text: "t" }], directlyAfter: true } as never },
     partIndentOverrides: { l1: false }, stageDurations: { in: 2 },

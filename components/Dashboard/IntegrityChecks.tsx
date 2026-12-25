@@ -80,7 +80,10 @@ export default function IntegrityChecks({ play, activeCut, stageTime, missingDir
   const removed = (id: string): RemovedCharacter => {
     const { speeches, directions, namedOnly } = parts.get(id) ?? NO_PART;
     const isFullyCut = gone.has(id);
-    return { id, name: nameOf(id), isMarked: marked.includes(id), isFullyCut, speeches, directions: isFullyCut ? [...directions, ...namedOnly] : directions };
+    return {
+      id, name: nameOf(id), isMarked: marked.includes(id), isFullyCut, speeches,
+      directions: [...directions, ...namedOnly], isListed: directions.length > 0,
+    };
   };
   const foundCut = [...gone].map(removed)
     .filter((c) => !c.isMarked)

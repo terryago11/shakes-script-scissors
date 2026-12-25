@@ -88,7 +88,7 @@ export default function SuggestPanel({
       ...result.groups.flatMap((group, i) => group.map((characterId) => ({ characterId, actorId: performers[i].id }))),
     ];
     const isNew = new Set(suggested.map((a) => a.characterId));
-    const nextAssignments = recast(assignments, suggested);
+    const nextAssignments = recast(assignments, suggested, links, new Set(chars.map((c) => c.id)));
     setPreview({
       mode, basis, result, performers,
       assignments: nextAssignments,

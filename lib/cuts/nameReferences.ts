@@ -1,3 +1,5 @@
+import { singular } from "@/lib/folger/TeiParser";
+
 // Pronouns and collective words used in SDs to refer to characters
 const SINGULAR = new Set(["he", "she", "his", "her", "him", "it", "its"]);
 const SD_PRONOUNS = new Set([...SINGULAR, "they", "them", "their", "all", "both", "others", "some"]);
@@ -65,6 +67,7 @@ export function nameReferences(
   const idStem = charId.replace(/^#/, "").split(/[._]/)[0];
   addWords(castName ?? idNorm);
   addWords(idStem);
+  addWords(singular(idStem)); // "Enter Servant." is about one of the Servants
   if (speakerTagSet) for (const tag of speakerTagSet) addWords(tag);
 
   // Walk SD entries collecting per-token location lists

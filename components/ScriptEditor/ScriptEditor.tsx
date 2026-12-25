@@ -451,12 +451,21 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     activeCut,
   };
 
+  const filteredCharacter = filter && filteredPart && !isDiff ? {
+    part: filteredPart,
+    isGone: gone.has(filter.id),
+    isMarked: activeCut.markedForRemoval?.includes(filter.id) ?? false,
+    onRemove: () => setRemovingId(filter.id),
+    onBringBack: () => dispatch({ type: "BRING_BACK_CHARACTER", play, characterId: filter.id }),
+  } : undefined;
+
   // The bar that is fixed under the page header, if any, covers the top of both columns
   const hasSceneBar = Boolean(focusedSceneId || contextLabel);
   const barHeight = searchOpen ? "3rem" : hasSceneBar ? "1.8rem" : "0rem";
   const sceneBarBottom = `calc(3.5rem + ${barHeight})`;
   // Below it: who is shown, or side by side the names of the two drafts
-  const secondBarHeight = `${(filterLabel ? 2.7 : 0) + (isDiff ? 2.25 : 0)}rem`;
+  const filterBarHeight = !filterLabel ? "[--filter-bar:0rem]" : filteredCharacter ? "[--filter-bar:4.5rem] sm:[--filter-bar:2.7rem]" : "[--filter-bar:2.7rem]";
+  const secondBarHeight = `var(--filter-bar) + ${isDiff ? 2.25 : 0}rem`;
 
   const sidebar = (
     <>
@@ -576,7 +585,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       {/* Script column */}
       <div
         ref={scriptColRef}
-        className={`flex-1 min-w-0 overflow-x-clip ${activeTool === "cut" ? "cursor-crosshair select-text" : ""}`}
+        className={`flex-1 min-w-0 overflow-x-clip ${activeTool === "cut" ? "cursor-crosshair select-text" : ""} ${filterBarHeight}`}
         // A scene that is jumped to stops below the bars
         style={{ "--scene-bar-bottom": sceneBarBottom, "--bars-bottom": `calc(${sceneBarBottom} + ${secondBarHeight})` } as React.CSSProperties}
       >
@@ -586,13 +595,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
               label={filterLabel}
               onClear={() => keepPlace(() => setFilter(null))}
               nameOf={nameOf}
-              character={filter && filteredPart && !isDiff ? {
-                part: filteredPart,
-                isGone: gone.has(filter.id),
-                isMarked: activeCut.markedForRemoval?.includes(filter.id) ?? false,
-                onRemove: () => setRemovingId(filter.id),
-                onBringBack: () => dispatch({ type: "BRING_BACK_CHARACTER", play, characterId: filter.id }),
-              } : undefined}
+              character={filteredCharacter}
             />
           )}
           {isDiff && (

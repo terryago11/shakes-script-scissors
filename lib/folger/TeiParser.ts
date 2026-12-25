@@ -774,7 +774,7 @@ function toTitleCase(word: string): string {
 }
 
 /** LADIES → LADY, WITCHES → WITCH, SQUIRES → SQUIRE, FISHERMEN → FISHERMAN */
-function singular(group: string): string {
+export function singular(group: string): string {
   return group.replace(/MEN$/, "MAN").replace(/IES$/, "Y").replace(/(CH|SS)ES$|([^S])S$/, "$1$2");
 }
 

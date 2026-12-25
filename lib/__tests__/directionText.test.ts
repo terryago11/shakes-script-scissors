@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { characterNames, charactersInText, stageTypeInText } from "@/lib/cuts/directionText";
-import { loadPlay } from "./helpers";
+import { characterNames, charactersInText, namedInText, stageTypeInText } from "@/lib/cuts/directionText";
+import { loadPlay, skipWithoutTexts } from "./helpers";
 
 test("the words of a new direction say whether it is an entrance or an exit", () => {
   for (const text of ["Enter Brutus and Cassius", "enter ghost", "Re-enter Ghost", "Reenter Ghost", "Thunder. Enter three Witches.", "They enter."]) {
@@ -39,4 +39,18 @@ test("a new direction offers the characters it names", async () => {
   assert.deepEqual(named("Exeunt all but Brutus"), []);
   assert.deepEqual(named("They exit. Cassius remains."), []);
   assert.deepEqual(named("They exit"), []);
+});
+
+test("a name that means somebody else is no mention", { skip: skipWithoutTexts }, async () => {
+  const named = async (playId: string, text: string, inScene: string[] = []) =>
+    namedInText(text, characterNames(await loadPlay(playId)), (id) => inScene.includes(id));
+  assert.deepEqual(await named("MV", "[as Balthazar, to Antonio]"), ["#Antonio_MV"]);
+  assert.deepEqual(await named("Shr", "Enter Tranio as Lucentio"), ["#Tranio_Shr"]);
+  assert.deepEqual(await named("JC", "As Casca strikes, the others rise"), ["#Casca_JC"]);
+  assert.deepEqual(await named("H5", "Enter the King of England and Exeter", ["#KingOfFrance_H5"]), ["#Exeter_H5"]);
+  assert.deepEqual(await named("H5", "He gives the King a paper", ["#KingOfFrance_H5"]), ["#KingOfFrance_H5"]);
+  assert.deepEqual(await named("H5", "He gives the King a paper"), [], "a heading such as KING means only who speaks in the scene");
+  assert.deepEqual(await named("Wiv", "Enter Sir John Falstaff with John"), ["#Falstaff_1H4", "#John_Wiv"]);
+  assert.deepEqual(await named("AWW", "All exit.", ["#SOLDIERS_AWW"]), []);
+  assert.deepEqual(await named("Err", "Enter the Duke with the Headsman"), ["#Duke_Err", "#Headsman_Err"], "the Headsman never speaks");
 });

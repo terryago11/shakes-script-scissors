@@ -44,7 +44,8 @@ const BLUE_BUTTON = `${BUTTON} border-blue-300 bg-blue-700 hover:bg-blue-800`;
 export default function AuditionsHeader() {
   const { draft, dirty, save, leaveQuestion, requestLeave } = useAuditionMode();
   if (!draft) return null;
-  // The keys make the button just pressed become Cancel, and no other become "Yes, exit", so that a second press loses nothing
+  // The keys make the button just pressed become Cancel, and no other become "Yes, exit", so that a second press loses nothing.
+  // Cancel is as wide as Exit Auditions, or a second tap on its left part would hit "Yes, exit".
   return (
     <div className="absolute inset-0 bg-blue-600 dark:bg-blue-800 border-b border-blue-700 dark:border-blue-900 z-10 flex items-center gap-3 px-4">
       <span className="hidden md:inline font-semibold text-white shrink-0 text-sm">Auditions</span>
@@ -54,7 +55,7 @@ export default function AuditionsHeader() {
           <button key="yes" onClick={leaveQuestion.confirm} className={`${BUTTON} border-red-300 bg-red-700 hover:bg-red-800`}>
             Yes, exit
           </button>
-          <button key="stay" onClick={leaveQuestion.cancel} className={BLUE_BUTTON}>
+          <button key="stay" onClick={leaveQuestion.cancel} className={`${BLUE_BUTTON} min-w-30`}>
             Cancel
           </button>
         </>

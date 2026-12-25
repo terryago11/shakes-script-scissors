@@ -16,6 +16,8 @@ interface Props {
   sceneEntries: EffectiveSceneEntry[];
   actors: Actor[];
   assignments: ActorAssignment[];
+  /** Characters who are no longer in the draft: they have no row */
+  gone: Set<string>;
   nameOf: (charId: string) => string;
 }
 
@@ -25,6 +27,7 @@ export default function PresenceChart({
   sceneEntries,
   actors,
   assignments,
+  gone,
   nameOf,
 }: Props) {
   const [selectedCharIds, setSelectedCharIds] = useState<Set<string>>(new Set());
@@ -54,7 +57,8 @@ export default function PresenceChart({
     for (const charId of bar.charIds) charSpeeches.set(charId, [...(charSpeeches.get(charId) ?? []), bar]);
   }
 
-  const actorGroups = groupByActor(new Set(charSpeeches.keys()), play.castList, actors, assignments);
+  const present = new Set([...charSpeeches.keys()].filter((id) => !gone.has(id)));
+  const actorGroups = groupByActor(present, play.castList, actors, assignments);
 
   // ── Scene → character membership (for scene filter) ───────────────────────
   const sceneToCharIds = new Map(scenes.map(({ id, bars }) => [id, new Set(bars.flatMap((bar) => bar.charIds))]));

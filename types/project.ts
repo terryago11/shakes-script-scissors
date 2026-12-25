@@ -111,6 +111,11 @@ export interface Cut {
   /** Character IDs explicitly flagged for removal by the director. */
   markedForRemoval?: string[];
   /**
+   * What taking out each character with Remove… changed: characterId → id of a speech or stage direction → who had it
+   * before and after. Nobody after means that it was cut. "Bring back" goes by this.
+   */
+  removals?: Record<string, Record<string, { from: string[]; to: string[] }>>;
+  /**
    * Speech splits: divides a Speech into two independently cuttable parts.
    * Part 1 keeps the original unitId. Part 2 uses "${unitId}:s2".
    * lines[0..splitAtLineIndex-1] = part 1; lines[splitAtLineIndex..] = part 2.

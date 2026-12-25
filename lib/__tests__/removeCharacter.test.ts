@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { charactersToCast, fullyCutCharacters } from "@/lib/cuts/CastingUtils";
-import { characterParts, NO_PART, whatBecameOf } from "@/lib/cuts/characterPart";
+import { characterParts, NO_PART, whatBecameOf, whereStillFound } from "@/lib/cuts/characterPart";
 import { computeCuts } from "@/lib/cuts/CutEngine";
-import { StageTracker } from "@/lib/cuts/onStage";
+import { isSomeOf, StageTracker } from "@/lib/cuts/onStage";
 import { bringBackCharacter, removeCharacter } from "@/lib/cuts/removeCharacter";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
-import type { Play, Scene } from "@/types/play";
+import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
 
@@ -47,8 +47,38 @@ test("removing a character takes them out of every speech and direction, and cut
   assert.deepEqual(script(small, cut), ["in +A | s1 A | s3 A | s4 A", "in3 +A,B | s6 B"]);
   assert.ok(isGone(small, cut, "V"));
   assert.ok(!charactersToCast(small, cut, linesOf(small, cut)).has("V"));
-  assert.deepEqual(whatBecameOf(partOf(small, cut, "V"), String), ["2 speeches cut", "1 speech left to the others in it"]);
+  assert.deepEqual(whatBecameOf(partOf(small, cut, "V"), String), ["2 speeches cut", "1 speech left to those who share it"]);
   assert.equal(removeCharacter(small, cut, "V", null), cut, "there is nothing left to remove");
+});
+
+test("what became of someone's speeches is said for divided and shared ones too", () => {
+  const became = (play: Play, cut: Cut) => whatBecameOf(partOf(play, cut, "V"), String);
+  const long = makePlay([[[makeSpeech("s1", "V", "one|two|three|four"), makeSpeech("s2", "B", 5), makeSpeech("s3", "V", 5)]]]);
+  const divided = makeCut({ speechSplits: { s1: { splitAtLineIndex: 2 } } });
+  const [first, rest] = resolveScene(long.acts[0].scenes[0], divided, long.castList).map((r) => r.unit.id);
+  assert.deepEqual(became(long, { ...divided, cutMap: { [first]: "cut" }, speechReassignments: { [rest]: ["B"], s3: ["B", "A"] } }),
+    ["1 speech given to B, partly cut", "1 speech given to B & A"]);
+  assert.deepEqual(became(long, makeCut({ cutMap: { s1: "cut", s3: "cut" } })), ["both speeches cut"]);
+  // V says one half alone and one with B, so it is not only a shared speech
+  assert.equal(partOf(long, { ...divided, speechReassignments: { [rest]: ["V", "B"] } }, "V").shared, 0);
+});
+
+test("a direction that the director left to nobody is cut with the rest", () => {
+  const byHand = makeCut({ cutMap: { s2: "cut", s3: "cut", s5: "cut", sits: "cut" }, stageDirectionEdits: { in: ["A"], out: [], in2: [], out2: [] } });
+  assert.ok(isGone(small, byHand, "V"));
+  assert.equal(partOf(small, byHand, "V").directions.length, 3);
+  const cut = removeCharacter(small, byHand, "V", null);
+  assert.deepEqual(script(small, cut), ["in +A | s1 A | s4 A", "in3 +A,B | s6 B"]);
+  assert.equal(partOf(small, cut, "V").directions.length, 0);
+});
+
+test("directions that still list or name someone who is gone are counted apart", () => {
+  const cut = makeCut({ cutMap: { s2: "cut", s3: "cut", s5: "cut", out: "cut", in2: "cut", out2: "cut" }, stageDirectionEdits: { in: ["A"] } });
+  assert.ok(isGone(small, cut, "V"));
+  assert.deepEqual(whereStillFound(partOf(small, cut, "V")), ["still in 1 stage direction"]);
+  const place = { id: "x", actTitle: "", sceneTitle: "", text: "" };
+  assert.deepEqual(whereStillFound({ ...NO_PART, directions: [place, place], namedOnly: [place] }), ["still in 2 stage directions", "named in 1 more"]);
+  assert.deepEqual(whereStillFound({ ...NO_PART, namedOnly: [place] }), ["still named in 1 stage direction"]);
 });
 
 test("the heir speaks for them, and comes on and leaves in their place unless on stage already", () => {
@@ -58,7 +88,7 @@ test("the heir speaks for them, and comes on and leaves in their place unless on
     "in2 +A | s5 A | out2 -A | in3 +A,B | s6 B",
   ]);
   assert.ok(isGone(small, cut, "V"));
-  assert.deepEqual(whatBecameOf(partOf(small, cut, "V"), String), ["2 speeches given to A", "1 speech left to the others in it"]);
+  assert.deepEqual(whatBecameOf(partOf(small, cut, "V"), String), ["2 speeches given to A", "1 speech left to those who share it"]);
 });
 
 test("someone who is in a scene without an entrance is stood in for from its start", () => {
@@ -69,7 +99,56 @@ test("someone who is in a scene without an entrance is stood in for from its sta
   ]]]);
   assert.deepEqual(script(play, removeCharacter(play, makeCut(), "V", "B")), [
     "s1 B | out -B | s2 A",
-    "in +B | s3 B | both +B,A | s4 B", // B has an entrance of their own by then
+    "in +B | s3 B | both +A | s4 B", // B is on by then, and V's exit is no longer one
+  ]);
+});
+
+test("whoever stands in stays on stage until both parts have left", () => {
+  const play = makePlay([[[
+    makeDirection("in", "entrance", ["V", "B", "A"]), makeSpeech("s1", "B", 5), makeDirection("bOut", "exit", ["B"]),
+    makeSpeech("s2", "V", 5), makeDirection("vOut", "exit", ["V"]), makeSpeech("s3", "A", 5),
+  ]]]);
+  const cut = removeCharacter(play, makeCut(), "V", "B");
+  assert.deepEqual(script(play, cut), ["in +A,B | s1 B | s2 B | vOut -B | s3 A"]);
+  assert.deepEqual(saved(bringBackCharacter(play, cut, "V")), makeCut());
+});
+
+test("a group that is removed leaves its members on stage", () => {
+  const play = makePlay([[[
+    makeDirection("in", "entrance", ["#CITIZENS_T"]), makeSpeech("s1", "#CITIZENS.1_T", 5), makeDirection("out", "exit", ["#CITIZENS_T"]), makeSpeech("s2", "B", 5),
+  ]]]);
+  const cut = removeCharacter(play, makeCut(), "#CITIZENS_T", null);
+  assert.deepEqual(script(play, cut), ["in +#CITIZENS.1_T | s1 #CITIZENS.1_T | out -#CITIZENS.1_T | s2 B"]);
+  assert.deepEqual(saved(bringBackCharacter(play, cut, "#CITIZENS_T")), makeCut());
+});
+
+test("whoever is brought back is as they were, and nobody else changes", () => {
+  const back = (cut: Cut, ...ids: string[]) => ids.reduce((c, id) => bringBackCharacter(small, c, id), cut);
+  const remove = (cut: Cut, ...ids: string[]) => ids.reduce((c, id) => removeCharacter(small, c, id, null), cut);
+  assert.deepEqual(script(small, back(remove(makeCut(), "V", "A"), "V")), [
+    "in +V | s2 V | s3 V | sits *V | out -V", "in2 +V | s5 V | out2 -V | in3 +B | s6 B",
+  ], "A stays gone");
+  assert.ok(isGone(small, back(remove(makeCut(), "V", "A"), "V"), "A"));
+  for (const order of [["V", "A"], ["A", "V"]]) assert.deepEqual(saved(back(remove(makeCut(), "V", "A"), ...order)), makeCut(), order.join());
+
+  const trimmed = makeCut({ cutMap: { in2: "cut", s5: "cut", out2: "cut" }, stageDirectionEdits: { in: ["A", "V", "B"] }, speechReassignments: { s4: ["B"] } });
+  assert.deepEqual(saved(back(remove(trimmed, "V"), "V")), trimmed, "earlier cuts, and people the director added, stay");
+
+  const passedOn = removeCharacter(small, removeCharacter(small, makeCut(), "V", "B"), "B", null);
+  assert.deepEqual(script(small, back(passedOn, "V")), script(small, remove(makeCut(), "B")), "the heir was removed too");
+  assert.deepEqual(script(small, back(passedOn, "B")), script(small, removeCharacter(small, makeCut(), "V", "B")), "the heir is back in both parts");
+  assert.deepEqual(saved(back(passedOn, "B", "V")), makeCut());
+  assert.deepEqual(saved(back(passedOn, "V", "B")), makeCut());
+});
+
+test("someone the director cut by hand is brought back as the play has them", () => {
+  const byHand = makeCut({
+    cutMap: { s2: "cut", s3: "cut", s5: "cut", out: "cut", in2: "cut", out2: "cut" }, stageDirectionEdits: { in: ["A"], sits: ["B"] },
+  });
+  assert.ok(isGone(small, byHand, "V"));
+  assert.deepEqual(script(small, bringBackCharacter(small, byHand, "V")), [
+    "in +A,V | s1 A | s2 V | s3 V | sits *B,V | out -V | s4 A", // s3 was cut for A as well
+    "in2 +V | s5 V | out2 -V | in3 +A,B | s6 B",
   ]);
 });
 
@@ -96,7 +175,7 @@ test("speeches and directions the director added go too, and speeches given to t
   assert.equal(removed.insertions, undefined);
   assert.deepEqual(script(small, removeCharacter(small, cut, "V", "B"))[0],
     "in +A,B | s1 A | mine B | s2 B | s3 A&B | sits *B | out -B | s4 B | waves *B");
-  assert.equal(script(small, bringBackCharacter(small, removed, "V"))[0], "in +A,V | s1 A | s2 V | s3 A&V | sits *V | out -V | s4 V");
+  assert.equal(script(small, bringBackCharacter(small, removed, "V"))[0], "in +A,V | s1 A | s2 V | s3 A&V | sits *V | out -V | s4 V | waves *V");
 });
 
 test("a direction that names them only in its words is found, and not one that names somebody else", () => {
@@ -138,19 +217,26 @@ test("in every play, anyone can be removed or replaced, nobody else loses a line
       for (const [other, { afterCut }] of Object.entries(linesOf(play, removed))) {
         assert.equal(afterCut, other === id ? 0 : before[other].original, `${where}: lines of ${other}`);
       }
-      assert.deepEqual(notAsPrinted(play, bringBackCharacter(play, removed, id)), [], where);
+      const without = (heir: string | null) => onStageAtSpeeches(play, makeCut(), (other) => (other === id ? heir : other), (speakers) => heir !== null || speakers.join() !== id);
+      assert.deepEqual(onStageAtSpeeches(play, removed), without(null), where);
+      assert.deepEqual(saved(bringBackCharacter(play, removed, id)), makeCut(), where);
+      const isGroup = Object.values(removed.removals![id]).some(({ from, to }) => to.some((other) => !from.includes(other))); // members are listed by name now
+      if (!isGroup) assert.deepEqual(notAsPrinted(play, bringBackCharacter(play, { ...removed, removals: undefined }, id)), [], `${where}, cut by hand`);
 
-      const heir = speaking.filter((c) => c.id !== id)[(p + i) % (speaking.length - 1)].id;
+      // Groups are in capitals (#BOYS_Wiv), and their members move with them: as an heir, "The Boys" bring all boys on
+      const heirs = speaking.filter((c) => c.id !== id && /^#[A-Z][a-z]/.test(c.id));
+      const heir = heirs[(p + i) % heirs.length].id;
       const replaced = removeCharacter(play, makeCut(), id, heir);
       assert.ok(isGone(play, replaced, id), where);
       assert.equal(speechCount(play, replaced), speechCount(play, makeCut()), `${where}: every speech is still said`);
-      // Where the heir has a part already, only the director can say how the two go together
-      const isFree = (scene: Scene) => !scene.units.some((u) => (u.type === "speech" ? u.characterIds ?? [u.characterId] : u.characters).includes(heir));
-      assert.equal(offStage(play, replaced, heir, isFree), offStage(play, makeCut(), id, isFree), `${where}: what ${heir} says while off stage`);
-      assert.deepEqual(notAsPrinted(play, bringBackCharacter(play, replaced, id)), [], `${where} after ${heir}`);
+      assert.deepEqual(onStageAtSpeeches(play, replaced), without(heir), `${where} played by ${heir}`);
+      assert.deepEqual(saved(bringBackCharacter(play, replaced, id)), makeCut(), `${where} after ${heir}`);
     }
   }
 });
+
+/** Without fields that are undefined */
+const saved = (cut: Cut): Cut => JSON.parse(JSON.stringify(cut));
 
 /** The speeches and directions of a cut that differ from the play. The order of the names in a list means nothing. */
 function notAsPrinted(play: Play, cut: Cut): string[] {
@@ -162,17 +248,15 @@ function notAsPrinted(play: Play, cut: Cut): string[] {
 const speechCount = (play: Play, cut: Cut) =>
   play.acts.flatMap((act) => act.scenes).flatMap((s) => resolveScene(s, cut, play.castList)).filter((r) => isResolvedSpeech(r) && r.status === "kept").length;
 
-/** How many speeches they say in some scenes while the directions have them off stage */
-function offStage(play: Play, cut: Cut, id: string, isAsked: (scene: Scene) => boolean): number {
-  let count = 0;
-  for (const scene of play.acts.flatMap((act) => act.scenes).filter(isAsked)) {
+/** Who is on stage at each speech, by its id. `nameNow`: whom to count each one as. "Some of the Lords" are nobody in particular. */
+function onStageAtSpeeches(play: Play, cut: Cut, nameNow: (id: string) => string | null = (id) => id, isAsked = (speakers: string[]) => speakers.length > 0) {
+  return Object.fromEntries(play.acts.flatMap((act) => act.scenes).flatMap((scene) => {
     const resolved = resolveScene(scene, cut, play.castList);
     const stage = new StageTracker(resolved);
-    for (const r of resolved) {
-      if (isResolvedSpeech(r)) {
-        if (r.status === "kept" && stage.unannounced(r).includes(id)) count++;
-      } else stage.step(r);
-    }
-  }
-  return count;
+    return resolved.flatMap((r) => {
+      stage.step(r);
+      if (!isResolvedSpeech(r) || r.status === "cut" || !isAsked(r.speakers)) return [];
+      return [[r.unit.id, [...new Set([...stage.onStage].filter((id) => !isSomeOf(id) || play.castList.some((c) => c.id === id)).map(nameNow))].filter(Boolean).sort().join()]];
+    });
+  }));
 }

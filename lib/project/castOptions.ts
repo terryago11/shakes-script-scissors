@@ -156,12 +156,23 @@ export function setCast(project: Project, assignments: ActorAssignment[], actors
 }
 
 /**
- * A cast with these parts given out anew. Everyone else keeps their actor, because the cast is for all drafts
- * and a suggestion only has the characters of the open one.
+ * A cast with these parts given out anew. Everyone else keeps their actor, because the cast is for all drafts and
+ * a suggestion only has the characters of the open one. But whoever is not in it goes with the other of a must-double pair.
  */
-export function recast(assignments: ActorAssignment[], parts: ActorAssignment[]): ActorAssignment[] {
-  const isNew = new Set(parts.map((a) => a.characterId));
-  return [...assignments.filter((a) => !isNew.has(a.characterId)), ...parts];
+export function recast(
+  assignments: ActorAssignment[], parts: ActorAssignment[], links: Array<[string, string]> = [], inDraft = new Set<string>()
+): ActorAssignment[] {
+  const actorOf = new Map(parts.map((a) => [a.characterId, a.actorId]));
+  const pairs = links.flatMap(([a, b]) => [[a, b], [b, a]]);
+  const mayFollow = (charId: string) => !actorOf.has(charId) && !inDraft.has(charId) && assignments.some((a) => a.characterId === charId);
+  // This also visits those it adds, because a pair can lead on to another one
+  for (const [charId, actorId] of actorOf) {
+    for (const [one, other] of pairs) if (one === charId && mayFollow(other)) actorOf.set(other, actorId);
+  }
+  return [
+    ...assignments.filter((a) => !actorOf.has(a.characterId)),
+    ...[...actorOf].map(([characterId, actorId]) => ({ characterId, actorId })),
+  ];
 }
 
 /** Put a new cast in place of the old one, as a new option. The old cast stays as an option too. The same cast adds none. */

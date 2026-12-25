@@ -228,6 +228,11 @@ test("a mark on the Props tab has the words around the one in the text, and the 
     "sceptre: I hold a [scepter], and my scepter holds",
     "staff: Take [staves]",
   ]);
+  const cutAround = makeCut({ speechEdits: { i2: { unitId: "i2", ops: [
+    { type: "cut", lineId: "i2-l1", start: 0, end: 26 }, { type: "cut", lineId: "i2-l1", start: 43, end: 53 },
+  ] } } });
+  const cup = scanProps(props, cutAround).find((r) => r.prop === "cup")!;
+  assert.equal(`${cup.before}[${cup.word}]${cup.after}`, "drink this [cup],", "no … where the rest is cut");
   const marks = [...renderToStaticMarkup(createElement(PropsTab, { play: props, activeCut: makeCut() })).matchAll(/cursor-default [^>]*>([^<]*)</g)];
   assert.deepEqual(marks.map(([, label]) => label), ["Induction: ~l.2", "Act 2, scene 1: ~l.1", "Act 2, Chorus: ~l.1", "Act 2, scene 1: at the start"]);
 });
@@ -327,6 +332,13 @@ test("a big scene is a block of its own, or one for each part that the director 
   const [partA, partB] = cards(divided, "splits");
   assert.match(partA, /^Block 1 8 min 1 scene Not cast A \/ B Act 1 Scene 1 \(Part A\) 8 min$/);
   assert.match(partB, /^Block 2 5 min 1 scene .* Act 1 Scene 1 \(Part B\) 5 min After line 2: in2 entrance$/);
+  const advice = (parts: number) => {
+    const long = makePlay([[["s1", "s2", "s3"].map((id) => makeSpeech(id, "A", 1500))]]);
+    const cut = makeCut({ sceneSubdivisions: { "1.1": ["s1", "s2"].slice(0, parts - 1).map((afterUnitId) => ({ id: afterUnitId, afterUnitId })) } });
+    return cardsOf(rehearsalTab(long, {}, cut, { maxBlockMinutes: 10, choices: { groupBy: "character", divideAt: "splits" } })[1])
+      .filter((card) => card.includes("You can divide a scene")).length;
+  };
+  assert.deepEqual([advice(2), advice(3)], [2, 0], "three parts are the most");
 });
 
 test("the choice between the app's division and whole scenes is always there, and becomes the director's parts", () => {
@@ -345,6 +357,8 @@ test("a part of a scene is no shorter than a minute, and says where it begins", 
   const parts = (cut: Cut, divideAt?: "splits") =>
     buildSubScenes(busy.acts[0].scenes[0], cut, 100, busy.castList, divideAt).map(({ minutes, begins }) => [minutes.toFixed(2), begins]);
   assert.deepEqual(parts(makeCut()), [["1.53", undefined], ["1.50", "After line 4: in3 entrance"]]);
+  const added = { x: { id: "x", afterUnitId: "s1", characterId: "A", lines: [{ id: "x1", text: "New" }] } };
+  assert.equal(parts(makeCut({ insertions: added }))[1][1], "After line 4: in3 entrance", "the number that the script shows");
   assert.deepEqual(parts(makeCut({ cutMap: { s2: "cut" }, sdTextEdits: { in3: "Enter Eve." } })), [["1.50", undefined], ["1.50", "After line 4: Enter Eve."]]);
   const divided = makeCut({ cutMap: { in2: "cut" }, sceneSubdivisions: { "1.1": [{ id: "x", afterUnitId: "s1" }] } });
   assert.deepEqual(parts(divided, "splits")[1], ["2.53", "After line 1: “One line”"]);
@@ -449,6 +463,7 @@ test("a pronoun in a direction is said of a character only where it can be nobod
   assert.deepEqual(said(["They exit.", 2]), ["They"]);
   assert.deepEqual(said(["They exit.", 1]), ["They"], "a group is one character");
   // Nobody in the cast list, and "his" may be said of Iden: a dash, not Iden's name
+  assert.deepEqual(nameReferences("#SERVANTS.SUFFOLK_2H6", null, "Suffolk's Servants", undefined, [{ ...place, text: "Enter Servant.", named: 1 }]).map((r) => r.token), ["Servant"]);
   assert.deepEqual(nameReferences("#SERVANTS.IDEN_2H6", null, "Iden's Servants", undefined, [{ ...place, text: "Enter Iden and his men.", named: 2 }]), []);
 });
 
@@ -523,15 +538,24 @@ test("the Matrix says so when a chosen character has nothing in the draft", () =
     return [html.match(/title="Click to filter columns/g)?.length ?? 0, html.match(/No [^<]* in this draft[^<]*/)?.[0]];
   };
   assert.deepEqual(matrixOf("A", "lines"), [2, undefined]);
-  assert.deepEqual(matrixOf("B", "words"), [0, "No words in this draft. Choose Time to see the scenes where someone is on stage without speaking."]);
+  assert.deepEqual(matrixOf("B", "words"), [0, "No words for B in this draft. Choose Time to see the scenes where someone is on stage without speaking."]);
   assert.deepEqual(matrixOf("B", "time"), [1, undefined], "B still comes on");
+});
+
+test("the Presence chart has no row for whoever is no longer in the draft", () => {
+  const rows = (gone: string[]) => [...renderToStaticMarkup(createElement(PresenceChart, {
+    play, byUnit: computeCuts(play, makeCut(), [], []).lineCounts.byUnit, sceneEntries: entriesOf(makeCut()),
+    actors: [], assignments: [], gone: new Set(gone), nameOf: (id) => id,
+  })).matchAll(/title="Filter to (\w)"/g)].map(([, name]) => name).join("");
+  assert.equal(rows([]), "ABCD");
+  assert.equal(rows(["B"]), "ACD");
 });
 
 test("a click on a speech of two people in the Presence chart keeps the one already picked", () => {
   const cut = makeCut({ speechReassignments: { s2: ["A", "B"] } });
   const pickedAfter = (...titles: string[]) => {
     const html = htmlAfter(() => PresenceChart({
-      play, byUnit: computeCuts(play, cut, [], []).lineCounts.byUnit, sceneEntries: entriesOf(cut), actors: [], assignments: [], nameOf: (id) => id,
+      play, byUnit: computeCuts(play, cut, [], []).lineCounts.byUnit, sceneEntries: entriesOf(cut), actors: [], assignments: [], gone: new Set(), nameOf: (id) => id,
     }), ...titles.map((title): [string, object] => ["onClick", { title }]));
     return [...html.matchAll(/font-weight:700" title="Filter to (\w)"/g)].map(([, name]) => name).join("");
   };

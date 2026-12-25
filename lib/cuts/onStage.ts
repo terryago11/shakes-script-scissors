@@ -20,6 +20,7 @@ export class StageTracker {
   readonly onStage: Set<string>;
   private readonly voices: Set<string>;
   private readonly membersOf: Map<string, string[]>;
+  private readonly takenOut: Set<string>;
   /** By exit direction: who stays when it names their group */
   private readonly staying: Map<string, (id: string, group: string) => boolean>;
   private speeches = 0;
@@ -29,9 +30,10 @@ export class StageTracker {
   /** "cut" follows the director's edits; "original" follows the uncut text */
   constructor(scene: readonly ResolvedUnit[], private readonly version: Version = "cut") {
     this.voices = offStageVoices(scene, version);
-    const { assumed, membersOf } = withoutEntrance(scene, version, this.voices);
+    const { assumed, membersOf, takenOut } = withoutEntrance(scene, version, this.voices);
     this.onStage = new Set(assumed);
     this.membersOf = membersOf;
+    this.takenOut = takenOut;
     this.staying = whoStays(scene, version, this.voices);
   }
 
@@ -60,7 +62,7 @@ export class StageTracker {
     if (move?.type === "exit") {
       // Whoever the director took out of an exit does not leave with their group in it
       const left = [...this.onStage].filter((id) => move.characters.includes(id) || (!resolved.unit.characters.includes(id)
-        && move.characters.some((group) => groupsOf(id).includes(group) && !this.staying.get(resolved.unit.id)!(id, group))));
+        && !this.takenOut.has(id) && move.characters.some((group) => groupsOf(id).includes(group) && !this.staying.get(resolved.unit.id)!(id, group))));
       left.forEach((id) => this.onStage.delete(id));
       return { entered: [], left, unexpected };
     }
@@ -83,14 +85,14 @@ function moveOf(resolved: ResolvedUnit, version: Version) {
 }
 
 /** The groups the texts put a character in: "#PLEBEIANS.0.1_JC" is one of "#PLEBEIANS.0_JC" and of "#PLEBEIANS_JC" */
-function groupsOf(id: string): string[] {
+export function groupsOf(id: string): string[] {
   const play = id.slice(id.lastIndexOf("_"));
   const names = id.slice(0, id.lastIndexOf("_")).split(".");
   return names.slice(1).map((_, i) => names.slice(0, i + 1).join(".") + play);
 }
 
 /** "#PLEBEIANS.0_JC" stands for some of the Plebeians, without saying which */
-function isSomeOf(id: string): boolean {
+export function isSomeOf(id: string): boolean {
   return id.slice(0, id.lastIndexOf("_")).endsWith(".0");
 }
 
@@ -163,8 +165,8 @@ function offStageVoices(scene: readonly ResolvedUnit[], version: Version): Set<s
  * their first move is an exit. If their group came on before that ("Enter Watch", and then the
  * First Watchman speaks), they move with the group. The others are assumed to be on stage when
  * the scene starts. A voice from off stage puts nobody on, and whoever calls out before coming on
- * (Macbeth in 2.2) is off until their entrance. Whoever the director took out of an entrance does not
- * come on with their group in it.
+ * (Macbeth in 2.2) is off until their entrance. Whoever the director took out of their entrance, and has no
+ * other, is `takenOut`: they do not move with their group in this scene, neither on nor off.
  */
 function withoutEntrance(scene: readonly ResolvedUnit[], version: Version, voices: Set<string>) {
   const entrances = new Set<string>();
@@ -200,7 +202,8 @@ function withoutEntrance(scene: readonly ResolvedUnit[], version: Version, voice
     move.characters.forEach((id) => { entrances.add(id); settled.add(id); });
     resolved.unit.characters.filter((id) => !move.characters.includes(id)).forEach((id) => takenOut.add(id));
   }
-  return { assumed, membersOf };
+  enterLater.forEach((id) => takenOut.delete(id));
+  return { assumed, membersOf, takenOut };
 }
 
 /** Minutes a unit adds to the cut's running time: its words, plus any time added for song or dance. */

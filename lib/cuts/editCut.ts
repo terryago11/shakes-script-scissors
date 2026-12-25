@@ -161,6 +161,12 @@ export function restoreUnits(cut: Cut, sceneUnits: ScriptUnit[], unitIds: string
   };
 }
 
+/** Take back that some units were cut as a whole. Lines and words that were cut in them stay cut. */
+export function uncutUnits(cut: Cut, sceneUnits: ScriptUnit[], unitIds: string[]): Cut {
+  if (unitIds.length === 0) return cut;
+  return { ...cut, cutMap: setStatuses(cut, sceneUnits, new Map(unitIds.map((id) => [id, "kept"]))) };
+}
+
 /**
  * Give a speech to other speakers, or back to its own with `null`. The parts that follow its
  * inline directions go with it, unless they have already been given to someone else.
