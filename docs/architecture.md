@@ -17,12 +17,13 @@ app/
 components/
   Dialog.tsx                ← base for modal dialogs (native <dialog>: Escape, focus containment, focus return)
   MissingDirections.tsx     ← warning on the Dashboard and Casting: who has no written entrance or exit in which scene
+  RemoveCharacterDialog.tsx ← takes a character out of the draft, and says beforehand what that does
   UnsavedNotice.tsx         ← shown on every page while the last edits could not be saved
   ProjectNav/
     ProjectNav.tsx          ← the bar of a project: links to its pages, Edit, Find, Print and Auditions, Settings, and the messages
     ScriptMenu.tsx          ← Script link with the list of views and the line-number switch
     EditToolbar.tsx         ← the tools of edit mode (`TOOLS`: icon, name, help), moving between edits, Undo and Redo
-    AuditionsHeader.tsx     ← covers the bar during Auditions; asks before unsaved changes are left
+    AuditionsHeader.tsx     ← covers the bar during Auditions, with Update Option and Exit; asks before unsaved changes are left
     useScriptExports.ts     ← saves the project, HTML and Word as files, and what the bar says about it
   ScriptEditor/
     ScriptEditor.tsx        ← loads the play, builds one view per scene, computes cuts + stage time; view-mode switch; strip with the scene list and focus mode; [Info]/[On Stage] sidebar tabs
@@ -65,7 +66,7 @@ components/
     BarChart.tsx            ← the size of each part as bars
     PresenceChart.tsx       ← Tableau-style presence chart; a row for each character along the whole play, in playing order (`lib/cuts/presence.ts`) + scene-level strips; cross-linked filters
     RehearsalGroupings.tsx  ← By Actor scene breakdown + Suggested Rehearsal Blocks (side by side on wide screens)
-    IntegrityChecks.tsx     ← missing entrances and exits, presence-only and nearly cut characters, and the next two
+    IntegrityChecks.tsx     ← missing entrances and exits, presence-only characters and small parts, and the next two
     RemovedCharacters.tsx   ← Removed / Flagged Characters: a card for each, with what is left of the part
     NameDiagnostics.tsx     ← the table of names: how each is written in the play and what the app made of it
     PropsTab.tsx            ← prop words from A to Z, each with the places where it stands
@@ -126,7 +127,7 @@ What that means in practice:
 - "In a scene" means that they speak there, or that their first direction is an exit. Being named in another direction is not enough.
 - Whoever has an entrance is on stage from there, also when they call out before it (Macbeth in 2.2). Whoever has left is off stage until their next entrance, also when they speak.
 - A speech with the note "[within]", "[beneath]" or "[off stage]" is heard from off stage and puts nobody on. Notes the director edits count too.
-- Members move with their group: "Enter Watch" brings on the First Watchman, unless an entrance names him. "The Watch exits" takes him off. When only some of a group leave ("Cassius exits with some of the Plebeians"), whoever still speaks or leaves later stayed. The ids of the texts say who belongs to which group (`#WATCHMEN.0.1_Rom` to `#WATCHMEN_Rom`).
+- Members move with their group: "Enter Watch" brings on the First Watchman, unless an entrance names him. "The Watch exits" takes him off. When only some of a group leave ("Cassius exits with some of the Plebeians"), whoever still speaks or leaves later stayed. The ids of the texts say who belongs to which group (`#WATCHMEN.0.1_Rom` to `#WATCHMEN_Rom`). Whoever the director takes out of an exit does not leave with their group in it, and whoever is taken out of their only entrance in a scene does not move with the group there at all: rules 2 and 3 hold for them, and the missing direction is listed.
 - The rules apply to the script after the cut. If a speaker's entrance is cut, they are on from the start. A silent character whose entrance is cut is not there, unless an exit of theirs is left.
 - The original time follows the same rules in the uncut text, without the director's edits.
 
@@ -136,7 +137,7 @@ What that means in practice:
 - Adding a character to an SD → their cut stage time increases; original unchanged
 - Removing → cut stage time decreases; original unchanged
 
-`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
+`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`, with the scenes where they move or speak). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
 
 ## Line and Word Counts
 
@@ -176,10 +177,11 @@ A printed line is one line. `ResolvedSpeech.lineCounts` holds the lines of a uni
 
 ## Cast and Cast Options (`lib/project/castOptions.ts`)
 
-- The cast is `project.assignments`. The chosen option (`activeCastOptionId`) is its saved copy: `setCast` writes every change on the Casting page to both
+- The cast is `project.assignments`. The chosen option (`activeCastOptionId`) is its saved copy: `setCast` writes every change on the Casting page to both. `followingOption` says which option that is; there is none while the option is ahead of the cast
+- The cast is for all drafts of the script, so a suggestion goes into it with `recast`: characters who are not in the open draft keep their actor, or go with the other of their must-double pair
 - Audition Mode works on a draft, held in memory by `AuditionModeContext`: a saved option plus the unsaved changes. The draft reaches its option with Update Option, a new option with + New Option, and the cast only with Choose. Leaving drops it
 - Update Option on the chosen option leaves the cast alone and marks the option `aheadOfCast` until it is chosen again or the two are the same again (`checkAhead`). If the cast is changed in the meantime, it is no longer that option, and is saved as "Working cast" when Auditions next opens
-- An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to every cut
+- An option without `characterLinks` uses those of the cut. Choosing an option with its own moves them to every cut. Before the pairs of the cuts change, `keepPairs` gives the other options a copy of the pairs they used
 - Another tab can remove an actor who has parts in a draft. `partsOf` leaves such parts out of the draft, and `dropPartsOfGone` takes them out when an option is saved
 
 ## Word Import (`lib/import/`)
@@ -202,20 +204,26 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 **Tab 3 — Charts** (`BarChart.tsx` and `PresenceChart.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
 
-**Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours; a long scene with most of the cast is a block of its own).
+**Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours). Among the scenes of 10 minutes or more, those with at least 80% of the largest speaking cast are blocks of their own, or one block for each part that the director made. What is in no block is listed below.
 
 **Tab 5 — Props** (`PropsTab.tsx`): prop words found by `scanProps`.
 
-**Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only and nearly cut characters. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References · Resolved, sky-blue rows for aliased characters.
+**Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only characters and small parts, with their scenes. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References (with the places of each word) · Resolved, sky-blue rows for aliased characters.
+
+The open tab is in the address (`?tab=`), so the browser's Back button returns to it.
 
 ## Removing a Character (`lib/cuts/removeCharacter.ts`)
 
 **Gone** means that the play gives a character a speech, an entrance or an exit, and the cut leaves none (`fullyCutCharacters`). It is always worked out from the cut and never stored, so it is the same whether the director cut by hand or used **Remove…**. The marks (⚑, `markedForRemoval`) are a separate thing: a plan, which changes nothing in the script.
 
-- `removeCharacter` changes nothing else than the ordinary edits would: speeches cut or given to somebody else, and lists of directions. So everything that reads a cut needs no special case, and one step of Undo takes it back
-- Whoever gets the speeches (the heir) also takes the place in the directions, except where the heir is on stage already. `StageTracker` tells who comes on or leaves only through a group ("Enter Citizens" for First Citizen): those directions get the list without the character
-- The words of a direction are never changed. `characterParts(…).namedOnly` finds the ones that still have the name; for a name that several characters have, only those who speak in the scene or whom the direction lists can be meant
-- `bringBackCharacter` restores what the play has. It cannot know what had been cut before the removal; only Undo can
+- `removeCharacter` makes the same changes as the ordinary edits would: speeches cut or given to somebody else, and lists of directions. So everything that reads a cut needs no special case, and one step of Undo takes it back
+- Whoever gets the speeches (the heir) is on stage whenever one of the two would have been. `StageTracker` says when that begins and ends, also for people who move only with a group ("Enter Citizens" for First Citizen). Entrances and exits in between lose both, and are cut when they are about nobody else
+- When a group is removed, its members who are still in the draft get into the lists by name, or nobody would bring them on
+- A direction from which the director took everybody by hand is cut too when it was about this character
+- Speeches the director added are deleted when nobody is left to say them
+- What it changed is stored in `Cut.removals`: for each unit, who was there before and after. `bringBackCharacter` undoes exactly that, also when the heir was removed later, and leaves every other edit as it is. Only for someone cut by hand, who has no record or is still gone afterwards, does it put in what the play has. Characters who are gone and would come back with it, such as in an exit of the two together, are taken out again
+- The words of a direction are never changed. `characterParts(…).namedOnly` finds the ones that still have the name. `characterNames` and `namedInText` in `directionText.ts` have the rules: a name that several characters have, or that only stands above speeches ("KING"), means whoever speaks in the scene or is listed; "Tranio as Lucentio", "Siward's son" and "Sir John Falstaff" are not about Lucentio, Siward and a servant called John
+- `lib/__tests__/removeCharacter.test.ts` removes characters of every play and brings them back
 
 ## Speech Reassignment
 

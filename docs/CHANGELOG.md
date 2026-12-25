@@ -6,8 +6,8 @@ Completed feature groups for shakes-script-scissors.
 
 - **Version 1.3.1**
   - **Remove a character in one step.** Click a character on the Script page, then **Remove…**. Their speeches are cut or given to somebody else, they are taken out of every stage direction, and one Undo takes it all back. Before, this meant finding every speech and direction by hand.
-  - **You can see that a character is gone.** The bar above the script says how much is left of the character, and "is no longer in this draft" once nothing is. The Casting page lists them under **Not in this draft**, without a card. The Dashboard, Suggest, the comparison of cast options, and the list of characters in the cue scripts and Clean exports leave them out. **Bring back** gives them everything that the play has for them.
-  - **Directions that only mention the name**, such as "Enter Dogberry and his partner Verges" or "[aside to Donalbain]", are found and have a **✎ Reword** button. The Integrity tab said "Cleanly removed" while such directions were still there.
+  - **You can see that a character is gone.** The bar above the script says how much is left of the character, and "is no longer in this draft" once nothing is. The Casting page lists them under **Not in this draft**, without a card. The Dashboard, Suggest, the comparison of cast options, and the list of characters in the cue scripts and Clean exports leave them out. **Bring back** takes the removal back and leaves everything else as it is. Characters you cut by hand get everything that the play has for them.
+  - **Directions that only mention the name**, such as "Enter Dogberry and his partner Verges" or "[aside to Donalbain]", are found and have a **✎ Reword** button. "Tranio as Lucentio" is not taken for a mention of Lucentio. The Integrity tab said "Cleanly removed" while such directions were still there.
   - **Cutting with one character shown** changes only what you see. A selection across several speeches also cut the hidden speeches between them, and **↩ restore all** also restored hidden cuts.
   - Undo and Redo with the keyboard work on the Script page without a tool, and right after you choose a name from **+ add**.
   - **⊕ Edit SDs** shows the names under every direction that has some, not only under entrances and exits.
@@ -22,7 +22,30 @@ Completed feature groups for shakes-script-scissors.
   - "1 line" instead of "1 lines", wherever something is counted.
   - The hint on the Dashboard says where a pause can stand: after a scene or a part.
   - **Easier to read**: the pale grey hints, labels and counts stand out more in all three themes and in the exported files, and so do names in an actor's colour. The app's text now has the contrast that WCAG 2.1 asks for (4.5 to 1). Fainter on purpose are only what you cannot choose at the moment, the dots and dashes between things, and on the right of Side by side the speeches that did not change.
-  - **Rehearsal blocks** list the characters who still need an actor under "Not cast". A block with such a character is no longer called "Full company".
+  - **Rehearsal**
+    - Scenes that are in no block are listed below the blocks, with the people they need. Before, the tab left them out without saying so.
+    - A big scene that you divided gives a block for each part, and a block says so when it is longer than your longest one.
+    - Each part of a scene says where it begins: "After line 225: Enter Toby and Fabian." The app makes no part shorter than a minute.
+    - **Divided at entrances** or **Whole scenes** (**Your parts** once you have divided a scene) is always there, and your choice stays while you look at other tabs.
+    - Characters who still need an actor are listed under "Not cast". A block with such a character is not called "Full company"; a block with everyone who has something to play is.
+  - **Casting and Auditions**
+    - A must-double pair that you change on the Casting page no longer changes your other cast options.
+    - **Unassign all** names the cast option that it empties too.
+    - **Suggest → Replace** leaves alone the parts of characters who are only in another draft, unless they are in a must-double pair with somebody it casts anew. It adds no option when the cast stays the same.
+    - Characters of one name, such as the two First Murderers in *Macbeth*, show the scene where each first speaks.
+    - The blue bar fits a phone and has **Update Option**. You are asked about unsaved changes only when there are some.
+    - **Compare** leaves out characters marked for removal, and says when it does not show your latest changes.
+    - Actors can be renamed with the keyboard.
+  - **Dashboard**
+    - Words in a note and in the minutes of a song can be marked with the mouse. Before, that dragged the scene.
+    - A scene can be dropped anywhere between two others.
+    - Props: every mark shows the words around it.
+    - Matrix and Charts: a line of text instead of an empty table. A click on a speech of two people keeps the one you had picked.
+  - **Integrity**
+    - Someone you take out of an entrance or exit no longer moves with their group, so the missing direction is listed.
+    - Presence-only characters and small parts (before: "Nearly cut") name their scenes, and those you cut down come first: "9 of 73 lines".
+    - Removed characters have a link to the script, and the browser's Back button returns to the same tab.
+    - Name Diagnostics no longer mixes up characters whose names are alike, and shows where each word stands.
   - **Marked characters (⚑)**: the link on the card opens the Integrity tab at that character, and both give the same number of stage directions.
   - The app says when an HTML, Word or project file is ready, and what it is called. Messages no longer cover each other. The Word file is named after your production, as the HTML file is.
   - Pointing at a gap with **+ Insert** or **+ Insert SD** no longer moves the text.
