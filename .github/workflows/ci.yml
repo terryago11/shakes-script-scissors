@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Lint & type-check & build
@@ -46,3 +49,53 @@ jobs:
           SESSION_SECRET: ci-placeholder-not-a-real-secret-at-least-32chars
           AUTH_PASSWORD_HASH: $2b$10$placeholder.placeholder.placeholder.plac
           NODE_ENV: production
+
+      # The next two steps and the job below: docs/live-site.md
+      - name: Pack the app for the live site and try it
+        run: |
+          node scripts/live-copy.mjs
+          tar -czf live.tgz -C out/live .
+          node scripts/check-live-copy.mjs
+
+      - name: Keep the packed app
+        uses: actions/upload-artifact@v6
+        with:
+          name: live
+          path: live.tgz
+          retention-days: 7
+
+  publish:
+    name: Put it on the branch "live"
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: live
+
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: live
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # After two merges in a row, or when an old run is started again, only the newest version may go live
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::notice::Not published, because main has a newer version"
+            exit 0
+          fi
+          mkdir live
+          tar -xzf live.tgz -C live
+          cd live
+          version=$(node -p 'require("./package.json").version')
+          # One commit without a past, so that the repository does not grow by a whole app with every merge
+          git init --quiet --initial-branch=live
+          git add --all --force
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "Version $version, made from main at ${GITHUB_SHA::7}"
+          gh auth setup-git
+          git push --force "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" live

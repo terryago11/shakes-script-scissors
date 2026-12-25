@@ -4,6 +4,7 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
+- **GitHub can build the live site.** After every merge it puts the finished app, already tried out, on the branch `live`, and the web host only has to start it. All 38 plays come with it. Before, the host built the app, and for months nobody saw that its builds failed. The switch is a setting at the host: see [live-site.md](live-site.md).
 - **Version 1.4.0** (called 1.3.1 while it was being made)
   - **Remove a character in one step.** Click a character on the Script page, then **Remove…**. Their speeches are cut or given to somebody else, they are taken out of every stage direction, and one Undo takes it all back. Before, this meant finding every speech and direction by hand.
   - **You can see that a character is gone.** The bar above the script says how much is left of the character, and "is no longer in this draft" once nothing is. The Casting page lists them under **Not in this draft**, without a card. The Dashboard, Suggest, the comparison of cast options, and the list of characters in the cue scripts and Clean exports leave them out. **Bring back** takes the removal back and leaves everything else as it is. Characters you cut by hand get everything that the play has for them.

@@ -40,13 +40,20 @@ If you ever see all routes returning 404 with a redirect loop to `/login`, check
 
 ## The Live Site
 
-Hostinger builds `main` after every push and puts the result online by itself. A merge is therefore a release of the web version, and the version before it stays online when the build fails. Nothing on GitHub shows that: look at the build in Hostinger after a merge, and at the version at the foot of the home page.
+Hostinger puts every push to one branch online by itself, and the version before it stays online when that fails. Which branch is a setting there, see [docs/live-site.md](docs/live-site.md). A merge to `main` is a release of the web version either way. Look at the deployment in Hostinger after a merge, and at the version at the foot of the home page.
+
+**Branch `live`**: CI packs the finished app (`scripts/live-copy.mjs`), tries it (`scripts/check-live-copy.mjs`), and after a merge puts it on that branch. Hostinger only runs `npm install` and starts `server.js`. Never push to `live` by hand.
+
+- A new file or folder that the app reads by its path has to be in the list `parts` of `live-copy.mjs`, even when the standalone build has it. Only the files of npm packages come by themselves, through `npm install`.
+- The branch is public. Next.js puts keys into every build that lead past `middleware.ts`, the only login check. `live-copy.mjs` makes them useless, and `check-live-copy.mjs` tries them. Never publish a build any other way.
+
+**Branch `main`**: Hostinger builds the app itself. Keep this possible, as the way back:
 
 - It runs `npm install` without `devDependencies`, then `npm run build`. Whatever the build needs, types included, belongs in `dependencies`.
 - It starts `server.js` of the standalone build, not `app.js`.
 - It renames `next.config.ts` and puts a file of its own in front, which exports `{ ...ours, output: "standalone" }`. Ours has to stay an object: of a function, that copies nothing.
 - The build cannot open network connections to its own computer (`127.0.0.1`). To try a build here, make the same wrapper in a copy of the project and run `unshare -rn npm run build`.
-- It does not fetch the submodule, so the live site reads 37 plays from dracor.org while people use it.
+- It does not fetch the submodule, so the site then reads 37 plays from dracor.org while people use it.
 
 ## Gotchas
 

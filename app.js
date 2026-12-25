@@ -1,4 +1,4 @@
-// app.js — start file for web hosts that run Node.js apps through Phusion Passenger, such as Hostinger.
+// app.js — start file for web hosts that run Node.js apps through Phusion Passenger. The live site does not use it (docs/live-site.md).
 // It serves the build, so run "npm run build" first.
 
 // Before .env is read: one made from an older template says "development", and then pages do not match the build
