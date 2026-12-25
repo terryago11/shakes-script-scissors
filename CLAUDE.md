@@ -38,6 +38,15 @@ If you ever see all routes returning 404 with a redirect loop to `/login`, check
 
 **Password hash**: `AUTH_PASSWORD_HASH` in `.env` must be base64 (it starts with `JDJ`), because Next.js replaces `$...` inside `.env` values. The command is in `docs/SETUP.md`, Step 8.
 
+## The Live Site
+
+Hostinger builds `main` after every push and puts the result online by itself. A merge is therefore a release of the web version, and the version before it stays online when the build fails. Nothing on GitHub shows that: look at the build in Hostinger after a merge, and at the version at the foot of the home page.
+
+- It runs `npm install` without `devDependencies`, then `npm run build`. Whatever the build needs, types included, belongs in `dependencies`.
+- It starts `server.js` of the standalone build, not `app.js`.
+- The build cannot open network connections to its own computer (`127.0.0.1`). To try that here: `unshare -rn npm run build`.
+- It does not fetch the submodule, so the live site reads 37 plays from dracor.org while people use it.
+
 ## Gotchas
 
 `gotchas.md` at the project root is a **persistent, append-only error log**.
@@ -141,7 +150,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/ui/textUtils.ts` | `countOf(1, "line")` → "1 line", `countOf(2, "speech", "speeches")` → "2 speeches". Use it for every number with a noun |
 | `lib/ui/useClickOutside.ts` | `useClickOutside(ref, isOpen, onOutside)` — closes menus and boxes on a click elsewhere |
 | `lib/ui/ThemeContext.tsx` | The three themes. A script in `app/layout.tsx` sets the saved one before the first picture; keep its rule the same |
-| `app.js` | Start file for web hosts that run Node.js apps through Passenger (Hostinger). Nothing in the repository uses it, but the live site does: do not delete it or `dotenv`. The host builds the app itself and skips `devDependencies` (commits of February 2026), so whatever `npm run build` needs, types included, belongs in `dependencies` |
+| `app.js` | Start file for web hosts that ask for one, such as Passenger. Nothing in the repository uses it; keep it and `dotenv` for whoever hosts the app that way. The live site does not need it, see "The Live Site" |
 | `lib/session.ts` | Login cookie settings (the cookie is `Secure` only when the browser came by https), `hasSessionSecret` and `getPasswordHash` (null while Step 8 of the setup guide is not done) |
 | `lib/loginAttempts.ts` | `tryPassword`: ten wrong passwords in 15 minutes for each known browser or address; browsers that never logged in are checked one at a time, with a pause after each wrong password |
 | `lib/ui/SearchContext.tsx` | React context sharing `searchOpen`/`setSearchOpen` between the Find button of the bar (`ProjectNav.tsx`) and `ScriptEditor` |
