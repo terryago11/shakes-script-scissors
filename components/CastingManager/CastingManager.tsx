@@ -407,16 +407,16 @@ export default function CastingManager({ playId }: Props) {
               <strong className="text-stone-600 dark:text-stone-300">Must-double links</strong> (the{" "}
               <span className="font-mono text-stone-600 dark:text-stone-300">+ must double</span> button on each
               character card) let you pin two characters to always share the same actor,
-              even when they are on stage together or have too little time to change. The preview then tells you. Use them to encode dramaturgical
-              choices — e.g. Theseus/Oberon or Hippolyta/Titania — <em>before</em> running
-              Suggest. The pairs belong to the cast, so they are the same in every draft.
+              even when they are on stage together or have too little time to change. The preview then
+              tells you. Use them to encode dramaturgical choices — e.g. Theseus/Oberon or
+              Hippolyta/Titania — <em>before</em> running Suggest. The pairs belong to the cast, so they are the same in every draft.
             </p>
 
             {/* About doubling */}
             <div className="pt-2 border-t border-stone-200 dark:border-stone-700 space-y-2">
               <p>
                 <strong className="text-stone-600 dark:text-stone-300">About doubling.</strong>{" "}
-                Scholars distinguish three kinds: <em>deficiency</em> doubling (economic necessity — not
+                Arthur Colby Sprague distinguished three kinds: <em>deficiency</em> doubling (economic necessity — not
                 enough actors), <em>emergency</em> doubling (last-minute substitution), and{" "}
                 <em>virtuoso</em> doubling (an artistic choice made to generate theatrical or thematic
                 resonance). The Suggest algorithm handles deficiency; you shape the rest.
@@ -427,19 +427,22 @@ export default function CastingManager({ playId }: Props) {
                 into the second — creating an implicit comparison, contrast, or commentary. Classic
                 Shakespeare pairings: Ghost/Claudius (<em>Hamlet</em>), Theseus–Oberon / Hippolyta–Titania
                 (<em>A Midsummer Night&apos;s Dream</em>), Cordelia/Fool (<em>King Lear</em>),
-                Angelo/Claudio (<em>Measure for Measure</em>, with a stand-in for Claudio, who is silent in the last scene). Use <strong>+ must double</strong> to encode these
-                choices before running Suggest.
+                Angelo/Claudio (<em>Measure for Measure</em>, with a stand-in for Claudio, who is silent
+                in the last scene). Use <strong>+ must double</strong> to encode these choices before
+                running Suggest.
               </p>
               <p>
                 <strong className="text-stone-600 dark:text-stone-300">Practical constraints.</strong>{" "}
                 Characters who are ever on stage simultaneously cannot share an actor
-                (once a part has an actor, <strong>can also play</strong> on its card shows with whom it clashes). Quick-change time — the gap between an exit and a
-                re-entrance — is the other hard limit; the tool flags gaps below your threshold.
-                Shakespeare designed his plays for 9–12 actors; doubling was built into the
-                dramaturgy, not bolted on after the fact.
+                (once a part has an actor, <strong>can also play</strong> on its card shows with whom it
+                clashes). Quick-change time — the gap between an exit and a re-entrance — is the other
+                hard limit; the tool flags gaps below your threshold.
+                Gamboa argues that Shakespeare&apos;s plays were designed to work better with ten or twelve
+                actors than with twenty, so that doubling is part of the dramaturgy.
               </p>
               <p className="text-muted italic">
-                — adapted from Brett Gamboa, <em>Shakespeare&apos;s Double Plays</em> (Cambridge UP, 2018)
+                Brett Gamboa, <em>Shakespeare&apos;s Double Plays</em> (Cambridge UP, 2018); A. C. Sprague,{" "}
+                <em>The Doubling of Parts in Shakespeare&apos;s Plays</em> (Society for Theatre Research, 1966)
               </p>
             </div>
           </div>
