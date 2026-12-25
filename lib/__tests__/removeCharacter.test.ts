@@ -110,7 +110,7 @@ test("whoever stands in stays on stage until both parts have left", () => {
     makeSpeech("s2", "V", 5), makeDirection("vOut", "exit", ["V"]), makeSpeech("s3", "A", 5),
   ]]]);
   const cut = removeCharacter(play, makeCut(), "V", "B");
-  assert.deepEqual(script(play, cut), ["in +A,B | s1 B | s2 B | vOut -B | s3 A"]);
+  assert.deepEqual(script(play, cut), ["in +B,A | s1 B | s2 B | vOut -B | s3 A"]);
   assert.deepEqual(saved(bringBackCharacter(play, cut, "V")), makeCut());
 });
 
@@ -214,6 +214,38 @@ test("bringing somebody back leaves the entrances of a stand-in for somebody els
 test("the names above a shared speech come back in their order", () => {
   const cut = reassignSpeech(makeCut(), small.acts[0].scenes[0].units, "s1", ["B", "A"]);
   assert.deepEqual(saved(bringBackCharacter(small, removeCharacter(small, cut, "B", null), "B")), saved(cut));
+});
+
+test("whoever stands in keeps their own place among the names above a speech", () => {
+  const play = makePlay([[[makeSpeech("s1", ["B", "V", "A"], 5), makeSpeech("s2", "V", 5)]]]);
+  assert.deepEqual(script(play, removeCharacter(play, makeCut(), "V", "B")), ["s1 B&A | s2 B"]);
+  assert.deepEqual(script(play, removeCharacter(play, makeCut(), "V", "C")), ["s1 B&A&C | s2 C"]);
+});
+
+test("nobody stands in where the director had taken the other one out before", () => {
+  const play = makePlay([[[
+    makeDirection("in", "entrance", ["V", "W", "A"]), makeSpeech("s1", "V", 5), makeSpeech("s2", "W", 5), makeSpeech("s3", ["V", "W", "A"], 5),
+    makeSpeech("s4", "B", 5), makeDirection("out", "exit", ["V", "W", "A"]),
+  ]]]);
+  const { units } = play.acts[0].scenes[0];
+  const direction = (id: string) => units.find((u) => u.id === id) as StageDirection;
+  let cut = removeCharacter(play, makeCut(), "V", null);
+  for (const id of ["in", "out"]) cut = setDirectionCharacters(cut, direction(id), ["A"]);
+  cut = removeCharacter(play, reassignSpeech(cut, units, "s3", ["A"]), "W", "B");
+  assert.deepEqual(script(play, cut), ["in +A | s2 B | s3 A | s4 B | out -A"]);
+  assert.deepEqual(script(play, bringBackCharacter(play, cut, "V")), ["in +V,A | s1 V | s2 B | s3 V&A | s4 B | out -V,A"]);
+});
+
+test("the members of a group that was removed stay in its directions when somebody else comes back", () => {
+  const play = makePlay([[[
+    makeDirection("in", "entrance", ["#CITIZENS_T"]), makeSpeech("s1", "#CITIZENS.1_T", 5), makeSpeech("s2", "V", 5),
+    makeDirection("out", "exit", ["#CITIZENS_T"]), makeSpeech("s3", "B", 5),
+  ]]]);
+  const removed = removeCharacter(play, removeCharacter(play, makeCut(), "V", null), "#CITIZENS_T", null);
+  const direction = { id: "new", afterUnitId: "s1", text: "Exit.", characters: ["#CITIZENS.1_T"], stageType: "exit" as const };
+  const cut = insertItem(removed, play.acts[0].scenes[0].units, { direction });
+  assert.deepEqual(script(play, cut), ["in +#CITIZENS.1_T | s1 #CITIZENS.1_T | new -#CITIZENS.1_T | out -#CITIZENS.1_T | s3 B"]);
+  assert.deepEqual(script(play, bringBackCharacter(play, cut, "V")), ["in +#CITIZENS.1_T | s1 #CITIZENS.1_T | new -#CITIZENS.1_T | s2 V | out -#CITIZENS.1_T | s3 B"]);
 });
 
 test("joining a speech whose first half went with a character leaves it to who says the second", () => {

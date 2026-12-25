@@ -11,7 +11,7 @@ type Removal = NonNullable<Cut["removals"]>[number];
 interface Again {
   /** What the director gave the character after the removal: it is left alone */
   isGivenSince: (r: ResolvedUnit) => boolean;
-  /** What the removal changed the first time, if the heir comes on and leaves as they did then */
+  /** What the removal changed the first time, if those who stand in come on and leave as they did then */
   changes?: Removal["changes"];
 }
 
@@ -61,19 +61,25 @@ export function removeCharacter(play: Play, cut: Cut, characterId: string, heirI
         continue;
       }
       const from = peopleOf(r);
-      const others = from.filter((other) => !isOne(other));
       const wasOn = [...stage.onStage].some(isOne);
       const { entered, left } = stage.step(r);
       const isOn = [...stage.onStage].some(isOne);
-      const members = [...entered, ...left].filter((other) => !isOne(other) && !from.includes(other) && groupsOf(other).includes(characterId));
+      const isInIt = from.some(isOne); // speaks it, or is part of a dance
 
-      let isHeirIn = from.some(isOne); // speaks it, or is part of a dance
-      if (r.unit.type === "stage" && heirId !== null) {
-        if (again?.changes) isHeirIn = again.changes[id]?.to.includes(heirId) ?? isHeirIn;
-        else if (r.unit.stageType === "entrance") isHeirIn = !wasOn && isOn;
-        else if (r.unit.stageType === "exit") isHeirIn = wasOn && !isOn;
+      let standIns: string[];
+      const then = again?.changes?.[id];
+      if (r.unit.type === "stage" && then) {
+        standIns = then.to.filter((other) => other === heirId || !then.from.includes(other));
+      } else {
+        let isHeirIn = isInIt;
+        if (r.unit.type === "stage" && !again?.changes) {
+          if (r.unit.stageType === "entrance") isHeirIn = !wasOn && isOn;
+          else if (r.unit.stageType === "exit") isHeirIn = wasOn && !isOn;
+        }
+        const members = again?.changes && !isInIt ? [] : [...entered, ...left].filter((other) => !isOne(other) && groupsOf(other).includes(characterId));
+        standIns = [...members, ...(heirId !== null && isHeirIn ? [heirId] : [])];
       }
-      const to = [...others, ...members, ...(heirId !== null && isHeirIn ? [heirId] : [])];
+      const to = [...new Set([...from.filter((other) => !isOne(other) || standIns.includes(other)), ...standIns])];
       const isLeftOver = from.length === 0 && r.unit.type === "stage" && r.unit.characters.some(isOne); // the director took them out
       if (!isLeftOver && to.length === from.length && to.every((other) => from.includes(other))) continue;
 
@@ -133,6 +139,9 @@ function withoutRemoval(play: Play, cut: Cut, characterId: string): Cut {
   const cutByHand = new Set<string>();
   const peopleNow = new Map<string, string[]>();
 
+  /** Whom a unit had after the removal with this number, as far as is known: at the next one that changed it, or now */
+  const peopleAfter = (i: number, id: string) => removals.slice(i + 1).find((later) => later.changes[id])?.changes[id].from ?? peopleNow.get(id);
+
   let next = editUnits(play, { ...cut, removals: first > 0 ? cut.removals!.slice(0, first) : undefined }, (r) => {
     const { id } = r.unit;
     if (r.status !== "cut") peopleNow.set(id, peopleOf(r));
@@ -151,8 +160,14 @@ function withoutRemoval(play: Play, cut: Cut, characterId: string): Cut {
   const involved: string[] = [];
   for (const [i, { characterId: other, heirId, changes }] of [...removals, { characterId, heirId: null, changes: now }].entries()) {
     next = editUnits(play, next, (r) => {
-      const before = left.get(r.unit.id);
-      const after = changes[r.unit.id]?.from;
+      const { id: unitId } = r.unit;
+      const before = left.get(unitId);
+      let after = changes[unitId]?.from;
+      if (!after && before?.includes(other)) {
+        // This removal did not find them there any more, so the director had taken them out before
+        const since = peopleAfter(i, unitId);
+        if (since && !since.includes(other)) left.set(unitId, after = since);
+      }
       if (!before || !after || hasSameMembers(before, after)) return null;
       // A speech that nobody has any more who had it then was given to somebody, or brought back for them
       const isGiven = isResolvedSpeech(r) && !before.some((id) => after.includes(id));
@@ -163,10 +178,7 @@ function withoutRemoval(play: Play, cut: Cut, characterId: string): Cut {
     const isInvolved = other === characterId || pair.some((a) => involved.some((b) => a === b || groupsOf(a).includes(b) || groupsOf(b).includes(a)));
     if (isInvolved) involved.push(...pair);
     if (other !== characterId) next = removeCharacter(play, next, other, heirId, {
-      isGivenSince: ({ unit: { id } }) => {
-        const after = removals.slice(i + 1).find((later) => later.changes[id])?.changes[id].from ?? peopleNow.get(id);
-        return !changes[id] && !!after?.includes(other);
-      },
+      isGivenSince: ({ unit: { id } }) => !changes[id] && !!peopleAfter(i, id)?.includes(other),
       changes: isInvolved ? undefined : changes,
     });
     for (const [id, { to }] of Object.entries(changes)) left.set(id, to);
