@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { execSync } from "child_process";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const pkg = require("./package.json") as { version: string };
@@ -14,10 +13,12 @@ function getGitCommitDate(): string {
   }
 }
 
-const nextConfig = (phase: string): NextConfig => ({
+// Keep this an object. Hostinger builds the live site with a file of its own that says { ...nextConfig, output: "standalone" },
+// and of a function that copies nothing.
+const nextConfig: NextConfig = {
   // Standalone output bundles a self-contained server for Electron packaging.
   // "npm start" uses the ordinary build beside it, and would warn about this setting.
-  output: phase === PHASE_PRODUCTION_BUILD ? "standalone" : undefined,
+  output: process.argv.includes("start") ? undefined : "standalone",
   // Otherwise "next dev" writes its own instructions into CLAUDE.md or AGENTS.md on every start.
   agentRules: false,
   experimental: {
@@ -59,6 +60,6 @@ const nextConfig = (phase: string): NextConfig => ({
       },
     ];
   },
-});
+};
 
 export default nextConfig;

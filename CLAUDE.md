@@ -44,7 +44,8 @@ Hostinger builds `main` after every push and puts the result online by itself. A
 
 - It runs `npm install` without `devDependencies`, then `npm run build`. Whatever the build needs, types included, belongs in `dependencies`.
 - It starts `server.js` of the standalone build, not `app.js`.
-- The build cannot open network connections to its own computer (`127.0.0.1`). To try that here: `unshare -rn npm run build`.
+- It renames `next.config.ts` and puts a file of its own in front, which exports `{ ...ours, output: "standalone" }`. Ours has to stay an object: of a function, that copies nothing.
+- The build cannot open network connections to its own computer (`127.0.0.1`). To try a build here, make the same wrapper in a copy of the project and run `unshare -rn npm run build`.
 - It does not fetch the submodule, so the live site reads 37 plays from dracor.org while people use it.
 
 ## Gotchas
