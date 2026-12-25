@@ -7,6 +7,7 @@ Completed feature groups for shakes-script-scissors.
 - **Version 1.3.1**
   - **Remove a character in one step.** Click a character on the Script page, then **Remove…**. Their speeches are cut or given to somebody else, they are taken out of every stage direction, and one Undo takes it all back. Before, this meant finding every speech and direction by hand.
   - **You can see that a character is gone.** The bar above the script says how much is left of the character, and "is no longer in this draft" once nothing is. The Casting page lists them under **Not in this draft**, without a card. The Dashboard, Suggest, the comparison of cast options, and the list of characters in the cue scripts and Clean exports leave them out. **Bring back** takes the removal back and leaves everything else as it is. Characters you cut by hand get everything that the play has for them.
+  - **Double clicks** on ✕ beside an actor or on "Unmark" no longer change the next one in the list as well, and a double click on a button such as ⚙ no longer opens a window and closes it again.
   - **Directions that only mention the name**, such as "Enter Dogberry and his partner Verges" or "[aside to Donalbain]", are found and have a **✎ Reword** button. "Tranio as Lucentio" is not taken for a mention of Lucentio. The Integrity tab said "Cleanly removed" while such directions were still there.
   - **Cutting with one character shown** changes only what you see. A selection across several speeches also cut the hidden speeches between them, and **↩ restore all** also restored hidden cuts.
   - Undo and Redo with the keyboard work on the Script page without a tool, and right after you choose a name from **+ add**.
@@ -45,6 +46,7 @@ Completed feature groups for shakes-script-scissors.
     - Someone you take out of an entrance or exit no longer moves with their group, so the missing direction is listed.
     - Presence-only characters and small parts (before: "Nearly cut") name their scenes, and those you cut down come first: "9 of 73 lines".
     - Removed characters have a link to the script, and the browser's Back button returns to the same tab.
+    - On a phone, the tabs of the Dashboard stand in two rows. Before, Props and Integrity were out of sight.
     - Name Diagnostics no longer mixes up characters whose names are alike, and shows where each word stands.
   - **Marked characters (⚑)**: the link on the card opens the Integrity tab at that character, and both give the same number of stage directions.
   - The app says when an HTML, Word or project file is ready, and what it is called. Messages no longer cover each other. The Word file is named after your production, as the HTML file is.

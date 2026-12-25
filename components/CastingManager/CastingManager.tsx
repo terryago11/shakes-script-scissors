@@ -6,14 +6,15 @@ import { useParams } from "next/navigation";
 import { useProject } from "@/lib/project/ProjectStore";
 import { useAuditionMode } from "@/lib/ui/AuditionModeContext";
 import { usePlay } from "@/lib/ui/usePlay";
-import { computeQuickChanges, sceneLabel } from "@/lib/cuts/QuickChangeEngine";
+import { computeQuickChanges, labelScenes } from "@/lib/cuts/QuickChangeEngine";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeActorTime, computeStageTime, findMissingDirections } from "@/lib/cuts/StageTimeEngine";
-import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, type DoublingLimit } from "@/lib/cuts/CastingUtils";
+import { charactersToCast, computeDoublingLimits, fullyCutCharacters, hasLines, needNoActor, type DoublingLimit } from "@/lib/cuts/CastingUtils";
 import { firstScenes, namesakeScenes } from "@/lib/cuts/namesakes";
 import { chosenOption, followingOption, toggleLink } from "@/lib/project/castOptions";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes, formatMinutesSeconds } from "@/lib/ui/formatMinutes";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
 import type { Actor, ActorAssignment } from "@/types/project";
 import { MissingDirectionsNotice } from "@/components/MissingDirections";
@@ -128,12 +129,12 @@ export default function CastingManager({ playId }: Props) {
   }
 
   const nameOf = (charId: string) => resolveCharacterName(charId, activeCut.characterAliases, play.castList);
-  const sceneLabels = new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, sceneLabel(act, s)])));
+  const sceneLabels = labelScenes(play);
 
   const stageTime = computeStageTime(play, activeCut, settings);
 
   const fullyCutCharIds = fullyCutCharacters(play, activeCut);
-  const effectivelyExcludedIds = new Set([...fullyCutCharIds, ...activeCut.markedForRemoval ?? []]);
+  const effectivelyExcludedIds = needNoActor(play, activeCut);
   // A removed character needs no actor, so whoever is down for the part has no clash with it
   const withoutExcluded = (list: ActorAssignment[]) => list.filter((a) => !effectivelyExcludedIds.has(a.characterId));
   const activeAssignments = withoutExcluded(assignments);
@@ -582,13 +583,13 @@ export default function CastingManager({ playId }: Props) {
                         <span className="text-amber-700 dark:text-amber-400 text-xs ml-0.5" title={`${actorQuickChangeCount} quick change${actorQuickChangeCount > 1 ? "s" : ""}`}>⚡ {actorQuickChangeCount}</span>
                       )}
                       <button
-                        onClick={() => {
+                        onClick={onFirstClick(() => {
                           if (placesWithParts(actor.id).length > 0) {
                             setConfirmDeleteActorId(actor.id);
                           } else {
                             dispatch({ type: "DELETE_ACTOR", actorId: actor.id });
                           }
-                        }}
+                        })}
                         className="ml-1 text-xs text-muted hover:text-red-600 dark:hover:text-red-400"
                         title="Remove actor"
                         aria-label={`Remove ${actor.name}`}

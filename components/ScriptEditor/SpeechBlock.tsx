@@ -109,7 +109,7 @@ export default function SpeechBlock({ item, cut, castList, actorColor, editing }
     setWordPlace(null);
   }
 
-  const speakerLabel = <SpeakerLabel item={item} isReassigned={hasNewSpeakers} isClean={isClean} nameOf={nameOf} actorColor={actorColor} />;
+  const speakerLabel = <SpeakerLabel item={item} isClean={isClean} nameOf={nameOf} actorColor={actorColor} />;
 
   return (
     <div data-unit-id={speech.id} className={`group relative py-2 pr-2 pl-6 rounded ${isSplit && !isClean ? "border-b border-dashed border-stone-300 dark:border-stone-600 pb-3 mb-0.5" : ""}`}>

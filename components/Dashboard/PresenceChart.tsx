@@ -8,7 +8,7 @@ import type { EffectiveSceneEntry } from "@/lib/cuts/SceneSubdivisionUtils";
 import { buildPresence, type SpeechBar } from "@/lib/cuts/presence";
 import { actorText } from "@/lib/ui/actorText";
 import { countOf } from "@/lib/ui/textUtils";
-import { groupByActor, toggled, UNCAST_COLOR } from "./dashboardUtils";
+import { groupByActor, scenesHere, toggled, UNCAST_COLOR } from "./dashboardUtils";
 
 interface Props {
   play: Play;
@@ -30,13 +30,12 @@ export default function PresenceChart({
   gone,
   nameOf,
 }: Props) {
-  const [selectedCharIds, setSelectedCharIds] = useState<Set<string>>(new Set());
+  const [chosenCharIds, setChosenCharIds] = useState<Set<string>>(new Set());
   const [chosenSceneIds, setChosenSceneIds] = useState<Set<string>>(new Set());
-  // They stay chosen in another draft, which may divide its scenes differently and lack some of them
-  const selectedSceneIds = new Set(sceneEntries.map((entry) => entry.id).filter((id) => chosenSceneIds.has(id)));
+  const selectedSceneIds = scenesHere(chosenSceneIds, sceneEntries);
 
   function toggleChars(...charIds: string[]) {
-    setSelectedCharIds((ids) => toggled(ids, ...charIds));
+    setChosenCharIds((ids) => toggled(ids, ...charIds));
   }
 
   function toggleScene(sceneId: string) {
@@ -44,7 +43,7 @@ export default function PresenceChart({
   }
 
   function clearFilters() {
-    setSelectedCharIds(new Set());
+    setChosenCharIds(new Set());
     setChosenSceneIds(new Set());
   }
 
@@ -58,6 +57,7 @@ export default function PresenceChart({
   }
 
   const present = new Set([...charSpeeches.keys()].filter((id) => !gone.has(id)));
+  const selectedCharIds = new Set([...chosenCharIds].filter((id) => present.has(id))); // another draft may lack some
   const actorGroups = groupByActor(present, play.castList, actors, assignments);
 
   // ── Scene → character membership (for scene filter) ───────────────────────

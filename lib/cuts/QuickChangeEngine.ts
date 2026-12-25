@@ -30,6 +30,11 @@ export function sceneLabel(act: Act, scene: Scene): string {
   return `${heading ?? `Act ${act.number}`}, ${HEADINGS[scene.sceneType ?? ""] ?? `scene ${scene.number}`}`;
 }
 
+/** The label of every scene, by its id */
+export function labelScenes(play: Play): Map<string, string> {
+  return new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, sceneLabel(act, scene)])));
+}
+
 /** "Act 2, scene 1: ~l.47", from the label of the scene */
 export function placeLabel(scene: string, approxLine: number): string {
   return `${scene}: ${approxLine === 0 ? "at the start" : `~l.${approxLine}`}`;
@@ -44,7 +49,7 @@ export function computeQuickChanges(
   const threshold = settings?.quickChangeThresholdMinutes ?? DEFAULT_THRESHOLD_MINUTES;
   const charToActor = new Map(assignments.map((a) => [a.characterId, a.actorId]));
 
-  const labels = new Map(play.acts.flatMap((act) => act.scenes.map((scene) => [scene.id, sceneLabel(act, scene)])));
+  const labels = labelScenes(play);
   const location = (move: StageMovement) => placeLabel(labels.get(move.sceneId)!, move.approxLine);
 
   const warnings: QuickChangeWarning[] = [];

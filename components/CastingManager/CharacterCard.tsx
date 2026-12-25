@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Character } from "@/types/play";
 import type { Actor } from "@/types/project";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
 
 export interface CompatEntry {
@@ -175,7 +176,7 @@ export default function CharacterCard({
               ✎
             </button>
             <button
-              onClick={onMarkForRemoval}
+              onClick={onFirstClick(onMarkForRemoval)}
               title="Mark for removal: needs no actor, but stays in the script"
               aria-label={`Mark ${displayName} for removal`}
               className={NAME_BUTTON}

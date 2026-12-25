@@ -2,11 +2,12 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { BRING_BACK_HINT } from "@/components/RemoveCharacterDialog";
 import { characterParts, NO_PART, whatBecameOf, whereStillFound } from "@/lib/cuts/characterPart";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 
-export interface AbsentCharacter {
+interface AbsentCharacter {
   id: string;
   name: string;
   /** Nothing left to say and no entrance or exit. Otherwise only marked for removal. */
@@ -69,14 +70,14 @@ export default function NotInDraft({ play, activeCut, characters, nameOf, projec
                   <span className="flex gap-3 mt-1 sm:mt-0 shrink-0">
                     <Link href={`/projects/${projectId}?character=${encodeURIComponent(id)}`} aria-label={`Show in script: ${name}`} className={ACTION}>Show in script</Link>
                     {(!isGone || part.directions.length > 0) && (
-                      <button onClick={() => onRemove(id)} aria-label={`Remove ${isGone ? "the rest of " : ""}${name}…`} className={ACTION}>
+                      <button onClick={onFirstClick(() => onRemove(id))} aria-label={`Remove ${isGone ? "the rest of " : ""}${name}…`} className={ACTION}>
                         {isGone ? "Remove the rest…" : "Remove…"}
                       </button>
                     )}
                     {isGone ? (
-                      <button onClick={() => onBringBack(id)} aria-label={`Bring back ${name}`} className={ACTION} title={BRING_BACK_HINT}>Bring back</button>
+                      <button onClick={onFirstClick(() => onBringBack(id))} aria-label={`Bring back ${name}`} className={ACTION} title={BRING_BACK_HINT}>Bring back</button>
                     ) : (
-                      <button onClick={() => onUnmark(id)} aria-label={`Unmark ${name}`} className={ACTION}>Unmark</button>
+                      <button onClick={onFirstClick(() => onUnmark(id))} aria-label={`Unmark ${name}`} className={ACTION}>Unmark</button>
                     )}
                   </span>
                 </li>

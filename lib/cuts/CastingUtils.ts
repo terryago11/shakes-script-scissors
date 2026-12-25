@@ -341,9 +341,14 @@ export function suggestMinimumCast(
 /** Whether a character has a card on the Casting page: something to say, in the play or in this cut */
 export const hasLines = (lines: { original: number; afterCut: number }) => lines.original > 0 || lines.afterCut > 0;
 
-/** Who needs an actor in this cut: everyone with something to say, unless they are fully cut or marked for removal */
+/** Who needs no actor in this cut: whoever is no longer in it, or is marked for removal */
+export function needNoActor(play: Play, cut: Cut): Set<string> {
+  return new Set([...fullyCutCharacters(play, cut), ...(cut.markedForRemoval ?? [])]);
+}
+
+/** Who needs an actor in this cut: everyone else with something to say */
 export function charactersToCast(play: Play, cut: Cut, lines: Record<string, { original: number; afterCut: number }>): Set<string> {
-  const leftOut = new Set([...fullyCutCharacters(play, cut), ...(cut.markedForRemoval ?? [])]);
+  const leftOut = needNoActor(play, cut);
   return new Set(play.castList.filter((c) => hasLines(lines[c.id]) && !leftOut.has(c.id)).map((c) => c.id));
 }
 

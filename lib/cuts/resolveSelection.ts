@@ -6,6 +6,8 @@ export interface LineEditTarget {
   end: number;
 }
 
+const LINES = "[data-line-id][data-unit-id]";
+
 /**
  * Turn a browser selection over the script into the lines and characters it covers.
  *
@@ -14,13 +16,17 @@ export interface LineEditTarget {
  * line numbers and buttons. Words the director added are marked data-inserted: they are not part
  * of the line's own text, so offsets leave them out.
  */
-export function resolveSelectionToOps(range: Range, scriptContainer: HTMLElement): LineEditTarget[] {
-  const lines = scriptContainer.querySelectorAll<HTMLElement>("[data-line-id][data-unit-id]:not([data-uncuttable])");
-  return [...lines].filter((el) => range.intersectsNode(el)).flatMap((el) => {
+export function resolveSelectionToOps(range: Range, scriptContainer: HTMLElement, lines = `${LINES}:not([data-uncuttable])`): LineEditTarget[] {
+  return [...scriptContainer.querySelectorAll<HTMLElement>(lines)].filter((el) => range.intersectsNode(el)).flatMap((el) => {
     const start = textBefore(el, range.startContainer, range.startOffset);
     const end = textBefore(el, range.endContainer, range.endOffset);
     return start < end ? [{ unitId: el.dataset.unitId!, lineId: el.dataset.lineId!, start, end }] : [];
   });
+}
+
+/** The speeches with something selected, also those that are cut already */
+export function selectedSpeeches(range: Range, scriptContainer: HTMLElement): Set<string> {
+  return new Set(resolveSelectionToOps(range, scriptContainer, LINES).map((target) => target.unitId));
 }
 
 /** How many characters of a line come before a point: none, all or some, wherever the point is. */

@@ -85,6 +85,14 @@ test("whoever is taken out of an entrance or exit does not move with their group
   const inLater = (cut: Partial<Cut>) => [minutes(later, makeCut(cut))[first], findMissingDirections(later, makeCut(cut)).get("1.1")?.entrance?.join()];
   assert.deepEqual(inLater({}), [1, undefined]);
   assert.deepEqual(inLater({ stageDirectionEdits: { in2: [] } }), [2, first], "there all the time, and the entrance is missing");
+
+  // Hamlet 3.2: the Player Queen has come on with the Players before the entrance that she is taken out of, so she leaves with them too
+  const before = makePlay([[[
+    makeDirection("in", "entrance", ["A", group]), makeSpeech("s1", "A", 100), makeDirection("out", "exit", [group]), makeSpeech("s2", "A", 100),
+    makeDirection("out2", "exit", [first]), makeDirection("in2", "entrance", ["B", first]), makeSpeech("s3", "B", 100),
+  ]]]);
+  assert.equal(minutes(before)[first], 2);
+  assert.equal(minutes(before, makeCut({ stageDirectionEdits: { in2: ["B"] } }))[first], 1);
 });
 
 test("when a group is sent off, whoever still has something to do stays", () => {

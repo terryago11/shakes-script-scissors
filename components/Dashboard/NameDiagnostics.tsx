@@ -57,6 +57,7 @@ export default function NameDiagnostics({
   const rows = allIds.map((id) => {
     const castName = play.castList.find((c) => c.id === id)?.name ?? null;
     const idNorm = characterIdToName(id, play.castList);
+    const name = castName ?? idNorm;
     const resolved = resolveCharacterName(id, characterAliases, play.castList);
     return {
       id,
@@ -64,8 +65,8 @@ export default function NameDiagnostics({
       idNorm,
       resolved,
       speakerTags: speakerTagsMap.has(id) ? [...speakerTagsMap.get(id)!].join(", ") : null,
-      sdRefs: nameReferences(id, castName, idNorm, ownTagsMap.get(id), sdEntriesMap.get(id) ?? []),
-      hasAlias: resolved !== (castName ?? idNorm),
+      sdRefs: nameReferences(id, name, ownTagsMap.get(id), sdEntriesMap.get(id) ?? []),
+      hasAlias: resolved !== name,
     };
   });
 

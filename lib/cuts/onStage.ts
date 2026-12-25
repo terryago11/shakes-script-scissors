@@ -200,7 +200,8 @@ function withoutEntrance(scene: readonly ResolvedUnit[], version: Version, voice
     if (move?.type === "exit") move.characters.filter((id) => !hasMemberOn(id)).forEach(settle);
     if (move?.type !== "entrance") continue;
     move.characters.forEach((id) => { entrances.add(id); settled.add(id); });
-    resolved.unit.characters.filter((id) => !move.characters.includes(id)).forEach((id) => takenOut.add(id));
+    const cameWithGroup = (id: string) => settled.has(id) && !assumed.has(id);
+    resolved.unit.characters.filter((id) => !move.characters.includes(id) && !cameWithGroup(id)).forEach((id) => takenOut.add(id));
   }
   enterLater.forEach((id) => takenOut.delete(id));
   return { assumed, membersOf, takenOut };

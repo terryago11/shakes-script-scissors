@@ -118,6 +118,10 @@ export function applyCuts(
     ...cut,
     cutMap: setStatuses(cut, sceneUnits, new Map(unitIds.map((id) => [id, "cut"]))),
     speechEdits: ops.length > 0 ? speechEdits : cut.speechEdits,
+    // What the removal of a character had cut is now cut by hand too, and stays so when they come back
+    removals: cut.removals?.map((removal) => ({
+      ...removal, changes: Object.fromEntries(Object.entries(removal.changes).filter(([id, { to }]) => to.length > 0 || !unitIds.includes(id))),
+    })),
   };
 }
 
@@ -571,6 +575,7 @@ function redivide(cut: Cut, speech: Speech, newBoundaries: Place[], opening: Add
     partIndentOverrides: perLine(cut.partIndentOverrides),
     stageDirectionEdits: perDirection(cut.stageDirectionEdits),
     sdTextEdits: perDirection(cut.sdTextEdits),
+    removals: cut.removals?.map((removal) => ({ ...removal, changes: perDirection(perUnit(removal.changes)) ?? {} })),
   }, [...order], (unitId) => lastUpTo.get(unitId) ?? unitId);
 }
 

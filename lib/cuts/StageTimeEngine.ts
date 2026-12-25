@@ -105,7 +105,7 @@ export function computeStageTime(
     const stage = new StageTracker(units);
     const originalStage = new StageTracker(units, "original");
     const resolvedById = new Map(units.map((r) => [r.unit.id, r]));
-    const isHere = (scenes: Map<string, Set<string>>, charId: string) => scenes.set(charId, (scenes.get(charId) ?? new Set()).add(sceneId));
+    const addScene = (scenes: Map<string, Set<string>>, charId: string) => scenes.set(charId, (scenes.get(charId) ?? new Set()).add(sceneId));
 
     for (const part of buildSceneEntries(scene, cut, play)) {
       pauseMinutes += part.pause?.minutes ?? 0;
@@ -123,7 +123,7 @@ export function computeStageTime(
 
         if (!isResolvedSpeech(resolved)) {
           const { stageType } = resolved.unit;
-          if (kept && (stageType === "entrance" || stageType === "exit")) resolved.characters.forEach((charId) => isHere(movesIn, charId));
+          if (kept && (stageType === "entrance" || stageType === "exit")) resolved.characters.forEach((charId) => addScene(movesIn, charId));
           if (!resolved.isInsertion) running.forEach((time) => { time.originalMinutes += extra; });
           continue;
         }
@@ -133,7 +133,7 @@ export function computeStageTime(
           moments.push({ sceneId: part.id, characters: [...stage.onStage], minutes: resolved.keptWords / wpm, originalMinutes: 0 });
           for (const charId of resolved.speakers) {
             if (!charId) continue; // some speeches in the source name no speaker
-            isHere(speaksIn, charId);
+            addScene(speaksIn, charId);
             keptLinesByChar.set(charId, (keptLinesByChar.get(charId) ?? 0) + resolved.lineCounts.afterCut);
           }
         }

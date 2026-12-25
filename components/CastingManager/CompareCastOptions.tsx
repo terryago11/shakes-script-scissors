@@ -6,7 +6,7 @@ import type { Project, CastOption } from "@/types/project";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { computeCuts } from "@/lib/cuts/CutEngine";
-import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
+import { needNoActor } from "@/lib/cuts/CastingUtils";
 import { computeActorTime, type StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { formatMinutes } from "@/lib/ui/formatMinutes";
@@ -43,7 +43,7 @@ const METRIC_LABELS: Record<Metric, string> = { words: "Words", lines: "Lines", 
 export default function CompareCastOptions({ project, play, activeCut, stageTime, unsavedName, onClose }: Props) {
   // Without the characters who need no actor in this draft
   const options = useMemo(() => {
-    const leftOut = new Set([...fullyCutCharacters(play, activeCut), ...activeCut.markedForRemoval ?? []]);
+    const leftOut = needNoActor(play, activeCut);
     return (project.castOptions ?? []).map((o) => ({ ...o, assignments: o.assignments.filter((a) => !leftOut.has(a.characterId)) }));
   }, [project.castOptions, play, activeCut]);
   const defaultFirst = project.activeCastOptionId

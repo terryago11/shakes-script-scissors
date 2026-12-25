@@ -392,7 +392,7 @@ test("Integrity counts every direction that names a flagged character, and opens
   });
   const render = (openCharacter?: string, gone: string[] = [], activeCut = cut) => renderToStaticMarkup(createElement(IntegrityChecks, {
     play, activeCut, openCharacter, projectId: "p", gone: new Set(gone), missingDirections: new Map(), lines: computeCuts(play, cut, [], []).lineCounts.byCharacter,
-    stageTime: computeStageTime(play, cut, settings),
+    stageTime: computeStageTime(play, cut, settings), onToggleMarkedForRemoval: () => {},
   }));
   assert.doesNotMatch(render(), /remaining/);
   const open = render("A");
@@ -418,7 +418,7 @@ test("Integrity says where small parts are, and first which of them the director
     // The page with its first section open
     function Open() {
       const page = IntegrityChecks({
-        play: small, activeCut: cut, projectId: "p", gone: new Set(), missingDirections: new Map(),
+        play: small, activeCut: cut, projectId: "p", gone: new Set(), missingDirections: new Map(), onToggleMarkedForRemoval: () => {},
         stageTime: computeStageTime(small, cut, settings), lines: computeCuts(small, cut, [], []).lineCounts.byCharacter,
       }) as ReactElement<{ children: ReactNode }>;
       return cloneElement(Children.toArray(page.props.children)[0] as ReactElement<{ startOpen: boolean }>, { startOpen: true });
@@ -457,14 +457,14 @@ test("Name Diagnostics gives nobody the name of another, and finds directions in
 test("a pronoun in a direction is said of a character only where it can be nobody else", () => {
   const place = { actTitle: "ACT 1", sceneTitle: "Scene 1", approxLine: 0 };
   const said = (...directions: Array<[text: string, named: number]>) =>
-    nameReferences("#Pandarus_Tro", "Pandarus", "Pandarus", undefined, directions.map(([text, named]) => ({ ...place, text, named }))).map((r) => r.token);
+    nameReferences("#Pandarus_Tro", "Pandarus", undefined, directions.map(([text, named]) => ({ ...place, text, named }))).map((r) => r.token);
   assert.deepEqual(said(["Pandarus and Cressida enter, he leading her", 2]), ["Pandarus"]);
   assert.deepEqual(said(["He exits.", 1]), ["He"]);
   assert.deepEqual(said(["They exit.", 2]), ["They"]);
   assert.deepEqual(said(["They exit.", 1]), ["They"], "a group is one character");
   // Nobody in the cast list, and "his" may be said of Iden: a dash, not Iden's name
-  assert.deepEqual(nameReferences("#SERVANTS.SUFFOLK_2H6", null, "Suffolk's Servants", undefined, [{ ...place, text: "Enter Servant.", named: 1 }]).map((r) => r.token), ["Servant"]);
-  assert.deepEqual(nameReferences("#SERVANTS.IDEN_2H6", null, "Iden's Servants", undefined, [{ ...place, text: "Enter Iden and his men.", named: 2 }]), []);
+  assert.deepEqual(nameReferences("#SERVANTS.SUFFOLK_2H6", "Suffolk's Servants", undefined, [{ ...place, text: "Enter Servant.", named: 1 }]).map((r) => r.token), ["Servant"]);
+  assert.deepEqual(nameReferences("#SERVANTS.IDEN_2H6", "Iden's Servants", undefined, [{ ...place, text: "Enter Iden and his men.", named: 2 }]), []);
 });
 
 /** The counts panel with Time chosen */

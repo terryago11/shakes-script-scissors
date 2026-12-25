@@ -14,7 +14,7 @@ export default function Fold({ title, note, startOpen = false, children }: {
     <div className="mt-6 border-t pt-4 first:mt-0 first:border-t-0! first:pt-0 border-stone-200 dark:border-stone-700">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="text-sm font-semibold text-muted flex items-center gap-1.5 hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
+        className="text-left text-sm font-semibold text-muted flex items-center gap-1.5 hover:text-stone-800 dark:hover:text-stone-200 transition-colors"
       >
         <span>{open ? "▼" : "▶"}</span>
         <span>{title}</span>

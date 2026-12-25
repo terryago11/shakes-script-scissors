@@ -10,11 +10,13 @@ import { getEffectiveSceneOrder, resolveCharacterName } from "@/lib/project/proj
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { computeStageTime, computeOnStageByScene } from "@/lib/cuts/StageTimeEngine";
 import type { LineEditTarget } from "@/lib/cuts/resolveSelection";
+import { savedStatus } from "@/lib/cuts/sceneUnits";
 import { buildEditIndex, buildSearchIndex, findInScript, scriptSelector, type SearchEntry } from "@/lib/cuts/scriptIndex";
 import { buildSceneView, involves, ORIGINAL_TEXT, type ScriptItem } from "@/lib/cuts/scriptView";
 import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { characterParts, NO_PART } from "@/lib/cuts/characterPart";
 import { characterNames } from "@/lib/cuts/directionText";
+import { isPartlyRemoved } from "@/lib/cuts/removeCharacter";
 import OnStageSidebar from "./OnStageSidebar";
 import ActBlock from "./ActBlock";
 import PrefaceBlock from "./PrefaceBlock";
@@ -95,7 +97,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const jumpingRef = useRef(false);
   const { activeTool, setActiveTool } = useEditMode();
   const { setEdits, currentUnitId, moves } = useEditNav();
-  const { viewMode, focusedSceneId, setFocusedSceneId } = useViewMode();
+  const { viewMode, setViewMode, focusedSceneId, setFocusedSceneId } = useViewMode();
   const { searchOpen, setSearchOpen } = useSearch();
   const scriptColRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -343,7 +345,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     );
   }
 
-  function handleCutSelection(targets: LineEditTarget[]) {
+  function handleCutSelection(targets: LineEditTarget[], speeches: Set<string>) {
     const unitIds = [...new Set(targets.map((t) => t.unitId))];
     const sceneUnits = sceneUnitsAround(unitIds);
     const isWhole = (unitId: string) => {
@@ -353,10 +355,12 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       );
     };
     const wholeUnits = new Set(unitIds.filter(isWhole));
-    // A speech without words, such as "MARINA [sings]", cannot be selected, but goes with what is cut around it, if it is shown
-    const isSelected = (unit: ScriptUnit) => unitIds.includes(unit.id);
-    sceneUnits.slice(sceneUnits.findIndex(isSelected), sceneUnits.findLastIndex(isSelected))
-      .filter((unit) => unit.type === "speech" && !unit.lines.some((line) => line.text.trim()) && (!filteredIds || filteredIds.has(unit.id)))
+    // Speeches without words, such as "MARINA [sings]", and those that are cut already go with what is cut around
+    // them, if they are shown. So what the removal of a character has cut stays cut here when they come back.
+    const isSelected = (unit: ScriptUnit) => speeches.has(unit.id);
+    sceneUnits.slice(sceneUnits.findIndex(isSelected), sceneUnits.findLastIndex(isSelected) + 1)
+      .filter((unit) => unit.type === "speech" && (!filteredIds || filteredIds.has(unit.id))
+        && (savedStatus(activeCut, unit.id) === "cut" || !unit.lines.some((line) => line.text.trim())))
       .forEach((unit) => wholeUnits.add(unit.id));
     // One gesture is one edit, so that one Undo takes it all back
     dispatch({
@@ -455,7 +459,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     part: filteredPart,
     isGone: gone.has(filter.id),
     isMarked: activeCut.markedForRemoval?.includes(filter.id) ?? false,
-    onRemove: () => setRemovingId(filter.id),
+    canBringBack: gone.has(filter.id) || isPartlyRemoved(play, activeCut, filter.id),
+    // In Standard, where they see what it changed and can undo it
+    onRemove: () => { keepPlace(() => setViewMode("standard")); setRemovingId(filter.id); },
     onBringBack: () => dispatch({ type: "BRING_BACK_CHARACTER", play, characterId: filter.id }),
   } : undefined;
 

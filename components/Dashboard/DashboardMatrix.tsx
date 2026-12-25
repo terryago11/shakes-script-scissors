@@ -10,7 +10,7 @@ import { actorText } from "@/lib/ui/actorText";
 import type { Metric } from "@/lib/ui/MetricContext";
 import { countOf } from "@/lib/ui/textUtils";
 import { UNCERTAIN_TIME } from "@/components/MissingDirections";
-import { formatMeasure, measureScene, toggled, UNCAST_COLOR, type ActorGroup } from "./dashboardUtils";
+import { formatMeasure, measureScene, scenesHere, toggled, UNCAST_COLOR, type ActorGroup } from "./dashboardUtils";
 
 interface Props {
   project: Project;
@@ -72,8 +72,7 @@ export default function DashboardMatrix({
   const [showHelp, setShowHelp] = useState(false);
 
   const matrix = buildCharSceneMatrix(sceneEntries, metric, lineCounts, stageTime);
-  // They stay chosen in another draft, which may divide its scenes differently and lack some of them
-  const filterSceneIds = new Set(sceneEntries.map((entry) => entry.id).filter((id) => chosenSceneIds.has(id)));
+  const filterSceneIds = scenesHere(chosenSceneIds, sceneEntries);
 
   function valueOf(charId: string, sceneId: string): number {
     return matrix.get(sceneId)?.get(charId) ?? 0;

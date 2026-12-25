@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import Dialog from "@/components/Dialog";
-import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
+import { needNoActor } from "@/lib/cuts/CastingUtils";
 import { characterParts, NO_PART } from "@/lib/cuts/characterPart";
 import { namesakeScenes } from "@/lib/cuts/namesakes";
 import { removeCharacter } from "@/lib/cuts/removeCharacter";
@@ -39,7 +39,7 @@ export default function RemoveCharacterDialog({ play, activeCut, characterId, on
     const others = play.castList.filter((c) => c.id !== characterId)
       .map((c) => ({ id: c.id, name: resolveCharacterName(c.id, activeCut.characterAliases, play.castList) }));
     const scenes = namesakeScenes(play, activeCut, others);
-    const absent = new Set([...fullyCutCharacters(play, activeCut), ...activeCut.markedForRemoval ?? []]);
+    const absent = needNoActor(play, activeCut);
     const labelled = others.map(({ id, name }) => ({ id, name: scenes.has(id) ? `${name} (${scenes.get(id)})` : name }));
     return { present: labelled.filter((c) => !absent.has(c.id)), absent: labelled.filter((c) => absent.has(c.id)) };
   }, [play, activeCut, characterId]);
@@ -53,7 +53,8 @@ export default function RemoveCharacterDialog({ play, activeCut, characterId, on
     ? { question: alone === 1 ? "The speech that only they say:" : `The ${alone} speeches that only they say:`, no: `Cut ${them}`, yes: `Give ${them} to`, who: "Who gets the speeches" }
     : { question: "Their place in the stage directions:", no: "Nobody takes it", yes: "Give it to", who: "Who takes their place" };
   const effects = [
-    ...(part.shared > 0 ? [`${countOf(part.shared, "speech", "speeches")} shared with others: left to the others.`] : []),
+    ...(part.shared > 0 ? [`${countOf(part.shared, "speech", "speeches")} shared with others: ${heirId
+      ? `${nameOf(heirId)} says ${part.shared === 1 ? "it" : "them"} with the others` : "left to the others"}.`] : []),
     ...(part.added > 0 && !isGiving ? [`${countOf(part.added, "speech", "speeches")} you added: deleted, not only cut.`] : []),
     ...(part.directions.length > 0 ? [
       `${countOf(part.directions.length, "stage direction")}: ${name} is taken out, and what is then about nobody is cut.`

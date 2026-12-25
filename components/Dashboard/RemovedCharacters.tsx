@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { DirectionPlace } from "@/lib/cuts/characterPart";
+import type { DirectionMention } from "@/lib/cuts/characterPart";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
+import { toggled } from "./dashboardUtils";
 import Fold, { ALL_FINE, NothingFound } from "./Fold";
 
 export interface RemovedCharacter {
@@ -14,7 +16,7 @@ export interface RemovedCharacter {
   /** What is left of them in the draft */
   speeches: number;
   /** Those that list them, and those that only name them in their words */
-  directions: DirectionPlace[];
+  directions: DirectionMention[];
   /** Whether one of them still lists them, which "Remove…" changes */
   isListed: boolean;
 }
@@ -37,8 +39,8 @@ function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRem
   projectId: string;
   isOpen: boolean;
   onToggle: () => void;
-  onUnmark?: () => void;
-  onRemove?: () => void;
+  onUnmark: () => void;
+  onRemove: () => void;
   ref?: React.Ref<HTMLDivElement>;
 }) {
   const { id, name, isMarked, isFullyCut, speeches, directions, isListed } = character;
@@ -55,7 +57,7 @@ function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRem
     </Link>
   );
 
-  const remove = onRemove && (!isFullyCut || isListed) && (
+  const remove = (!isFullyCut || isListed) && (
     <button onClick={onRemove} className="shrink-0 text-red-700 dark:text-red-400 hover:underline" title="Take them out of the script in one step">
       {isFullyCut ? "Remove the rest…" : "Remove…"}
     </button>
@@ -81,11 +83,9 @@ function CharacterCard({ character, projectId, isOpen, onToggle, onUnmark, onRem
             {isFullyCut ? "⚑ Marked · ✓ Fully cut" : "⚑ Marked"}
           </span>
           {remove && <span className="text-[10px] shrink-0 ml-1">{remove}</span>}
-          {onUnmark && (
-            <button onClick={onUnmark} className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-[10px] shrink-0 ml-1" title="Unmark for removal">
-              × Unmark
-            </button>
-          )}
+          <button onClick={onFirstClick(onUnmark)} className="text-muted hover:text-stone-800 dark:hover:text-stone-200 text-[10px] shrink-0 ml-1" title="Unmark for removal">
+            × Unmark
+          </button>
           {hasMentions && <button onClick={onToggle} className={`${AMBER} shrink-0 ml-1`}>{arrow}</button>}
         </div>
       ) : (
@@ -140,21 +140,13 @@ export default function RemovedCharacters({ characters, projectId, openCharacter
   projectId: string;
   /** Shown open when the page is reached by a link about this character */
   openCharacter?: string;
-  onToggleMarked?: (characterId: string) => void;
-  onRemove?: (characterId: string) => void;
+  onToggleMarked: (characterId: string) => void;
+  onRemove: (characterId: string) => void;
 }) {
   const [openIds, setOpenIds] = useState(new Set(openCharacter === undefined ? [] : [openCharacter]));
   const openedCard = useRef<HTMLDivElement>(null);
   // In braces, so that nothing is returned: scrollIntoView() gives a promise in newer browsers, and React would call it
   useEffect(() => { openedCard.current?.scrollIntoView(); }, []);
-
-  function toggle(id: string) {
-    setOpenIds((before) => {
-      const after = new Set(before);
-      if (!after.delete(id)) after.add(id);
-      return after;
-    });
-  }
 
   const count = countOf(characters.length, "character");
   const note = characters.length === 0 ? ALL_FINE
@@ -177,9 +169,9 @@ export default function RemovedCharacters({ characters, projectId, openCharacter
               character={character}
               projectId={projectId}
               isOpen={openIds.has(character.id)}
-              onToggle={() => toggle(character.id)}
-              onUnmark={onToggleMarked && (() => onToggleMarked(character.id))}
-              onRemove={onRemove && (() => onRemove(character.id))}
+              onToggle={() => setOpenIds((ids) => toggled(ids, character.id))}
+              onUnmark={() => onToggleMarked(character.id)}
+              onRemove={() => onRemove(character.id)}
             />
           ))}
         </div>

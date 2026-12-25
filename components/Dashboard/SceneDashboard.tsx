@@ -284,13 +284,13 @@ export default function SceneDashboard({ play, project, activeCut }: Props) {
       </div>
 
       {/* Subtabs row */}
-      <div className="overflow-x-auto mb-6">
-        <div className="flex min-w-max border border-stone-200 dark:border-stone-700 rounded-md overflow-hidden">
+      <div className="mb-6">
+        <div className="grid grid-cols-3 sm:flex border border-stone-200 dark:border-stone-700 rounded-md overflow-hidden">
           {tabs.map(({ key, label }) => (
             <button
               key={key}
               onClick={() => window.history.replaceState(null, "", `?tab=${key}`)}
-              className={`text-xs py-1.5 px-4 transition-colors font-medium border-r border-stone-200 dark:border-stone-700 last:border-r-0 ${
+              className={`text-xs py-1.5 px-2 sm:px-4 transition-colors font-medium border-r border-stone-200 dark:border-stone-700 last:border-r-0 max-sm:nth-3:border-r-0 max-sm:nth-[n+4]:border-t ${
                 tab === key
                   ? "bg-stone-700 dark:bg-stone-600 text-white"
                   : "bg-white dark:bg-stone-900 text-muted hover:bg-stone-50 dark:hover:bg-stone-800 hover:text-stone-800 dark:hover:text-stone-200"

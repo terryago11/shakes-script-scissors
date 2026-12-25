@@ -1,11 +1,11 @@
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { fullyCutCharacters } from "./CastingUtils";
-import { applyCuts, hasSameMembers, patch, reassignSpeech, removeInserted, restoreUnits, setDirectionCharacters, uncutUnits, updateInsertedSD, updateInsertion } from "./editCut";
+import { applyCuts, hasSameMembers, reassignSpeech, removeInserted, restoreUnits, setDirectionCharacters, uncutUnits, updateInsertedSD, updateInsertion } from "./editCut";
 import { groupsOf, isSomeOf, StageTracker } from "./onStage";
-import { isResolvedSpeech, resolveScene, type ResolvedUnit } from "./sceneUnits";
+import { isResolvedSpeech, resolveScene, savedStatus, type ResolvedUnit } from "./sceneUnits";
 
-type Removals = NonNullable<Cut["removals"]>;
+type Removal = NonNullable<Cut["removals"]>[number];
 
 /** The speakers of a speech, or whom a direction lists */
 const peopleOf = (r: ResolvedUnit) => (isResolvedSpeech(r) ? r.speakers : r.characters);
@@ -18,7 +18,7 @@ function setPeople(cut: Cut, units: ResolvedUnit["unit"][], { unit }: ResolvedUn
   const { id } = unit;
   const speech = cut.insertions?.[id];
   const direction = cut.insertedSDs?.[id];
-  if (speech) return updateInsertion(cut, id, people[0], speech.lines);
+  if (speech) return people.length > 0 ? updateInsertion(cut, id, people[0], speech.lines) : cut;
   if (direction) return updateInsertedSD(cut, { ...direction, characters: people });
   if (unit.type === "stage") return setDirectionCharacters(cut, unit, people);
   const printed = unit.characterIds ?? [unit.characterId];
@@ -35,7 +35,7 @@ function setPeople(cut: Cut, units: ResolvedUnit["unit"][], { unit }: ResolvedUn
  */
 export function removeCharacter(play: Play, cut: Cut, characterId: string, heirId: string | null): Cut {
   let next = cut;
-  const changes: Removals[string] = {};
+  const changes: Removal["changes"] = {};
   const isOne = (id: string) => id === heirId || isOf(play, id, characterId);
 
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
@@ -77,7 +77,15 @@ export function removeCharacter(play: Play, cut: Cut, characterId: string, heirI
     }
   }
   if (next === cut) return cut;
-  return { ...next, removals: { ...cut.removals, [characterId]: { ...cut.removals?.[characterId], ...changes } } };
+  return { ...next, removals: [...next.removals ?? [], { characterId, heirId, changes }] };
+}
+
+/** Whether they were removed and something of it still shows, although they have come back in part. */
+export function isPartlyRemoved(play: Play, cut: Cut, characterId: string): boolean {
+  const changes = cut.removals?.flatMap((removal) => (removal.characterId === characterId ? [removal.changes] : [])) ?? [];
+  return changes.length > 0 && play.acts.flatMap((act) => act.scenes).some((scene) => resolveScene(scene, cut, play.castList).some((r) => (
+    changes.some((of) => of[r.unit.id]?.from.includes(characterId)) && (r.status === "cut" || !peopleOf(r).includes(characterId))
+  )));
 }
 
 /**
@@ -86,45 +94,76 @@ export function removeCharacter(play: Play, cut: Cut, characterId: string, heirI
  */
 export function bringBackCharacter(play: Play, cut: Cut, characterId: string): Cut {
   const goneBefore = fullyCutCharacters(play, cut);
-  let next = cut.removals?.[characterId] ? undoRemoval(play, cut, characterId, cut.removals) : cut;
+  let next = withoutRemoval(play, cut, characterId);
   if (fullyCutCharacters(play, next).has(characterId)) next = putInAsPrinted(play, next, characterId);
 
   // Others who are gone may stand in what came back, such as an exit of the two together
   const gone = fullyCutCharacters(play, next);
   for (const other of goneBefore) {
-    if (!isOf(play, other, characterId) && (next.removals?.[other] || !gone.has(other))) next = removeCharacter(play, next, other, null);
+    if (isOf(play, other, characterId) || gone.has(other)) continue;
+    const { removals } = next;
+    next = removeCharacter(play, next, other, null);
+    if (!removals?.some((removal) => removal.characterId === other)) next = { ...next, removals }; // they were cut by hand
   }
   return next;
 }
 
-function undoRemoval(play: Play, cut: Cut, characterId: string, removals: Removals): Cut {
-  const { [characterId]: changes, ...later } = removals;
+/**
+ * The draft as if nobody had removed this character. Who stands in for whom depends on all the removals before,
+ * so those since are taken back too, and made again. What the director changed meanwhile stays changed.
+ */
+function withoutRemoval(play: Play, cut: Cut, characterId: string): Cut {
+  const first = cut.removals?.findIndex((removal) => removal.characterId === characterId) ?? -1;
+  if (first === -1) return cut;
+  const removals = cut.removals!.slice(first);
+  const now: Removal["changes"] = {};
+  const cutByHand = new Set<string>();
+
+  let next = editUnits(play, { ...cut, removals: first > 0 ? cut.removals!.slice(0, first) : undefined }, (r) => {
+    const { id } = r.unit;
+    const steps = removals.flatMap(({ changes }) => changes[id] ?? []);
+    if (steps.length === 0) return null;
+    const isCut = savedStatus(cut, id) === "cut";
+    const isCutByRemoval = steps.at(-1)!.to.length === 0;
+    if (isCut && !isCutByRemoval) cutByHand.add(id);
+    now[id] = { from: isCut && isCutByRemoval ? [] : peopleOf(r), to: [] };
+    return { people: steps[0].from, status: "kept" };
+  });
+
+  /** As the removals left each unit. Where one of them, or the draft now, has it otherwise, that was the director. */
+  const left = new Map<string, string[]>();
+  for (const { characterId: other, heirId, changes } of [...removals, { characterId, heirId: null, changes: now }]) {
+    next = editUnits(play, next, (r) => {
+      const before = left.get(r.unit.id);
+      const after = changes[r.unit.id]?.from;
+      if (!before || !after || hasSameMembers(before, after)) return null;
+      // A speech that nobody has any more who had it then was given to somebody, or brought back for them
+      const isGiven = isResolvedSpeech(r) && !before.some((id) => after.includes(id));
+      const kept = isGiven ? [] : peopleOf(r).filter((id) => after.includes(id) || !before.includes(id));
+      return { people: [...new Set([...kept, ...after.filter((id) => isGiven || !before.includes(id))])], status: "kept" };
+    });
+    if (other !== characterId) next = removeCharacter(play, next, other, heirId);
+    for (const [id, { to }] of Object.entries(changes)) left.set(id, to);
+  }
+  return editUnits(play, next, (r) => (cutByHand.has(r.unit.id) ? { people: peopleOf(r), status: "cut" } : null));
+}
+
+/** Give units of the script to other people, and cut or keep them. `edit` gives null for what stays as it is. */
+function editUnits(play: Play, cut: Cut, edit: (r: ResolvedUnit) => { people: string[]; status: "cut" | "kept" } | null): Cut {
   let next = cut;
   for (const scene of play.acts.flatMap((act) => act.scenes)) {
     const resolved = resolveScene(scene, cut, play.castList);
     const units = resolved.map((r) => r.unit);
-    const toUncut: string[] = [];
+    const changed: Record<"cut" | "kept", string[]> = { cut: [], kept: [] };
     for (const r of resolved) {
-      const { id } = r.unit;
-      const change = changes[id];
-      if (!change) continue;
-      // Whoever came in their place may have been removed too, and somebody else came in place of them
-      const standIns = new Set(change.to.filter((other) => !change.from.includes(other)));
-      const isCutByRemoval = r.status === "cut" && Object.values(removals).some((changed) => changed[id]?.to.length === 0);
-      for (const standIn of standIns) {
-        const theirs = later[standIn]?.[id];
-        if (!theirs) continue;
-        theirs.to.filter((other) => !theirs.from.includes(other)).forEach((other) => standIns.add(other));
-        later[standIn] = patch(later[standIn], { [id]: undefined }) ?? {};
-      }
-      const others = peopleOf(r).filter((other) => !standIns.has(other));
-      const people = [...new Set([...others, ...change.from.filter((other) => !change.to.includes(other))])];
-      next = setPeople(next, units, r, hasSameMembers(people, change.from) ? change.from : people); // in the same order
-      if (isCutByRemoval) toUncut.push(id);
+      const wanted = edit(r);
+      if (!wanted) continue;
+      next = setPeople(next, units, r, wanted.people);
+      if (savedStatus(cut, r.unit.id) !== wanted.status) changed[wanted.status].push(r.unit.id);
     }
-    next = uncutUnits(next, units, toUncut);
+    next = applyCuts(uncutUnits(next, units, changed.kept), units, changed.cut);
   }
-  return { ...next, removals: Object.keys(later).length > 0 ? later : undefined };
+  return next;
 }
 
 /**

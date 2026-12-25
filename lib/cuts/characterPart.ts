@@ -5,7 +5,7 @@ import { wholeSpeechId } from "./expandUtils";
 import { countOf } from "@/lib/ui/textUtils";
 import { buildSceneView } from "./scriptView";
 
-export interface DirectionPlace {
+export interface DirectionMention {
   id: string;
   actTitle: string;
   sceneTitle: string;
@@ -29,9 +29,9 @@ export interface CharacterPart {
   /** Speeches they were taken out of, which the others in it still say */
   leftToOthers: number;
   /** Kept stage directions that list them, or that list nobody any more and were about them */
-  directions: DirectionPlace[];
+  directions: DirectionMention[];
   /** Kept stage directions, notes beside a name included, that do not list them but name them in their words */
-  namedOnly: DirectionPlace[];
+  namedOnly: DirectionMention[];
 }
 
 export const NO_PART: CharacterPart = {
@@ -52,9 +52,9 @@ export function characterParts(play: Play, cut: Cut): Map<string, CharacterPart>
       const speaking = new Set(scene.units.flatMap((unit) => (unit.type === "speech" ? [unit.characterId] : [])));
       /** By speech: who has it in the play, who still says some of it, and who says a piece of it alone */
       const speeches = new Map<string, { printed: Set<string>; left: Set<string>; alone: Set<string>; isPartlyCut: boolean; isAdded: boolean }>();
-      const placeOf = (id: string, text: string): DirectionPlace => ({ id, actTitle: act.title, sceneTitle: scene.title, text });
+      const placeOf = (id: string, text: string): DirectionMention => ({ id, actTitle: act.title, sceneTitle: scene.title, text });
       /** Of several with one name, those who speak in the scene or are `printed` in this direction can be meant. */
-      const addNamed = (place: DirectionPlace, words: string, listed: string[], printed: string[] = []) => {
+      const addNamed = (place: DirectionMention, words: string, listed: string[], printed: string[] = []) => {
         for (const id of namedInText(words, names, (one) => speaking.has(one) || printed.includes(one))) {
           if (!listed.includes(id)) of(id).namedOnly.push(place);
         }

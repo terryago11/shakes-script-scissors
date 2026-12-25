@@ -1,6 +1,6 @@
-import type { CharacterPart } from "@/lib/cuts/characterPart";
 import { BRING_BACK_HINT } from "@/components/RemoveCharacterDialog";
-import { whatBecameOf, whereStillFound } from "@/lib/cuts/characterPart";
+import { whatBecameOf, whereStillFound, type CharacterPart } from "@/lib/cuts/characterPart";
+import { onFirstClick } from "@/lib/ui/onFirstClick";
 import { countOf } from "@/lib/ui/textUtils";
 
 interface Props {
@@ -13,6 +13,8 @@ interface Props {
     /** Nothing to say, no entrance and no exit */
     isGone: boolean;
     isMarked: boolean;
+    /** They are gone, or were removed and are only partly back */
+    canBringBack: boolean;
     onRemove: () => void;
     onBringBack: () => void;
   };
@@ -24,7 +26,7 @@ function statusOf({ part, isGone, isMarked }: NonNullable<Props["character"]>, n
   const lost = whatBecameOf(part, nameOf);
   if (isGone) return [...lost, ...whereStillFound(part)].join(" · ");
   if (speeches === 0) {
-    return [...(printed > 0 ? ["nothing left to say"] : ["never speaks"]), `still in ${countOf(directions.length, "stage direction")}`, ...lost].join(" · ");
+    return [printed > 0 ? "nothing left to say" : "never speaks", `still in ${countOf(directions.length, "stage direction")}`, ...lost].join(" · ");
   }
   return [
     ...(isMarked ? ["marked for removal"] : []),
@@ -59,24 +61,21 @@ export default function FilterBar({ label, onClear, character, nameOf }: Props) 
           <span className="sr-only">{label} {isGone ? "is no longer in this draft" : "is in this draft"}: </span>{status}
         </p>
       )}
-      {/* The keys keep them apart: a second press on the one must not reach the other */}
       {isLeft && (
         <button
-          key="remove"
-          onClick={(e) => { if (e.detail < 2) character.onRemove(); }}
+          onClick={onFirstClick(character.onRemove)} // Bring back may have stood here
           className={`${ACTION} border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/50`}
         >
           {isGone ? "Remove the rest…" : "Remove…"}
         </button>
       )}
-      {isGone && (
+      {character?.canBringBack && (
         <button
-          key="back"
-          onClick={character?.onBringBack}
+          onClick={onFirstClick(character.onBringBack)}
           title={BRING_BACK_HINT}
           className={`${ACTION} border-green-300 text-green-700 hover:bg-green-50 dark:border-green-700 dark:text-green-400 dark:hover:bg-green-950/50`}
         >
-          Bring back
+          Bring back{!isGone && <span className="hidden sm:inline"> the rest</span>}
         </button>
       )}
     </div>

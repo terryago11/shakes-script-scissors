@@ -347,7 +347,7 @@ To call a character something else in your production, click the name on the car
 
 1. On the Script page, click the character in the panel on the right, then **Remove…** in the bar above the script. The same button is in the list **Not in this draft** on the Casting page and in Dashboard → **Integrity**, for characters you marked.
 2. Choose what happens to the speeches that only they say: **Cut them**, or **Give them to** somebody else. Whoever gets them is then on stage whenever one of the two would have been, and enters and exits for both.
-3. The window lists what else changes. Speeches they share with others are left to the others. They are taken out of every stage direction, and a direction that is then about nobody is cut.
+3. The window lists what else changes. Speeches they share with others are left to the others, or, if somebody takes the part, that person says them too. They are taken out of every stage direction, and a direction that is then about nobody is cut.
 4. Click **Remove**. One Undo on the Script page takes it all back.
 
 **Their name in other directions**: "Enter Dogberry and his partner Verges" still says Verges, because the app does not rewrite Shakespeare's sentences. The window lists these directions beforehand. Afterwards, the script filtered to the character shows them with a **✎ Reword** button, and so it does with a note such as *[aside to Verges]*. The bar counts how many are left.
@@ -356,7 +356,7 @@ To call a character something else in your production, click the name on the car
 
 **How to see that a character is gone**: the bar above the script says "is no longer in this draft" and what became of the speeches. On the Casting page the character has no card, and stands crossed out under **Not in this draft**. The Dashboard, Suggest, and the list of characters in the cue scripts and the Clean exports leave them out. It makes no difference whether you used **Remove…** or cut everything by hand. If you did it by hand and a stage direction still has them, the bar offers **Remove the rest…**.
 
-**To bring a character back**, click **Bring back** in the bar or in the list. This takes back what **Remove…** did, also weeks later, and leaves everything else you have done since. A speech that you had cut before stays cut. If you cut the character by hand, they get everything that the play has for them. If they had an actor, that actor has the part again.
+**To bring a character back**, click **Bring back** in the bar or in the list. This takes back what **Remove…** did, also weeks later, and leaves everything else you have done since. A speech that you had cut before, or that you cut or gave to somebody else later, stays so. Speeches you had written for them yourself do not come back: only Undo restores those. If you have restored a few speeches by hand, the button on the Script page is called **Bring back the rest**. If you cut the character by hand, they get everything that the play has for them. If they had an actor, that actor has the part again.
 
 **Only thinking about it?** On the character's card, point at the name and click **⚑** beside it. This marks the character for removal: they move to **Not in this draft**, Suggest leaves them out, and they cause no conflicts or quick-change warnings, but nothing is cut. The list says how much of them is still in the script. **Unmark** takes the mark away.
 

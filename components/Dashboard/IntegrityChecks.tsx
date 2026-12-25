@@ -6,7 +6,7 @@ import type { Cut } from "@/types/project";
 import MissingDirections, { countMissing } from "@/components/MissingDirections";
 import RemoveCharacterDialog from "@/components/RemoveCharacterDialog";
 import { characterParts, NO_PART } from "@/lib/cuts/characterPart";
-import { sceneLabel } from "@/lib/cuts/QuickChangeEngine";
+import { labelScenes } from "@/lib/cuts/QuickChangeEngine";
 import type { MissingDirections as Missing, StageTimeResult } from "@/lib/cuts/StageTimeEngine";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
 import { countOf } from "@/lib/ui/textUtils";
@@ -55,14 +55,14 @@ interface Props {
   projectId: string;
   /** Shown open when the page is reached by a link about this character */
   openCharacter?: string;
-  onToggleMarkedForRemoval?: (characterId: string) => void;
+  onToggleMarkedForRemoval: (characterId: string) => void;
 }
 
 export default function IntegrityChecks({ play, activeCut, stageTime, missingDirections, lines, gone, characterAliases, projectId, openCharacter, onToggleMarkedForRemoval }: Props) {
   const nameOf = (id: string) => resolveCharacterName(id, characterAliases, play.castList);
 
   const missingCount = countMissing(missingDirections);
-  const sceneLabels = new Map(play.acts.flatMap((act) => act.scenes.map((s) => [s.id, sceneLabel(act, s)])));
+  const sceneLabels = labelScenes(play);
   const about = ({ characterId, sceneIds }: StageTimeResult["warnings"][number]) => ({
     id: characterId, name: nameOf(characterId), scenes: sceneIds.map((id) => sceneLabels.get(id)).join("; "),
   });
@@ -127,7 +127,7 @@ export default function IntegrityChecks({ play, activeCut, stageTime, missingDir
         projectId={projectId}
         openCharacter={openCharacter}
         onToggleMarked={onToggleMarkedForRemoval}
-        onRemove={onToggleMarkedForRemoval && setRemovingId}
+        onRemove={setRemovingId}
       />
       {removingId && (
         <RemoveCharacterDialog play={play} activeCut={activeCut} characterId={removingId} onClose={() => setRemovingId(null)} />

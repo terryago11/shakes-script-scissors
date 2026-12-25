@@ -34,8 +34,7 @@ export interface NameReference {
  */
 export function nameReferences(
   charId: string,
-  castName: string | null,
-  idNorm: string,
+  charName: string,
   /** The headings above speeches that are theirs alone */
   speakerTagSet: Set<string> | undefined,
   sdEntries: DirectionPlace[],
@@ -65,7 +64,7 @@ export function nameReferences(
 
   // ID first segment: "#ATTENDANTS.2_Ham" → "ATTENDANTS"; "#PlayerKing_Ham" → "PlayerKing"
   const idStem = charId.replace(/^#/, "").split(/[._]/)[0];
-  addWords(castName ?? idNorm);
+  addWords(charName);
   addWords(idStem);
   addWords(singular(idStem)); // "Enter Servant." is about one of the Servants
   if (speakerTagSet) for (const tag of speakerTagSet) addWords(tag);

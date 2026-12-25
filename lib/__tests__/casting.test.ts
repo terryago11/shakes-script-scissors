@@ -288,7 +288,6 @@ test("characters of one name are told apart by where they first speak in the cut
   assert.deepEqual(scenes(), ["Act 3, scene 1", "Act 4, scene 2"]);
   const order = play.acts.flatMap((act) => act.scenes.map((scene) => scene.id));
   assert.deepEqual(scenes({ sceneOrder: ["Mac-a3-s4", ...order.filter((id) => id !== "Mac-a3-s4")] }), ["Act 3, scene 4", "Act 4, scene 2"]);
-  assert.equal(namesakeScenes(play, makeCut(), named("A", "B")).size, 0);
   const twice = makePlay([[[makeSpeech("s1", "A", 5)], [makeSpeech("s2", "B", 5), makeSpeech("s3", "A", 5)]]]);
   assert.deepEqual([...firstScenes(twice, makeCut({ cutMap: { s1: "cut" } }))], [["B", "1.2"], ["A", "1.2"]]);
 });
