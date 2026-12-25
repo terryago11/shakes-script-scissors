@@ -137,7 +137,7 @@ What that means in practice:
 - Adding a character to an SD → their cut stage time increases; original unchanged
 - Removing → cut stage time decreases; original unchanged
 
-`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`, with the scenes where they move or speak). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
+`StageTimeResult`: `byCharacter` (`{ minutes, originalMinutes, scenes[] }`), `moments` (each speech with everyone on stage during it), `totalMinutes`/`originalTotalMinutes`, `pauseMinutes` (included in `totalMinutes`; the original has none), `byScene` (running time of each scene and part: spoken words plus song and dance minutes, without pauses), `warnings` (`"entrance-only"|"few-lines"`, with the scenes where they move or speak). Every scene time in the app comes from `byScene`, and every actor's time from `computeActorTime(stageTime, assignments)`, which counts a moment once when two of the actor's characters share the stage. Never add up the times of characters.
 
 ## Line and Word Counts
 
@@ -204,11 +204,11 @@ Same-actor pairs (`Array<[charIdA, charIdB]>`, lexicographic order for stable eq
 
 **Tab 3 — Charts** (`BarChart.tsx` and `PresenceChart.tsx`): **Bar**, the size of each part; **Presence**, when each character speaks.
 
-**Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours). Among the scenes of 10 minutes or more, those with at least 80% of the largest speaking cast are blocks of their own, or one block for each part that the director made. What is in no block is listed below.
+**Tab 4 — Rehearsal** (`RehearsalGroupings.tsx`): By Actor (scenes per actor) + Suggested Rehearsal Blocks (`buildRehearsalBlocks`: scenes with a similar cast, not only neighbours). Among the scenes of 10 minutes or more, those with at least 80% of the largest speaking cast are blocks of their own, or, when **Your parts** is chosen, one block for each part that the director made. What is in no block is listed below.
 
 **Tab 5 — Props** (`PropsTab.tsx`): prop words found by `scanProps`.
 
-**Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only characters and small parts, with their scenes. Name Diagnostics: collapsible table showing TEI ID · Cast List · Speaker tag · ID-normalized · SD References (with the places of each word) · Resolved, sky-blue rows for aliased characters.
+**Tab 6 — Integrity** (`IntegrityChecks.tsx`): Missing entrances and exits, scene by scene (`MissingDirections.tsx`); presence-only characters and small parts, with their scenes. Removed / Flagged Characters (`RemovedCharacters.tsx`): what is left of each. Name Diagnostics (`NameDiagnostics.tsx`): collapsible table showing Character ID · Folger Cast List · Folger Speaker Name · ID-Normalized · SD References (with the places of each word) · Resolved, sky-blue rows for aliased characters.
 
 The open tab is in the address (`?tab=`), so the browser's Back button returns to it.
 
@@ -222,18 +222,18 @@ The open tab is in the address (`?tab=`), so the browser's Back button returns t
 - A direction from which the director took everybody by hand is cut too when it was about this character
 - Speeches the director added are deleted when nobody is left to say them
 - What it changed is stored in `Cut.removals`, in the order the removals were made: who was removed, who the heir is, and for each unit who had it before and after. Who comes on and leaves for whom depends on the removals before, so `bringBackCharacter` takes this one and all later ones back and makes the later ones again (`withoutRemoval`). The result is the draft as if this character had never been removed
-- Where a unit is not as the removals left it, the director has changed it, and the change stays. A speech that somebody else says by now stays theirs. `applyCuts` takes what is cut by hand out of the record, so it stays cut; the Cut tool also passes on speeches in the selection that are cut already, and dividing a speech divides its record (`redivide`)
+- Where a unit is not as the removals left it, the director has changed it, and the change stays. A speech that somebody else says by now stays theirs, and what one of the others was given after their own removal is left alone when that removal is made again. Heirs who have nothing to do with the one who comes back enter and leave where they did (`involved`). `applyCuts` takes what is cut by hand out of the record, so it stays cut; the Cut tool also passes on speeches in the selection that are cut already, and dividing a speech divides its record (`redivide`)
 - Only for someone cut by hand, who has no record or is still gone afterwards, does it put in what the play has. Characters who are gone and would come back with it, such as in an exit of the two together, are taken out again
 - The words of a direction are never changed. `characterParts(…).namedOnly` finds the ones that still have the name. `characterNames` and `namedInText` in `directionText.ts` have the rules: a name that several characters have, or that only stands above speeches ("KING"), means whoever speaks in the scene or is listed; "Tranio as Lucentio", "Siward's son" and "Sir John Falstaff" are not about Lucentio, Siward and a servant called John
 - `lib/__tests__/removeCharacter.test.ts` removes characters of every play and brings them back
 
 ## Speech Reassignment
 
-`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` clears reassignment + cuts. In `LineCounts`, the original counts stay with the printed speakers, and what is left goes to the new ones.
+`Cut.speechReassignments?: Record<unitId, characterId[]>`. **⇄ Reassign** tool → click the name → box with the new speakers. Reassigned: original in red strikethrough, new in green. `↩ restore` takes back the new speakers, the cuts, the added words and the change to the note beside the name. In `LineCounts`, the original counts stay with the printed speakers, and what is left goes to the new ones.
 
 ## Running Line Counter
 
-Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean and Side by side: the lines left, added lines included. `LineNumber.tsx` shows it for printed and added speeches. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
+Scene-relative line number every 5 lines (`text-stone-700`). Standard mode: counts all lines (original position). Clean and the left of Side by side: the lines left, added lines included. The right of Side by side counts as Standard does. `LineNumber.tsx` shows it for printed and added speeches. `buildSceneView` gives each line an `originalNumber` and a `keptNumber`; every view and export picks one of them.
 
 ## Contexts of a Project's Pages
 

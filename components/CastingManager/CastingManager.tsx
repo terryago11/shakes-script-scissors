@@ -397,7 +397,7 @@ export default function CastingManager({ playId }: Props) {
               therefore <em>cannot</em> be doubled — if they are ever on stage simultaneously,
               if both speak in a scene and one of them does so while off stage, or if the gap
               between one&apos;s exit and the other&apos;s entrance is below the quick-change threshold (currently <strong className="text-stone-700 dark:text-stone-200">{threshold} min</strong>).
-              The part with the fewest actors left to choose from is always cast next, with the actor
+              The parts that are hardest to place are cast first, each with the actor
               who has the fewest lines among them, or with a new actor if there is none. Then the
               app looks for a way with one actor fewer, until it finds none. Very rarely a smaller
               cast exists that it does not find.
@@ -407,7 +407,7 @@ export default function CastingManager({ playId }: Props) {
               <strong className="text-stone-600 dark:text-stone-300">Must-double links</strong> (the{" "}
               <span className="font-mono text-stone-600 dark:text-stone-300">+ must double</span> button on each
               character card) let you pin two characters to always share the same actor,
-              regardless of quick-change constraints. Use them to encode dramaturgical
+              even when they are on stage together or have too little time to change. The preview then tells you. Use them to encode dramaturgical
               choices — e.g. Theseus/Oberon or Hippolyta/Titania — <em>before</em> running
               Suggest. The pairs belong to the cast, so they are the same in every draft.
             </p>
@@ -427,13 +427,13 @@ export default function CastingManager({ playId }: Props) {
                 into the second — creating an implicit comparison, contrast, or commentary. Classic
                 Shakespeare pairings: Ghost/Claudius (<em>Hamlet</em>), Theseus–Oberon / Hippolyta–Titania
                 (<em>A Midsummer Night&apos;s Dream</em>), Cordelia/Fool (<em>King Lear</em>),
-                Angelo/Claudio (<em>Measure for Measure</em>). Use <strong>+ must double</strong> to encode these
+                Angelo/Claudio (<em>Measure for Measure</em>, with a stand-in for Claudio, who is silent in the last scene). Use <strong>+ must double</strong> to encode these
                 choices before running Suggest.
               </p>
               <p>
                 <strong className="text-stone-600 dark:text-stone-300">Practical constraints.</strong>{" "}
                 Characters who are ever on stage simultaneously cannot share an actor
-                (the Matrix tab shows overlap). Quick-change time — the gap between an exit and a
+                (once a part has an actor, <strong>can also play</strong> on its card shows with whom it clashes). Quick-change time — the gap between an exit and a
                 re-entrance — is the other hard limit; the tool flags gaps below your threshold.
                 Shakespeare designed his plays for 9–12 actors; doubling was built into the
                 dramaturgy, not bolted on after the fact.

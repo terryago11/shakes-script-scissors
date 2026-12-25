@@ -8,7 +8,7 @@ Completed feature groups for shakes-script-scissors.
   - **Remove a character in one step.** Click a character on the Script page, then **Remove…**. Their speeches are cut or given to somebody else, they are taken out of every stage direction, and one Undo takes it all back. Before, this meant finding every speech and direction by hand.
   - **You can see that a character is gone.** The bar above the script says how much is left of the character, and "is no longer in this draft" once nothing is. The Casting page lists them under **Not in this draft**, without a card. The Dashboard, Suggest, the comparison of cast options, and the list of characters in the cue scripts and Clean exports leave them out. **Bring back** takes the removal back and leaves everything else as it is. Characters you cut by hand get everything that the play has for them.
   - **Double clicks** on ✕ beside an actor or on "Unmark" no longer change the next one in the list as well, and a double click on a button such as ⚙ no longer opens a window and closes it again.
-  - **Directions that only mention the name**, such as "Enter Dogberry and his partner Verges" or "[aside to Donalbain]", are found and have a **✎ Reword** button. "Tranio as Lucentio" is not taken for a mention of Lucentio. The Integrity tab said "Cleanly removed" while such directions were still there.
+  - **Directions that only mention the name**, such as "Enter Dogberry and his compartner Verges with the Watch" or "[aside to Donalbain]", are found and have a **✎ Reword** button. "Tranio as Lucentio" is not taken for a mention of Lucentio. The Integrity tab said "Cleanly removed" while such directions were still there.
   - **Cutting with one character shown** changes only what you see. A selection across several speeches also cut the hidden speeches between them, and **↩ restore all** also restored hidden cuts.
   - Undo and Redo with the keyboard work on the Script page without a tool, and right after you choose a name from **+ add**.
   - **⊕ Edit SDs** shows the names under every direction that has some, not only under entrances and exits.
@@ -22,11 +22,11 @@ Completed feature groups for shakes-script-scissors.
   - The two ZIP buttons on the Cue Scripts page no longer move while a file is being made.
   - "1 line" instead of "1 lines", wherever something is counted.
   - The hint on the Dashboard says where a pause can stand: after a scene or a part.
-  - **Easier to read**: the pale grey hints, labels and counts stand out more in all three themes and in the exported files, and so do names in an actor's colour. The app's text now has the contrast that WCAG 2.1 asks for (4.5 to 1). Fainter on purpose are only what you cannot choose at the moment, the dots and dashes between things, and on the right of Side by side the speeches that did not change.
+  - **Easier to read**: the pale grey hints, labels and counts stand out more in all three themes and in the exported files, and so do names in an actor's colour. The app's text now has the contrast that WCAG 2.1 asks for (4.5 to 1). Fainter on purpose are only what you cannot choose at the moment, the dots and dashes between things, what you did not pick in the Presence chart, and on the right of Side by side the speeches that did not change.
   - **Rehearsal**
     - Scenes that are in no block are listed below the blocks, with the people they need. Before, the tab left them out without saying so.
-    - A big scene that you divided gives a block for each part, and a block says so when it is longer than your longest one.
-    - Each part of a scene says where it begins: "After line 225: Enter Toby and Fabian." The app makes no part shorter than a minute.
+    - With **Your parts**, a big scene that you divided gives a block for each part. A block says so when it is longer than your longest one.
+    - Each part of a scene says where it begins: "After line 69: Enter Sir Toby and Andrew." The app makes no part shorter than a minute.
     - **Divided at entrances** or **Whole scenes** (**Your parts** once you have divided a scene) is always there, and your choice stays while you look at other tabs.
     - Characters who still need an actor are listed under "Not cast". A block with such a character is not called "Full company"; a block with everyone who has something to play is.
   - **Casting and Auditions**
@@ -48,7 +48,7 @@ Completed feature groups for shakes-script-scissors.
     - Removed characters have a link to the script, and the browser's Back button returns to the same tab.
     - On a phone, the tabs of the Dashboard stand in two rows. Before, Props and Integrity were out of sight.
     - Name Diagnostics no longer mixes up characters whose names are alike, and shows where each word stands.
-  - **Marked characters (⚑)**: the link on the card opens the Integrity tab at that character, and both give the same number of stage directions.
+  - **Marked characters (⚑)**: the link in the list **Not in this draft** opens the Integrity tab at that character, and both give the same number of stage directions.
   - The app says when an HTML, Word or project file is ready, and what it is called. Messages no longer cover each other. The Word file is named after your production, as the HTML file is.
   - Pointing at a gap with **+ Insert** or **+ Insert SD** no longer moves the text.
   - A struck word and the word that replaces it no longer touch, on screen and in the exported HTML.
@@ -68,7 +68,8 @@ Completed feature groups for shakes-script-scissors.
   - Saving a pause without a change no longer throws away what Redo would bring back.
   - In a browser, the page no longer flashes white when it opens in the dark or the 1602 theme.
   - In the Word file, a character whose lines are cut but who still comes on is no longer struck from the list of characters.
-  - The user guide was compared with the app, statement by statement.
+  - **Licence of the texts**: the home page, Settings and the README named CC BY-SA 4.0 for the 37 plays from DraCor. The files themselves say CC BY-NC 3.0, for non-commercial use only, as for *The Two Noble Kinsmen*.
+  - All the documentation was compared with the app, statement by statement. The setup guide has the present way to open the app on macOS 15, and the commands for Node work whatever version 22 is installed.
   - **Simpler code**: four large components (the project bar, the display of a speech, the Integrity tab and the Dashboard's scenes, Matrix and charts) are divided into files of one job each. The counts panel, the display of stage directions and the project store no longer repeat themselves.
   - **Web hosts**: `app.js` always serves the build, so run `npm run build` on the host before you restart it, and after every update. Without a build it does not start. With a `.env` made from the old template it started the development server, which is slower and needs no build. The type definitions the build needs are now installed by `npm ci --omit=dev` too.
   - The desktop app is smaller, by about 46 MB on Linux and 20 MB on Mac and Windows: an image library that it never used is no longer in it.

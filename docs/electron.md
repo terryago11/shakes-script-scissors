@@ -9,7 +9,7 @@ npm run electron:dev      # Bundle main.ts with esbuild then open Electron windo
 npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 ```
 
-> **Prerequisite:** initialise the TEI submodule first (`git submodule update --init`, or clone with `--recursive`). `electron/afterPack.js` copies `shakedracor/tei` into the bundle, so the build fails with `ENOENT` if the submodule is empty. Use Node 22.
+> **Prerequisite:** initialise the TEI submodule first (`git submodule update --init`, or clone with `--recursive`). `electron/afterPack.js` copies `shakedracor/tei` into the bundle, so the build fails with `ENOENT` if the submodule is empty. Use Node 22.12 or later.
 >
 > Builds target the host OS. To build only the host platform's installer explicitly, append the flag, e.g. `npm run electron:build -- --linux`.
 
@@ -31,18 +31,18 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 - While something in the window is not saved, the page objects to being closed (`useAskBeforeUnload`). Electron would then keep the window open without a word, so `will-prevent-unload` in `main.ts` puts the question: Stay or Leave. "Restart now" closes the window first and installs only when it has closed.
 - `electron:dev` keeps its projects in a separate folder (`…-dev`), so it does not open those of the installed app.
 - `.sss.json` is not registered as a file type. Windows looks only at the last part of a file name (`.json`), so registering it had no effect.
-- Icons live in `electron/assets/` — `icon.icns` (macOS), `icon.png` (Linux), `icon.ico` (Windows). Regenerate from `icon.svg` via `bash scripts/generate-icons.sh` (uses macOS built-ins; `brew install imagemagick` for `.ico`).
+- Icons live in `electron/assets/` — `icon.icns` (macOS) and `icon.png` (Linux). There is no `icon.ico`, so electron-builder makes the Windows icon from `icon.png`. Regenerate from `icon.svg` via `bash scripts/generate-icons.sh` (uses macOS built-ins; `brew install imagemagick` for `.ico`).
 - Auto-updates: `electron-updater` checks for new GitHub Releases on startup (production only).
-  - **Windows**: downloads the new installer in the background; shows "Restart now / Later" dialog when done — dialog includes release notes when provided by the GitHub Release; title bar shows download progress (`Downloading update X%`) while downloading; installs silently on restart.
+  - **Windows**: downloads the new installer in the background; shows "Restart now / Later" dialog when done — dialog includes release notes when provided by the GitHub Release; title bar shows download progress (`Downloading update X%`) while downloading. "Restart now" closes the app and shows the installer's window; after "Later" it installs silently when the app is closed.
   - **macOS**: app is not code-signed, so Squirrel.Mac rejects unsigned installs. Instead, shows "Version X.X.X is available" dialog with a "Download" button that opens the GitHub Releases page. User manually installs the new `.dmg`.
   - **Linux (AppImage)**: same flow as Windows (background download, "Restart now / Later" dialog). Auto-update only applies when running the `.AppImage` itself, not the unpacked `linux-unpacked/` build.
-  - Logs: macOS → `~/Library/Logs/shakes-script-scissors/main.log`; Windows → `%APPDATA%\ShakesScriptScissors\logs\main.log`; Linux → `~/.config/shakes-script-scissors/logs/main.log`.
+  - Logs: macOS → `~/Library/Logs/shakes-script-scissors/main.log`; Windows → `%APPDATA%\shakes-script-scissors\logs\main.log`; Linux → `~/.config/shakes-script-scissors/logs/main.log`.
 
 ## Smoke Test
 
 1. `npm run electron:build` → open `dist-electron/ShakesScriptScissors-<version>-arm64.dmg` → drag to Applications.
 2. Launch — play selector should appear, no login prompt (auth disabled in desktop build).
-3. Check auto-update: `log stream --predicate 'process == "ShakesScriptScissors"'` — expect `[updater] checkForUpdates` succeeding or a non-fatal 404 (no release yet). Both are fine.
+3. Check auto-update: open the log file (see "Logs" above). Expect `[updater] checking for update`, then `[updater] up to date` or an error such as 404 (no release yet). Both are fine.
 4. Click the Dock icon several times while the app starts — only one window should open. Minimise it and open the app again — the same window should come back.
 5. Projects saved in the previous version should still be listed on the first page.
 6. In Auditions, change an actor and close the window — the app should ask "Leave without saving?". Stay keeps the window and the change; Leave closes it.

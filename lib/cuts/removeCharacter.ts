@@ -7,6 +7,14 @@ import { isResolvedSpeech, resolveScene, savedStatus, type ResolvedUnit } from "
 
 type Removal = NonNullable<Cut["removals"]>[number];
 
+/** For a removal that is made again */
+interface Again {
+  /** What the director gave the character after the removal: it is left alone */
+  isGivenSince: (r: ResolvedUnit) => boolean;
+  /** What the removal changed the first time, if the heir comes on and leaves as they did then */
+  changes?: Removal["changes"];
+}
+
 /** The speakers of a speech, or whom a direction lists */
 const peopleOf = (r: ResolvedUnit) => (isResolvedSpeech(r) ? r.speakers : r.characters);
 
@@ -22,18 +30,18 @@ function setPeople(cut: Cut, units: ResolvedUnit["unit"][], { unit }: ResolvedUn
   if (direction) return updateInsertedSD(cut, { ...direction, characters: people });
   if (unit.type === "stage") return setDirectionCharacters(cut, unit, people);
   const printed = unit.characterIds ?? [unit.characterId];
-  return reassignSpeech(cut, units, id, [...printed.filter((p) => people.includes(p)), ...people.filter((p) => !printed.includes(p))]);
+  return reassignSpeech(cut, units, id, hasSameMembers(people, printed) ? printed : people);
 }
 
 /**
  * Take a character out of a draft in one step: out of every speech and every list of a stage direction.
  * What only they say or do goes to the heir, or is cut. The words of a direction that names others too
- * stay as they are, because nobody but the director can reword "Enter Dogberry and his partner Verges".
+ * stay as they are, because nobody but the director can reword "Enter Dogberry and his compartner Verges".
  *
  * The heir is on stage whenever one of the two would have been, and comes on and leaves for both. When a
  * group is removed, those of its members who are still in the draft come on and leave by name.
  */
-export function removeCharacter(play: Play, cut: Cut, characterId: string, heirId: string | null): Cut {
+export function removeCharacter(play: Play, cut: Cut, characterId: string, heirId: string | null, again?: Again): Cut {
   let next = cut;
   const changes: Removal["changes"] = {};
   const isOne = (id: string) => id === heirId || isOf(play, id, characterId);
@@ -48,6 +56,10 @@ export function removeCharacter(play: Play, cut: Cut, characterId: string, heirI
     for (const r of resolved) {
       const { id } = r.unit;
       if (r.status === "cut") continue;
+      if (again?.isGivenSince(r)) {
+        stage.step(r);
+        continue;
+      }
       const from = peopleOf(r);
       const others = from.filter((other) => !isOne(other));
       const wasOn = [...stage.onStage].some(isOne);
@@ -57,8 +69,9 @@ export function removeCharacter(play: Play, cut: Cut, characterId: string, heirI
 
       let isHeirIn = from.some(isOne); // speaks it, or is part of a dance
       if (r.unit.type === "stage" && heirId !== null) {
-        if (r.unit.stageType === "entrance") isHeirIn = !wasOn && isOn;
-        if (r.unit.stageType === "exit") isHeirIn = wasOn && !isOn;
+        if (again?.changes) isHeirIn = again.changes[id]?.to.includes(heirId) ?? isHeirIn;
+        else if (r.unit.stageType === "entrance") isHeirIn = !wasOn && isOn;
+        else if (r.unit.stageType === "exit") isHeirIn = wasOn && !isOn;
       }
       const to = [...others, ...members, ...(heirId !== null && isHeirIn ? [heirId] : [])];
       const isLeftOver = from.length === 0 && r.unit.type === "stage" && r.unit.characters.some(isOne); // the director took them out
@@ -118,9 +131,11 @@ function withoutRemoval(play: Play, cut: Cut, characterId: string): Cut {
   const removals = cut.removals!.slice(first);
   const now: Removal["changes"] = {};
   const cutByHand = new Set<string>();
+  const peopleNow = new Map<string, string[]>();
 
   let next = editUnits(play, { ...cut, removals: first > 0 ? cut.removals!.slice(0, first) : undefined }, (r) => {
     const { id } = r.unit;
+    if (r.status !== "cut") peopleNow.set(id, peopleOf(r));
     const steps = removals.flatMap(({ changes }) => changes[id] ?? []);
     if (steps.length === 0) return null;
     const isCut = savedStatus(cut, id) === "cut";
@@ -132,7 +147,9 @@ function withoutRemoval(play: Play, cut: Cut, characterId: string): Cut {
 
   /** As the removals left each unit. Where one of them, or the draft now, has it otherwise, that was the director. */
   const left = new Map<string, string[]>();
-  for (const { characterId: other, heirId, changes } of [...removals, { characterId, heirId: null, changes: now }]) {
+  /** Where the heirs of these come on and leave may depend on the removal that is taken back. All others do so where they did. */
+  const involved: string[] = [];
+  for (const [i, { characterId: other, heirId, changes }] of [...removals, { characterId, heirId: null, changes: now }].entries()) {
     next = editUnits(play, next, (r) => {
       const before = left.get(r.unit.id);
       const after = changes[r.unit.id]?.from;
@@ -142,7 +159,16 @@ function withoutRemoval(play: Play, cut: Cut, characterId: string): Cut {
       const kept = isGiven ? [] : peopleOf(r).filter((id) => after.includes(id) || !before.includes(id));
       return { people: [...new Set([...kept, ...after.filter((id) => isGiven || !before.includes(id))])], status: "kept" };
     });
-    if (other !== characterId) next = removeCharacter(play, next, other, heirId);
+    const pair = heirId === null ? [other] : [other, heirId];
+    const isInvolved = other === characterId || pair.some((a) => involved.some((b) => a === b || groupsOf(a).includes(b) || groupsOf(b).includes(a)));
+    if (isInvolved) involved.push(...pair);
+    if (other !== characterId) next = removeCharacter(play, next, other, heirId, {
+      isGivenSince: ({ unit: { id } }) => {
+        const after = removals.slice(i + 1).find((later) => later.changes[id])?.changes[id].from ?? peopleNow.get(id);
+        return !changes[id] && !!after?.includes(other);
+      },
+      changes: isInvolved ? undefined : changes,
+    });
     for (const [id, { to }] of Object.entries(changes)) left.set(id, to);
   }
   return editUnits(play, next, (r) => (cutByHand.has(r.unit.id) ? { people: peopleOf(r), status: "cut" } : null));

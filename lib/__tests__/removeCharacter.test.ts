@@ -4,7 +4,7 @@ import { charactersToCast, fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { characterParts, NO_PART, whatBecameOf, whereStillFound } from "@/lib/cuts/characterPart";
 import { computeCuts } from "@/lib/cuts/CutEngine";
 import { isSomeOf, StageTracker } from "@/lib/cuts/onStage";
-import { applyCuts, reassignSpeech, restoreUnits, setDirectionCharacters, splitSpeech } from "@/lib/cuts/editCut";
+import { applyCuts, insertItem, mergeSpeech, reassignSpeech, restoreUnits, setDirectionCharacters, splitSpeech } from "@/lib/cuts/editCut";
 import { bringBackCharacter, isPartlyRemoved, removeCharacter } from "@/lib/cuts/removeCharacter";
 import { isResolvedSpeech, resolveScene } from "@/lib/cuts/sceneUnits";
 import { buildSceneView } from "@/lib/cuts/scriptView";
@@ -185,6 +185,45 @@ test("what the director changed after a removal stays when the character comes b
   const divided = splitSpeech(given, speech("s2"), "s2", 0, 6);
   assert.equal(script(small, divided)[0].match(/s2\S* B/g)?.length, 2);
   assert.equal(script(small, bringBackCharacter(small, divided, "V"))[0].match(/s2\S* V/g)?.length, 2, "both halves");
+});
+
+test("what somebody else was given after their own removal stays theirs", () => {
+  const units = small.acts[0].scenes[0].units;
+  const speech = { id: "new", afterUnitId: "s1", characterId: "B", lines: [{ id: "l", text: "God save the King" }] };
+  for (const heirId of [null, "A"]) {
+    const both = removeCharacter(small, removeCharacter(small, makeCut(), "V", null), "B", heirId);
+    const back = (cut: Cut) => script(small, bringBackCharacter(small, cut, "V"))[0];
+    assert.match(back(insertItem(both, units, { speech })), /s1 A \| new B \| s2 V/);
+    assert.match(back(reassignSpeech(both, units, "s4", ["B"])), /s4 B/);
+    assert.match(back(reassignSpeech(restoreUnits(both, units, ["s2"]), units, "s2", ["B"])), /s2 B/, "a speech of the one who comes back");
+    assert.match(back(setDirectionCharacters(both, units[0] as StageDirection, ["A", "B"])), /^in \+A,V?,?B/);
+  }
+});
+
+test("bringing somebody back leaves the entrances of a stand-in for somebody else alone", () => {
+  const play = makePlay([[[
+    makeSpeech("s1", "V", 5), makeDirection("pIn", "entrance", ["P"]), makeSpeech("s2", "P", 5), makeDirection("pOut", "exit", ["P"]),
+    makeDirection("mIn", "entrance", ["M"]), makeSpeech("s3", "M", 5),
+  ]]]);
+  const removed = removeCharacter(play, removeCharacter(play, makeCut(), "V", null), "P", "M");
+  const cut = applyCuts(removed, play.acts[0].scenes[0].units, ["mIn"]);
+  assert.equal(script(play, cut)[0], "pIn +M | s2 M | pOut -M | s3 M");
+  assert.equal(script(play, bringBackCharacter(play, cut, "V"))[0], "s1 V | pIn +M | s2 M | pOut -M | s3 M");
+});
+
+test("the names above a shared speech come back in their order", () => {
+  const cut = reassignSpeech(makeCut(), small.acts[0].scenes[0].units, "s1", ["B", "A"]);
+  assert.deepEqual(saved(bringBackCharacter(small, removeCharacter(small, cut, "B", null), "B")), saved(cut));
+});
+
+test("joining a speech whose first half went with a character leaves it to who says the second", () => {
+  const { units } = small.acts[0].scenes[0];
+  const s2 = units.find((u): u is Speech => u.id === "s2")!;
+  const divided = splitSpeech(makeCut(), s2, "s2", 0, 6);
+  const later = resolveScene(small.acts[0].scenes[0], divided, small.castList).map((r) => r.unit).find((u) => u.id.startsWith("s2:"))!;
+  const joined = mergeSpeech(removeCharacter(small, reassignSpeech(divided, [...units, later], later.id, ["B"]), "V", null), s2, later.id);
+  assert.match(script(small, joined)[0], /s1 A \| s2 B \| s3 A/);
+  assert.ok(isGone(small, joined, "V"));
 });
 
 test("someone who was removed and is back in part can get the rest back", () => {

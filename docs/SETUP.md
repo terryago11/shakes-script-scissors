@@ -10,16 +10,16 @@ No terminal required. Download the installer for your operating system from:
 
 | Platform | File to download |
 |----------|-----------------|
-| macOS 13 or later, Apple Silicon (M1/M2/M3/M4) | `ShakesScriptScissors-<version>-arm64.dmg` |
+| macOS 13 or later, Apple Silicon (M1 or later) | `ShakesScriptScissors-<version>-arm64.dmg` |
 | macOS 13 or later, Intel | `ShakesScriptScissors-<version>.dmg` |
 | Windows | `ShakesScriptScissors-Setup-<version>.exe` |
 | Linux | `ShakesScriptScissors-<version>.AppImage` |
 
-**macOS:** Open the `.dmg`, drag the app to your Applications folder, then right-click → **Open** on first launch (one-time Gatekeeper bypass — the app is not code-signed).
+**macOS:** Open the `.dmg`, drag the app to your Applications folder and open it. macOS blocks it the first time, because it is not code-signed. On macOS 15 or later, close the message, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 13 or 14, right-click the app and choose **Open**. You only need to do this once.
 
 **Windows:** Run the `.exe` installer. If SmartScreen appears, click **More info → Run anyway** (one-time only).
 
-**Linux:** `chmod +x ShakesScriptScissors-*.AppImage` then run it.
+**Linux** (untested): `chmod +x ShakesScriptScissors-*.AppImage` then run it. On Ubuntu 22.04 and later, first run `sudo apt install libfuse2`.
 
 That's it — the app opens directly to the play selector. No password needed. Your projects auto-save in the app.
 
@@ -125,7 +125,7 @@ Check it worked by typing:
 node --version
 ```
 
-You should see something like `v22.9.0`. If you do, Node.js is installed correctly.
+You should see something like `v22.24.0`. If you do, Node.js is installed correctly.
 
 ---
 
@@ -146,6 +146,7 @@ git clone https://github.com/terryago11/shakes-script-scissors.git ~/shakes-scri
 1. Unzip the file (double-click it)
 2. Move the resulting folder to your home folder (the one that opens when you click the house icon in Finder)
 3. Note the exact folder name — you'll need it in Step 6
+4. Ask your developer to put the play texts in the ZIP file, and to send you a new one for each update. The commands that begin with `git` work only with Option A.
 
 ---
 
@@ -185,13 +186,13 @@ git submodule update --init
 
 You need to create a small configuration file called `.env`. How much you need to do here depends on whether you're the only person who will use the app or whether it will be shared.
 
-**If you're the only user on your own computer** (nobody else can reach `localhost:3000`), you can skip the password entirely. Open `.env.example`, copy it to `.env`, and add one line:
+**If you're the only person who will use the app**, you can do without a password. Paste this and press Enter:
 
 ```
-AUTH_DISABLED=true
+echo "AUTH_DISABLED=true" > .env
 ```
 
-Jump straight to Step 9 — no password or secret key needed.
+Then go straight to Step 9. Without a password, others on your network can open the app too, though they do not see your projects. To keep it to yourself, start it with `npm start -- -H localhost` instead of `npm start`.
 
 **If you want a team password** (recommended if others on your network might access the app):
 
@@ -247,7 +248,7 @@ When you're done typing, press **Ctrl + X** (not ⌘ Cmd), then **Y**, then **En
 Paste this and press Enter:
 
 ```
-export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"
+nvm use 22
 ```
 
 **The first time, and after every update**, prepare the app. This takes about a minute:
@@ -292,7 +293,7 @@ You don't need to redo the setup. Each time you want to use the app:
 
 1. Open Terminal
 2. Type `cd ~/shakes-script-scissors` and press Enter
-3. Type `export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"` and press Enter
+3. Type `nvm use 22` and press Enter
 4. Type `npm start` and press Enter
 5. Go to `http://localhost:3000` in your browser
 
@@ -386,7 +387,7 @@ Check it worked:
 node --version
 ```
 
-You should see something like `v22.9.0`.
+You should see something like `v22.24.0`.
 
 ---
 
@@ -404,6 +405,7 @@ git clone https://github.com/terryago11/shakes-script-scissors.git C:\shakes-scr
 
 1. Unzip the file (right-click → Extract All)
 2. Note the path to the folder (e.g. `C:\Users\YourName\shakes-script-scissors`)
+3. Ask your developer to put the play texts in the ZIP file, and to send you a new one for each update. The commands that begin with `git` work only with Option A.
 
 ---
 
@@ -433,7 +435,7 @@ git submodule update --init
 
 ### Step 8 — Set up your password
 
-Without this step nobody can log in. If you are the only person who will use the app, you can do without a password: put the single line `AUTH_DISABLED=true` in the `.env` file described below, and go on with Step 9.
+Without this step nobody can log in. If you are the only person who will use the app, you can do without a password: put the single line `AUTH_DISABLED=true` in the `.env` file described below, and go on with Step 9. Others on your network can then open the app too, though they do not see your projects. To keep it to yourself, start it with `npm start -- -H localhost`.
 
 **Choose a password** for your team. Four words that have nothing to do with each other or with your production are easy to remember and hard to guess (e.g. `kettlemarblefoxstair`). A play with a year is easy to guess. Use letters and numbers only: other characters can confuse the command below. Write it down.
 
@@ -527,15 +529,15 @@ To update the app, use the commands under [Updating the app](#updating-the-app).
 
 | Problem | What to try |
 |---------|-------------|
-| `command not found: npm` or `npm is not recognized` | The nvm setup didn't load. Close Terminal/PowerShell, open a new one, and try again. On macOS, also try running the `export PATH=...` command from Step 9 first. |
-| `Port 3000 already in use` | Something else is using that port. Close the other program, or try `npm start -- --port 3001` and go to `http://localhost:3001` instead. Projects made at one address do not show at the other. |
+| `command not found: npm` or `npm is not recognized` | The nvm setup didn't load. Close Terminal/PowerShell, open a new one, and try again. On macOS, also try `nvm use 22`. If it says `command not found: nvm`, do Step 3 again. |
+| `Failed to start server` and `address already in use` | Something else is using port 3000, perhaps the app itself in another window. Close it, or try `npm start -- --port 3001` and go to `http://localhost:3001` instead. Projects made at one address do not show at the other. |
 | `running scripts is disabled on this system` (Windows) | Type `npm.cmd` instead of `npm` in every command, for example `npm.cmd install`. |
 | `Your local changes to the following files would be overwritten by merge: next-env.d.ts` | Run `git checkout next-env.d.ts`, then `git pull` again. The app writes to this file by itself; nothing of yours is in it. |
 | The login page says "The password is not set up correctly on the server" | The `.env` file is missing, or `SESSION_SECRET` or `AUTH_PASSWORD_HASH` in it is empty or wrong. `SESSION_SECRET` needs at least 32 characters. Do Step 8 again, then restart the app. |
 | `Could not find a production build` | Run `npm run build`, then `npm start` again. |
 | `Cannot find module` | Dependencies aren't installed. Run `npm install` again from inside the app folder. |
-| `Module not found: git submodule` | Run `git submodule update --init` from inside the app folder. |
-| Login page appears but my password is rejected | Open `.env` and check: no extra spaces, no quotation marks around the values, the hash starts with `JDJ`. If it starts with `$2`, make a new one with the command in Step 8. Restart the app after any change to `.env`. |
+| Plays open only with an internet connection, or not at all | The play texts are missing on your computer. Run `git submodule update --init` from inside the app folder. |
+| The login page says "Invalid password" | The hash in `.env` belongs to another password. Make a new one with the command in Step 8: put your password in the place of `yourpassword`, keep the quotation marks, and use letters and numbers only. Restart the app after any change to `.env`. |
 | "Too many attempts" on the login page | After 10 wrong passwords the app waits 15 minutes. Restarting the app also clears this. |
 | "Too many people are signing in" on the login page | Someone may be trying out passwords. Browsers that have logged in before are not affected; with a new one, try again later. |
 | The page is blank or shows a 404 error | Make sure the app is still running in your terminal. If it stopped, start it again with `npm start`. |

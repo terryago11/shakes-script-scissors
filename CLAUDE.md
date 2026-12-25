@@ -17,7 +17,7 @@ npm run electron:typecheck  # TypeScript check of the desktop app
 
 CI runs these checks on every push to `main` and on pull requests to it.
 
-Node must be loaded via nvm: `export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"`
+Node 22.12 or later must be loaded via nvm: `source ~/.nvm/nvm.sh && nvm use 22`
 
 ## Electron Desktop App
 
@@ -163,7 +163,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 - `preface?`: a printed preface, only shown, never counted
 - `Act`: `id`, `number`, `title`, `scenes[]`, `divType?` (`"prologue"|"epilogue"|"induction"`)
 - `Scene`: `id`, `number`, `title`, `units[]`, `sceneType?` (`"chorus"|"epilogue"|"prologue"`)
-- `Speech`: `characterId`, `characterName`, `speakerTag` (raw `<speaker>` text), `deliveryNote?`, `lines[]`, `lineCount`
+- `Speech`: `characterId` (the first speaker), `characterIds?` (all of them, when several speak together), `characterName`, `speakerTag` (raw `<speaker>` text), `deliveryNote?`, `isSong?`, `lines[]`, `lineCount`
 - `StageDirection`: `id`, `text`, `characters[]`, `stageType?` (`"entrance"|"exit"|"business"|"delivery"`; dumbshow → `"business"` + `isDance: true`), `isSong?`, `isDance?`, `heads?` (of a heading such as "Song.": the speeches below it, with which it goes when they are cut; one inside a speech has none and goes with the rest of that speech)
 - `Line`: `id`, `ftln`, `text`, `isSong?`, `poemIndent?`, `partIndent?`, `partIndentChars?`, `stageNote?`, `stageNotePre?`, `laterNotes?`
   - `stageNote`: inline `<stage>` text extracted from a verse/prose line; `expandStageNotes` in `expandUtils.ts` splits the speech around it at render time
@@ -189,12 +189,13 @@ Both updates should be done together. The normalizer stops if any letter of the 
   - `sdTextEdits?: Record<sdId, string>` — cosmetic SD prose rewrites (display-only)
   - `speechSplits?`, `insertions?`, `sceneSubdivisions?`, `lineSongOverrides?`, `partIndentOverrides?`, `deliveryNoteEdits?` — see the comments in `types/project.ts`
   - `removals?: Array<{ characterId, heirId, changes: Record<unitId, { from, to }> }>` — what each **Remove…** changed, in order, so that **Bring back** can undo it. An edit that changes unit ids or cuts whole units must keep it right, as `applyCuts` and `redivide` do. Nothing else reads it: whether somebody is gone is always worked out from the cut
-  - `markedForRemoval?: string[]` — character IDs explicitly flagged for removal; merged with `fullyCutCharIds` into `effectivelyExcludedIds` in CastingManager
+  - `markedForRemoval?: string[]` — character IDs explicitly flagged for removal. `needNoActor` in `CastingUtils.ts` gives them together with those who are gone
 - `actors[]`: name + color hex (global pool — shared across all cast options)
 - `assignments[]`: `characterId` → `actorId` (the currently applied casting)
 - `castOptions?: CastOption[]` — named casting snapshots; each stores `assignments`, optional `desiredActorCount`, optional `characterLinks` (absent = the cut's pairs apply), and `aheadOfCast` (updated in Auditions, not chosen again yet, and still different from the cast)
 - `activeCastOptionId?: string` — ID of the option the cast was chosen from; changes on the Casting page are saved to it too
-- `settings?: { wordsPerMinute: number; quickChangeThresholdMinutes?: number }`
+- `settings?: { wordsPerMinute: number; quickChangeThresholdMinutes?, rehearsalMinBlockMinutes?, rehearsalMaxBlockMinutes?, minActorStageTimeMinutes?: number }`
+- `actDescriptions?`, `sceneDescriptions?` — the notes of the acts and scenes, by id
 
 ## UI Conventions
 

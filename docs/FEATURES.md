@@ -39,7 +39,7 @@ Click **✎ Edit** in the script to see these tools.
 | **Insert a speech** | **+ Insert here** between any two speeches, for any character. Marked "inserted" |
 | **Restore** | Bring back a speech, a stage direction or its printed words, or every cut in a scene |
 | **Edit SDs** | Cut, reword or add stage directions, and change the note beside a speaker's name |
-| **Who enters and exits** | Add or remove names on any entrance or exit. **⟳ sync exits** adds everyone who is on stage; **⟳ sync entrances** adds those for whom the scene has no entrance |
+| **Who enters and exits** | Add or remove names on any entrance or exit. **⟳ sync exits** lists everyone who is on stage, and nobody else; **⟳ sync entrances** adds those for whom the scene has no entrance |
 | **Reassign** | Give a speech to another character, to several, or to everyone on stage. The original count stays with the printed speaker |
 | **Split/Indent** | Divide a speech at any word, also one you added, or between two lines. Then give either part to someone else with Reassign. Indent a shared line of verse, or take the indent away |
 | **Song/Dance** | Mark a stage direction as ♪ song or ⊛ dance, and a line as sung |
@@ -105,7 +105,7 @@ Choose one from the **Script** menu, on any page. The exported HTML file has the
 | **Low stage time** | ⚠ beside actors with less time on stage than the minimum in Settings |
 | **Auditions** | Try out casts without changing the one you have. Keep each as a cast option, and choose one for the project. Asks before you lose unsaved changes |
 | **Compare** | Up to three cast options side by side, by words, lines or time |
-| **Download Casting Sheet** | A PDF to write on, with a card for each character and each actor. It never shows who is cast as whom |
+| **Download Casting Sheet** | In Auditions: a PDF to write on, with a card for each character and each actor. It never shows who is cast as whom |
 
 ---
 

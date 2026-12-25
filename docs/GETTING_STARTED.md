@@ -30,7 +30,7 @@ The script opens. Your project has one version of it, called "Draft 1", with not
 
 ## Making your first cut
 
-1. Click **✎ Edit** at the top right. The bar turns red, and the **✂ Cut** tool is ready.
+1. Click **✎ Edit** at the top right. On a small screen it is in the **☰** menu there. The bar turns red, and the **✂ Cut** tool is ready.
 2. Drag across some text and let go. It turns red and is struck through: it is cut. You can cut one word, or drag across several speeches.
 3. To cut a whole speech, point at it and click **✂ cut** beside the speaker's name.
 4. To bring something back, choose **↺ Restore** in the red bar and click **↩ restore** beside the speaker's name. For your last step only, **⟲ Undo** is quicker.
@@ -38,7 +38,7 @@ The script opens. Your project has one version of it, called "Draft 1", with not
 
 To read your version without the cut text, open the **Script** menu and choose **Clean**. **Standard** in the same menu shows the cuts again.
 
-**?** in the red bar explains the tool you are using, and has advice on how to cut a play.
+**?** in the red bar explains the tool you are using. With **✂ Cut** chosen, it also has advice on how to cut a play.
 
 ---
 
