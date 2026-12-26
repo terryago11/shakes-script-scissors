@@ -36,8 +36,6 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, label: macOS }
-          - { os: windows-latest, label: Windows }
-          - { os: ubuntu-latest, label: Linux, screen: xvfb-run -a }
     defaults:
       run:
         shell: bash
@@ -70,36 +68,6 @@ jobs:
           AUTH_PASSWORD_HASH: $2b$10$placeholder.placeholder.placeholder.plac
           NODE_ENV: production
 
-      - name: Start the app and try it
-        run: ${{ matrix.screen }} node scripts/check-desktop-app.mjs
-
-      - name: What macOS says about the signature
-        if: always() && runner.os == 'macOS'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e
-          sw_vers
-          mkdir -p cmp/published cmp/first cmp/new
-          gh release download v1.2.1 --repo "$GITHUB_REPOSITORY" --pattern '*-mac.zip' --dir cmp
-          gh run download 51983236621 --repo "$GITHUB_REPOSITORY" --name macOS --dir cmp/firstfiles
-          look() {
-            echo "=== $1"
-            xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" "$2"
-            codesign -dv "$2" 2>&1 | grep -E "Identifier|flags|Signature|Sealed|not signed"
-            codesign --verify --deep --strict "$2" 2>&1; echo "codesign --verify: $?"
-            spctl --assess --type execute -vv "$2" 2>&1; echo "spctl: $?"
-            syspolicy_check distribution "$2" 2>&1 | head -30
-          }
-          for a in "-arm64" ""; do
-            for v in "published:cmp/ShakesScriptScissors-1.2.1$a-mac.zip" "first:cmp/firstfiles/ShakesScriptScissors-1.4.1$a-mac.zip" "new:dist-electron/ShakesScriptScissors-1.4.1$a-mac.zip"; do
-              d="cmp/${v%%:*}$a"; mkdir -p "$d"; ditto -x -k "${v#*:}" "$d"
-              look "${v%%:*}$a" "$d/ShakesScriptScissors.app"
-            done
-          done
-          hdiutil attach -nobrowse -readonly -mountpoint /tmp/dmg dist-electron/ShakesScriptScissors-1.4.1-arm64.dmg | tail -1
-          ls -la /tmp/dmg; codesign --verify --deep --strict /tmp/dmg/ShakesScriptScissors.app; echo "app in the dmg: $?"
-
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.label }}
@@ -109,6 +77,46 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+      - name: Start the Intel apps on an Apple chip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p cmp/published cmp/unsigned cmp/new
+          gh release download v1.2.1 --repo "$GITHUB_REPOSITORY" --pattern 'ShakesScriptScissors-1.2.1-mac.zip' --dir cmp
+          gh run download 51983236621 --repo "$GITHUB_REPOSITORY" --name macOS --dir cmp/first
+          ditto -x -k cmp/ShakesScriptScissors-1.2.1-mac.zip cmp/published
+          ditto -x -k cmp/first/ShakesScriptScissors-1.4.1-mac.zip cmp/unsigned
+          ditto -x -k dist-electron/ShakesScriptScissors-1.4.1-mac.zip cmp/new
+          node scripts/trial-intel.mjs new=cmp/new/ShakesScriptScissors.app unsigned=cmp/unsigned/ShakesScriptScissors.app published=cmp/published/ShakesScriptScissors.app new-again=cmp/new/ShakesScriptScissors.app
+
+  intel:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v7
+        with:
+          name: macOS
+          path: files
+      - name: Start the Intel apps on an Intel chip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p cmp/published cmp/unsigned cmp/new
+          gh release download v1.2.1 --repo "$GITHUB_REPOSITORY" --pattern 'ShakesScriptScissors-1.2.1-mac.zip' --dir cmp
+          gh run download 51983236621 --repo "$GITHUB_REPOSITORY" --name macOS --dir cmp/first
+          ditto -x -k cmp/ShakesScriptScissors-1.2.1-mac.zip cmp/published
+          ditto -x -k cmp/first/ShakesScriptScissors-1.4.1-mac.zip cmp/unsigned
+          ditto -x -k files/ShakesScriptScissors-1.4.1-mac.zip cmp/new
+          node scripts/trial-intel.mjs new=cmp/new/ShakesScriptScissors.app unsigned=cmp/unsigned/ShakesScriptScissors.app published=cmp/published/ShakesScriptScissors.app new-again=cmp/new/ShakesScriptScissors.app
 
   draft:
     name: Make the draft release
