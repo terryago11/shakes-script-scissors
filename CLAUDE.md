@@ -84,6 +84,10 @@ Both updates should be done together. The normalizer stops if any letter of the 
 
 `scripts/screenshots.mjs` takes every picture in `docs/images` from the running app, with the example project `docs/macbeth-on-tour.sss.json`. After a change to what a page looks like, take its picture again, look at it, and check that the words in its `alt` text (numbers too) still fit. A new picture gets an entry in `shots` there; do not make pictures by hand.
 
+## Videos
+
+`scripts/videos` has one folder for each of the twelve videos about the app, and `kit.mjs`, which they share. How to film is in its [README](scripts/videos/README.md). The scripts look for buttons and texts of the app by name, and no check runs them: after a change to what a video shows, film that scene again and look at it.
+
 ## Architecture
 
 **Stack**: Next.js 16 App Router · TypeScript · Tailwind v4 · fast-xml-parser  
