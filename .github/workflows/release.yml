@@ -4,7 +4,6 @@ name: Release
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
-    branches: [claude/eager-brown-m5gzts] # for one trial, goes again
   # Without a tag, the installers are only built and tried. They can be downloaded from the page of the run.
   pull_request:
     branches: [main]
@@ -20,7 +19,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 # When a tag is moved to another commit, the run for the old one must not make the draft
 concurrency:
@@ -36,6 +34,8 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, label: macOS }
+          - { os: windows-latest, label: Windows }
+          - { os: ubuntu-latest, label: Linux, screen: xvfb-run -a }
     defaults:
       run:
         shell: bash
@@ -47,7 +47,7 @@ jobs:
           persist-credentials: false
 
       - name: Stop if the version or the release notes do not fit the tag
-        if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Linux'
+        if: github.event_name == 'push' && runner.os == 'Linux'
         run: |
           version=$(jq -r .version package.json)
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json has version $version"; exit 1; }
@@ -61,12 +61,15 @@ jobs:
       - run: npm ci
 
       - name: Build
-        run: GITHUB_BASE_REF=main npm run electron:build -- --publish never
+        run: npm run electron:build -- --publish never
         env:
           CSC_FOR_PULL_REQUEST: true # otherwise the Mac app of a pull request is not signed, and the one to try differs from the release
           SESSION_SECRET: ci-placeholder-not-a-real-secret-at-least-32chars
           AUTH_PASSWORD_HASH: $2b$10$placeholder.placeholder.placeholder.plac
           NODE_ENV: production
+
+      - name: Start the app and try it
+        run: ${{ matrix.screen }} node scripts/check-desktop-app.mjs
 
       - uses: actions/upload-artifact@v6
         with:
@@ -78,50 +81,10 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-      - name: Start the Intel apps on an Apple chip
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p cmp/published cmp/unsigned cmp/new
-          gh release download v1.2.1 --repo "$GITHUB_REPOSITORY" --pattern 'ShakesScriptScissors-1.2.1-mac.zip' --dir cmp
-          gh run download 51983236621 --repo "$GITHUB_REPOSITORY" --name macOS --dir cmp/first
-          ditto -x -k cmp/ShakesScriptScissors-1.2.1-mac.zip cmp/published
-          ditto -x -k cmp/first/ShakesScriptScissors-1.4.1-mac.zip cmp/unsigned
-          ditto -x -k dist-electron/ShakesScriptScissors-1.4.1-mac.zip cmp/new
-          node scripts/trial-intel.mjs new=cmp/new/ShakesScriptScissors.app unsigned=cmp/unsigned/ShakesScriptScissors.app published=cmp/published/ShakesScriptScissors.app new-again=cmp/new/ShakesScriptScissors.app
-
-  intel:
-    needs: build
-    runs-on: macos-15-intel
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v7
-        with:
-          name: macOS
-          path: files
-      - name: Start the Intel apps on an Intel chip
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p cmp/published cmp/unsigned cmp/new
-          gh release download v1.2.1 --repo "$GITHUB_REPOSITORY" --pattern 'ShakesScriptScissors-1.2.1-mac.zip' --dir cmp
-          gh run download 51983236621 --repo "$GITHUB_REPOSITORY" --name macOS --dir cmp/first
-          ditto -x -k cmp/ShakesScriptScissors-1.2.1-mac.zip cmp/published
-          ditto -x -k cmp/first/ShakesScriptScissors-1.4.1-mac.zip cmp/unsigned
-          ditto -x -k files/ShakesScriptScissors-1.4.1-mac.zip cmp/new
-          node scripts/trial-intel.mjs new=cmp/new/ShakesScriptScissors.app unsigned=cmp/unsigned/ShakesScriptScissors.app published=cmp/published/ShakesScriptScissors.app new-again=cmp/new/ShakesScriptScissors.app
-
   draft:
     name: Make the draft release
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write

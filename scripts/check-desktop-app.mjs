@@ -54,10 +54,14 @@ async function tryApp(program) {
 
   try {
     await check("It starts, and its window shows the home page without a login", async () => {
-      for (let tries = 0; ; tries++) {
+      const began = Date.now();
+      for (;;) {
         const windows = await fetch(`${DEBUG}/json`).then((r) => r.json(), () => []);
         if (windows.some((w) => w.type === "page" && w.url === `${APP}/` && w.title.includes("Shakes"))) break;
-        assert.ok(child.exitCode === null && tries < 120, `the window does not come: ${JSON.stringify(windows)}`);
+        const ended = child.exitCode ?? child.signalCode;
+        assert.equal(ended, null, `the app ended by itself: ${ended}`);
+        // A Mac with an Apple chip translates the app for Intel chips first, which takes more than a minute
+        assert.ok(Date.now() - began < 240_000, `the window does not come: ${JSON.stringify(windows)}`);
         await sleep(500);
       }
       assert.match(await (await fetch(APP)).text(), new RegExp(version.replaceAll(".", "\\.")));

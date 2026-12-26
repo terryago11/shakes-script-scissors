@@ -53,7 +53,7 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 
 ## Publishing a Release
 
-The workflow `release.yml` builds the installers on GitHub, for macOS (Apple and Intel chips), Windows and Linux. On each of the three systems it then starts the packed app, looks at its window, opens every play and makes a PDF (`scripts/check-desktop-app.mjs`). It does not open the installers themselves. What happens after that depends on what started it:
+The workflow `release.yml` builds the installers on GitHub, for macOS (Apple and Intel chips), Windows and Linux. On each of the three systems it then starts the packed app, looks at its window, opens every play and makes a PDF (`scripts/check-desktop-app.mjs`). On the Mac it does so with both apps, the one for Intel chips by way of Rosetta. It does not open the installers themselves. What happens after that depends on what started it:
 
 | Started by | What comes out |
 |---|---|
