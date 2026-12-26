@@ -18,7 +18,7 @@ import {
 import type { IRunOptions } from "docx";
 import type { Play } from "@/types/play";
 import type { Cut } from "@/types/project";
-import type { Segment } from "@/lib/cuts/applyEdits";
+import { FOLLOWS, type Segment } from "@/lib/cuts/applyEdits";
 import { fullyCutCharacters } from "@/lib/cuts/CastingUtils";
 import { buildSceneView, type ScriptDirection, type ScriptItem, type ScriptLine, type ScriptSpeech } from "@/lib/cuts/scriptView";
 import { getEffectiveSceneOrder, exportDateSuffix, resolveCharacterName } from "@/lib/project/projectUtils";
@@ -58,6 +58,25 @@ function speakerParagraph(speech: ScriptSpeech, viewMode: ScriptDocxViewMode): P
   return new Paragraph({ children, spacing });
 }
 
+type Piece = Pick<Segment, "type" | "text">;
+const WORD_START = /^[’']?[\p{L}\p{N}]/u, WORD_END = /[\p{L}\p{N}][’']?$/u;
+
+/**
+ * Whether the piece needs a space before it to be read: a cut word and the one in its place have none between them.
+ * A comma needs none, nor does a change inside a word.
+ */
+function needsSpace(pieces: Piece[], i: number): boolean {
+  const left = pieces[i - 1], right = pieces[i];
+  if (!left || left.type === right.type || left.type === "kept" || right.type === "kept") return false;
+  if (/\s$/.test(left.text) || /^\s/.test(right.text) || FOLLOWS.test(right.text)) return false;
+  const start = pieces.findLastIndex((piece, j) => j < i && piece.type === "kept") + 1;
+  const next = pieces.findIndex((piece, j) => j > i && piece.type === "kept"), end = next < 0 ? pieces.length : next;
+  const changed = pieces.slice(start, end).map((piece) => piece.text).join("");
+  const isInWord = (before: Piece | undefined, after: Piece | undefined) =>
+    (before && WORD_END.test(before.text) && WORD_START.test(changed)) || (after && WORD_END.test(changed) && WORD_START.test(after.text));
+  return !isInWord(pieces[start - 1], pieces[end]);
+}
+
 function lineParagraph(line: ScriptLine, speech: ScriptSpeech, viewMode: ScriptDocxViewMode, showLineNumbers: boolean): Paragraph | null {
   const isClean = viewMode === "clean";
   if (isClean ? !line.text : line.segments.every((s) => !s.text.trim())) return null;
@@ -68,12 +87,15 @@ function lineParagraph(line: ScriptLine, speech: ScriptSpeech, viewMode: ScriptD
     if (speech.resolved.isInsertion && !isClean) return ADDED;
     return line.isSong ? SONG : {};
   };
-  const segments: Array<{ type: Segment["type"]; text: string }> = isClean ? [{ type: "kept", text: line.text }] : line.segments;
+  const pieces: Piece[] = isClean ? [{ type: "kept", text: line.text }] : line.segments;
   const number = isClean ? line.keptNumber : line.originalNumber;
   return new Paragraph({
     children: [
       ...(showLineNumbers && number !== null && number % 5 === 0 ? [run(`${number}  `, { color: "6b6560", size: 16 })] : []),
-      ...segments.map((s) => run(s.text, { size: 24, ...styleOf(s.type) })),
+      ...pieces.flatMap(({ type, text }, i) => [
+        ...(needsSpace(pieces, i) ? [run(" ", { size: 24 })] : []),
+        run(text, { size: 24, ...styleOf(type) }),
+      ]),
     ],
     spacing: { before: 0, after: 0 },
     ...(line.indentChars ? { indent: { left: Math.round(line.indentChars * INDENT_TWIPS_PER_CHAR) } } : {}),

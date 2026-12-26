@@ -146,7 +146,7 @@ export default function LineCountPanel({
           {showsOriginal && <span className="text-sm text-muted">/ {format(total.original)}</span>}
         </div>
         {!isClean && percentCut > 0 && (
-          <div className="mt-1 text-xs text-red-700 dark:text-red-400 font-medium">{isTime && "−"}{percentCut}% cut</div>
+          <div className="mt-1 text-xs text-red-700 dark:text-red-400 font-medium">{percentCut}% cut</div>
         )}
         {isTime ? (
           <>

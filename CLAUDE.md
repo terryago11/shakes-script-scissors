@@ -132,7 +132,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `lib/import/DocxHighlightExtractor.ts` | Reads the text and highlighting of a `.docx` |
 | `lib/import/alignWords.ts` | Pairs a document's words with the play's. It needs no headings |
 | `lib/import/WordCutParser.ts` | Turns what is highlighted into cuts and lists what it could not find |
-| `lib/cuts/LineBuddyExporter.ts` | `exportLineBuddy` — an HTML page for one actor to learn lines with: scene by scene, lines revealed one at a time, keyboard control; ZIP delivery via `app/api/export/line-buddy-zip/route.ts` |
+| `lib/cuts/LineBuddyExporter.ts` | `exportLineBuddy` — an HTML page for one actor to learn lines with: scene by scene. The actor says a line and then reveals it, one line at a time also inside a speech, in verse and prose; that is what it is for, so never show more by default. "Whole speech" and Back, keyboard control; ZIP delivery via `app/api/export/line-buddy-zip/route.ts` |
 | `lib/cuts/QuickChangeEngine.ts` | `computeQuickChanges` — quick-change warnings with `exitLocation` and `enterLocation` as text; `sceneLabel` names a scene for people, prologues and choruses included, and `placeLabel` adds the line |
 | `lib/cuts/PropsEngine.ts` | `scanProps` — looks for prop words in what `buildSceneView` still shows; returns `PropReference[]` with `source`, `confidence`, the place, and the word with the words around it |
 | `lib/cuts/countIntegrityCheck.ts` | `runCountIntegrityCheck(lineCounts)` — cross-checks characters, actors, the total, acts, scenes and parts of scenes against each other; called from `SceneDashboard` on every render; `console.error` on failure, never throws |
@@ -150,7 +150,7 @@ Both updates should be done together. The normalizer stops if any letter of the 
 | `components/ScriptEditor/useCutSelection.ts` | The Cut tool's selection: letting go of the mouse cuts from where it was pressed to the line at the height of the pointer; touch waits for a "Cut selection" button. `lib/cuts/resolveSelection.ts` turns the selection into line offsets |
 | `lib/ui/scriptPlace.ts` | `keepPlace(change)`: make every change that adds or hides parts of the script (tools, views, filters, drafts) through it, so that what people read stays where it is on the screen |
 | `lib/cuts/directionText.ts` | `stageTypeInText`, `charactersInText`: what a new direction does and whom it names, going by its words. Suggestions for the Insert SD dialog only. `characterNames` and `namedInText`: which characters a text names, also for `characterParts` |
-| `lib/cuts/namesakes.ts` | `namesakeScenes` tells characters of one name apart by where they first speak in the cut |
+| `lib/cuts/namesakes.ts` | `namesakeScenes` tells characters of one name apart by where they first speak in the cut, or in the play when they no longer do |
 | `lib/ui/useAskBeforeUnload.ts` | `useAskBeforeUnload(active)` — the browser asks before the page is closed or reloaded. The desktop app puts the question in `will-prevent-unload` (`electron/main.ts`) |
 | `lib/ui/onFirstClick.ts` | `onFirstClick(run)` — for every button that goes away when pressed, or takes its row with it: the second click of a double click would press what moves up in its place |
 | `lib/ui/browserSetting.ts` | `readSetting`, `saveSetting`: settings of this browser (theme, line numbers). Use them instead of `localStorage`, which throws when the browser blocks storage |

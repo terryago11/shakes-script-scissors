@@ -4,6 +4,17 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
+- **Version 1.4.1**
+  - **Line Buddy reveals one line at a time**, in verse and in prose, so that actors can say each line of a long speech and then see whether it was right. Before, one tap showed the whole speech. Every hidden line has its place, and an amber line marks the one to say next. **Whole speech** shows the rest at once, up to the next cue, **Back** takes back the last step, and "12 / 56 lines" now counts lines and not speeches. Files that actors already have do not change: export them again.
+  - **On a phone**
+    - **≡ Info** is in the strip below the bar, beside the name of the scene, and at the end of the Find bar while that is open. It lay on the text at the bottom before. **✕ Close** is on the panel itself.
+    - The box for the words of a stage direction, and the one for the note beside a name, have **✓** and **✕**. Before, only a tap elsewhere or the keyboard could save, and only **Esc** could cancel.
+    - The four themes in Settings fit on the screen.
+  - **Word export**: a cut word and the one in its place have a space between them.
+  - **A double click on a button that goes away**, such as **✕ Close** on the panel, no longer cuts the word behind it while the Cut tool is on.
+  - The **Time** panel says "1% cut", as **Lines** and **Words** do, and not "−1% cut".
+  - A Word document of another play gets the message "Almost none of this document matches …" instead of "Only 0% of the words …".
+  - **Not in this draft** tells two characters of one name apart also when neither speaks any more, by where they first speak in the play: "First Murderer (Act 3, scene 1 in the play)".
 - **GitHub can build the live site.** After every merge it puts the finished app, already tried out, on the branch `live`, and the web host only has to start it. All 38 plays come with it. Before, the host built the app, and for months nobody saw that its builds failed. The switch is a setting at the host: see [live-site.md](live-site.md).
 - **The login**: a new team password logs everyone out. Before, people stayed logged in unless the secret key was changed too. Of a very long request, the server keeps 4 MB in memory instead of 10 before it asks for the login. Everyone has to log in once more after this update.
 - **Version 1.4.0** (called 1.3.1 while it was being made)

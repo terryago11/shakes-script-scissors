@@ -135,7 +135,7 @@ Click your project's name in the bar. **Lines**, **Words** and **Time** at the t
 | **Word** | Clean, or Standard with cuts struck through in red and additions in green. Line numbers if you want them |
 | **Import cuts from Word** *(experimental)* | Makes a new draft in which the text you highlighted in a `.docx` is cut. Works in any layout, and lists what it could not find in the play |
 | **Cue scripts** | One actor's lines with cues and stage directions. Print one, or download a PDF for every actor in a ZIP file |
-| **Line Buddy** | A page for learning lines, for one actor or for all. It shows the cues and reveals the lines one speech at a time |
+| **Line Buddy** | A page for learning lines, for one actor or for all. It shows the cues and reveals the lines one at a time, or a whole speech at once |
 | **Casting sheet** | See [Casting and Doubling](#casting-and-doubling) |
 | **Print the script** | The printer in the bar prints the script as you see it |
 
@@ -162,7 +162,7 @@ Click your project's name in the bar. **Lines**, **Words** and **Time** at the t
 | **Info** | Lines, words and time for each actor and character. Click one to see only their part |
 | **On Stage** | Who is on stage in the scene you are reading, and who plays them |
 
-On a small screen, tap **≡ Info** at the bottom left to open the panel.
+On a small screen, tap **≡ Info** below the bar, at the right, to open the panel.
 
 ---
 
@@ -187,7 +187,8 @@ On a small screen, tap **≡ Info** at the bottom left to open the panel.
 | Double click, triple click | Cut tool | Cut the word, cut the line |
 | **Cmd/Ctrl+Z** | Script, in the Standard view | Undo |
 | **Cmd/Ctrl+Shift+Z**, **Ctrl+Y** | Script, in the Standard view | Redo |
-| **Space**, **→** | Line Buddy | Reveal the next speech |
+| **Space**, **→** | Line Buddy | Reveal the next line |
+| **s** | Line Buddy | Reveal the speech to its end |
 | **←** | Line Buddy | One step back |
 | **[**, **]** | Line Buddy | Previous scene, next scene |
 | **g** | Line Buddy | Go to the list of scenes |

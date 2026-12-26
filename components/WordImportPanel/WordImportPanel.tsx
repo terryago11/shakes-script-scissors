@@ -184,7 +184,7 @@ export default function WordImportPanel({ onCloseModal }: Props) {
             </p>
             <p className="text-red-600 dark:text-red-400">
               {panelState.error.code === "LOW_MATCH"
-                ? `Only ${Math.round(panelState.error.matchRate * 100)}% of the words in this document are in ${project?.playTitle ?? "this play"}. Check that it is a script of this play, close to the Folger edition.`
+                ? `${panelState.error.matchRate < 0.01 ? "Almost none" : `Only ${Math.round(panelState.error.matchRate * 100)}%`} of this document matches ${project?.playTitle ?? "this play"}. Check that it is a script of this play, close to the Folger edition.`
                 : `Could not read the file: ${panelState.error.message}`}
             </p>
           </div>

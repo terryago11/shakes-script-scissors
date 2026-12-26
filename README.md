@@ -13,7 +13,7 @@
 A tool for directors and dramaturgs to cut Shakespeare scripts for production. Load any of the 38 Folger texts of Shakespeare plays, edit (cut, insert, change speech titles, etc.), track before/after line/word counts and estimated running time, manage multiple cut versions, handle double-casting, export actor cue scripts, and see charts and stats on your cut — all from the app with no account required.
 
 <p align="center">
-  <img src="docs/demo.gif" width="800" alt="A 24-second clip: open Hamlet, cut lines and a whole speech, watch the line count and running time fall, find the smallest cast, and read a cue script" />
+  <img src="docs/demo.gif" width="800" alt="A 23-second clip: open Hamlet, cut lines and a whole speech, watch the line count and running time fall, find the smallest cast, and read a cue script" />
 </p>
 
 <table>

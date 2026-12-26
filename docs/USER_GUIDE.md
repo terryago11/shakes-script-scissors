@@ -22,7 +22,7 @@ Two words to know:
 | try a second version of the script | [Managing Cuts (Versions)](#5-managing-cuts-versions) |
 | cast the play, with actors who double | [Casting and Doubling](#7-casting-and-doubling) |
 | add an interval, or play the scenes in another order | [Scenes & Pauses](#tab-1--scenes--pauses) |
-| give the actors their parts | [Cue scripts](#cue-scripts), [Line Buddy](#line-buddy--interactive-cue-card-drill) |
+| give the actors their parts | [Cue scripts](#cue-scripts), [Line Buddy](#line-buddy--learn-lines-one-at-a-time) |
 | plan the rehearsals | [Rehearsal](#tab-4--rehearsal) |
 | send the script to someone who doesn't have the app | [HTML export](#html-export), [Word export](#word-export-docx) |
 | make sure my work is safe | [Saving and Opening Projects](#11-saving-and-opening-projects) |
@@ -159,7 +159,7 @@ Beside each name you see how many lines the speech has, such as "(8L)". After a 
 Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 
 - **✂ cut** cuts the direction. To bring it back, use **↺ Restore**.
-- **✎** changes its words. Press **Enter** or click elsewhere to save, or **Esc** to cancel. The direction is then marked "edited". To go back to the printed words, choose **↺ Restore** and click **↩ restore text**.
+- **✎** changes its words. Click **✓**, press **Enter** or click elsewhere to save. **✕** or **Esc** cancels. The direction is then marked "edited". To go back to the printed words, choose **↺ Restore** and click **↩ restore text**.
 
 **Who enters and who exits**: under each entrance and exit are the names of the people it moves. They decide who is on stage, and so [stage time](#running-time), clashes in [Casting](#7-casting-and-doubling) and quick changes.
 
@@ -170,7 +170,7 @@ Choose **⊕ Edit SDs**. Every stage direction then has these buttons:
 
 **Add a stage direction**: point at the gap between two speeches, or above the first one of the scene, and click **+ Insert SD**. Write the direction. From words such as Enter, Exit or Exeunt, and from the names in it, the app chooses the type (**Entrance** or **Exit**, and **Business** for anything else) and the characters. **Delivery**, for how something is spoken, you choose yourself. Check the type and the characters, change them if you need to, and click **Insert**. After “They exit” or “Exeunt” you choose the characters yourself. The new direction is marked "inserted". With **⊕ Edit SDs** chosen, it has **✎ edit** and **✕ remove** buttons.
 
-**The note beside a name**, such as *aside*: click **✎** to change it, or **+ note** to add one. Press **Enter** to save. To take a note away, empty it and press **Enter**.
+**The note beside a name**, such as *aside*: click **✎** to change it, or **+ note** to add one. **✓** or **Enter** saves, **✕** or **Esc** cancels. To take a note away, empty it and save.
 
 ### Speech reassignment
 
@@ -225,7 +225,7 @@ The Standard view shows cut and added words. The Clean view shows the finished t
 
 ## 4. Line Counts and Running Time
 
-The panel on the right of the script shows what is left after your cuts. On a small screen, tap **≡ Info** at the bottom left to open it.
+The panel on the right of the script shows what is left after your cuts. On a small screen, tap **≡ Info** below the bar, at the right, to open it.
 
 <img src="images/panel.webp" width="288" alt="The panel with Time chosen: a running time of 2h 3m with the interval, and the time each actor is on stage" />
 
@@ -587,7 +587,7 @@ The new draft starts from the full play, with only the highlighted text cut. The
 
 ### Cue scripts
 
-A cue script has one actor's lines, each with the last few words of the speech before it, and the stage directions that concern them. It does not mark where a new scene begins; [Line Buddy](#line-buddy--interactive-cue-card-drill) does. Click **Cue Scripts** in the bar.
+A cue script has one actor's lines, each with the last few words of the speech before it, and the stage directions that concern them. It does not mark where a new scene begins; [Line Buddy](#line-buddy--learn-lines-one-at-a-time) does. Click **Cue Scripts** in the bar.
 
 1. Choose the actor from the list. Their script appears below.
 2. Click **Print / Save PDF** to print it, or to save it from the print window.
@@ -600,23 +600,26 @@ To find words in the cue script on the page, press **Cmd+F** or **Ctrl+F**, or c
 
 **Names in other alphabets**: the PDFs can print Latin, Greek, Cyrillic, Hebrew and Arabic letters. Others, such as Chinese or Japanese, appear as □, and the app tells you which. For those actors, use **Print / Save PDF**.
 
-### Line Buddy — interactive cue-card drill
+### Line Buddy — learn lines one at a time
 
-Line Buddy is a page for learning lines. It shows the cues and hides the actor's lines until they ask for them. It opens in any browser, also on a phone, and needs no internet connection.
+Line Buddy is a page for learning lines. It shows the cues and hides the actor's lines. The actor says a line, reveals it to see whether it was right, and goes on to the next one, also inside a long speech. It opens in any browser, also on a phone, and needs no internet connection.
 
 On the Cue Scripts page, click **Export Line Buddy** for the actor you have chosen, or **All Line Buddies (ZIP)** for everyone, and send each actor their file.
 
-<img src="images/line-buddy.webp" width="560" alt="Line Buddy: cues, the actor’s lines revealed so far, and the button Reveal" />
+<img src="images/line-buddy.webp" width="560" alt="Line Buddy: a cue and a speech of Lady Macbeth with its first lines revealed, the place of the line to say next, and the buttons Back, Reveal and Whole speech" />
 
 How the actor uses it:
 
-- **Reveal ▼** shows the next speech. After the last one it says **Next Scene →**
+- Every hidden line has its place in the speech, with a dotted line below it. An amber line marks the one to say next
+- **Reveal ▼** shows that line, in verse and in prose: one line as it is in the cue script. After the last one of the scene it says **Next Scene →**
+- **Whole speech** shows the rest at once, up to the next cue, for practising only the cues
+- **Back** takes back the last step, also when that step went to another scene
 - **←** and **→** at the top go to the scene before and the next scene, and the list between them goes to any scene
 
 With a keyboard:
 
 - **Space** or the right arrow key does the same as the **Reveal ▼** button
-- the left arrow key goes one step back
+- **s** does the same as **Whole speech**, and the left arrow key the same as **Back**
 - **[** and **]** go to the scene before and the next scene
 - **g** goes to the list of scenes; choose one with the up and down arrow keys
 

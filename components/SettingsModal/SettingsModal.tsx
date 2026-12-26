@@ -183,12 +183,12 @@ export default function SettingsModal({
         {/* Theme */}
         <div>
           <label className={sectionLabel}>Theme</label>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {THEMES.map(({ value, Icon, name }) => (
               <button
                 key={value}
                 onClick={() => setTheme(value)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded border text-sm transition-colors ${
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded border text-sm transition-colors ${
                   theme === value
                     ? "bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-700"
                     : "text-muted border-stone-200 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800"
