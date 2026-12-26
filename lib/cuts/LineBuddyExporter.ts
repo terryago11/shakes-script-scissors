@@ -394,6 +394,7 @@ function render(first) {
 
 // Scroll until what was revealed is clear of the two bars, with the place of the next line and its cue if there is room
 function bringIntoView(first) {
+  window.scrollTo({ top: window.scrollY, behavior: 'instant' }); // after a quick tap the page may still be moving
   var line = function(i) { return document.querySelector('[data-line="' + i + '"]'); };
   var start = line(first).previousElementSibling ? line(first) : line(first).closest('.entry'); // with the name above it
   var end = line(revealed) || line(revealed - 1);
