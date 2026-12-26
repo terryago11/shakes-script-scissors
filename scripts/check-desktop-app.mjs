@@ -40,61 +40,74 @@ await check("The files for automatic updates name installers that are there", ()
   }
 });
 
-const app = {
-  darwin: `${process.arch === "arm64" ? "mac-arm64" : "mac"}/ShakesScriptScissors.app/Contents/MacOS/ShakesScriptScissors`,
-  win32: "win-unpacked/ShakesScriptScissors.exe",
-  linux: "linux-unpacked/shakes-script-scissors",
-}[process.platform];
-await fetch(APP).then(() => { throw new Error("ShakesScriptScissors is open. Close it first."); }, () => {});
-const profile = mkdtempSync(path.join(tmpdir(), "desktop-app-")); // not the projects of whoever runs this
-const child = spawn(path.join(dist, app), [`--user-data-dir=${profile}`, "--remote-debugging-port=47322", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], {
-  detached: process.platform !== "win32", // so that its other processes can be ended with it
-});
-let log = "";
-child.on("error", (error) => (log += error));
-child.stdout.on("data", (text) => (log += text));
-child.stderr.on("data", (text) => (log += text));
-
-try {
-  await check("It starts, and its window shows the home page without a login", async () => {
-    for (let tries = 0; ; tries++) {
-      const windows = await fetch(`${DEBUG}/json`).then((r) => r.json(), () => []);
-      if (windows.some((w) => w.type === "page" && w.url === `${APP}/` && w.title.includes("Shakes"))) break;
-      assert.ok(child.exitCode === null && tries < 120, `the window does not come: ${JSON.stringify(windows)}`);
-      await sleep(500);
-    }
-    assert.match(await (await fetch(APP)).text(), new RegExp(version.replaceAll(".", "\\.")));
+/** Starts one packed app, tries it and ends it. */
+async function tryApp(program) {
+  await fetch(APP).then(() => { throw new Error("ShakesScriptScissors is open. Close it first."); }, () => {});
+  const profile = mkdtempSync(path.join(tmpdir(), "desktop-app-")); // not the projects of whoever runs this
+  const child = spawn(path.join(dist, program), [`--user-data-dir=${profile}`, "--remote-debugging-port=47322", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], {
+    detached: process.platform !== "win32", // so that its other processes can be ended with it
   });
+  let log = "";
+  child.on("error", (error) => (log += error));
+  child.stdout.on("data", (text) => (log += text));
+  child.stderr.on("data", (text) => (log += text));
 
-  await check("Every play opens, from the files of the app", async () => {
-    const plays = await (await fetch(`${APP}/api/plays`)).json();
-    assert.equal(plays.length, 38);
-    for (const { id } of plays) assert.equal((await fetch(`${APP}/api/play/${id}`)).status, 200, id);
-    assert.doesNotMatch(log, /No local file found/);
-  });
-
-  await check("PDFs can be made", async () => {
-    const answer = await fetch(`${APP}/api/export/casting-grid-pdf`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        playId: "TNK",
-        cut: { id: "c", name: "Draft", createdAt: new Date().toISOString(), cutMap: {} },
-        actors: [{ id: "a", name: "Zoë Dvořák", color: "#0369a1" }],
-        characterLinks: [],
-        projectName: "Dvořák",
-      }),
+  try {
+    await check("It starts, and its window shows the home page without a login", async () => {
+      for (let tries = 0; ; tries++) {
+        const windows = await fetch(`${DEBUG}/json`).then((r) => r.json(), () => []);
+        if (windows.some((w) => w.type === "page" && w.url === `${APP}/` && w.title.includes("Shakes"))) break;
+        assert.ok(child.exitCode === null && tries < 120, `the window does not come: ${JSON.stringify(windows)}`);
+        await sleep(500);
+      }
+      assert.match(await (await fetch(APP)).text(), new RegExp(version.replaceAll(".", "\\.")));
     });
-    assert.equal(answer.status, 200);
-    const pdf = Buffer.from(await answer.arrayBuffer());
-    assert.ok(pdf.includes("%PDF-") && pdf.includes("DejaVu"), "the casting sheet is no PDF, or lacks its font");
-  });
-} catch (error) {
-  console.error(`\nWhat the app said:\n${log}`);
-  throw error;
-} finally {
-  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]);
-  else try { process.kill(-child.pid, "SIGKILL"); } catch { /* it has ended by itself */ }
-  await sleep(1000);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+
+    await check("Every play opens, from the files of the app", async () => {
+      const plays = await (await fetch(`${APP}/api/plays`)).json();
+      assert.equal(plays.length, 38);
+      for (const { id } of plays) assert.equal((await fetch(`${APP}/api/play/${id}`)).status, 200, id);
+      assert.doesNotMatch(log, /No local file found/);
+    });
+
+    await check("PDFs can be made", async () => {
+      const answer = await fetch(`${APP}/api/export/casting-grid-pdf`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          playId: "TNK",
+          cut: { id: "c", name: "Draft", createdAt: new Date().toISOString(), cutMap: {} },
+          actors: [{ id: "a", name: "Zoë Dvořák", color: "#0369a1" }],
+          characterLinks: [],
+          projectName: "Dvořák",
+        }),
+      });
+      assert.equal(answer.status, 200);
+      const pdf = Buffer.from(await answer.arrayBuffer());
+      assert.ok(pdf.includes("%PDF-") && pdf.includes("DejaVu"), "the casting sheet is no PDF, or lacks its font");
+    });
+  } catch (error) {
+    console.error(`\nWhat the app said:\n${log}`);
+    throw error;
+  } finally {
+    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]);
+    else try { process.kill(-child.pid, "SIGKILL"); } catch { /* it has ended by itself */ }
+    await sleep(1000);
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Windows may still hold a file */ }
+  }
+}
+
+if (process.platform === "darwin") {
+  for (const [folder, chip, arch] of [["mac-arm64", "Apple chips", "arm64"], ["mac", "Intel chips", "x86_64"]]) {
+    const bundle = `${folder}/ShakesScriptScissors.app`;
+    // A program that is started from here runs without a signature. One from the internet does not
+    await check(`The app for ${chip} is signed`, () => {
+      const { status, stderr } = spawnSync("codesign", ["--verify", "--deep", "--strict", path.join(dist, bundle)], { encoding: "utf8" });
+      assert.equal(status, 0, stderr);
+    });
+    if (spawnSync("arch", [`-${arch}`, "/usr/bin/true"]).status === 0) await tryApp(`${bundle}/Contents/MacOS/ShakesScriptScissors`);
+    else console.log(`– The app for ${chip} was not started: this Mac cannot run it`);
+  }
+} else {
+  await tryApp(process.platform === "win32" ? "win-unpacked/ShakesScriptScissors.exe" : "linux-unpacked/shakes-script-scissors");
 }

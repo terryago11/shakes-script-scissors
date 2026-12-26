@@ -15,6 +15,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for what is done.
 ---
 
 ## Deferred / N/A
+- **Projects of a newer version**: the app opens a file from a version newer than itself without a word, and may then put cuts on other words. Before `PROJECT_VERSION` changes again, let `importProjectFromJson` refuse such a file and say that the app needs an update. Do not put the check into `ProjectSchema`: a good stored project would show as damaged.
 - Google Drive backup integration
 - **On Stage sidebar — per-entrance/exit granularity**: it updates per scene (one snapshot for each, from `computeOnStageByScene`). Finer tracking needs a snapshot after every entrance and exit, and a look at which speech is at the top of the screen; speeches and directions already have `data-unit-id`, and `lib/ui/scriptPlace.ts` reads it.
 - **Line Buddy — right or wrong**: after a line is revealed, the actor marks it right or wrong with a key, sees the number of mistakes at the end of the scene, and goes over only those lines again.

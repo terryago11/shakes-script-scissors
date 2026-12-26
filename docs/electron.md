@@ -15,7 +15,7 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 ## Key Conventions
 
 - **Electron version**: only the three newest major versions get security fixes, and a new one appears about every two months. Before a release, run `npm audit` and move to a supported version. Read [Electron's list of breaking changes](https://github.com/electron/electron/blob/main/docs/breaking-changes.md) for each major version in between, then do the smoke test below.
-- **`overrides` in `package.json`**: electron-builder and electron-updater ask for older versions of `tar`, `semver` and `minimatch` that have known security faults, so npm is told to install newer ones. After an update of the two, take the overrides out and run `npm install` and `npm audit`: if it reports nothing, they are no longer needed. After any change to them, build the desktop app and open it, because CI does not.
+- **`overrides` in `package.json`**: electron-builder and electron-updater ask for older versions of `tar`, `semver` and `minimatch` that have known security faults, so npm is told to install newer ones. After an update of the two, take the overrides out and run `npm install` and `npm audit`: if it reports nothing, they are no longer needed. After any change to them, look at the run of `release.yml`: it builds the desktop app and opens it.
 - Electron 45 needs macOS 13 or later. On macOS 12 the version people already have keeps working, but a newer one does not open.
 - `npm install` no longer downloads Electron itself. The first `npm run electron:dev` does, so that one needs the internet.
 - `next.config.ts` has `output: "standalone"` for `next build` — required for Electron packaging; do not remove.
@@ -31,16 +31,17 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 - While something in the window is not saved, the page objects to being closed (`useAskBeforeUnload`). Electron would then keep the window open without a word, so `will-prevent-unload` in `main.ts` puts the question: Stay or Leave. "Restart now" closes the window first and installs only when it has closed.
 - `electron:dev` keeps its projects in a separate folder (`…-dev`), so it does not open those of the installed app.
 - `.sss.json` is not registered as a file type. Windows looks only at the last part of a file name (`.json`), so registering it had no effect.
+- **Signature on the Mac**: the app has no Apple certificate, so macOS blocks it once for each version, and people have to click **Open Anyway**. `identity: "-"` in `electron-builder.yml` signs it without a certificate. Do not take it out: macOS calls an app from the internet whose signature does not fit "damaged", and then there may be no **Open Anyway**. An app that you built on your own computer opens either way, so only a download shows whether this works.
 - Icons live in `electron/assets/` — `icon.icns` (macOS) and `icon.png` (Linux). There is no `icon.ico`, so electron-builder makes the Windows icon from `icon.png`. Regenerate from `icon.svg` via `bash scripts/generate-icons.sh` (uses macOS built-ins; `brew install imagemagick` for `.ico`).
 - Auto-updates: `electron-updater` checks for new GitHub Releases on startup (production only).
-  - **Windows**: downloads the new installer in the background; shows "Restart now / Later" dialog when done — dialog includes release notes when provided by the GitHub Release; title bar shows download progress (`Downloading update X%`) while downloading. "Restart now" closes the app and shows the installer's window; after "Later" it installs silently when the app is closed.
-  - **macOS**: app is not code-signed, so Squirrel.Mac rejects unsigned installs. Instead, shows "Version X.X.X is available" dialog with a "Download" button that opens the GitHub Releases page. User manually installs the new `.dmg`.
+  - **Windows**: downloads the new installer in the background; shows "Restart now / Later" dialog when done, with the text of the GitHub Release; title bar shows download progress (`Downloading update X%`) while downloading. "Restart now" closes the app and shows the installer's window; after "Later" it installs silently when the app is closed.
+  - **macOS**: the app has no Apple certificate, so Squirrel.Mac rejects unsigned installs. Instead, shows "Version X.X.X is available" dialog with a "Download" button that opens the GitHub Releases page. User manually installs the new `.dmg`.
   - **Linux (AppImage)**: same flow as Windows (background download, "Restart now / Later" dialog). Auto-update only applies when running the `.AppImage` itself, not the unpacked `linux-unpacked/` build.
   - Logs: macOS → `~/Library/Logs/shakes-script-scissors/main.log`; Windows → `%APPDATA%\shakes-script-scissors\logs\main.log`; Linux → `~/.config/shakes-script-scissors/logs/main.log`.
 
 ## Smoke Test
 
-1. `npm run electron:build` → open `dist-electron/ShakesScriptScissors-<version>-arm64.dmg` → drag to Applications.
+1. Download the installers of a run of `release.yml` **with a browser** (see "Publishing a Release"), open `ShakesScriptScissors-<version>-arm64.dmg` and drag the app to Applications. Open it the way the README says. If macOS calls it "damaged", do not release it.
 2. Launch — play selector should appear, no login prompt (auth disabled in desktop build).
 3. Check auto-update: open the log file (see "Logs" above). Expect `[updater] checking for update`, then `[updater] up to date` or an error such as 404 (no release yet). Both are fine.
 4. Click the Dock icon several times while the app starts — only one window should open. Minimise it and open the app again — the same window should come back.
@@ -52,7 +53,7 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 
 ## Publishing a Release
 
-The workflow `release.yml` builds the installers on GitHub, for macOS (Apple and Intel chips), Windows and Linux. On each of the three systems it then starts the packed app, looks at its window, opens every play and makes a PDF (`scripts/check-desktop-app.mjs`). What happens after that depends on what started it:
+The workflow `release.yml` builds the installers on GitHub, for macOS (Apple and Intel chips), Windows and Linux. On each of the three systems it then starts the packed app, looks at its window, opens every play and makes a PDF (`scripts/check-desktop-app.mjs`). It does not open the installers themselves. What happens after that depends on what started it:
 
 | Started by | What comes out |
 |---|---|
@@ -70,7 +71,9 @@ To make a release:
 
    Without `--no-git-tag-version`, npm also makes a tag, on a commit that never reaches `main`: pull requests are squashed.
 
-   Keep the notes to about ten lines, for people who use the app. The app shows them in the window that offers the update, and a long text does not fit there. The first line has to be `## What's new in <version>`. The workflow adds the table of downloads.
+   Keep the notes to about ten lines, for people who use the app. The app shows them in the window that offers the update, and with a long text the buttons of that window are off the screen. The first line has to be `## What's new in <version>`. The workflow adds one line with the downloads and one on how to open the app.
+
+   When `PROJECT_VERSION` has changed, say that nobody should open a converted project in an older version. Versions up to 1.4.1 open it without a warning, and some cuts can then be on other words.
 
 2. Open a pull request. When the installers are ready, download the one for your computer, and go through the smoke test above. Then merge.
 
@@ -82,11 +85,11 @@ To make a release:
    git tag v<x.y.z> && git push origin v<x.y.z>
    ```
 
-4. After about 15 minutes, the draft is on the [Releases page](https://github.com/terryago11/shakes-script-scissors/releases). Nobody else can see it yet. Read it, and click **Publish release**. From then on, everyone who opens the app is offered the update.
+4. Wait until the run is green, about ten minutes. The draft is then on the [Releases page](https://github.com/terryago11/shakes-script-scissors/releases), and nobody else can see it yet. It has 14 files. Its download links work only after publishing. Read it, and click **Publish release**. From then on, everyone who opens the app is offered the update.
 
-If a build fails, there is no draft. When the tag is on the wrong commit, delete the draft, then the tag (`git push --delete origin v<x.y.z>` and `git tag -d v<x.y.z>`), and begin again at step 3. Never do that after publishing: give out a new version instead.
+If the run fails, there is no draft: **Re-run failed jobs** tries again. When the tag is on the wrong commit, delete the draft, then the tag (`git push --delete origin v<x.y.z>` and `git tag -d v<x.y.z>`), and begin again at step 3. Never do that after publishing: give out a new version instead.
 
 **What keeps this safe:** only the job **Make the draft release** may write to the repository. It gets a key from GitHub that ends with the job, and it runs nothing out of the app or its packages. The builds have no key, and do not use the store of packages that other workflows fill.
 
 > - Each installer has to have the name that the file `latest….yml` beside it says, or the app does not find its update. GitHub changes spaces in names, so `electron-builder.yml` gives the Windows installer a name without them. The check stops when a name or a checksum does not fit.
-> - The macOS `.zip` is needed beside the `.dmg`: `electron-updater` looks for it to see that there is an update, even though it cannot install it in an app that is not signed.
+> - The macOS `.zip` files are for updates that install themselves. The app does not do that on the Mac, because it would need an Apple certificate.

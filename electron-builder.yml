@@ -26,6 +26,9 @@ files:
   - "!tests/**/*"
 
 mac:
+  # Signs without a certificate. An app from the internet with no signature at all is "damaged" for a Mac with an
+  # Apple chip, and "Open Anyway" does not appear. electron-builder does not sign by itself any more
+  identity: "-"
   target:
     - target: dmg
       arch: [x64, arm64]

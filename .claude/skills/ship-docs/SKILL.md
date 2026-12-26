@@ -199,7 +199,7 @@ gh repo view --json autoMergeAllowed
 Follow [docs/electron.md](../../../docs/electron.md), "Publishing a Release". In short:
 
 1. Recommend a version: patch for bug fixes and small features, minor for a named feature group, major for a breaking change.
-2. Write `docs/release-notes.md` anew from the CHANGELOG entries since the last published release (`gh api repos/terryago11/shakes-script-scissors/releases/latest --jq .tag_name`). About ten lines, for people who use the app, because the app shows this text in its update window. First line: `## What's new in X.Y.Z`. No download table and no installation steps: the workflow adds the table. Show it to the user and ask them to confirm or edit it.
+2. Write `docs/release-notes.md` anew from the CHANGELOG entries since the last published release (`gh api repos/terryago11/shakes-script-scissors/releases/latest --jq .tag_name`). About ten lines, for people who use the app, because the app shows this text in its update window. First line: `## What's new in X.Y.Z`. No downloads and no installation steps: the workflow adds them. Check every statement about older versions against their code (`git show vX.Y.Z:<path>`), above all what happens to saved projects. Show it to the user and ask them to confirm or edit it.
 3. Put the notes and the version into one PR, because `main` is branch-protected:
 
    ```bash

@@ -3,8 +3,7 @@ name: Release
 # docs/electron.md says how to make a release
 on:
   push:
-    tags: ["v*"]
-    branches: [claude/eager-brown-m5gzts] # for one trial, goes again
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   # Without a tag, the installers are only built and tried. They can be downloaded from the page of the run.
   pull_request:
     branches: [main]
@@ -12,17 +11,25 @@ on:
       - ".github/workflows/release.yml"
       - "electron/**"
       - "electron-builder.yml"
+      - "next.config.ts"
       - "package.json"
+      - "package-lock.json"
       - "scripts/check-desktop-app.mjs"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# When a tag is moved to another commit, the run for the old one must not make the draft
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       matrix:
         include:
@@ -40,11 +47,11 @@ jobs:
           persist-credentials: false
 
       - name: Stop if the version or the release notes do not fit the tag
-        if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Linux'
+        if: github.event_name == 'push' && runner.os == 'Linux'
         run: |
           version=$(jq -r .version package.json)
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json has version $version"; exit 1; }
-          [ "$(head -1 docs/release-notes.md)" = "## What's new in $version" ] || { echo "::error::docs/release-notes.md is about another version"; exit 1; }
+          [ "$(head -1 docs/release-notes.md)" = "## What's new in $version" ] || { echo "::error::The first line of docs/release-notes.md has to be: ## What's new in $version"; exit 1; }
 
       - uses: actions/setup-node@v4
         with:
@@ -56,6 +63,7 @@ jobs:
       - name: Build
         run: npm run electron:build -- --publish never
         env:
+          CSC_FOR_PULL_REQUEST: true # otherwise the Mac app of a pull request is not signed, and the one to try differs from the release
           SESSION_SECRET: ci-placeholder-not-a-real-secret-at-least-32chars
           AUTH_PASSWORD_HASH: $2b$10$placeholder.placeholder.placeholder.plac
           NODE_ENV: production
@@ -76,7 +84,7 @@ jobs:
   draft:
     name: Make the draft release
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,19 +113,18 @@ jobs:
             echo "::error::There is a release for $GITHUB_REF_NAME already. Delete it first if it is a draft."
             exit 1
           fi
-          # The app shows this text when it offers the update, so what is new comes first
+          # The window that offers the update shows this text too, so everything here has to be short.
+          # The links work once the release is published
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           cat docs/release-notes.md - > notes.md <<EOF
 
-          ### Download
+          **Download:** [Mac with an Apple chip (M1 or later)]($url/$app-$version-arm64.dmg) · [Mac with an Intel chip]($url/$app-$version.dmg) · [Windows]($url/$app-Setup-$version.exe) · [Linux (untested)]($url/$app-$version.AppImage)
 
-          | Computer | File |
-          |----------|------|
-          | Mac with an Apple chip (M1 or later), macOS 13 or later | \`$app-$version-arm64.dmg\` |
-          | Mac with an Intel chip, macOS 13 or later | \`$app-$version.dmg\` |
-          | Windows | \`$app-Setup-$version.exe\` |
-          | Linux | \`$app-$version.AppImage\` |
-
-          The app is not signed, so your computer asks before it opens it for the first time: [what to do](https://github.com/$GITHUB_REPOSITORY#download). The other files are for automatic updates.
+          The app has no certificate, so your computer blocks it at first. [How to open it](https://github.com/$GITHUB_REPOSITORY#download). You do not need the other files.
           EOF
           gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file notes.md
+            --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file notes.md || {
+            # Without all its files, it must not be published
+            gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes
+            exit 1
+          }
