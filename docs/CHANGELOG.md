@@ -15,6 +15,10 @@ Completed feature groups for shakes-script-scissors.
   - The **Time** panel says "1% cut", as **Lines** and **Words** do, and not "−1% cut".
   - A Word document of another play gets the message "Almost none of this document matches …" instead of "Only 0% of the words …".
   - **Not in this draft** tells two characters of one name apart also when neither speaks any more, by where they first speak in the play: "First Murderer (Act 3, scene 1 in the play)".
+- **Documentation**
+  - The User Guide shows what Auditions is for: other actors in the same parts, not only a smaller cast. The example project `docs/macbeth-on-tour.sss.json` has a cast option for it, "Dev and Cleo".
+  - [live-site.md](live-site.md) says how to move the site to another address.
+- **A merge that changes only the documentation no longer puts the site online again.** GitHub compares it with the version that is online, and leaves the branch `live` alone when nothing in the app has changed.
 - **The scripts of the videos** are in `scripts/videos`. They film the real app, so a video can be made again after a change. Each one also writes its captions as a subtitle file.
 - **GitHub can build the live site.** After every merge it puts the finished app, already tried out, on the branch `live`, and the web host only has to start it. All 38 plays come with it. Before, the host built the app, and for months nobody saw that its builds failed. The switch is a setting at the host: see [live-site.md](live-site.md).
 - **The login**: a new team password logs everyone out. Before, people stayed logged in unless the secret key was changed too. Of a very long request, the server keeps 4 MB in memory instead of 10 before it asks for the login. Everyone has to log in once more after this update.

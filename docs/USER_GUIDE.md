@@ -411,7 +411,7 @@ The app knows who meets whom only from entrances and exits. Where the script lea
 
 ### Auditions — comparing cast options
 
-In **Auditions** you try out casts without changing the one you have. Each cast you keep is a **cast option**, such as "Lean" or "Twelve actors". All options use the same actors.
+In **Auditions** you try out casts without changing the one you have: another actor as Macbeth, two leads who trade parts, or the same play with eight actors instead of twelve. Each cast you keep is a **cast option**, such as "Dev and Cleo" or "Eight actors". All options use the same list of actors.
 
 1. On the Casting page, click **Auditions** in the bar. The bar turns blue. The first time, your present cast is saved as an option.
 2. Give parts to actors as usual. Who plays whom is not kept until you say so, with one of the buttons in the blue box (**Update Option** is in the blue bar too). Actors you add or change, names of characters and ⚑ marks count at once, and so do the actors that Suggest adds. Removing a character or bringing one back changes the script at once, too.
@@ -424,9 +424,9 @@ In **Auditions** you try out casts without changing the one you have. Each cast 
 
 If you have unsaved changes, the app asks before it drops them. The browser also asks when you reload or close the page.
 
-**Compare** puts up to three options side by side, by **Words**, **Lines** or **Time**. It shows the options as you last saved them, so click **Update Option** first. Click a heading to sort.
+**Compare** puts up to three options side by side, by **Words**, **Lines** or **Time**. So you see what each actor would play in each of them, and how much that is. It shows the options as you last saved them, so click **Update Option** first. Click a heading to sort.
 
-<img src="images/compare.webp" width="720" alt="Compare Cast Options: twelve actors and eight actors side by side, with the parts and the words of each actor" />
+<img src="images/compare.webp" width="720" alt="Compare Cast Options, three casts side by side: Ben plays Macbeth and Ana plays Lady Macbeth, or Dev and Cleo do, or eight actors play everything. Each actor has a row with the parts and the words" />
 
 Changes you make on the Casting page outside Auditions are saved in the option with the ✓ too.
 

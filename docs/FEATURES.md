@@ -103,8 +103,8 @@ Choose one from the **Script** menu, on any page. The exported HTML file has the
 | **Suggest** | Finds the smallest cast, or a cast of the size you ask for. **Replace** casts every part again; **Extend** keeps your cast and fills the rest. Below the smallest number, it lists the clashes and quick changes that come with it |
 | **Unassign all** | Takes all parts away at once |
 | **Low stage time** | ⚠ beside actors with less time on stage than the minimum in Settings |
-| **Auditions** | Try out casts without changing the one you have. Keep each as a cast option, and choose one for the project. Asks before you lose unsaved changes |
-| **Compare** | Up to three cast options side by side, by words, lines or time |
+| **Auditions** | Try other actors in the same parts, or a cast of another size, without changing the cast you have. Keep each as a cast option, and choose one for the project. Asks before you lose unsaved changes |
+| **Compare** | Up to three cast options side by side: who plays what, by words, lines or time |
 | **Download Casting Sheet** | In Auditions: a PDF to write on, with a card for each character and each actor. It never shows who is cast as whom |
 
 ---

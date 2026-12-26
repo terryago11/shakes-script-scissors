@@ -86,6 +86,7 @@ const shots = {
     await open("/casting");
     await button("Auditions").click();
     await button("Compare", true).click();
+    await page.getByRole("dialog").getByRole("combobox").nth(2).selectOption({ label: "3 · Eight actors" });
     return around(0, page.getByRole("dialog"));
   },
   async dashboard({ page, open }) {
