@@ -1,91 +1,122 @@
 name: Release
 
+# docs/electron.md says how to make a release
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
+  # Without a tag, the installers are only built and tried. They can be downloaded from the page of the run.
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/release.yml"
+      - "electron/**"
+      - "electron-builder.yml"
+      - "package.json"
+      - "scripts/check-desktop-app.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  create-release:
-    name: Create draft release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Create draft release
-        env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --draft \
-            --title "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --notes ""
-
-  release:
-    needs: create-release
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         include:
-          - os: macos-latest
-            label: macOS
-          - os: windows-latest
-            label: Windows
-          - os: ubuntu-latest
-            label: Linux
-
-    name: Build (${{ matrix.label }})
-    runs-on: ${{ matrix.os }}
+          - { os: macos-latest, label: macOS }
+          - { os: windows-latest, label: Windows }
+          - { os: ubuntu-latest, label: Linux, screen: xvfb-run -a }
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: recursive # the plays come with the app
+          persist-credentials: false
+
+      - name: Stop if the version or the release notes do not fit the tag
+        if: github.event_name == 'push' && runner.os == 'Linux'
+        run: |
+          version=$(jq -r .version package.json)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json has version $version"; exit 1; }
+          [ "$(head -1 docs/release-notes.md)" = "## What's new in $version" ] || { echo "::error::docs/release-notes.md is about another version"; exit 1; }
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          # No "cache": other workflows fill it, and it is unpacked over this folder without a check
 
       - run: npm ci
 
-      - name: Build and publish
-        run: npm run electron:release
+      - name: Build
+        run: npm run electron:build -- --publish never
         env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
           SESSION_SECRET: ci-placeholder-not-a-real-secret-at-least-32chars
           AUTH_PASSWORD_HASH: $2b$10$placeholder.placeholder.placeholder.plac
           NODE_ENV: production
 
-  release-notes:
-    name: Add download table
-    needs: release
+      - name: Start the app and try it
+        run: ${{ matrix.screen }} node scripts/check-desktop-app.mjs
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.label }}
+          path: |
+            dist-electron/ShakesScriptScissors-*
+            dist-electron/latest*.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  draft:
+    name: Make the draft release
+    needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
+    # This job may write to the repository. It must not run anything out of the repository or its packages.
     steps:
-      - name: Prepend download table to release body
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: installers
+          merge-multiple: true
+
+      - name: Make the draft
         env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          EXISTING=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')
-          DOWNLOAD_TABLE="### Download
-
-          | Platform | File |
-          |----------|------|
-          | macOS 13 or later — Apple Silicon (M1/M2/M3/M4) | \`ShakesScriptScissors-${VERSION}-arm64.dmg\` |
-          | macOS 13 or later — Intel | \`ShakesScriptScissors-${VERSION}.dmg\` |
-          | Windows | \`ShakesScriptScissors-Setup-${VERSION}.exe\` |
-          | Linux | \`ShakesScriptScissors-${VERSION}.AppImage\` |
-
-          *The \`.zip\`, \`.blockmap\`, and \`.yml\` files are used for automatic updates — you don't need to download them.*"
-
-          if [ -n "$EXISTING" ]; then
-            BODY="${DOWNLOAD_TABLE}
-
-          ---
-
-          ${EXISTING}"
-          else
-            BODY="$DOWNLOAD_TABLE"
+          version="${GITHUB_REF_NAME#v}"
+          app="ShakesScriptScissors"
+          for file in "$app-$version-arm64.dmg" "$app-$version.dmg" "$app-Setup-$version.exe" "$app-$version.AppImage" latest.yml latest-mac.yml latest-linux.yml; do
+            [ -f "installers/$file" ] || { echo "::error::$file is missing"; exit 1; }
+          done
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::There is a release for $GITHUB_REF_NAME already. Delete it first if it is a draft."
+            exit 1
           fi
+          # The app shows this text when it offers the update, so what is new comes first
+          cat docs/release-notes.md - > notes.md <<EOF
 
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes "$BODY"
+          ### Download
+
+          | Computer | File |
+          |----------|------|
+          | Mac with an Apple chip (M1 or later), macOS 13 or later | \`$app-$version-arm64.dmg\` |
+          | Mac with an Intel chip, macOS 13 or later | \`$app-$version.dmg\` |
+          | Windows | \`$app-Setup-$version.exe\` |
+          | Linux | \`$app-$version.AppImage\` |
+
+          The app is not signed, so your computer asks before it opens it for the first time: [what to do](https://github.com/$GITHUB_REPOSITORY#download). The other files are for automatic updates.
+          EOF
+          gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file notes.md

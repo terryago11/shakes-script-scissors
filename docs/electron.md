@@ -4,7 +4,6 @@
 
 ```bash
 npm run electron:build    # Full build: next build → cp -rL standalone → esbuild → electron-builder
-npm run electron:release  # Same as build, but publishes artifacts to GitHub Releases (needs GH_TOKEN)
 npm run electron:dev      # Bundle main.ts with esbuild then open Electron window (spawns next dev on port 47321 automatically)
 npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 ```
@@ -53,9 +52,17 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 
 ## Publishing a Release
 
-Releases are built by the `release.yml` GitHub Actions workflow, triggered by any `v*` tag. Do **not** run `electron:release` locally.
+The workflow `release.yml` builds the installers on GitHub, for macOS (Apple and Intel chips), Windows and Linux. On each of the three systems it then starts the packed app, looks at its window, opens every play and makes a PDF (`scripts/check-desktop-app.mjs`). What happens after that depends on what started it:
 
-1. Change the version on a branch, and merge it into `main` with a pull request like any other change:
+| Started by | What comes out |
+|---|---|
+| A pull request that changes the version, the packages or something of the desktop app | Installers to try, at the foot of the page of the run, for 7 days. Nothing is published |
+| **Run workflow** on the page [Actions → Release](https://github.com/terryago11/shakes-script-scissors/actions/workflows/release.yml) | The same |
+| A tag such as `v1.4.1` | A draft release with the installers |
+
+To make a release:
+
+1. On a branch, change the version and write `docs/release-notes.md` anew:
 
    ```bash
    npm version --no-git-tag-version patch   # or minor / major; changes package.json and package-lock.json
@@ -63,7 +70,11 @@ Releases are built by the `release.yml` GitHub Actions workflow, triggered by an
 
    Without `--no-git-tag-version`, npm also makes a tag, on a commit that never reaches `main`: pull requests are squashed.
 
-   Then tag the merged commit. The tag starts the workflow:
+   Keep the notes to about ten lines, for people who use the app. The app shows them in the window that offers the update, and a long text does not fit there. The first line has to be `## What's new in <version>`. The workflow adds the table of downloads.
+
+2. Open a pull request. When the installers are ready, download the one for your computer, and go through the smoke test above. Then merge.
+
+3. Tag the merged commit:
 
    ```bash
    git checkout main && git pull
@@ -71,7 +82,11 @@ Releases are built by the `release.yml` GitHub Actions workflow, triggered by an
    git tag v<x.y.z> && git push origin v<x.y.z>
    ```
 
-2. The workflow builds macOS (arm64 + x64 DMG + ZIP), Windows (NSIS wizard installer, `oneClick: false`) and Linux (AppImage) in parallel and uploads artifacts as a draft release.
-3. Go to the repo's **Releases page**, open the draft, and click **Publish release** — this makes auto-update live for existing users.
+4. After about 15 minutes, the draft is on the [Releases page](https://github.com/terryago11/shakes-script-scissors/releases). Nobody else can see it yet. Read it, and click **Publish release**. From then on, everyone who opens the app is offered the update.
 
-> The macOS `.zip` target is required alongside `.dmg` — `electron-updater` needs it to detect the update (even though it can't install it automatically on unsigned builds).
+If a build fails, there is no draft. When the tag is on the wrong commit, delete the draft, then the tag (`git push --delete origin v<x.y.z>` and `git tag -d v<x.y.z>`), and begin again at step 3. Never do that after publishing: give out a new version instead.
+
+**What keeps this safe:** only the job **Make the draft release** may write to the repository. It gets a key from GitHub that ends with the job, and it runs nothing out of the app or its packages. The builds have no key, and do not use the store of packages that other workflows fill.
+
+> - Each installer has to have the name that the file `latest….yml` beside it says, or the app does not find its update. GitHub changes spaces in names, so `electron-builder.yml` gives the Windows installer a name without them. The check stops when a name or a checksum does not fit.
+> - The macOS `.zip` is needed beside the `.dmg`: `electron-updater` looks for it to see that there is an update, even though it cannot install it in an app that is not signed.

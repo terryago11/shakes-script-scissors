@@ -37,6 +37,8 @@ win:
     - target: nsis
 
 nsis:
+  # Without spaces: GitHub would change them, and the app would not find the update that latest.yml names
+  artifactName: ${productName}-Setup-${version}.${ext}
   oneClick: false
   createDesktopShortcut: true
   createStartMenuShortcut: true

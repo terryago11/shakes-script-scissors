@@ -15,8 +15,7 @@
     "electron:typecheck": "tsc -p tsconfig.electron.json",
     "electron:bundle": "esbuild electron/main.ts --bundle --platform=node --target=node20 --external:electron --outfile=electron/main.js",
     "electron:dev": "npm run electron:bundle && electron .",
-    "electron:build": "next build && rm -rf .next/standalone-resolved && cp -rL .next/standalone .next/standalone-resolved && npm run electron:bundle && electron-builder",
-    "electron:release": "next build && rm -rf .next/standalone-resolved && cp -rL .next/standalone .next/standalone-resolved && npm run electron:bundle && electron-builder --publish always"
+    "electron:build": "next build && rm -rf .next/standalone-resolved && cp -rL .next/standalone .next/standalone-resolved && npm run electron:bundle && electron-builder"
   },
   "private": true,
   "dependencies": {
