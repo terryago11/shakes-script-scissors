@@ -4,6 +4,7 @@ name: Release
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    branches: [claude/eager-brown-m5gzts] # for one trial, goes again
   # Without a tag, the installers are only built and tried. They can be downloaded from the page of the run.
   pull_request:
     branches: [main]
@@ -19,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # When a tag is moved to another commit, the run for the old one must not make the draft
 concurrency:
@@ -47,7 +49,7 @@ jobs:
           persist-credentials: false
 
       - name: Stop if the version or the release notes do not fit the tag
-        if: github.event_name == 'push' && runner.os == 'Linux'
+        if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Linux'
         run: |
           version=$(jq -r .version package.json)
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json has version $version"; exit 1; }
@@ -61,7 +63,7 @@ jobs:
       - run: npm ci
 
       - name: Build
-        run: npm run electron:build -- --publish never
+        run: GITHUB_BASE_REF=main npm run electron:build -- --publish never
         env:
           CSC_FOR_PULL_REQUEST: true # otherwise the Mac app of a pull request is not signed, and the one to try differs from the release
           SESSION_SECRET: ci-placeholder-not-a-real-secret-at-least-32chars
@@ -70,6 +72,33 @@ jobs:
 
       - name: Start the app and try it
         run: ${{ matrix.screen }} node scripts/check-desktop-app.mjs
+
+      - name: What macOS says about the signature
+        if: always() && runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          sw_vers
+          mkdir -p cmp/published cmp/first cmp/new
+          gh release download v1.2.1 --repo "$GITHUB_REPOSITORY" --pattern '*-mac.zip' --dir cmp
+          gh run download 51983236621 --repo "$GITHUB_REPOSITORY" --name macOS --dir cmp/firstfiles
+          look() {
+            echo "=== $1"
+            xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" "$2"
+            codesign -dv "$2" 2>&1 | grep -E "Identifier|flags|Signature|Sealed|not signed"
+            codesign --verify --deep --strict "$2" 2>&1; echo "codesign --verify: $?"
+            spctl --assess --type execute -vv "$2" 2>&1; echo "spctl: $?"
+            syspolicy_check distribution "$2" 2>&1 | head -30
+          }
+          for a in "-arm64" ""; do
+            for v in "published:cmp/ShakesScriptScissors-1.2.1$a-mac.zip" "first:cmp/firstfiles/ShakesScriptScissors-1.4.1$a-mac.zip" "new:dist-electron/ShakesScriptScissors-1.4.1$a-mac.zip"; do
+              d="cmp/${v%%:*}$a"; mkdir -p "$d"; ditto -x -k "${v#*:}" "$d"
+              look "${v%%:*}$a" "$d/ShakesScriptScissors.app"
+            done
+          done
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/dmg dist-electron/ShakesScriptScissors-1.4.1-arm64.dmg | tail -1
+          ls -la /tmp/dmg; codesign --verify --deep --strict /tmp/dmg/ShakesScriptScissors.app; echo "app in the dmg: $?"
 
       - uses: actions/upload-artifact@v6
         with:
@@ -84,7 +113,7 @@ jobs:
   draft:
     name: Make the draft release
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
