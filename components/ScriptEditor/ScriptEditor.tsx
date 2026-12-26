@@ -89,6 +89,16 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [easterEggVisible, setEasterEggVisible] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelButtonRef = useRef<HTMLButtonElement>(null);
+  // The panel stands at the end of the page, far from its button: the keyboard goes there with it, and back
+  useEffect(() => {
+    if (panelOpen) panelRef.current?.focus({ preventScroll: true });
+  }, [panelOpen]);
+  function closePanel() {
+    setPanelOpen(false);
+    panelButtonRef.current?.focus({ preventScroll: true });
+  }
   const [sidebarMode, setSidebarMode] = useState<"info" | "onstage">("info");
   // Side by side pickers: null = active cut (left) / original text (right)
   const [diffLeftId, setDiffLeftId] = useState<string | null>(null);
@@ -483,6 +493,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             onClick={() => setSidebarMode(mode)}
           >{label}</button>
         ))}
+        <button className="lg:hidden shrink-0 px-4 py-1.5 font-medium text-muted hover:text-stone-800 dark:hover:text-stone-200 transition-colors" onClick={closePanel}>
+          ✕ Close
+        </button>
       </div>
       {sidebarMode === "info" ? (
         <LineCountPanel
@@ -513,6 +526,20 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
     </>
   );
 
+  // On a smaller screen the sidebar is a drawer. Its button is in the strip, where it covers none of the script,
+  // or at the end of the Find bar
+  const drawerButton = !isDiff && (
+    <button
+      ref={panelButtonRef}
+      className={`lg:hidden shrink-0 self-stretch px-3 text-xs font-medium border-l border-amber-200 dark:border-amber-900 bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors ${searchOpen ? "-my-2 -mr-4" : ""}`}
+      onClick={() => { setPanelOpen((o) => !o); setScenePickerOpen(false); }}
+      aria-expanded={panelOpen}
+      title={panelOpen ? "Close the counts and who is on stage" : "Show the counts and who is on stage"}
+    >
+      ≡<span className={searchOpen ? "max-[359px]:sr-only" : ""}> {sidebarMode === "onstage" ? "On Stage" : "Info"}</span>
+    </button>
+  );
+
   return (
     <>
     {/* Focus mode strip — same shape/size as context strip, fixed below navbar */}
@@ -529,6 +556,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
           <span className="flex-1 text-xs text-amber-700 dark:text-amber-400 font-medium tracking-wide px-3 py-1">
             {sceneTitle(focusedSceneId)}
           </span>
+          {drawerButton}
         </div>
       </div>
     )}
@@ -560,6 +588,7 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
               <path d="M1 1l4 4 4-4"/>
             </svg>
           </button>
+          {drawerButton}
         </div>
         {scenePickerOpen && (
           <div className="absolute top-full left-0 right-0 max-h-64 overflow-y-auto bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-700 shadow-md">
@@ -627,7 +656,9 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
             onMove={moveMatch}
             onClose={() => setSearchOpen(false)}
             className="fixed top-14 left-0 right-0 z-40"
-          />
+          >
+            {drawerButton}
+          </FindBar>
         )}
 
         {hasNothingToShow && (
@@ -684,7 +715,13 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
         </div>
       )}
       {!isDiff && panelOpen && (
-        <div className="lg:hidden no-print fixed bottom-0 inset-x-0 z-40 h-64 bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 overflow-y-auto shadow-lg">
+        <div
+          ref={panelRef}
+          tabIndex={-1}
+          role="region"
+          aria-label="Counts and who is on stage"
+          className="lg:hidden no-print fixed bottom-0 inset-x-0 z-40 h-64 bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 overflow-y-auto shadow-lg outline-none"
+        >
           {sidebar}
         </div>
       )}
@@ -693,21 +730,10 @@ function LoadedEditor({ play, project, activeCut }: { play: Play; project: Proje
       {hasPendingCut && (
         <button
           onPointerDown={(e) => { e.preventDefault(); cutPending(); }}
+          data-below-messages={panelOpen ? undefined : ""}
           className={`no-print fixed ${panelOpen ? "bottom-68 lg:bottom-16" : "bottom-16"} right-4 z-50 px-4 py-3 text-sm font-semibold rounded-full shadow-lg bg-red-700 text-white`}
         >
           ✂ Cut selection
-        </button>
-      )}
-
-      {/* Drawer toggle — all screen sizes below lg: */}
-      {!isDiff && (
-        <button
-          className={`no-print lg:hidden fixed ${panelOpen ? "bottom-68" : "bottom-16"} left-4 z-50 px-3 py-2 text-sm font-medium rounded-full shadow-md bg-amber-100 dark:bg-amber-900/50 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors`}
-          onClick={() => setPanelOpen((o) => !o)}
-          data-below-messages={panelOpen ? undefined : ""}
-          aria-label={panelOpen ? "Close line counts" : "Show line counts"}
-        >
-          {panelOpen ? "✕ Close" : sidebarMode === "onstage" ? "≡ On Stage" : "≡ Info"}
         </button>
       )}
 

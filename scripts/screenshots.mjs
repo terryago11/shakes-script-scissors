@@ -110,7 +110,9 @@ const shots = {
     const copy = join(tmpdir(), "line-buddy.html");
     await file.saveAs(copy);
     await page.goto(pathToFileURL(copy).href);
-    for (let i = 0; i < 3; i++) await page.keyboard.press("Space");
+    const lines = page.locator(".line", { hasText: "Give him tending" });
+    while (await lines.evaluate((line) => line.classList.contains("hidden"))) await page.keyboard.press("Space");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Space");
   },
 };
 

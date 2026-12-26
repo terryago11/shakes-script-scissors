@@ -76,7 +76,7 @@ export default function RemoveCharacterDialog({ play, activeCut, characterId, on
       </div>
       <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4 text-sm text-stone-700 dark:text-stone-200">
         {(alone > 0 || mainHeir) && (
-          <fieldset className="space-y-2">
+          <fieldset className="min-w-0 space-y-2">
             <legend className="mb-2">{choice.question}</legend>
             <label className="flex items-center gap-2">
               <input type="radio" name={fieldId} checked={!isGiving} onChange={() => setIsGiving(false)} className="accent-amber-600" data-autofocus={!isGiving || undefined} />

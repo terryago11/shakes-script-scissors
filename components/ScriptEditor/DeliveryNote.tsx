@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Speech } from "@/types/play";
 import type { Cut } from "@/types/project";
 import { useProject } from "@/lib/project/ProjectStore";
+import SaveOrCancel from "./SaveOrCancel";
 import { RewordButton } from "./StageDirectionBlock";
 
 /** A note such as "[aside]" beside the name, with a dot when it is not as in the play. */
@@ -27,20 +28,23 @@ export default function DeliveryNote({ speech, cut, note = "", canEdit, needsRew
 
   if (draft !== null) {
     return (
-      <input
-        type="text"
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") { e.preventDefault(); save(); }
-          if (e.key === "Escape") { e.preventDefault(); setDraft(null); }
-        }}
-        placeholder="[delivery note]"
-        className="text-xs italic w-28 bg-stone-50 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0 text-stone-600 dark:text-stone-300 focus:outline-none focus:border-amber-400 dark:focus:border-amber-500 shrink-0"
-      />
+      <span className="flex items-center gap-1 shrink-0">
+        <input
+          type="text"
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") { e.preventDefault(); save(); }
+            if (e.key === "Escape") { e.preventDefault(); setDraft(null); }
+          }}
+          placeholder="[delivery note]"
+          className="text-xs italic w-28 bg-stone-50 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0 text-stone-600 dark:text-stone-300 focus:outline-none focus:border-amber-400 dark:focus:border-amber-500"
+        />
+        <SaveOrCancel savesOnBlur onSave={save} onCancel={() => setDraft(null)} />
+      </span>
     );
   }
 

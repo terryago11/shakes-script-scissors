@@ -9,6 +9,7 @@ import { useProject } from "@/lib/project/ProjectStore";
 import { useEditMode } from "@/lib/ui/EditModeContext";
 import { useViewMode } from "@/lib/ui/ViewModeContext";
 import { resolveCharacterName } from "@/lib/project/projectUtils";
+import SaveOrCancel from "./SaveOrCancel";
 
 const SONG = "text-violet-600 dark:text-violet-400";
 const DANCE = "text-cyan-700 dark:text-cyan-400";
@@ -185,23 +186,26 @@ export default function StageDirectionBlock({ item, cut, castList, onCut, onRest
         )}
         <DirectionText item={item}>
           {draft !== null ? (
-            <textarea
-              autoFocus
-              value={draft}
-              rows={Math.max(3, draft.split("\n").length)}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={saveText}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  saveText();
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  setDraft(null);
-                }
-              }}
-              className="not-italic w-full bg-stone-50 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0.5 text-stone-700 dark:text-stone-200 text-sm resize-none overflow-y-auto max-h-40 focus:outline-none focus:border-amber-400 dark:focus:border-amber-500"
-            />
+            <span className="flex items-start gap-1">
+              <textarea
+                autoFocus
+                value={draft}
+                rows={Math.max(3, draft.split("\n").length)}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={saveText}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    saveText();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setDraft(null);
+                  }
+                }}
+                className="not-italic w-full bg-stone-50 dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded px-1.5 py-0.5 text-stone-700 dark:text-stone-200 text-sm resize-none overflow-y-auto max-h-40 focus:outline-none focus:border-amber-400 dark:focus:border-amber-500"
+              />
+              <SaveOrCancel savesOnBlur onSave={saveText} onCancel={() => setDraft(null)} />
+            </span>
           ) : (
             <>
               {item.text}

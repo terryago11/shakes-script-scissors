@@ -24,6 +24,7 @@ export default function ShakespeareAnimation({ variant, visible, onDismiss }: Pr
       onClick={onDismiss}
       role="status"
       aria-live="polite"
+      data-below-messages=""
     >
       <style>{`
         @keyframes shakespeare-in {

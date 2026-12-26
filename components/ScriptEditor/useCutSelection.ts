@@ -55,6 +55,7 @@ export function useCutSelection(
     if (!enabled) return;
     let isTouch = false;
     let isDragging = false;
+    let beganInside = false; // whether the first press of a double click was on the script
     let start: Caret | null = null;
     let end: Caret | null = null;
     const isInside = (node: EventTarget | null) => containerRef.current?.contains(node as Node | null) ?? false;
@@ -63,7 +64,9 @@ export function useCutSelection(
       isTouch = e.pointerType !== "mouse";
     }
     function handleMouseDown(e: MouseEvent) {
-      isDragging = !isTouch && e.button === 0 && isInside(e.target);
+      // The second press can land on the script when the first was on a button that went away, such as ✕ Close
+      if (e.detail < 2) beganInside = isInside(e.target);
+      isDragging = !isTouch && e.button === 0 && beganInside && isInside(e.target);
       // A double click selects a word, and Shift goes on from the click before: the browser knows those best
       const isPlain = isDragging && e.detail === 1 && !e.shiftKey;
       start = end = isPlain ? placeAt(containerRef.current!, e.clientX, e.clientY) : null;

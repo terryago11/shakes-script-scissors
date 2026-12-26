@@ -32,10 +32,12 @@ interface Props {
   onClose: () => void;
   /** Where the bar stands on the page */
   className: string;
+  /** Goes at the end of the bar */
+  children?: React.ReactNode;
 }
 
 /** The bar for finding words in a script: what to find, "3 / 12", and arrows to the other matches. */
-export default function FindBar({ placeholder, query, onQueryChange, count, current, onMove, onClose, className }: Props) {
+export default function FindBar({ placeholder, query, onQueryChange, count, current, onMove, onClose, className, children }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   // The cursor goes to the box when the bar opens, and again with Cmd/Ctrl+F
   useEffect(() => {
@@ -63,7 +65,7 @@ export default function FindBar({ placeholder, query, onQueryChange, count, curr
         placeholder={placeholder}
         className="flex-1 min-w-0 text-sm bg-transparent border border-stone-300 dark:border-stone-600 rounded px-2.5 py-1 outline-none focus:border-amber-400 dark:focus:border-amber-500 dark:text-stone-100"
       />
-      <span className="text-xs text-muted shrink-0 tabular-nums min-w-[4rem] text-center">
+      <span className="text-xs text-muted shrink-0 tabular-nums sm:min-w-[4rem] text-center">
         {query.trim() ? (count > 0 ? `${current + 1} / ${count}` : "0 results") : ""}
       </span>
       <button onClick={() => onMove(-1)} disabled={count === 0} className={`${button} disabled:opacity-30`} title="Previous match (Shift+Enter)">
@@ -75,6 +77,7 @@ export default function FindBar({ placeholder, query, onQueryChange, count, curr
       <button onClick={onClose} className={`${button} text-muted hover:text-stone-800 dark:hover:text-stone-200`} title="Close (Esc)">
         <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
+      {children}
     </div>
   );
 }

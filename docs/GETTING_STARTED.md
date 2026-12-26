@@ -48,7 +48,7 @@ To read your version without the cut text, open the **Script** menu and choose *
 
 ## Understanding line counts
 
-The panel on the right shows what is left. On a small screen, tap **≡ Info** at the bottom left to open it.
+The panel on the right shows what is left. On a small screen, tap **≡ Info** below the bar, at the right, to open it.
 
 - **Lines** — lines left, and lines in the full text, for the play and for each character
 - **Words** — the same in words
@@ -122,7 +122,7 @@ A cue script has one actor's lines, each with the last few words of the speech b
 
 <img src="images/cue-script.webp" width="800" alt="The Cue Scripts page with the script of one actor, who plays Lady Macbeth and Lady Macduff" />
 
-**Export Line Buddy** gives you a page for learning lines: it shows the cues and hides the lines until the actor asks for them.
+**Export Line Buddy** gives you a page for learning lines: it shows the cues and hides the lines. The actor says a line, reveals it to check, and goes on to the next.
 
 ---
 

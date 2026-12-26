@@ -498,8 +498,8 @@ test("a pause does not hide what was cut in the Time panel", () => {
   };
   // Five speeches of a minute each
   const pauses = (minutes: number) => ({ pauses: { "after:1.1": { name: "Interval", minutes } } });
-  assert.equal(total(makeCut({ cutMap: { s4: "cut" } })), "4 min / 5 min −20% cut at 100 wpm");
-  assert.equal(total(makeCut({ cutMap: { s4: "cut" }, ...pauses(10) })), "14 min / 5 min −20% cut incl. 10 min pauses at 100 wpm");
+  assert.equal(total(makeCut({ cutMap: { s4: "cut" } })), "4 min / 5 min 20% cut at 100 wpm");
+  assert.equal(total(makeCut({ cutMap: { s4: "cut" }, ...pauses(10) })), "14 min / 5 min 20% cut incl. 10 min pauses at 100 wpm");
   assert.equal(total(makeCut(pauses(10))), "15 min incl. 10 min pauses at 100 wpm");
 });
 

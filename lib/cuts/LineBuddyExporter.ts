@@ -18,9 +18,10 @@ function buildScenes(entries: CueEntry[]): SceneBlock[] {
     if (!scenes.has(sceneId)) scenes.set(sceneId, { title: `${actTitle} · ${sceneTitle}`, items: [] });
     scenes.get(sceneId)!.items.push(entry);
   }
-  return [...scenes.values()].filter((s) => s.items.some((i) => i.type === "lines"));
+  return [...scenes.values()].filter((s) => s.items.some((i) => i.type === "lines" && i.text));
 }
 
+/** A page on which an actor says each line and then reveals it, one at a time, to see whether it was right. */
 export function exportLineBuddy(cueScript: CueScript): string {
   const sceneData = scriptJson(
     buildScenes(cueScript.entries).map((s) => ({
@@ -30,7 +31,8 @@ export function exportLineBuddy(cueScript: CueScript): string {
         text: e.text,
         characterName: e.characterName,
         cueSpeaker: e.cueSpeakerName,
-        lines: e.type === "lines" ? cueLines(e) : undefined,
+        // Of a speech without words, such as "Marina [sings]", there is only the name
+        lines: e.type === "lines" ? cueLines(e).filter((line) => line.text) : undefined,
         mark: e.type === "stage" ? directionMark(e) : undefined,
         isDance: e.isDance,
       })),
@@ -188,13 +190,16 @@ export function exportLineBuddy(cueScript: CueScript): string {
   }
   .cue-text { font-size: 15px; }
 
-  /* Lines — hidden until revealed */
+  /* The actor's speech. A hidden line keeps its place, with a dotted rule under it. */
   .lines-block {
     background: var(--reveal-bg);
     border-radius: 8px;
     padding: 12px 14px;
   }
-  .lines-block.hidden { visibility: hidden; }
+  .line { border-bottom: 1px dotted transparent; }
+  .line.hidden { border-color: var(--muted); }
+  .line.next { border-bottom: 1px solid var(--amber); }
+  .line.hidden span { visibility: hidden; }
   .speech-name {
     font-size: 10px;
     text-transform: uppercase;
@@ -223,15 +228,17 @@ export function exportLineBuddy(cueScript: CueScript): string {
     bottom: 0;
     background: var(--card-bg);
     border-top: 1px solid var(--border);
-    padding: 10px 16px;
+    padding: 10px 8px;
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     z-index: 8;
   }
   button.btn-primary {
     min-height: 44px;
-    padding: 8px 28px;
+    min-width: 136px;
+    padding: 8px 12px;
     border-radius: 8px;
     border: none;
     background: var(--amber);
@@ -247,7 +254,7 @@ export function exportLineBuddy(cueScript: CueScript): string {
   button.btn-primary:active { opacity: .75; }
   button.btn-secondary {
     min-height: 44px;
-    padding: 8px 20px;
+    padding: 8px 12px;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--card-bg);
@@ -259,6 +266,7 @@ export function exportLineBuddy(cueScript: CueScript): string {
     -webkit-tap-highlight-color: transparent;
   }
   button.btn-secondary:hover { background: var(--stone-light); }
+  button.btn-secondary:disabled { opacity: .35; cursor: default; }
 
   .empty {
     text-align: center;
@@ -292,24 +300,39 @@ export function exportLineBuddy(cueScript: CueScript): string {
 </main>
 
 <div class="reveal-bar" id="revealBar">
-  <button class="btn-primary" id="btnReveal" onclick="advance()">Reveal &#9660;</button>
+  <button class="btn-secondary" id="btnBack" onclick="goBack()" title="One step back (&#8592;)">Back</button>
+  <button class="btn-primary" id="btnReveal" onclick="advance()" title="Reveal the next line (Space or &#8594;)">Reveal &#9660;</button>
+  <button class="btn-secondary" id="btnSpeech" onclick="revealSpeech()" title="Reveal the rest, up to the next cue (s)">Whole speech</button>
 </div>
 
 <script>
 const ALL_SCENES = ${sceneData};
 
 let sceneIdx = 0;
-let revealIdx = -1; // the last of the actor's speeches in this scene that is revealed (-1 = none)
+let revealed = 0; // how many of the actor's lines in this scene can be read
+let steps = []; // the scene and that number before each step, to go back in the same steps
 
-// How many speeches the actor has in a scene: at least one, because other scenes are left out
-function speechCount(scene) {
-  return scene.items.filter(function(item) { return item.type === 'lines'; }).length;
+// For each of the actor's lines in a scene, the number of lines up to the next cue. A direction divides
+// a speech but does not end it. There is at least one line, because scenes without any are left out.
+function speechEnds(scene) {
+  var ends = [], start = 0;
+  scene.items.forEach(function(item) {
+    if (item.type === 'cue') start = ends.length;
+    if (item.type !== 'lines') return;
+    var end = ends.length + item.lines.length;
+    ends.length = end;
+    ends.fill(end, start);
+  });
+  return ends;
 }
 
-function updateNavButtons() {
-  var s = ALL_SCENES;
+function updateButtons(isAllRevealed) {
+  var isLastScene = sceneIdx === ALL_SCENES.length - 1;
   document.getElementById('btnPrev').disabled = sceneIdx === 0;
-  document.getElementById('btnNext').disabled = sceneIdx === s.length - 1;
+  document.getElementById('btnNext').disabled = isLastScene;
+  document.getElementById('btnBack').disabled = steps.length === 0;
+  document.getElementById('btnSpeech').disabled = isAllRevealed;
+  document.getElementById('btnReveal').textContent = !isAllRevealed ? 'Reveal ▼' : isLastScene ? 'Done ✓' : 'Next Scene →';
 }
 
 function buildSceneSelect() {
@@ -324,7 +347,8 @@ function buildSceneSelect() {
   sel.value = sceneIdx;
 }
 
-function render() {
+// first: the first line that was just revealed, to bring into view. Without it, the page goes to the top.
+function render(first) {
   if (ALL_SCENES.length === 0) {
     document.getElementById('app').innerHTML = '<div class="empty">No lines found for this actor.</div>';
     document.getElementById('revealBar').style.display = 'none';
@@ -332,11 +356,11 @@ function render() {
   }
 
   var scene = ALL_SCENES[sceneIdx];
-  var count = speechCount(scene);
+  var count = speechEnds(scene).length;
 
   // Build item HTML
   var itemsHtml = '';
-  var lineItemCounter = 0;
+  var lineIdx = 0;
   for (var i = 0; i < scene.items.length; i++) {
     var item = scene.items[i];
     if (item.type === 'cue') {
@@ -344,14 +368,12 @@ function render() {
       var txt = '<span class="cue-text">…' + esc(item.text) + '</span>';
       itemsHtml += '<div class="entry"><div class="cue-zone">' + spk + txt + '</div></div>';
     } else if (item.type === 'lines') {
-      var revealed = lineItemCounter <= revealIdx;
-      var hiddenClass = revealed ? '' : ' hidden';
       var nameHtml = '<div class="speech-name">' + esc(item.characterName) + '</div>';
       var textHtml = '<div class="speech-text">' + item.lines.map(function(line) {
-        return '<div' + (line.isSong ? ' class="song-text"' : '') + '>' + esc(line.text) + '</div>';
+        var look = (line.isSong ? ' song-text' : '') + (lineIdx < revealed ? '' : ' hidden') + (lineIdx === revealed ? ' next' : '');
+        return '<div class="line' + look + '" data-line="' + lineIdx++ + '"><span>' + esc(line.text) + '</span></div>';
       }).join('') + '</div>';
-      itemsHtml += '<div class="entry" data-line-idx="' + lineItemCounter + '"><div class="lines-block' + hiddenClass + '">' + nameHtml + textHtml + '</div></div>';
-      lineItemCounter++;
+      itemsHtml += '<div class="entry"><div class="lines-block">' + nameHtml + textHtml + '</div></div>';
     } else {
       var markHtml = '<span style="color:var(' + (item.isDance ? '--dance' : '--song') + ')">' + item.mark + '</span>';
       itemsHtml += '<div class="entry"><div class="stage-dir">[' + markHtml + esc(item.text) + ']</div></div>';
@@ -360,51 +382,55 @@ function render() {
 
   document.getElementById('app').innerHTML =
     '<div class="scene-header">' + esc(scene.title) + '</div>' +
-    '<div class="progress-label">' + (revealIdx + 1) + ' / ' + count + (count === 1 ? ' line' : ' lines') + '</div>' +
+    '<div class="progress-label">' + revealed + ' / ' + count + (count === 1 ? ' line' : ' lines') + '</div>' +
     itemsHtml;
 
-  // Update reveal button
-  var btn = document.getElementById('btnReveal');
-  if (revealIdx < count - 1) btn.textContent = 'Reveal ▼';
-  else btn.textContent = sceneIdx < ALL_SCENES.length - 1 ? 'Next Scene →' : 'Done ✓';
-
   document.getElementById('sceneJump').value = sceneIdx;
-  updateNavButtons();
+  updateButtons(revealed === count);
 
-  if (revealIdx < 0) window.scrollTo(0, 0);
-  else showRevealed();
+  if (first === undefined) window.scrollTo(0, 0);
+  else bringIntoView(first);
 }
 
-// Scroll until the revealed speech is clear of the two bars, with the cue for the next speech if there is room
-function showRevealed() {
-  var speech = document.querySelector('[data-line-idx="' + revealIdx + '"]');
-  var next = document.querySelector('[data-line-idx="' + (revealIdx + 1) + '"]');
-  var end = next ? next.previousElementSibling : speech;
-  var above = speech.getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom - 8;
-  var below = end.getBoundingClientRect().bottom - document.getElementById('revealBar').getBoundingClientRect().top + 8;
+// Scroll until what was revealed is clear of the two bars, with the place of the next line and its cue if there is room
+function bringIntoView(first) {
+  window.scrollTo({ top: window.scrollY, behavior: 'instant' }); // after a quick tap the page may still be moving
+  var line = function(i) { return document.querySelector('[data-line="' + i + '"]'); };
+  var start = line(first).previousElementSibling ? line(first) : line(first).closest('.entry'); // with the name above it
+  var end = line(revealed) || line(revealed - 1);
+  var above = start.getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom - 8;
+  var below = end.getBoundingClientRect().bottom - document.getElementById('revealBar').getBoundingClientRect().top + 12;
   var by = above < 0 ? above : Math.min(above, Math.max(below, 0));
   if (by !== 0) window.scrollBy({ top: by, behavior: 'smooth' });
 }
 
+function keepStep() {
+  steps.push({ sceneIdx: sceneIdx, revealed: revealed });
+}
+
+function revealUpTo(end) {
+  var first = revealed;
+  keepStep();
+  revealed = end;
+  render(first);
+}
+
 function advance() {
-  if (revealIdx < speechCount(ALL_SCENES[sceneIdx]) - 1) {
-    revealIdx++;
-    render();
-  } else {
-    // All lines revealed — advance to next scene
-    nextScene();
-  }
+  if (revealed < speechEnds(ALL_SCENES[sceneIdx]).length) revealUpTo(revealed + 1);
+  else nextScene();
+}
+
+function revealSpeech() {
+  var ends = speechEnds(ALL_SCENES[sceneIdx]);
+  if (revealed < ends.length) revealUpTo(ends[revealed]);
 }
 
 function goBack() {
-  if (revealIdx >= 0) {
-    revealIdx--;
-    render();
-  } else if (sceneIdx > 0) {
-    sceneIdx--;
-    revealIdx = speechCount(ALL_SCENES[sceneIdx]) - 1;
-    render();
-  }
+  if (steps.length === 0) return;
+  var step = steps.pop();
+  sceneIdx = step.sceneIdx;
+  revealed = step.revealed;
+  render(revealed > 0 ? revealed - 1 : undefined);
 }
 
 function nextScene() {
@@ -416,8 +442,9 @@ function prevScene() {
 }
 
 function jumpScene(idx) {
+  keepStep();
   sceneIdx = idx;
-  revealIdx = -1;
+  revealed = 0;
   render();
 }
 
@@ -436,12 +463,17 @@ function isListOpen() {
 document.addEventListener('keydown', function(e) {
   // The list keeps the focus after a choice. While it is open, all keys are its own; up and down always are.
   if (isListOpen() || ALL_SCENES.length === 0) return;
+  // Ctrl+S and the like belong to the browser. Some keyboards type the brackets with such a key.
+  if ((e.ctrlKey || e.metaKey || e.altKey) && e.key !== '[' && e.key !== ']') return;
   if (e.key === ' ' || e.key === 'ArrowRight') {
     e.preventDefault();
     advance();
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
     goBack();
+  } else if (e.key === 's' || e.key === 'S') {
+    e.preventDefault();
+    revealSpeech();
   } else if (e.key === ']') {
     e.preventDefault();
     nextScene();
@@ -452,6 +484,11 @@ document.addEventListener('keydown', function(e) {
     e.preventDefault();
     document.getElementById('sceneJump').focus();
   }
+});
+
+// Some browsers press the button that has the focus when Space is let go
+document.addEventListener('keyup', function(e) {
+  if (e.key === ' ' && !isListOpen()) e.preventDefault();
 });
 
 // Init

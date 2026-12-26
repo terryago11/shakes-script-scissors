@@ -11,11 +11,12 @@ import { computePairwiseSharedMinutes, computeStageTime, getSharedMinutes } from
 import { followingOption, newActors, nextOrder, partsOf as partsOfThose, recast, sameOption } from "@/lib/project/castOptions";
 import { importProjectFromJson } from "@/lib/project/projectIO";
 import { reducer } from "@/lib/project/ProjectStore";
+import { removeCharacter } from "@/lib/cuts/removeCharacter";
 import { defaultColors } from "@/lib/project/projectUtils";
 import { PROJECT_VERSION } from "@/lib/project/upgradeProject";
 import type { Actor, ActorAssignment, CastOption, Cut, Project } from "@/types/project";
 import type { Play } from "@/types/play";
-import { loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
+import { allSpeeches, loadPlay, makeCut, makeDirection, makePlay, makeSpeech, PLAYS, skipWithoutTexts } from "./helpers";
 
 const settings = { wordsPerMinute: 100 };
 const enter = (id: string, ...chars: string[]) => makeDirection(id, "entrance", chars);
@@ -288,8 +289,25 @@ test("characters of one name are told apart by where they first speak in the cut
   assert.deepEqual(scenes(), ["Act 3, scene 1", "Act 4, scene 2"]);
   const order = play.acts.flatMap((act) => act.scenes.map((scene) => scene.id));
   assert.deepEqual(scenes({ sceneOrder: ["Mac-a3-s4", ...order.filter((id) => id !== "Mac-a3-s4")] }), ["Act 3, scene 4", "Act 4, scene 2"]);
+  const allCut = Object.fromEntries(allSpeeches(play).map((speech) => [speech.id, "cut" as const]));
+  assert.deepEqual(scenes({ cutMap: allCut }), ["Act 3, scene 1 in the play", "Act 4, scene 2 in the play"], "someone who is gone: where they spoke in the play");
   const twice = makePlay([[[makeSpeech("s1", "A", 5)], [makeSpeech("s2", "B", 5), makeSpeech("s3", "A", 5)]]]);
   assert.deepEqual([...firstScenes(twice, makeCut({ cutMap: { s1: "cut" } }))], [["B", "1.2"], ["A", "1.2"]]);
+});
+
+test("two characters of one name still look different after one gets the speeches of the other", { skip: skipWithoutTexts }, async () => {
+  let pairs = 0;
+  for (const { id: playId } of PLAYS) {
+    const play = await loadPlay(playId);
+    const printed = namesakeScenes(play, makeCut(), play.castList);
+    for (const gone of play.castList) for (const heir of play.castList) {
+      if (gone.id === heir.id || gone.name !== heir.name || !printed.has(gone.id) || !printed.has(heir.id)) continue;
+      const labels = namesakeScenes(play, removeCharacter(play, makeCut(), gone.id, heir.id), [gone, heir]);
+      assert.notEqual(labels.get(gone.id), labels.get(heir.id), `${playId} ${gone.id}`);
+      pairs++;
+    }
+  }
+  assert.ok(pairs > 40, `${pairs} pairs`);
 });
 
 test("an actor who plays two speakers of one line says it once", () => {
