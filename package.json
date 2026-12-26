@@ -1,0 +1,42 @@
+{
+  "name": "shakes-script-scissors",
+  "version": "1.4.1",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@fontsource/im-fell-english": "^5.3.1",
+    "@fontsource/im-fell-english-sc": "^5.3.1",
+    "@fontsource/unifrakturmaguntia": "^5.3.1",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^25.6.2",
+    "@types/pdfkit": "^0.17.7",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "bcryptjs": "^3.0.3",
+    "bidi-js": "^1.1.0",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "docx": "^9.6.1",
+    "dotenv": "^16.6.1",
+    "electron-log": "^5.4.3",
+    "electron-updater": "^6.8.11",
+    "fast-xml-parser": "^5.12.1",
+    "iron-session": "^8.0.4",
+    "jszip": "^3.10.1",
+    "lru-cache": "^11.3.5",
+    "next": "^16.5.3",
+    "pdfkit": "^0.18.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tailwindcss": "^4.2.0",
+    "typescript": "^6.0.3",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "minimatch@9 || 10": "^11.0.8",
+    "semver@7": "^7.8.6",
+    "tar": "^8.0.2"
+  },
+  "license": "CC-BY-NC-3.0"
+}

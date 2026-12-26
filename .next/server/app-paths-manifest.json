@@ -1,0 +1,19 @@
+{
+  "/_global-error/page": "app/_global-error/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/api/auth/login/route": "app/api/auth/login/route.js",
+  "/api/auth/logout/route": "app/api/auth/logout/route.js",
+  "/api/auth/me/route": "app/api/auth/me/route.js",
+  "/api/export/casting-grid-pdf/route": "app/api/export/casting-grid-pdf/route.js",
+  "/api/export/cue-scripts-zip/route": "app/api/export/cue-scripts-zip/route.js",
+  "/api/export/line-buddy-zip/route": "app/api/export/line-buddy-zip/route.js",
+  "/api/export/script-docx/route": "app/api/export/script-docx/route.js",
+  "/api/play/[playId]/route": "app/api/play/[playId]/route.js",
+  "/api/plays/route": "app/api/plays/route.js",
+  "/login/page": "app/login/page.js",
+  "/page": "app/page.js",
+  "/projects/[projectId]/casting/page": "app/projects/[projectId]/casting/page.js",
+  "/projects/[projectId]/dashboard/page": "app/projects/[projectId]/dashboard/page.js",
+  "/projects/[projectId]/export/page": "app/projects/[projectId]/export/page.js",
+  "/projects/[projectId]/page": "app/projects/[projectId]/page.js"
+}
