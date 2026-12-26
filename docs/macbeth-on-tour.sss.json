@@ -171,7 +171,7 @@
   "castOptions": [
     {
       "id": "opt1",
-      "name": "Twelve actors",
+      "name": "Ben and Ana",
       "order": 1,
       "assignments": [
         {
@@ -278,9 +278,117 @@
       "createdAt": "2026-12-01T10:00:00.000Z"
     },
     {
+      "id": "opt4",
+      "name": "Dev and Cleo",
+      "order": 2,
+      "assignments": [
+        {
+          "characterId": "#Macbeth_Mac",
+          "actorId": "actor5"
+        },
+        {
+          "characterId": "#LadyMacbeth_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#LadyMacduff_Mac",
+          "actorId": "actor8"
+        },
+        {
+          "characterId": "#Macduff_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#SOLDIERS.Captain_Mac",
+          "actorId": "actor3"
+        },
+        {
+          "characterId": "#Malcolm_Mac",
+          "actorId": "actor4"
+        },
+        {
+          "characterId": "#Banquo_Mac",
+          "actorId": "actor1"
+        },
+        {
+          "characterId": "#Siward_Mac",
+          "actorId": "actor1"
+        },
+        {
+          "characterId": "#Duncan_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Porter_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Doctor2_Mac",
+          "actorId": "actor6"
+        },
+        {
+          "characterId": "#Ross_Mac",
+          "actorId": "actor7"
+        },
+        {
+          "characterId": "#WITCHES.1_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#Seyton_Mac",
+          "actorId": "actor2"
+        },
+        {
+          "characterId": "#WITCHES.3_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#MURDERERS.2_Mac",
+          "actorId": "actor9"
+        },
+        {
+          "characterId": "#Lennox_Mac",
+          "actorId": "actor10"
+        },
+        {
+          "characterId": "#SERVANTS.X.4_Mac",
+          "actorId": "actor10"
+        },
+        {
+          "characterId": "#WITCHES.2_Mac",
+          "actorId": "actor11"
+        },
+        {
+          "characterId": "#MURDERERS.1_Mac",
+          "actorId": "actor11"
+        },
+        {
+          "characterId": "#Gentlewoman_Mac",
+          "actorId": "actor11"
+        },
+        {
+          "characterId": "#Donalbain_Mac",
+          "actorId": "actor12"
+        },
+        {
+          "characterId": "#Fleance_Mac",
+          "actorId": "actor12"
+        },
+        {
+          "characterId": "#MacduffsSon_Mac",
+          "actorId": "actor12"
+        },
+        {
+          "characterId": "#YoungSiward_Mac",
+          "actorId": "actor12"
+        }
+      ],
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
       "id": "opt2",
       "name": "Eight actors",
-      "order": 2,
+      "order": 3,
       "assignments": [
         {
           "characterId": "#Macbeth_Mac",
@@ -389,7 +497,7 @@
     {
       "id": "opt3",
       "name": "Ten actors",
-      "order": 3,
+      "order": 4,
       "assignments": [
         {
           "characterId": "#Macbeth_Mac",

@@ -19,7 +19,9 @@ Every pull request and every merge runs `.github/workflows/ci.yml`:
 3. The job **Lint & type-check & build** checks the code and runs the tests. It fails when step 1 or 2 failed, and then the pull request cannot be merged.
 4. After a merge, the job **Put it on the branch "live"** replaces that branch with the copy from step 1.
 
-Never change the branch `live` by hand: the next merge replaces it. The branch has one commit, which names the version and the commit of `main` it was made from.
+**A merge that changes only the documentation does not touch the site.** The last job compares `main` with the version that is online. If nothing has changed since then but `docs`, the `.md` files beside `README.md`, `scripts/videos`, `scripts/screenshots.mjs` and `.claude`, it leaves the branch alone, and Hostinger has nothing to do. The run then says "Not published, because nothing in the app has changed". The list is in `ci.yml`. A file that the app reads must never be on it.
+
+Never change the branch `live` by hand: the next version replaces it. The branch has one commit, which names the version and the commit of `main` it was made from.
 
 What keeps this safe:
 
@@ -56,9 +58,20 @@ After you change these settings:
 2. Log in. The version is at the foot of the home page.
 3. Open a play, and save a cue script as a PDF. The PDFs need packages in a folder that some hosts leave out (`.next/node_modules`).
 4. Open `/server.js` and `/.env` at the address of the site in a private window. The login page or an error has to come, not the file.
-5. After the next merge, look whether Hostinger has started a deployment by itself.
+5. After the next merge that changes the app, look whether Hostinger has started a deployment by itself.
 
 **To let Hostinger build again**, enter the settings of the other column and start a deployment. Projects are not affected: they are in the browsers of the people who use the site.
+
+## Moving the site to another address
+
+A website at Hostinger keeps the name it was made with, but it can answer at a second address:
+
+1. **Save the projects first.** They belong to the address in the browser of each person, and the new address starts empty. Everyone clicks **↓ Save all** on the home page of the old one, and later opens the files at the new one.
+2. **At Hostinger**, look up the IP address of the website, and add the new address to the website as a parked domain (an alias).
+3. **Where the DNS records of the new address are kept**, add a record of type `A` that leads to this IP address. At Cloudflare, set it to **DNS only** at first, so that Hostinger can check the address.
+4. **At Hostinger**, set up the SSL certificate for the new address once the record works.
+5. Log in at the new address. The password is the same.
+6. **Forward the old address** where its DNS records are kept. At Cloudflare that is a redirect rule for this one host name, and its record has to be **Proxied**, or the rule does nothing. Use status 302 while you try it, and 301 when it is final, because browsers remember a 301.
 
 ## Changing the team password
 
@@ -70,5 +83,5 @@ Both ways build the same `main`, so other settings do not help. Open the pull re
 
 ## When a new version does not arrive
 
-1. **On GitHub**, open the **Actions** tab. A red cross there means that a check, the build or the copy failed. Nothing was put on the branch `live`. If Hostinger watches `main`, it builds the app all the same: look there.
+1. **On GitHub**, open the **Actions** tab. A red cross there means that a check, the build or the copy failed. Nothing was put on the branch `live`. Without a red cross, look whether the last job says "Not published": then only the documentation has changed, or `main` has a newer version. If Hostinger watches `main`, it builds the app all the same: look there.
 2. **At Hostinger**, look at the newest deployment and its log. While one fails, the version before it stays online.

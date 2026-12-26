@@ -71,7 +71,7 @@ write("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
 
 write("README.md", `# The live site
 
-GitHub makes this branch from \`main\` after every merge. Do not change anything here by hand: the next merge replaces it.
+GitHub makes this branch from \`main\` when a merge changes the app. Do not change anything here by hand: the next one replaces it.
 How it works: \`docs/live-site.md\` on \`main\`.
 `);
 

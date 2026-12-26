@@ -117,6 +117,17 @@ jobs:
             echo "::notice::Not published, because main has a newer version"
             exit 0
           fi
+          # A merge that changes only files outside the app leaves the site as it is. Asked is what changed since the
+          # version that is online, not since the last merge: that one may not have gone live. In doubt, publish.
+          online=$(gh api "repos/$GITHUB_REPOSITORY/commits/live" --jq .commit.message | sed -nE '1s/.* made from main at ([0-9a-f]{7,40})$/\1/p') || online=
+          if [ -n "$online" ] && gh api "repos/$GITHUB_REPOSITORY/compare/$online...$GITHUB_SHA" > changes.json && jq -e '
+            .status == "ahead" and (.files | length > 0 and length < 300) and # GitHub lists 300 at most
+            all(.files[] | .filename, (.previous_filename // empty);
+              test("^(docs/|scripts/videos/|\\.claude/|scripts/screenshots\\.mjs$|[^/]+\\.md$)"))
+          ' changes.json > /dev/null; then
+            echo "::notice::Not published, because nothing in the app has changed since $online"
+            exit 0
+          fi
           mkdir live
           tar -xzf live.tgz -C live --exclude=.git
           cd live
