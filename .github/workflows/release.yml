@@ -4,6 +4,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: [claude/eager-brown-m5gzts] # for one trial, goes again
   # Without a tag, the installers are only built and tried. They can be downloaded from the page of the run.
   pull_request:
     branches: [main]
@@ -39,7 +40,7 @@ jobs:
           persist-credentials: false
 
       - name: Stop if the version or the release notes do not fit the tag
-        if: github.event_name == 'push' && runner.os == 'Linux'
+        if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Linux'
         run: |
           version=$(jq -r .version package.json)
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json has version $version"; exit 1; }
@@ -75,7 +76,7 @@ jobs:
   draft:
     name: Make the draft release
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
