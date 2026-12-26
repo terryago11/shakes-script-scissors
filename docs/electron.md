@@ -41,13 +41,14 @@ npm run electron:typecheck # TypeScript type-check electron/main.ts (no emit)
 
 ## Smoke Test
 
-1. Download the installers of a run of `release.yml` **with a browser** (see "Publishing a Release"), open `ShakesScriptScissors-<version>-arm64.dmg` and drag the app to Applications. Open it the way the README says. If macOS calls it "damaged", do not release it.
-2. Launch — play selector should appear, no login prompt (auth disabled in desktop build).
-3. Check auto-update: open the log file (see "Logs" above). Expect `[updater] checking for update`, then `[updater] up to date` or an error such as 404 (no release yet). Both are fine.
-4. Click the Dock icon several times while the app starts — only one window should open. Minimise it and open the app again — the same window should come back.
-5. Projects saved in the previous version should still be listed on the first page.
-6. In Auditions, change an actor and close the window — the app should ask "Leave without saving?". Stay keeps the window and the change; Leave closes it.
-7. Cmd+Q should exit cleanly (in `electron:dev`, the `will-quit` handler ends the Next.js server).
+1. In the version you have, save every project as a file: **Save all** on the home page, or in 1.2.1, which saves only ten at a time, **Save** beside each one. The new version may convert a project as soon as you open it, and then there is no way back to the old one.
+2. Download the installers of a run of `release.yml` **with a browser** (see "Publishing a Release"), open `ShakesScriptScissors-<version>-arm64.dmg` and drag the app to Applications. Open it the way the README says. If macOS calls it "damaged", do not release it.
+3. Launch — play selector should appear, no login prompt (auth disabled in desktop build).
+4. Check auto-update: open the log file (see "Logs" above). Expect `[updater] checking for update`, then `[updater] up to date` or an error such as 404 (no release yet). Both are fine.
+5. Click the Dock icon several times while the app starts — only one window should open. Minimise it and open the app again — the same window should come back.
+6. Projects saved in the previous version should still be listed on the first page.
+7. In Auditions, change an actor and close the window — the app should ask "Leave without saving?". Stay keeps the window and the change; Leave closes it.
+8. Cmd+Q should exit cleanly (in `electron:dev`, the `will-quit` handler ends the Next.js server).
 
 **Linux:** `npm run electron:build -- --linux` → `chmod +x dist-electron/ShakesScriptScissors-<version>.AppImage` → run it. Ubuntu 22.04+ needs `libfuse2` (`sudo apt install libfuse2`) to run AppImages. As of v1.2.1 this was verified headless (build succeeds, bundled Next.js server starts) but not on a real desktop; do the manual check before announcing Linux support.
 
@@ -87,7 +88,7 @@ To make a release:
 
 4. Wait until the run is green, about ten minutes. The draft is then on the [Releases page](https://github.com/terryago11/shakes-script-scissors/releases), and nobody else can see it yet. It has 14 files. Its download links work only after publishing. Read it, and click **Publish release**. From then on, everyone who opens the app is offered the update.
 
-If the run fails, there is no draft: **Re-run failed jobs** tries again. When the tag is on the wrong commit, delete the draft, then the tag (`git push --delete origin v<x.y.z>` and `git tag -d v<x.y.z>`), and begin again at step 3. Never do that after publishing: give out a new version instead.
+If the run fails, there is no draft: **Re-run failed jobs** tries again. If it says that the version or the notes do not fit, correct them with a new pull request, delete the tag, and go on at step 3. If it says that there is a release already, an earlier run was cancelled: delete that draft, then use **Re-run failed jobs**. When the tag is on the wrong commit, delete the draft, then the tag (`git push --delete origin v<x.y.z>` and `git tag -d v<x.y.z>`), and begin again at step 3. Never do that after publishing: give out a new version instead.
 
 **What keeps this safe:** only the job **Make the draft release** may write to the repository. It gets a key from GitHub that ends with the job, and it runs nothing out of the app or its packages. The builds have no key, and do not use the store of packages that other workflows fill.
 

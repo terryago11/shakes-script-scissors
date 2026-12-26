@@ -110,7 +110,10 @@ if (process.platform === "darwin") {
       assert.equal(status, 0, stderr);
     });
     if (spawnSync("arch", [`-${arch}`, "/usr/bin/true"]).status === 0) await tryApp(`${bundle}/Contents/MacOS/ShakesScriptScissors`);
-    else console.log(`– The app for ${chip} was not started: this Mac cannot run it`);
+    else {
+      assert.ok(!process.env.CI, `the app for ${chip} could not be started here`); // nobody reads the log of a run that passed
+      console.log(`– The app for ${chip} was not started: this Mac cannot run it`);
+    }
   }
 } else {
   await tryApp(process.platform === "win32" ? "win-unpacked/ShakesScriptScissors.exe" : "linux-unpacked/shakes-script-scissors");

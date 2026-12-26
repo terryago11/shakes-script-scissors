@@ -22,7 +22,7 @@ permissions:
 
 # When a tag is moved to another commit, the run for the old one must not make the draft
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -109,10 +109,11 @@ jobs:
           for file in "$app-$version-arm64.dmg" "$app-$version.dmg" "$app-Setup-$version.exe" "$app-$version.AppImage" latest.yml latest-mac.yml latest-linux.yml; do
             [ -f "installers/$file" ] || { echo "::error::$file is missing"; exit 1; }
           done
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "::error::There is a release for $GITHUB_REF_NAME already. Delete it first if it is a draft."
-            exit 1
-          fi
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          [ "$tagged" = "$GITHUB_SHA" ] || { echo "::error::The tag is on another commit now"; exit 1; }
+          # An error here has to end the job: below, a release of this name counts as the one made here
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .id')
+          [ -z "$existing" ] || { echo "::error::There is a release for $GITHUB_REF_NAME already. Delete it first if it is a draft."; exit 1; }
           # The window that offers the update shows this text too, so everything here has to be short.
           # The links work once the release is published
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
