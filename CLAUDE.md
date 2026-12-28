@@ -16,7 +16,7 @@ npm run electron:typecheck  # TypeScript check of the desktop app
 node scripts/screenshots.mjs # Takes the pictures in docs/images again (see the top of the file)
 ```
 
-CI runs these checks on every push to `main` and on pull requests to it.
+CI runs these checks on every push to `main` and on pull requests to it. `release.yml` also builds the desktop app and starts it (`scripts/check-desktop-app.mjs`), when a pull request changes `package.json` or something of the desktop app.
 
 Node 22.12 or later must be loaded via nvm: `source ~/.nvm/nvm.sh && nvm use 22`
 

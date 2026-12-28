@@ -196,66 +196,25 @@ gh repo view --json autoMergeAllowed
 
 ### If cutting a release
 
-1. **Draft release notes** based on the CHANGELOG entry just written. Show the user a markdown block in this format:
+Follow [docs/electron.md](../../../docs/electron.md), "Publishing a Release". In short:
 
-```markdown
-## What's New in vX.Y.Z
+1. Recommend a version: patch for bug fixes and small features, minor for a named feature group, major for a breaking change.
+2. Write `docs/release-notes.md` anew from the CHANGELOG entries since the last published release (`gh api repos/terryago11/shakes-script-scissors/releases/latest --jq .tag_name`). About ten lines, for people who use the app, because the app shows this text in its update window. First line: `## What's new in X.Y.Z`. No downloads and no installation steps: the workflow adds them. Check every statement about older versions against their code (`git show vX.Y.Z:<path>`), above all what happens to saved projects. Show it to the user and ask them to confirm or edit it.
+3. Put the notes and the version into one PR, because `main` is branch-protected:
 
-### Group N — Title
-- Feature 1: one-line description
-- Feature 2: one-line description
-- Bug fix: description
-```
+   ```bash
+   git checkout -b chore/release-vX.Y.Z
+   npm version --no-git-tag-version patch   # or minor / major. Without the flag, npm tags a commit that never reaches main
+   git commit -m "chore: version X.Y.Z" package.json package-lock.json docs/release-notes.md   # nothing else, such as an older shakedracor
+   git push -u origin chore/release-vX.Y.Z
+   ```
 
-The CI workflow (`release-notes` job) will automatically prepend a download table above this text — do not include an Installation section in the draft notes.
+4. The PR builds installers on all three systems and tries them. Ask the user to download the one for their computer from the page of the run and to go through the smoke test in `docs/electron.md`.
+5. After the merge, tag the squash commit:
 
-Also recommend a version bump: patch for bug fixes / small features; minor for a named feature group; major for breaking changes or a milestone release.
+   ```bash
+   git checkout main && git pull --ff-only
+   git tag vX.Y.Z && git push origin vX.Y.Z
+   ```
 
-2. Ask the user to confirm or edit the draft.
-
-3. Once confirmed, run:
-```bash
-export PATH="$HOME/.nvm/versions/node/v22.9.0/bin:$PATH"
-export PATH="/opt/homebrew/bin:$PATH"
-
-# Bump the version. Without --no-git-tag-version, npm tags a commit that never reaches main.
-# main is branch-protected, so the bump goes through a PR:
-git checkout -b chore/bump-vX.Y.Z
-npm version --no-git-tag-version patch   # or minor / major per recommendation
-git commit -m "chore: bump version to vX.Y.Z" package.json package-lock.json   # nothing else, such as an older shakedracor
-git push -u origin chore/bump-vX.Y.Z
-gh pr create --title "chore: bump version to vX.Y.Z" --body "Version bump for Group N release."
-gh pr merge --squash --auto
-
-# After the PR merges, update local main and tag the squash commit:
-git checkout main && git pull --ff-only
-git tag vX.Y.Z
-git push origin vX.Y.Z
-```
-
-**STOP after pushing the tag.** Do NOT run `gh release create` manually.
-
-`.github/workflows/release.yml` fires on every `v*` tag push and:
-1. Creates the draft release automatically (`create-release` job)
-2. Builds and attaches the macOS DMG and Windows EXE installers (`release` job)
-3. Prepends the download table to the release body (`release-notes` job)
-
-After the tag is pushed, write the release notes to `/tmp/release-notes.md` and apply them to the **workflow-created** draft (never create a second one):
-
-```bash
-# Find the workflow-created draft (it will have an empty body)
-RELEASE_ID=$(gh api repos/terryago11/shakes-script-scissors/releases \
-  --jq '[.[] | select(.draft==true and .tag_name=="vX.Y.Z")] | sort_by(.id) | first | .id')
-
-cat > /tmp/release-notes.md << 'NOTES'
-<confirmed release notes here>
-NOTES
-
-gh api repos/terryago11/shakes-script-scissors/releases/$RELEASE_ID \
-  --method PATCH \
-  --field "body=$(cat /tmp/release-notes.md)"
-```
-
-Then report the draft release URL (`https://github.com/terryago11/shakes-script-scissors/releases/tag/vX.Y.Z`) to the user. The user will publish manually once the CI-attached installer assets appear.
-
-**Never** call `gh release create` after pushing a tag — it creates a duplicate draft. If you accidentally do, immediately delete the duplicate (the one with your notes body) and patch your notes onto the workflow-created draft (the one with the empty body).
+**STOP after pushing the tag.** `.github/workflows/release.yml` builds the installers and makes the draft with the notes. **Never** call `gh release create` yourself: that makes a second draft. Report the address of the Releases page. The user publishes.
