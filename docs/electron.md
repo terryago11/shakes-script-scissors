@@ -72,7 +72,11 @@ To make a release:
 
    Without `--no-git-tag-version`, npm also makes a tag, on a commit that never reaches `main`: pull requests are squashed.
 
-   Keep the notes to about ten lines, for people who use the app. The app shows them in the window that offers the update, and with a long text the buttons of that window are off the screen. The first line has to be `## What's new in <version>`. The workflow adds one line with the downloads and one on how to open the app.
+   Keep the notes to about ten lines, for people who use the app. The app shows them in the window that offers the update, and with a long text the buttons of that window are off the screen. Keep the form of the releases before:
+
+   - The line `## What's new in v<version>`, then a `###` heading for each part of the app, with points such as `- **Suggest** — shows which costume changes are too short`.
+   - Above that line, only what people have to do before they update. Leave it out when there is nothing.
+   - No downloads. The workflow puts the title, the table of downloads and how to open the app in by itself, between the warning and the news.
 
    When `PROJECT_VERSION` has changed, say that nobody should open a converted project in an older version. Versions up to 1.4.1 open it without a warning, and some cuts can then be on other words.
 
@@ -86,7 +90,7 @@ To make a release:
    git tag v<x.y.z> && git push origin v<x.y.z>
    ```
 
-4. Wait until the run is green, about ten minutes. The draft is then on the [Releases page](https://github.com/terryago11/shakes-script-scissors/releases), and nobody else can see it yet. It has 14 files. Its download links work only after publishing. Read it, and click **Publish release**. From then on, everyone who opens the app is offered the update.
+4. Wait until the run is green, about ten minutes. The draft is then on the [Releases page](https://github.com/terryago11/shakes-script-scissors/releases), and nobody else can see it yet. It has 14 files. Read it, and click **Publish release**. From then on, everyone who opens the app is offered the update.
 
 If the run fails, there is no draft: **Re-run failed jobs** tries again. If it says that the version or the notes do not fit, correct them with a new pull request, delete the tag, and go on at step 3. If it says that there is a release already, an earlier run was cancelled: delete that draft, then use **Re-run failed jobs**. When the tag is on the wrong commit, delete the draft, then the tag (`git push --delete origin v<x.y.z>` and `git tag -d v<x.y.z>`), and begin again at step 3. Never do that after publishing: give out a new version instead.
 

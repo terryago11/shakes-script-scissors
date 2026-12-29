@@ -4,6 +4,7 @@ Completed feature groups for shakes-script-scissors.
 
 ## Done ✓
 
+- **The notes of a release look as they did up to 1.2.1**: the title "ShakesScriptScissors Desktop App v1.4.1", a table of the downloads, and the news under headings. New is a place at the top for what people have to do before they update. `release.yml` puts it together from `docs/release-notes.md`.
 - **Version 1.4.1**
   - **Line Buddy reveals one line at a time**, in verse and in prose, so that actors can say each line of a long speech and then see whether it was right. Before, one tap showed the whole speech. Every hidden line has its place, and an amber line marks the one to say next. **Whole speech** shows the rest at once, up to the next cue, **Back** takes back the last step, and "12 / 56 lines" now counts lines and not speeches. Files that actors already have do not change: export them again.
   - **On a phone**
