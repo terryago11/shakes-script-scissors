@@ -123,7 +123,10 @@ jobs:
           if [ -n "$online" ] && gh api "repos/$GITHUB_REPOSITORY/compare/$online...$GITHUB_SHA" > changes.json && jq -e '
             .status == "ahead" and (.files | length > 0 and length < 300) and # GitHub lists 300 at most
             all(.files[] | .filename, (.previous_filename // empty);
-              test("^(docs/|scripts/videos/|\\.claude/|scripts/screenshots\\.mjs$|[^/]+\\.md$)"))
+              test("^(docs/|scripts/videos/|\\.claude/|[^/]+\\.md$" + # documentation
+                "|electron/|electron-builder\\.yml$|tsconfig\\.electron\\.json$" + # the desktop app
+                "|\\.github/workflows/release\\.yml$|\\.github/dependabot\\.yml$" + # never this file: it builds the site
+                "|lib/__tests__/|scripts/(screenshots|record-demo|check-desktop-app)\\.mjs$|scripts/generate-icons\\.sh$)"))
           ' changes.json > /dev/null; then
             echo "::notice::Not published, because nothing in the app has changed since $online"
             exit 0

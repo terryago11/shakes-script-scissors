@@ -40,7 +40,7 @@ If you ever see all routes returning 404 with a redirect loop to `/login`, check
 
 ## The Live Site
 
-Hostinger puts every push to one branch online by itself, and the version before it stays online when that fails. Which branch is a setting there, see [docs/live-site.md](docs/live-site.md). A merge to `main` is a release of the web version either way. Only with `live`, a merge that changes nothing but the documentation is none (the list is in the job `publish` of `ci.yml`). Look at the deployment in Hostinger after a merge, and at the version at the foot of the home page.
+Hostinger puts every push to one branch online by itself, and the version before it stays online when that fails. Which branch is a setting there, see [docs/live-site.md](docs/live-site.md). A merge to `main` is a release of the web version either way. Only with `live`, a merge that changes nothing the site uses, such as the documentation, the desktop app or the tests, is none (the list is in the job `publish` of `ci.yml`). Look at the deployment in Hostinger after a merge, and at the version at the foot of the home page.
 
 **Branch `live`**: CI builds and packs the app (`scripts/live-copy.mjs`), tries it (`scripts/check-live-copy.mjs`), and after a merge puts it on that branch. Hostinger only runs `npm install` and starts `server.js`. Never push to `live` by hand.
 
