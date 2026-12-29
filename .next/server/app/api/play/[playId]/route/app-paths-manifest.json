@@ -1,0 +1,3 @@
+{
+  "/api/play/[playId]/route": "app/api/play/[playId]/route.js"
+}

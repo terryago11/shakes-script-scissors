@@ -1,0 +1,10 @@
+var R=require("../../../../chunks/[turbopack]_runtime.js")("server/app/api/play/[playId]/route.js")
+R.c("server/chunks/[externals]__0wc79dh2y394d._.js")
+R.c("server/chunks/[root-of-the-server]__0m0xx1c7edvo3._.js")
+R.c("server/chunks/[root-of-the-server]__1600ctbmkafek._.js")
+R.c("server/chunks/lib_folger_PlayCache_ts_0qzujkexcs26d._.js")
+R.c("server/chunks/[root-of-the-server]__189cpoqm8jved._.js")
+R.c("server/chunks/_0xw3ledacnren._.js")
+R.c("server/chunks/_next-internal_server_app_api_play_[playId]_route_actions_mjs_1p268dygbow_p._.js")
+R.m(51042)
+module.exports=R.m(51042).exports

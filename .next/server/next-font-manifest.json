@@ -1,0 +1,14 @@
+{
+  "app": {
+    "[project]/app/_not-found/page": [],
+    "[project]/app/login/page": [],
+    "[project]/app/page": [],
+    "[project]/app/projects/[projectId]/casting/page": [],
+    "[project]/app/projects/[projectId]/dashboard/page": [],
+    "[project]/app/projects/[projectId]/export/page": [],
+    "[project]/app/projects/[projectId]/page": []
+  },
+  "appUsingSizeAdjust": true,
+  "pages": {},
+  "pagesUsingSizeAdjust": false
+}
