@@ -51,7 +51,7 @@ jobs:
         run: |
           version=$(jq -r .version package.json)
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json has version $version"; exit 1; }
-          [ "$(head -1 docs/release-notes.md)" = "## What's new in $version" ] || { echo "::error::The first line of docs/release-notes.md has to be: ## What's new in $version"; exit 1; }
+          [ "$(grep -cFx "## What's new in v$version" docs/release-notes.md)" = 1 ] || { echo "::error::docs/release-notes.md has to have this line, once: ## What's new in v$version"; exit 1; }
 
       - uses: actions/setup-node@v4
         with:
@@ -115,16 +115,28 @@ jobs:
           existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .id')
           [ -z "$existing" ] || { echo "::error::There is a release for $GITHUB_REF_NAME already. Delete it first if it is a draft."; exit 1; }
           # The window that offers the update shows this text too, so everything here has to be short.
-          # The links work once the release is published
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          cat docs/release-notes.md - > notes.md <<EOF
+          # What stands above "What's new" in the notes is a warning, and comes before the downloads
+          {
+            sed "/^## What's new in v/,\$d" docs/release-notes.md
+            cat <<EOF
+          ### Download
 
-          **Download:** [Mac with an Apple chip (M1 or later)]($url/$app-$version-arm64.dmg) · [Mac with an Intel chip]($url/$app-$version.dmg) · [Windows]($url/$app-Setup-$version.exe) · [Linux (untested)]($url/$app-$version.AppImage)
+          | Platform | File |
+          |----------|------|
+          | macOS 13 or later — Apple Silicon (M1 or later) | \`$app-$version-arm64.dmg\` |
+          | macOS 13 or later — Intel | \`$app-$version.dmg\` |
+          | Windows | \`$app-Setup-$version.exe\` |
+          | Linux (untested) | \`$app-$version.AppImage\` |
 
-          The app has no certificate, so your computer blocks it at first. [How to open it](https://github.com/$GITHUB_REPOSITORY#download). You do not need the other files.
+          *The app has no certificate, so your computer blocks it at first: [how to open it](https://github.com/$GITHUB_REPOSITORY#download). You don't need the other files.*
+
+          ---
+
           EOF
+            sed -n "/^## What's new in v/,\$p" docs/release-notes.md
+          } > notes.md
           gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file notes.md || {
+            --verify-tag --draft --title "$app Desktop App $GITHUB_REF_NAME" --notes-file notes.md || {
             # Without all its files, it must not be published
             gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes
             exit 1
